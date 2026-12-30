@@ -96,8 +96,13 @@ class Shell : Application(), Choreographer.FrameCallback {
         if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else running = false
     }
     private var away = false
+    /** Words are written on the board: the keyboard belongs to it. */
+    private var writing = false
+    /** (Asked before the window has the focus, the keyboard does not come: so it is asked for again when it has.) */
+    fun focused() { if (writing) getSystemService(InputMethodManager::class.java).showSoftInput(big, 0) }
     /** An app is in front: the large window is not seen and takes no touch; what is written goes to the app. */
     private fun aside(quiet: Boolean, writes: Boolean) {
+        writing = writes
         if (quiet != away) { away = quiet; SurfaceControl.Transaction().use { it.setVisibility(big.surfaceControl, !quiet).apply() } }
         val f = bigAt.flags; bigAt.flags = (if (quiet) f or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else f and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()).let { if (writes) it and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else it or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE }; if (bigAt.flags != f) wm.updateViewLayout(big, bigAt)
         val k = getSystemService(InputMethodManager::class.java); if (writes) { big.requestFocus(); big.post { k.showSoftInput(big, 0) } } else if (f and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0) k.hideSoftInputFromWindow(big.windowToken, 0)
@@ -126,6 +131,7 @@ class Pane(private val sh: Shell, private val which: Int) : SurfaceView(sh), Sur
         sh.touch(k, e.rawX, e.rawY); return true
     }
     // words from the keyboard
+    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && which == 0) post { sh.focused() } }
     override fun onCheckIsTextEditor() = which == 0
     override fun onCreateInputConnection(i: EditorInfo): InputConnection {
         i.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; i.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI

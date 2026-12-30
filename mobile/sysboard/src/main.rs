@@ -20,10 +20,19 @@ impl Run {
             "type" => for c in l[5..].chars() { self.p.key(&ui::Key { name: c.to_string(), text: c.to_string(), ..Default::default() }); self.pass(0.03); }, "key" => self.p.key(&ui::Key::plain(w[1])),
             "press" => { let b = match w[1] { "up" => Button::Up, "down" => Button::Down, _ => Button::Power }; self.p.button(b, true); self.pass(n(2).max(0.05)); self.p.button(b, false); } "both" => { self.p.button(Button::Down, true); self.p.button(Button::Power, true); self.pass(n(1)); self.p.button(Button::Power, false); self.p.button(Button::Down, false); }
             "open" => self.p.launch(w[1]), "page" => self.p.page(w[1]), "rom" => { let r = &mut self.p.host.sys_mut().rom; r.state = if w[1] == "none" { String::new() } else { w[1].into() }; r.far = 0.42; self.p.fresh(); } "plug" => { let s = self.p.host.sys_mut(); s.charging = true; s.left = 47; } "unplug" => self.p.host.sys_mut().charging = false, "unlock" => { self.p.known(); self.p.unlock(); } "known" => self.p.known(), "light" => { self.p.host.sys_mut().dark = false; self.p.fresh(); } "dark" => { self.p.host.sys_mut().dark = true; self.p.fresh(); }
-            "card" => { let img = self.img.clone(); let mut c = Rec::new(img.w, img.h, 1.0); card(&mut c, img.w as f32, img.h as f32); self.r.draw(&c.list, &img, &[], true); std::fs::write(self.out.join(format!("{}.png", w[1])), img.png()).unwrap(); } "shot" => self.shot(w[1]), "film" => { self.film = Some((w[1].into(), 1.0 / n(2).max(1.0), 0.0, 0)); self.pass(n(3)); self.film = None; } "speed" => { let mut t = std::mem::take(&mut self.took); t.sort_by(f32::total_cmp); if !t.is_empty() { println!("{} pictures, middle {:.1} ms, longest {:.1} ms", t.len(), t[t.len() / 2], t[t.len() - 1]); } }
+            "boot" => boot(&self.out, &mut self.r), "card" => { let img = self.img.clone(); let mut c = Rec::new(img.w, img.h, 1.0); card(&mut c, img.w as f32, img.h as f32); self.r.draw(&c.list, &img, &[], true); std::fs::write(self.out.join(format!("{}.png", w[1])), img.png()).unwrap(); } "shot" => self.shot(w[1]), "film" => { self.film = Some((w[1].into(), 1.0 / n(2).max(1.0), 0.0, 0)); self.pass(n(3)); self.film = None; } "speed" => { let mut t = std::mem::take(&mut self.took); t.sort_by(f32::total_cmp); if !t.is_empty() { println!("{} pictures, middle {:.1} ms, longest {:.1} ms", t.len(), t[t.len() / 2], t[t.len() - 1]); } }
             x => { eprintln!("what is \"{x}\"?"); std::process::exit(2); }
         }
     }
+}
+/// The pictures of the start (bootanimation.zip): the name comes out of the dark, then breathes until the system is there.
+fn boot(out: &std::path::Path, r: &mut Renderer) {
+    use gfx::{geom::rect, hex}; let l = gfx::assets::picture("logo_white").expect("logo_white"); let (w, h, s) = (640.0f32, 240.0f32, 430.0f32); let t = s * l.h as f32 / l.w as f32; let img = Image::new(w as i32, h as i32);
+    for (part, many) in [(0, 36), (1, 84)] { let d = out.join(format!("part{part}")); std::fs::create_dir_all(&d).unwrap(); for i in 0..many {
+        let k = i as f32 / many as f32; let (a, z) = if part == 0 { let e = 1.0 - (1.0 - k).powi(3); (e, 0.90 + 0.10 * e) } else { (0.70 + 0.30 * (k * std::f32::consts::TAU).cos(), 1.0) };
+        let mut c = Rec::new(w as i32, h as i32, 1.0); c.fill(rect(0.0, 0.0, w, h), 0.0, hex(0x000000)); let q = rect((w - s * z) / 2.0, (h - t * z) / 2.0, s * z, t * z); c.fade(a.min(1.0)); c.image(&l, None, q, 0.0, None); r.draw(&c.list, &img, &[], true); std::fs::write(d.join(format!("{i:03}.png")), img.png()).unwrap();
+    } }
+    std::fs::write(out.join("desc.txt"), "640 240 60\nc 1 0 part0\nc 0 0 part1\n").unwrap();
 }
 /// astraOS's picture among other systems (mobile/oneos), in the colours of the page of updates.
 fn card(c: &mut Rec, w: f32, h: f32) {

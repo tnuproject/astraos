@@ -59,6 +59,8 @@ class Sys(private val sh: Shell) {
         sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = heard(i) }, f, Context.RECEIVER_EXPORTED)?.let(::heard)
         // (Android's own first start is not there: without this it thinks that the phone was never set up, and closes its settings)
         safe("set up") { if (Settings.Global.getInt(sh.contentResolver, Settings.Global.DEVICE_PROVISIONED, 0) == 0) { Settings.Global.putInt(sh.contentResolver, Settings.Global.DEVICE_PROVISIONED, 1); Settings.Secure.putInt(sh.contentResolver, "user_setup_complete", 1) } }
+        // Android's own bar has nothing in it and cannot be pulled down: SysBoard's is there. (no expand, icons, alerts, ticker, system info, clock)
+        safe("bars") { Hidden.call(sh.getSystemService("statusbar"), "disable", 0x10000 or 0x20000 or 0x40000 or 0x80000 or 0x100000 or 0x800000) }
         time(); look(); lock(); say("finger_there" to sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT))
         safe("network") { get(ConnectivityManager::class.java)!!.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
             override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { val i = c.transportInfo as? WifiInfo ?: return; say("net" to i.ssid.trim('"').takeIf { it != WifiManager.UNKNOWN_SSID }.orEmpty().ifEmpty { "Wi-Fi" }, "bars" to bars(i.rssi)) }
