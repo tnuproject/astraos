@@ -5,6 +5,7 @@ use crate::parse::Fault;
 use crate::kit::Says;
 use crate::view::Act;
 use crate::vm::{Bind, Fiber, Lib, Res, Stop, Thing, Vm, Wait, A, D, V};
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -87,12 +88,13 @@ impl Host {
 /// `1.0` or `1.0-3f9a01bc22`: a folder of ours, and not one that the app made for itself.
 fn of_version(n: &str) -> bool { let (v, s) = n.split_once('-').unwrap_or((n, "")); v.contains('.') && v.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) && (s.is_empty() || s.len() == 10 && s.bytes().all(|b| b.is_ascii_hexdigit())) }
 /// A task waits here until somebody has an answer.
-struct Gate(u64);
-impl Thing for Gate { fn kind(&self) -> &'static str { "gate" } fn call(&self, vm: &mut Vm, n: &str, a: &mut A) -> Res { match n { "wait" => Err(Stop::Wait(Wait::Gate(self.0))), "open" => { let v = a.at(0); vm.host.wake.push((self.0, v)); Ok(V::None) } _ => Err(format!("a gate has no “{n}”").into()) } } }
+/// a place to wait: its number, whether somebody waits there, and what came before anybody did
+struct Gate(u64, Cell<bool>, RefCell<Option<V>>);
+impl Thing for Gate { fn kind(&self) -> &'static str { "gate" } fn call(&self, vm: &mut Vm, n: &str, a: &mut A) -> Res { match n { "wait" => { if let Some(v) = self.2.take() { return Ok(v); } self.1.set(true); Err(Stop::Wait(Wait::Gate(self.0))) } "open" => { let v = a.at(0); if self.1.replace(false) { vm.host.wake.push((self.0, v)); } else { self.2.replace(Some(v)); } Ok(V::None) } _ => Err(format!("a gate has no “{n}”").into()) } } }
 
 fn natives(l: &mut Lib) {
     l.add(&[
-        ("gate", |vm, _| { let i = vm.host.id(); Ok(V::Thing(Rc::new(Gate(i)))) }), ("open", |vm, a| { let n = a.s("", 0); let r: Vec<V> = a.pos.drain(..).skip(1).collect(); vm.dirty = true; Ok(vm.host.open(&n, r)?.to_string().into()) }),
+        ("gate", |vm, _| { let i = vm.host.id(); Ok(V::Thing(Rc::new(Gate(i, Cell::new(false), RefCell::new(None))))) }), ("open", |vm, a| { let n = a.s("", 0); let r: Vec<V> = a.pos.drain(..).skip(1).collect(); vm.dirty = true; Ok(vm.host.open(&n, r)?.to_string().into()) }),
         ("win.full", |vm, _| { let id = vm.host.win; vm.host.send(ToBoard::Full { win: id }); Ok(V::None) }),
         ("win.above", |vm, a| { let id = a.take("id", 1).and_then(|v| v.num()).map_or(vm.host.win, |n| n as u32); let on = a.b("", 0, true); vm.host.send(ToBoard::Above { win: id, on }); Ok(V::None) }),
         ("win.little", |vm, a| { let id = vm.host.win; let (w, h) = (a.n("", 0, 0.0) as f32, a.n("", 1, 0.0) as f32); vm.host.send(ToBoard::Little { win: id, w, h }); Ok(V::None) }),
