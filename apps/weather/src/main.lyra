@@ -42,16 +42,16 @@ component icon(c, day, z) {
 
 window "Weather", width: 940, height: 640, minWidth: 700, minHeight: 480 {
     let c = cities[at] ?? none; let s = c == none ? none : skies[key(c)]
-    split {
+    split(start: 1) {
         sidebar(width: 238) {
             for i, x in cities { let k = skies[key(x)]; let on = i == at; let l = k == none or k.bad ? [#4a5568, #718096] : colors(k)
                 row(gap: 8) {
-                    column(gap: 1) { text(x.name, 15).weight(600).color(#ffffff).lines(1); text(x.here ? t("Here") : k == none or k.bad ? x.sub : k.time, 11.5).color(#ffffffcc).lines(1); gap(6); text(k == none or k.bad ? "–" : t(word(k.code)), 11.5).color(#ffffffdd).lines(1) }.fillWidth()
+                    column(gap: 1) { text(x.name, app.phone ? 19 : 15).weight(600).color(#ffffff).lines(1); text(x.here ? t("Here") : k == none or k.bad ? x.sub : k.time, 11.5).color(#ffffffcc).lines(1); gap(6); text(k == none or k.bad ? "–" : t(word(k.code)), 11.5).color(#ffffffdd).lines(1) }.fillWidth()
                     column(gap: 0, align: .end) { text(k == none or k.bad ? "–" : deg(k.temp), 27).weight(400).color(#ffffff); if k != none and not k.bad { text(deg(k.days[0].lo) + " / " + deg(k.days[0].hi), 11).color(#ffffffcc) } }
-                }.padding(13, 10).round(10).background(gradient(l[0], l[1])).border(on ? #ffffffb0 : #ffffff18, on ? 2 : 1).onTap { at = i }.press(0.96).id(key(x)).enter(.grow).exit(.left).drag(str(i)).onDrop { from in cities.move(from.number(), i); at = i }
+                }.padding(app.phone ? 17 : 13, app.phone ? 14 : 10).round(app.phone ? 20 : 10).background(gradient(l[0], l[1])).border(on and not app.phone ? #ffffffb0 : #ffffff18, on and not app.phone ? 2 : 1).onTap { at = i }.opens().press(0.96).id(key(x)).enter(.grow).exit(.left).drag(str(i)).onDrop { from in cities.move(from.number(), i); at = i }
                 .context { command("Remove", symbol: "trash", red: true, disabled: cities.count < 2) { cities.removeAt(i); at = min(at, cities.count - 1) } }
             }
-            sideItem("Add a city", symbol: "plus") { adding = true }
+            sideItem("Add a city", stays: true, symbol: "plus") { adding = true }
         }
         if s == none { column { ring(none, 34) }.center().fill() } else if s.bad { nothing("cloud-slash", "The weather cannot be reached", "Check your internet connection.") } else { sky(c, s).id(key(c)).enter(.fade).exit(.fade) }
     }
@@ -66,16 +66,16 @@ component big(s) { text(s, 25).weight(500).color(#ffffff).lines(1) }
 component say(s) { text(s, 12).color(#ffffffd0) }
 
 component sky(c, s) {
-    let l = colors(s); let lows = s.days.map({ it.lo }).min(); let highs = s.days.map({ it.hi }).max(); let d = s.days[0]; let w = win.width - 239 - 44
+    let l = colors(s); let lows = s.days.map({ it.lo }).min(); let highs = s.days.map({ it.hi }).max(); let d = s.days[0]; let w = app.phone ? win.width - 36 : win.width - 239 - 44
     stack {
-        stack { gap() }.fill().background(gradient(l[0], l[1]))
+        stack { gap() }.fill().background(gradient(l[0], l[1])).bare(edges: true)
         if s.day and s.code < 3 { stack { gap() }.size(420, 420).round(210).background(gradient(#fff3b060, #fff3b000, kind: "round")).at(1, 0).offset(110, -130) }
         scroll { column(gap: 14, align: .fill) {
             column(gap: 0, align: .center) {
-                text(c.name, 25).weight(500).color(#ffffff)
+                text(c.name, app.phone ? 32 : 25).weight(500).color(#ffffff).center()
                 row(gap: 14) { icon(s.code, s.day, 62); text(deg(s.temp), 84).weight(300).color(#ffffff).tracking(-0.03).roll() }
                 text(t(word(s.code)), 17).weight(500).color(#ffffff); text("↑ " + deg(d.hi) + "   ↓ " + deg(d.lo), 14).color(#ffffffd8)
-            }.padding(top: 6, bottom: 8)
+            }.padding(top: app.phone ? 26 : 6, bottom: 8)
             box("clock", "Hourly forecast") {
                 let lo = s.hours.map({ it.temp }).min(); let hi = s.hours.map({ it.temp }).max(); let y = { v in 34 - (v - lo) / max(1, hi - lo) * 26 }
                 scroll(across: true) { stack {
@@ -86,17 +86,17 @@ component sky(c, s) {
             box("calendar-blank", t("{}-day forecast", s.days.count)) {
                 for i, x in s.days { let p = x.t.split("-").map({ it.number() })
                     if i > 0 { stack { gap() }.height(1).fillWidth().background(#ffffff20) }
-                    row(gap: 12) {
-                        text(i == 0 ? t("Today") : dayName(date(time(p[0], p[1], p[2])).weekday).cap(), 14).weight(500).color(#ffffff).width(104).lines(1)
-                        stack { icon(x.code, true, 21) }.width(30); text(x.rain >= 20 ? str(x.rain) + "%" : "", 11.5).weight(600).color(#a8e0ff).width(34)
+                    row(gap: app.phone ? 7 : 12) {
+                        text(i == 0 ? t("Today") : dayName(date(time(p[0], p[1], p[2])).weekday).cap(), 14).weight(500).color(#ffffff).width(app.phone ? 86 : 104).lines(1, fit: true)
+                        stack { icon(x.code, true, 21) }.width(30); text(x.rain >= 20 ? str(x.rain) + "%" : "", 11.5).weight(600).color(#a8e0ff).width(app.phone ? 38 : 34)
                         text(deg(x.lo), 14).color(#ffffffa8).width(36).align(.end)
-                        stack { let a = (x.lo - lows) / max(1, highs - lows); let b = (x.hi - lows) / max(1, highs - lows); let n = max(60, w - 330)
+                        stack { let a = (x.lo - lows) / max(1, highs - lows); let b = (x.hi - lows) / max(1, highs - lows); let n = max(54, w - (app.phone ? 296 : 330))
                             stack { gap() }.height(5).width(n).round(2.5).background(#00000030); stack { gap() }.height(5).width(max(8, (b - a) * n)).round(2.5).background(gradient(#7fd3ff, #ffe082, #ff9e57, kind: "across")).at(0, 0.5).offset(a * n, 0) }.fillWidth()
                         text(deg(x.hi), 14).weight(600).color(#ffffff).width(36)
-                    }.height(32)
+                    }.height(app.phone ? 40 : 32)
                 }
             }
-            grid(min: 170, gap: 12) {
+            grid(min: app.phone ? 150 : 170, gap: 12) {
                 box("thermometer-simple", "Feels like") { big(deg(s.feels)); say(abs(s.feels - s.temp) < 2 ? "Similar to the actual temperature." : s.feels < s.temp ? "Wind is making it feel colder." : "Humidity is making it feel warmer.") }
                 box("wind", "Wind") { row { column(gap: 5) { big(speed(s.wind)); say(t("Gusts up to {}", speed(s.gust))) }.fillWidth(); canvas(58, 58) { circle(29, 29, 27, #ffffff40, line: 1.5); for k in 0..4 { write(["N", "E", "S", "W"][k], 29 + sin(k * pi / 2) * 20, 29 - cos(k * pi / 2) * 20 - 7, 9, align: .center, color: #ffffffa0) }; let a = s.from * pi / 180; line([[29 + sin(a) * 13, 29 - cos(a) * 13], [29 - sin(a) * 13, 29 + cos(a) * 13]], 2.5, #ffffff); circle(29 - sin(a) * 13, 29 + cos(a) * 13, 4, #ffffff) } } }
                 box("drop", "Humidity") { big(str(s.wet) + "%"); progress(s.wet / 100).color(#a8e0ff) }
@@ -107,7 +107,8 @@ component sky(c, s) {
                 box("gauge", "Pressure") { big(str(s.press.round()) + " hPa"); say(s.press > 1016 ? "High" : s.press < 1005 ? "Low" : "Average") }
             }
             row { gap(); text(t("Weather data by Open-Meteo.com"), 11).color(#ffffff90); gap() }.onTap { board.ask("url", "https://open-meteo.com/") }
-        }.padding(22) }.fill()
+        }.padding(app.phone ? 18 : 22).padding(top: app.phone ? app.top + 14 : 22, bottom: app.phone ? app.bottom + 24 : 22) }.fill()
+        if app.phone { stack { symbol("list-bullets.bold", 18).color(#ffffff) }.size(42, 42).round(21).background(#00000038).border(#ffffff24).at(1, 0).offset(-16, app.top + 6).onTap { app.go(0) }.press(0.9) }
     }.fill().clip()
 }
 menu "File" { command("Add a city…", symbol: "plus", keys: "cmd+n") { adding = true }; command("Refresh", symbol: "arrow-clockwise", keys: "cmd+r") { for k in skies.keys() { if skies[k].got != none { skies[k].got = 0 } }; look() } }

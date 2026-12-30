@@ -51,17 +51,17 @@ func put(said) {
 component smart(id, name, sign, c, n) {
     let on = where == id
     column(gap: 8) {
-        row { symbol(sign, 19).color(c); gap(); text(str(n), 17).weight(600).digits().roll() }
-        text(name, 12.5).weight(on ? 500 : 400).color(on ? .text : .text2)
-    }.padding(11, 9).fillWidth().round(8).background(on ? .press : .card).hover().onTap { where = id; find = "" }.press(0.94)
+        row { symbol(sign, app.phone ? 25 : 19).color(c); gap(); text(str(n), app.phone ? 22 : 17).weight(600).digits().roll() }
+        text(name, 12.5).weight(on or app.phone ? 500 : 400).color(on and not app.phone ? .text : .text2)
+    }.padding(app.phone ? 14 : 11, app.phone ? 13 : 9).fillWidth().round(app.phone ? 16 : 8).background(on and not app.phone ? .press : .card).hover().onTap { where = id; find = "" }.opens().press(0.94)
 }
 window "Reminders", width: 820, height: 560, minWidth: 600, minHeight: 380 {
     let l = shown(); let here = lists.find { it.id == where }
     let title_ = [today: "Today", planned: "Scheduled", all: "All", flag: "Flagged", done: "Done"][where] ?? (here == none ? "" : t(here.name))
     let c = here == none ? [today: #0a84ff, planned: #ff453a, all: #8e8e93, flag: #ff9f0a, done: #30d158][where] : here.color.color()
-    split {
+    split(title: find.empty ? title_ : "Search") {
         sidebar(width: 238) {
-            search($find)
+            search($find, onEnter: { if not find.empty { app.go(1) } })
             gap(4)
             grid(columns: 2, gap: 8) {
                 smart("today", "Today", "calendar-check.fill", #0a84ff, today_().count); smart("planned", "Scheduled", "calendar.fill", #ff453a, items.tally({ it.done == 0 and it.due > 0 }))
@@ -71,10 +71,10 @@ window "Reminders", width: 820, height: 560, minWidth: 600, minHeight: 380 {
             for x in lists { sideItem(t(x.name), symbol: symbol(x.symbol, 17).color(x.color.color()), selected: where == x.id, badge: str(items.tally({ i in i.done == 0 and i.list == x.id }))) { where = x.id; find = "" }.id(x.id)
                 .onDrop { id in let i = items.find { it.id == id }; if i != none { i.list = x.id } }
                 .context { command("Edit…", symbol: "pencil-simple") { making = x.copy() }; command("Remove", symbol: "trash", red: true) { if lists.count > 1 and confirm("Remove this list?", "Its contents will also be deleted.", yes: "Remove", red: true) { items = items.filter { i in i.list != x.id }; lists.remove(x); where = "today"; tellBoard() } } } }
-            sideItem("New List", symbol: symbol("plus", 18).color(.text2).frame(26, 26)) { making = List(name: "", color: palette.random()) }
+            sideItem("New List", stays: true, symbol: symbol("plus", 18).color(.text2).frame(26, 26)) { making = List(name: "", color: palette.random()) }
         }
         column(gap: 0, align: .fill) {
-            row { title(find.empty ? title_ : "Search").color(c); gap(); if where != "done" { button(showDone ? "Hide Done" : "Show Done", style: .plain) { showDone = not showDone } } }.height(52).padding(left: 24, right: 14)
+            row { if not app.phone { title(find.empty ? title_ : "Search").color(c) }; gap(); if where != "done" { button(showDone ? "Hide Done" : "Show Done", style: .plain) { showDone = not showDone } } }.height(app.phone ? 40 : 52).padding(left: app.phone ? 20 : 24, right: app.phone ? 6 : 14)
             if l.empty { nothing(where == "today" ? "confetti" : "check-circle", where == "today" ? "Nothing Due Today" : "No Items", where == "today" ? "Reminders due today appear here." : "") }
             else { scroll { column(gap: 0, align: .fill) { for x in l {
                 let late = x.done == 0 and x.due > 0 and (x.all ? x.due + 86400 : x.due) < now()
@@ -88,7 +88,7 @@ window "Reminders", width: 820, height: 560, minWidth: 600, minHeight: 380 {
                 }.padding(12, 9).round(8).hover().id(x.id).drag(x.id).enter(.down).exit(.right).onTap { edit = x }.press(0.985)
                  .context { command(x.flag ? "Remove Flag" : "Flag", symbol: "flag") { x.flag = not x.flag }; command("Today", symbol: "calendar-check") { x.due = dayStart(now()); x.all = true; tellBoard() }; command("Tomorrow", symbol: "calendar") { x.due = dayStart(now()) + 86400; x.all = true; tellBoard() }; line(); command("Delete", symbol: "trash", red: true) { items.remove(x); tellBoard() } }
             } }.padding(12, 4) } }
-            if where != "done" { row(gap: 10) { symbol("plus-circle.fill", 22).color(c); field($new, hint: "New reminder: “Call Anna tomorrow 17:30”", bare: true, onEnter: { add() }).id("new") }.padding(20, 12).background(.card) }
+            if where != "done" { row(gap: 10) { symbol("plus-circle.fill", 22).color(c); field($new, hint: app.phone ? "New Reminder" : "New reminder: “Call Anna tomorrow 17:30”", bare: true, onEnter: { add() }).id("new") }.padding(20, 12).background(.card) }
         }
     }
     if edit != none { editSheet() }
@@ -113,7 +113,7 @@ component editSheet() {
 component dayField(d, change) {
     row(gap: 2) {
         iconButton("caret-left") { change(d.year, d.month, d.day - 1) }
-        text(when(d.time, as: "EEE d MMM"), 13).weight(500).center().width(92)
+        text(when(d.time, as: "EEE d MMM"), 13).weight(500).center().width(app.phone ? 112 : 92)
         iconButton("caret-right") { change(d.year, d.month, d.day + 1) }
     }
 }
@@ -125,10 +125,10 @@ component listSheet() {
         let ok = { if not x.name.trim().empty { if x.id.empty { x.id = uuid(); lists.add(x) } else { let i = lists.findIndex { it.id == x.id }; lists[i] = x }; where = x.id; making = none } }
         field(t(x.name), hint: "Name of the list", center: true, size: 16, onChange: { v in x.name = v }, onEnter: ok).focus()
         grid(columns: 5, gap: 9) { for c in palette { stack { circle_(c, x.color == c) }.fillWidth().onTap { x.color = c }.press(0.85) } }
-        grid(columns: 8, gap: 6) { for s in signs { stack { symbol(s, 18).color(x.symbol == s ? .accent : .text2) }.size(32).round(16).background(x.symbol == s ? .press : .field).onTap { x.symbol = s }.press(0.85) } }
+        grid(columns: app.phone ? 6 : 8, gap: 6) { for s in signs { stack { symbol(s, 18).color(x.symbol == s ? .accent : .text2) }.size(32).round(16).background(x.symbol == s ? .press : .field).onTap { x.symbol = s }.press(0.85) } }
         row { gap(); button("Cancel") { making = none }; button("Save", style: .main, action: ok) }
     }
 }
 component circle_(c, on) { stack { gap() }.size(30).round(15).background(c.color()).border(on ? .text : .clear, 2.5) }
-menu "File" { command("New Reminder", symbol: "plus", keys: "cmd+n") { win.focus("new") }; command("New List", symbol: "list-plus", keys: "cmd+shift+n") { making = List(name: "", color: palette.random()) } }
+menu "File" { command("New Reminder", symbol: "plus", keys: "cmd+n") { app.go(1); win.focus("new") }; command("New List", symbol: "list-plus", keys: "cmd+shift+n") { making = List(name: "", color: palette.random()) } }
 menu "View" { command("Show Done", on: showDone, keys: "cmd+d") { showDone = not showDone }; line(); for i, k in ["today", "planned", "all", "flag", "done"] { command(["Today", "Scheduled", "All", "Flagged", "Done"][i], keys: "cmd+" + (i + 1), on: where == k) { where = k } } }

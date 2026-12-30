@@ -7,30 +7,35 @@ use sysanim::{Anim, Gel, Scroller, Speed, Spring};
 use tongue::t;
 
 pub struct Card { pub note: Note, y: Anim, /// which one it is, from the newest; it glides from one place to the next
-    n: Anim, pub dx: Anim, there: Anim, pub gel: Gel, press: Anim, gone: bool }
+    n: Anim, pub dx: Anim, there: Anim, pub gel: Gel, press: Anim, gone: bool, /// how high it is alone, with as many lines as its words need
+    pub h: f32 }
 pub struct Notes { pub cards: Vec<Card>, pub icons: Vec<(String, String, String)>, /// where they are seen
     pub area: Rect, /// at the lower end (on the lock), or from above (in the panel)
     pub low: bool, /// 0: one on the other, 1: one below the other
     pub spread: Anim, pub scroll: Scroller, pub sp: Speed }
 impl Default for Notes { fn default() -> Self { Notes { cards: vec![], icons: vec![], area: Rect::default(), low: true, spread: Anim::at(0.0).with(Spring::new(0.44, 0.78)).eps(0.001), scroll: Scroller::default(), sp: Speed::default() } } }
-const H: f32 = 74.0; const GAP: f32 = 9.0; const SIDE: f32 = 14.0;
+const H: f32 = 92.0; const GAP: f32 = 10.0; const SIDE: f32 = 12.0; const ICON: f32 = 50.0; const TEXT: f32 = 16.0; const LINES: u16 = 3;
+/// Where the words begin, and how wide they are in a card.
+const LEFT: f32 = ICON + 28.0; const RIGHT: f32 = 16.0;
+/// So high is a card with these words.
+fn tall(n: &Note, w: f32) -> f32 { let r = (w - 2.0 * SIDE - LEFT - RIGHT).max(80.0); let t = gfx::text(&n.text, &gfx::Style::new(TEXT, 400), &gfx::Lay { width: r, align: Align::Start, lines: LINES }); (t.h + 55.0).max(H) }
 impl Notes {
     pub fn set(&mut self, v: Vec<Note>, apps: &[App]) {
         for c in &mut self.cards { if !c.gone && !v.iter().any(|n| n.id == c.note.id) { c.gone = true; c.there.set_with(0.0, Spring::new(0.26, 1.0)); } }
-        let mut out = vec![]; for n in v { match self.cards.iter().position(|c| c.note.id == n.id && !c.gone) { Some(i) => { let mut c = self.cards.remove(i); c.note = n; out.push(c); } None => { let mut there = Anim::at(0.0).with(Spring::new(0.46, 0.68)); there.set(1.0); out.push(Card { note: n, y: Anim::at(f32::NAN).with(Spring::new(0.42, 0.74)), n: Anim::at(f32::NAN).with(Spring::new(0.4, 0.82)), dx: Anim::at(0.0).with(Spring::new(0.4, 0.72)), there, gel: Gel::default(), press: Anim::at(0.0), gone: false }); } } }
+        let mut out = vec![]; for n in v { match self.cards.iter().position(|c| c.note.id == n.id && !c.gone) { Some(i) => { let mut c = self.cards.remove(i); c.note = n; out.push(c); } None => { let mut there = Anim::at(0.0).with(Spring::new(0.46, 0.68)); there.set(1.0); out.push(Card { note: n, y: Anim::at(f32::NAN).with(Spring::new(0.42, 0.74)), n: Anim::at(f32::NAN).with(Spring::new(0.4, 0.82)), dx: Anim::at(0.0).with(Spring::new(0.4, 0.72)), there, gel: Gel::default(), press: Anim::at(0.0), gone: false, h: H }); } } }
         out.append(&mut self.cards); self.cards = out; self.icons = apps.iter().map(|a| (a.id.clone(), a.name.clone(), a.icon.clone())).collect(); self.lay();
     }
-    fn lay(&mut self) { let mut k = 0.0; for c in self.cards.iter_mut().filter(|c| !c.gone) { let y = k * (H + GAP); if c.y.val().is_nan() { c.y.snap(y); c.n.snap(k); } else { c.y.set(y); c.n.set(k); } k += 1.0; } if k < 2.0 && self.low { self.spread.set(0.0); } }
+    fn lay(&mut self) { let w = if self.area.w > 0.0 { self.area.w } else { 384.0 }; let (mut k, mut y) = (0.0, 0.0); for c in self.cards.iter_mut().filter(|c| !c.gone) { c.h = tall(&c.note, w); if c.y.val().is_nan() { c.y.snap(y); c.n.snap(k); } else { c.y.set(y); c.n.set(k); } k += 1.0; y += c.h + GAP; } if k < 2.0 && self.low { self.spread.set(0.0); } }
     pub fn many(&self) -> usize { self.cards.iter().filter(|c| !c.gone).count() }
-    fn high(&self) -> f32 { (self.many() as f32 * (H + GAP) - GAP).max(0.0) }
+    fn high(&self) -> f32 { (self.cards.iter().filter(|c| !c.gone).map(|c| c.h + GAP).sum::<f32>() - GAP).max(0.0) }
     /// Where they are now: in the panel all of them below each other, on the lock in a pile at the lower end.
-    pub fn stand(&mut self, area: Rect, low: bool) { if low != self.low || self.area.h == 0.0 { self.low = low; self.spread.snap(if low { 0.0 } else { 1.0 }); self.scroll.jump(0.0); } self.area = area; }
+    pub fn stand(&mut self, area: Rect, low: bool) { if low != self.low || self.area.h == 0.0 { self.low = low; self.spread.snap(if low { 0.0 } else { 1.0 }); self.scroll.jump(0.0); } let anew = area.w != self.area.w; self.area = area; if anew { self.lay(); } }
     pub fn open(&self) -> bool { self.spread.goal() > 0.5 }
     pub fn part(&mut self, on: bool) { if on { self.scroll.jump(0.0); } else { self.scroll.to(0.0); } self.spread.set(on as u8 as f32); }
     /// Its place, and how large it is.
     fn seat(&self, i: usize, w: f32) -> (Rect, f32) {
         let c = &self.cards[i]; let a = self.area; let n = c.n.val().max(0.0); let k = self.spread.val(); let first = if self.low { (a.bottom() - self.high()).max(a.y) } else { a.y }; let list = first + c.y.val() - self.scroll.at;
-        let peek = (self.many().clamp(1, 3) - 1) as f32; let pile = a.bottom() - H - peek * 11.0 + n.min(2.0) * 11.0 + n.min(2.0) * H * 0.035; (rect(SIDE, mix(pile, list, k), w - 2.0 * SIDE, H), mix(1.0 - 0.07 * n.min(3.0), 1.0, k))
+        let front = self.cards.iter().find(|c| !c.gone).map_or(H, |c| c.h); let h = mix(front, c.h, k); let peek = (self.many().clamp(1, 3) - 1) as f32; let pile = a.bottom() - front - peek * 12.0 + n.min(2.0) * 12.0 + n.min(2.0) * front * 0.035; (rect(SIDE, mix(pile, list, k), w - 2.0 * SIDE, h), mix(1.0 - 0.07 * n.min(3.0), 1.0, k))
     }
     pub fn rect(&self, i: usize, w: f32) -> Rect { self.seat(i, w).0 }
     pub fn hit(&self, x: f32, y: f32, w: f32) -> Option<usize> { if !self.area.inset2(0.0, -12.0).has(x, y) { return None; } (0..self.cards.len()).find(|i| !self.cards[*i].gone && self.rect(*i, w).has(x, y)) }
@@ -46,11 +51,11 @@ impl Notes {
     pub fn draw(&self, c: &mut Rec, w: f32, dark: bool) {
         let a = self.area; let sp = self.spread.val().clamp(0.0, 1.0); for (i, n) in self.cards.iter().enumerate().rev() { let (r, big) = self.seat(i, w); let deep = n.n.val(); let k = n.there.val() * mix(1.0 - ramp(deep, 2.2, 3.0), 1.0, sp); if k < 0.01 || r.bottom() < a.y - 30.0 || r.y > a.bottom() + 30.0 { continue; } c.with(|c| {
             // what goes over an end of the list fades away there
-            let edge = if sp > 0.5 { ramp(r.bottom() - a.y, 6.0, H * 0.8) * ramp(a.bottom() + 6.0 - r.y, 6.0, H * 0.8) } else { 1.0 }; c.fade(k.clamp(0.0, 1.0) * edge * (1.0 - ramp(n.dx.val().abs(), w * 0.45, w * 1.0))); c.shift(n.dx.val(), 0.0); let z = big * (0.86 + 0.14 * n.there.val()) * (1.0 - 0.03 * n.press.val()) * mix(0.94, 1.0, edge); c.zoom(z, r.cx(), r.cy()); let g = n.gel.shape(r.w, r.h); let q = rect(r.x + g[0], r.y + g[1], g[2], g[3]);
-            glass(c, q, 25.0, dark); let words_in = mix(1.0 - ramp(deep, 0.1, 0.9), 1.0, ramp(sp, 0.15, 0.7)); if words_in < 0.01 { return; } c.fade(words_in); let (name, ic) = self.icons.iter().find(|a| a.0 == n.note.app).map_or(("", "app"), |a| (a.1.as_str(), a.2.as_str())); icon(c, ic, name, rect(q.x + 12.0, q.cy() - 21.0, 42.0, 42.0)); let x = q.x + 65.0; let wide = q.right() - 14.0 - x;
-            let end = word_w(&n.note.when, 12.0); word(c, &n.note.title, 14.5, 600, Align::Start, rect(x, q.y + 13.0, wide - end - 8.0, 20.0), white(1.0)); word(c, &n.note.when, 12.0, 500, Align::End, rect(q.right() - 14.0 - end - 4.0, q.y + 15.0, end + 4.0, 18.0), white(0.6)); words(c, &n.note.text, 13.5, 400, Align::Start, rect(x, q.y + 33.5, wide, 34.0), 1, white(0.86));
+            let edge = if sp > 0.5 { ramp(r.bottom() - a.y, 6.0, H * 0.7) * ramp(a.bottom() + 6.0 - r.y, 6.0, H * 0.7) } else { 1.0 }; c.fade(k.clamp(0.0, 1.0) * edge * (1.0 - ramp(n.dx.val().abs(), w * 0.45, w * 1.0))); c.shift(n.dx.val(), 0.0); let z = big * (0.86 + 0.14 * n.there.val()) * (1.0 - 0.03 * n.press.val()) * mix(0.94, 1.0, edge); c.zoom(z, r.cx(), r.cy()); let g = n.gel.shape(r.w, r.h); let q = rect(r.x + g[0], r.y + g[1], g[2], g[3]);
+            glass(c, q, 28.0, dark); let words_in = mix(1.0 - ramp(deep, 0.1, 0.9), 1.0, ramp(sp, 0.15, 0.7)); if words_in < 0.01 { return; } c.fade(words_in); let (name, ic) = self.icons.iter().find(|a| a.0 == n.note.app).map_or(("", "app"), |a| (a.1.as_str(), a.2.as_str())); let up = if q.h > 100.0 { q.y + 18.0 } else { q.cy() - ICON / 2.0 }; icon(c, ic, name, rect(q.x + 14.0, up, ICON, ICON)); let x = q.x + LEFT; let wide = q.right() - RIGHT - x;
+            let one = words_h(&n.note.text, TEXT, wide, LINES); let y = q.y + (q.h - 25.0 - one) / 2.0; let end = word_w(&n.note.when, 13.5); word(c, &n.note.title, 17.0, 650, Align::Start, rect(x, y, wide - end - 10.0, 24.0), white(1.0)); word(c, &n.note.when, 13.5, 500, Align::End, rect(q.right() - RIGHT - end - 4.0, y + 3.0, end + 4.0, 20.0), white(0.62)); words(c, &n.note.text, TEXT, 400, Align::Start, rect(x, y + 25.0, wide, 80.0), LINES, white(0.9));
         }); }
-        if self.cards.is_empty() { word(c, &t("No notifications"), 14.0, 500, Align::Center, rect(0.0, a.y + 20.0, w, 20.0), white(0.55)); }
+        if self.cards.is_empty() { word(c, &t("No notifications"), 16.5, 500, Align::Center, rect(0.0, a.y + 20.0, w, 24.0), white(0.55)); }
     }
 }
 

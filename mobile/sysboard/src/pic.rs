@@ -20,4 +20,6 @@ pub fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
 /// Pulled beyond its end: the further, the harder.
 pub fn tough(d: f32, room: f32) -> f32 { d.signum() * room * (1.0 - 1.0 / (d.abs() * 0.55 / room + 1.0)) }
 /// How wide a word is.
+/// How high words are at this width.
+pub fn words_h(s: &str, size: f32, w: f32, lines: u16) -> f32 { gfx::text(s, &Style::new(size, 400), &Lay { width: w, align: Align::Start, lines }).h }
 pub fn word_w(s: &str, size: f32) -> f32 { gfx::text(s, &Style::new(size, 500), &Lay::default()).w }

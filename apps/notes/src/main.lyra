@@ -21,7 +21,7 @@ on news(what) { if what == "notes" { load() } }
 var there = false
 on start { load(); if notes.empty { hello() }; let l = shown(); if not l.empty { at = l[0].id }; there = true }
 // (what comes from another app waits until the notes are there)
-on open(l) { for i in 0..80 { if there { break }; sleep(0.05) }; for f in l { if f == "new" { create() } else if files.exists(f) { let n = create(); n.text = files.read(f); store(n) } } }
+on open(l) { for i in 0..80 { if there { break }; sleep(0.05) }; for f in l { if f == "new" { create(); app.go(2) } else if files.exists(f) { let n = create(); n.text = files.read(f); store(n); app.go(2) } } }
 func hello() { let n = Note(id: uuid(), made: now(), time: now(), folder: "Personal", text: t("Welcome to Notes") + "\n\n" + t("Start writing. The first line becomes the title.") + "\n\n☐ " + t("Click a checkbox to mark it as done") + "\n☑ " + t("Completed item")); notes.add(n); store(n) }
 
 func title_(n) { let l = n.text.lines().find { not it.trim().empty } ?? ""; return l.empty ? t("New Note") : l.trim().slice(0, 80) }
@@ -37,7 +37,7 @@ func create() { let n = Note(id: uuid(), made: now(), time: now(), folder: where
 func remove(n) {
     if n.gone > 0 { if confirm("Permanently delete this note?", title_(n), yes: "Delete", red: true) { try files.delete("app:notes/" + n.id + ".json"); notes.remove(n) } else { return } }
     else { n.gone = now(); n.pin = false; store(n) }
-    let l = shown(); at = l.empty ? "" : l[0].id
+    let l = shown(); at = l.empty ? "" : l[0].id; app.go(1)
 }
 func change(n, s) { n.text = s; n.time = now(); let mark = n.time; sleep(0.6); if n.time == mark { store(n) } }
 func tick(n) { change(n, n.text + (n.text.empty or n.text.ends("\n") ? "" : "\n") + "☐ ") }
@@ -45,31 +45,29 @@ func share(n) { let p = files.save(title_(n).replace("/", "-") + ".txt", title: 
 
 window "Notes", width: 900, height: 580, minWidth: 640, minHeight: 360 {
     let l = shown(); let n = open_()
-    split {
+    split(list: 236, start: 1, title: where == "all" ? "All Notes" : where == "gone" ? "Recently Deleted" : where) {
         sidebar(width: 184) {
             sideItem("All Notes", symbol: "notebook", selected: where == "all", badge: str(notes.tally({ it.gone == 0 }))) { where = "all" }
             section("Folders")
             for f in folders { sideItem(t(f), symbol: symbol("folder.fill", 18).color(where == f ? .onAccent : colors[f] ?? #ffb300), selected: where == f, badge: str(notes.tally({ x in x.gone == 0 and x.folder == f }))) { where = f }.context { command("Rename…", symbol: "pencil-simple") { naming = [old: f, name: t(f)] }; command("Remove", symbol: "trash", red: true) { if confirm("Remove this folder?", "Its notes will be moved to Recently Deleted.", yes: "Remove", red: true) { for x in notes { if x.folder == f and x.gone == 0 { x.gone = now(); store(x) } }; folders.remove(f); where = "all" } } }.onDrop { id in let x = notes.find { it.id == id }; if x != none { x.folder = f; x.gone = 0; store(x) } } }
-            sideItem("New Folder", symbol: "plus") { naming = [old: "", name: ""] }
+            sideItem("New Folder", symbol: "plus", stays: true) { naming = [old: "", name: ""] }
             section("")
             sideItem("Recently Deleted", symbol: "trash", selected: where == "gone") { where = "gone" }
         }
-        row(gap: 0, align: .fill) {
             column(gap: 0, align: .fill) {
-                row(gap: 8) { search($find).fillWidth(); iconButton("note-pencil", tip: "New Note") { create() } }.height(52).padding(x: 12)
+                row(gap: 8) { search($find).fillWidth(); iconButton("note-pencil", tip: "New Note") { create(); app.go(2) } }.height(52).padding(x: 12)
                 if l.empty { nothing(find.empty ? "note" : "magnifying-glass", find.empty ? "No Notes" : "No Results", "") }
-                else { scroll { column(gap: 3, align: .fill) { for x in l {
+                else { scroll { column(gap: app.phone ? 9 : 3, align: .fill) { for x in l {
                     let on = x.id == at
                     column(gap: 2) {
                         row(gap: 5) { if x.pin { symbol("push-pin.fill", 12).color(.accent) }; label(title_(x)).lines(1).color(.text) }
                         text(when(x.time) + "  " + rest(x), 12).lines(1).color(.text2).opacity(on ? 0.85 : 1)
-                    }.padding(11, 9).fillWidth().round(8).background(on ? .press : .clear).hover().id(x.id).drag(x.id).onTap { at = x.id }.enter(.down).exit(.fade).context {
+                    }.padding(app.phone ? 15 : 11, app.phone ? 12 : 9).fillWidth().round(app.phone ? 15 : 8).background(on and not app.phone ? .press : app.phone ? .card : .clear).hover().id(x.id).drag(x.id).onTap { at = x.id }.opens().enter(.down).exit(.fade).context {
                         if x.gone > 0 { command("Put Back", symbol: "arrow-u-up-left") { x.gone = 0; store(x) } } else { command(x.pin ? "Unpin" : "Pin", symbol: "push-pin") { x.pin = not x.pin; store(x) }; submenu("Move to", symbol: "folder") { for f in folders { command(t(f), on: x.folder == f) { x.folder = f; store(x) } } }; command("Save as a file…", symbol: "export") { share(x) } }
                         line(); command("Delete", symbol: "trash", red: true) { remove(x) }
                     }
-                } }.padding(8) } }
-            }.width(236)
-            divider().width(1).fillHeight()
+                } }.padding(app.phone ? 14 : 8) } }
+            }
             if n == none { nothing("note-blank", "No note is open", "") } else {
                 column(gap: 0, align: .fill) {
                     row(gap: 8) { small(when(n.time, as: "d MMMM yyyy, HH:mm")); gap(); tools {
@@ -82,7 +80,6 @@ window "Notes", width: 900, height: 580, minWidth: 640, minHeight: 360 {
                     row { small(t("{} words", n.text.words().count) + " · " + t("{} letters", n.text.count)) ; gap(); let c = n.text.letters().tally({ it == "☐" }); let d = n.text.letters().tally({ it == "☑" }); if c + d > 0 { small("\(d) / \(c + d)"); progress(d / (c + d)).width(70) } }.height(30).padding(x: 18)
                 }.fill()
             }
-        }
     }
     if naming != none { sheet(close: { naming = none }, width: 320) {
         heading(naming.old.empty ? "New Folder" : "Rename…"); let ok = { let s = naming.name.trim(); if not s.empty and not (s in folders) { if naming.old.empty { folders.add(s) } else { let i = folders.index(naming.old); for x in notes { if x.folder == naming.old { x.folder = s; store(x) } }; folders[i] = s }; where = s }; naming = none }
@@ -90,7 +87,7 @@ window "Notes", width: 900, height: 580, minWidth: 640, minHeight: 360 {
     } }
 }
 menu "File" {
-    command("New Note", symbol: "note-pencil", keys: "cmd+n") { create() }
+    command("New Note", symbol: "note-pencil", keys: "cmd+n") { create(); app.go(2) }
     command("New Folder", symbol: "folder-plus", keys: "cmd+shift+n") { naming = [old: "", name: ""] }
     line(); command("Save as a file…", symbol: "export", keys: "cmd+s", disabled: open_() == none) { share(open_()) }
 }

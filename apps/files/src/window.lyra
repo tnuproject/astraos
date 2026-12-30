@@ -1,6 +1,25 @@
 let favs = ["": "house", Desktop: "desktop", Documents: "file-text", Downloads: "download-simple", Pictures: "image", Music: "music-notes", Movies: "film-strip"]
 
-component side(p) {
+/// A phone: its own names for the same folders, nothing of the system, and a touch opens.
+let mine = [["", "This Phone", "device-mobile", #0a84ff], ["Download", "Downloads", "download-simple", #30d158], ["DCIM", "Camera", "camera", #5e5ce6], ["Pictures", "Pictures", "image", #ff9f0a], ["Movies", "Movies", "film-strip", #ff375f], ["Music", "Music", "music-notes", #ff0084], ["Documents", "Documents", "file-text", #40c8e0]]
+component side(p) { if app.phone { sidebar {
+        search($p.find, onEnter: { if not p.find.empty { app.go(1); look(p) } })
+        section("Favorites")
+        for m in mine { let d = files.path("~") + (m[0].empty ? "" : "/" + m[0]); if m[0].empty or files.exists(d) { sideItem(m[1], symbol: tile(m[2] + ".fill", m[3], 28)) { p.back.clear(); go(p, d, false) } } }
+        section("Places")
+        for d in disks { sideItem(d.name, symbol: d.usb ? "usb" : "hard-drives") { openDisk(p, d) }.id(d.dev) }
+        sideItem("Trash", symbol: "trash") { files.make(trash); p.back.clear(); go(p, trash, false) }
+    } } else { wide(p) } }
+state picks = false        // on a phone: things are being chosen
+func touch(p, f) { if picks { if f.path in p.sel { p.sel.remove(f.path) } else { p.sel.add(f.path) }; if p.sel.empty { picks = false } } else { p.sel = [f.path]; openAll(p); if not f.dir { p.sel = [] } } }
+component lines_(p, l) { scroll { column(gap: 0, align: .fill) { for f in l { let on = f.path in p.sel and picks
+    row(gap: 13) { image(fileIcon(f)).size(42).round(6)
+        column(gap: 1) { if p.rename == f.path { field($p.name, size: 14, onEnter: { renamed(p) }).focus() } else { text(nameOf(f), 14).weight(500).lines(1) }; small(f.dir ? when(f.time) : when(f.time) + " · " + f.size.bytes()).lines(1) }.fillWidth()
+        if picks { symbol(on ? "check-circle.fill" : "circle", 21).color(on ? .accent : .text3) } else if f.dir { symbol("caret-right.bold", 12).color(.text3) }
+    }.padding(16, 8).background(on ? .press : .clear).id(f.path).opacity(held.cut and f.path in held.paths ? 0.45 : 1).onTap { touch(p, f) }.press(0.99).context { command("Select", symbol: "check-circle") { picks = true; if not (f.path in p.sel) { p.sel.add(f.path) } }; menuOf(p, f) }
+} }.padding(0, 4) } }
+component foot(p) { row(gap: 0) { iconButton("export") { board.ask("share", p.sel.copy()) }; gap(); iconButton("copy") { hold(p.sel.copy(), false); picks = false }; gap(); iconButton("scissors") { hold(p.sel.copy(), true); picks = false }; gap(); iconButton("info") { let f = files.info(p.sel[0]); if f != none { open("info", f) } }; gap(); iconButton("trash") { toTrash(p); picks = false } }.padding(22, 8).background(.card).enter(.up).exit(.down) }
+component wide(p) {
     sidebar(width: 204) {
         section("Favorites")
         sideItem("PetalDrop", symbol: "flower-lotus") { board.launch("petal") }.onDrop { f in board.launch("petal", f.lines().filter({ it.starts("/") })) }
@@ -65,16 +84,16 @@ component menuOf(p, f) {
 func nameOf(f) { return not f.dir and f.ext in ["apkg", "desktop"] ? f.name.beforeLast(".") : f.dir ? folderName(f.path) : f.name }
 component icons(p, l) {
     scroll {
-        grid(min: size + 42, gap: 6) {
+        grid(min: app.phone ? 104 : size + 42, gap: 6) {
             for f in l {
-                let on = f.path in p.sel
+                let on = f.path in p.sel and (picks or not app.phone)
                 column(gap: 4, align: .center) {
                     stack { image(fileIcon(f)).size(size).round(size * 0.1) }.padding(8)
                     if p.rename == f.path { field($p.name, center: true, size: 12.5, onEnter: { renamed(p) }).focus().width(size + 40) }
                     else { text(nameOf(f), 12.5).center().lines(2, fit: f.dir).color(.text).padding(4, 0) }
                 }.padding(2, 4).fillWidth().round(8).background(on ? .press : .clear).id(f.path).opacity(held.cut and f.path in held.paths ? 0.45 : 1).press(0.95)
                  .drag(on ? p.sel.join("\n") : f.path)
-                 .onTap { select(p, f) }.onDouble { p.sel = [f.path]; openAll(p) }.context { menuOf(p, f) }
+                 .onTap { if app.phone { touch(p, f) } else { select(p, f) } }.onDouble { p.sel = [f.path]; openAll(p) }.context { if app.phone { command("Select", symbol: "check-circle") { picks = true; if not (f.path in p.sel) { p.sel.add(f.path) } } }; menuOf(p, f) }
                  .onDrop { d in letGo(p, f, d) }
             }
         }.padding(14)
@@ -152,10 +171,14 @@ component appGrid(p) {
 
 window finder p.path == "apps:" ? t("Applications") : p.home() ? t("Home") : p.path == trash ? t("Trash") : p.path == "/" ? "astraOS" : p.path.name(), width: 940, height: 580, minWidth: 620, minHeight: 360, onClose: { places.remove(p); win.close() } { p in
     p.id = win.id
-    let l = shown(p)
-    split {
+    let l = shown(p); if app.phone and app.page > 0 { if picks { app.back("Done") { picks = false; p.sel = [] } } else if not p.back.empty { let b = p.back.last; app.back(b == files.path("~") ? "This Phone" : folderName(b)) { back(p) } } }
+    split(title: p.home() ? "This Phone" : p.path == trash ? "Trash" : folderName(p.path)) {
         side(p)
-        column(gap: 0, align: .fill) {
+        if app.phone { column(gap: 0, align: .fill) {
+            row(gap: 6) { search($p.find) { look(p) }.fillWidth(); if p.path == trash { iconButton("trash", tip: "Empty") { emptyTrash() } } else { if not held.paths.empty { iconButton("clipboard-text") { paste(p) } }; iconButton("folder-plus") { newFolder(p) } }; iconButton(view == "list" ? "squares-four" : "list-bullets") { view = view == "list" ? "icons" : "list" } }.padding(left: 16, right: 8, top: 2, bottom: 8)
+            stack { if l.empty { nothing(p.path == trash ? "trash" : p.find.empty ? "folder-open" : "magnifying-glass", p.path == trash ? "The trash is empty" : p.find.empty ? "This folder is empty" : "No Results", "") } else if view == "list" { lines_(p, l) } else { icons(p, l) } }.fill()
+            if picks and not p.sel.empty { foot(p) }
+        } } else { column(gap: 0, align: .fill) {
             row(gap: 10) {
                 tools { iconButton("caret-left", tip: "Back") { back(p) }.disabled(p.back.empty); iconButton("caret-right", tip: "Forward") { goForth(p) }.disabled(p.ahead.empty) }
                 heading(p.path == "apps:" ? "Applications" : p.home() ? "Home" : p.path == trash ? "Trash" : p.path == "/" ? "astraOS" : folderName(p.path)).lines(1)
@@ -189,7 +212,7 @@ window finder p.path == "apps:" ? t("Applications") : p.home() ? t("Home") : p.p
         }.key("cmd+c") { hold(p.sel.copy(), false) }.key("cmd+x") { hold(p.sel.copy(), true) }.key("cmd+v") { paste(p) }.key("cmd+a") { p.sel = l.map { it.path } }
          .key("cmd+backspace") { toTrash(p) }.key("delete") { toTrash(p) }.key("enter") { openAll(p) }.key("f2") { rename(p) }.key("space") { p.look = p.look == none and p.sel.count == 1 ? l.find { it.path == p.sel[0] } : none }
          .key("backspace") { up(p) }.key("cmd+up") { up(p) }.key("cmd+down") { openAll(p) }.key("cmd+[") { back(p) }.key("cmd+]") { goForth(p) }.key("cmd+i") { let f = files.info(p.sel[0] ?? p.path); if f != none { open("info", f) } }
-         .key("right") { move(p, 1) }.key("left") { move(p, -1) }.key("down") { move(p, view == "icons" ? floor((win.width - 232) / (size + 48)) : 1) }.key("up") { move(p, view == "icons" ? -floor((win.width - 232) / (size + 48)) : -1) }.key("cmd+w") { win.close() }.key("cmd+f") { win.focus("find") }.key("cmd+shift+n") { newFolder(p) }.key("escape") { p.look = none; p.rename = none }
+         .key("right") { move(p, 1) }.key("left") { move(p, -1) }.key("down") { move(p, view == "icons" ? floor((win.width - 232) / (size + 48)) : 1) }.key("up") { move(p, view == "icons" ? -floor((win.width - 232) / (size + 48)) : -1) }.key("cmd+w") { win.close() }.key("cmd+f") { win.focus("find") }.key("cmd+shift+n") { newFolder(p) }.key("escape") { p.look = none; p.rename = none } }
     }
     if p.look != none { quick(p, p.look) }
 }

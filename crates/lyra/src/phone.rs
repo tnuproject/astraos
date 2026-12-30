@@ -22,17 +22,29 @@ pub fn glass(w: f32, h: f32) -> gfx::Rect { gfx::rect(AWAY[0] + EDGE, AWAY[1] + 
 pub fn deep() -> usize { DEEP.load(std::sync::atomic::Ordering::Relaxed) }
 static DEEP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-struct Page { id: u32, title: String, view: Option<View>, gen: u32, shut: bool }
+struct Page { id: u32, title: String, view: Option<View>, gen: u32, shut: bool, at: Stand }
+/// How a page stands on the screen, as its app says it.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Stand { /// which of its own pages is seen (`split`), how many it has, and what this one is called
+    pub level: usize, pub levels: usize, pub name: String, /// something lies over it that the way back takes away (`app.back`), and what is seen then
+    pub back: bool, pub over: String, /// without the bar (`app.bare`), and out to the edges
+    pub bare: bool, pub whole: bool }
+thread_local! { static FREE: std::cell::Cell<[f32; 4]> = const { std::cell::Cell::new([0.0; 4]) }; }
+/// What of the screen lies under the clock and the line below.
+pub fn free() -> [f32; 4] { FREE.with(|f| f.get()) }
 /// Stands between an app and the desktop.
 pub struct Phone { pages: Vec<Page>, menus: Vec<Menu>, gen: u32, had: VecDeque<(u32, u32, u32)>, size: (f32, f32), /// so high a window can be on this computer
     most: f32, open: bool, /// on a computer: the phone is drawn around it
     dress: bool, lies: bool, look: Option<ToApp>, dark: bool, name: String, /// for the app, from here
     pub tell: Vec<ToApp>, /// it was moved deeper or back: for how the page comes
-    deeper: bool }
+    deeper: bool, /// said of a window that is not there yet
+    next: Option<(u32, Stand)> }
 thread_local! { static NOW: RefCell<Option<Phone>> = const { RefCell::new(None) }; }
 /// Whether this app runs as one for phones.
 pub fn on() -> bool { NOW.with(|n| n.borrow().is_some()) }
-pub fn begin(dress: bool, name: &str) { NOW.with(|n| *n.borrow_mut() = Some(Phone::new(dress, name))) }
+pub fn begin(dress: bool, name: &str) { ui::kit::for_phones(true); NOW.with(|n| *n.borrow_mut() = Some(Phone::new(dress, name))) }
+/// Which of its own pages a window shows, of how many. Said before what it shows.
+pub fn level(win: u32, at: Stand) { NOW.with(|n| if let Some(p) = n.borrow_mut().as_mut() { let was = p.room(); if let Some(p) = p.pages.iter_mut().find(|p| p.id == win) { p.at = at; } else { p.next = Some((win, at)); } if p.room() != was { p.sizes(); } }) }
 /// What the app says, for the desktop.
 pub fn out(m: ToBoard) -> Vec<ToBoard> { NOW.with(|n| match n.borrow_mut().as_mut() { Some(p) => p.out(m), None => vec![m] }) }
 /// What the desktop says, for the app; and what the desktop has to hear of it.
@@ -40,29 +52,31 @@ pub fn back(m: ToApp) -> (Vec<ToApp>, Vec<ToBoard>) { NOW.with(|n| match n.borro
 pub fn told() -> Vec<ToApp> { NOW.with(|n| n.borrow_mut().as_mut().map(|p| std::mem::take(&mut p.tell)).unwrap_or_default()) }
 
 impl Phone {
-    pub fn new(dress: bool, name: &str) -> Phone { Phone { pages: vec![], menus: vec![], gen: 0, had: VecDeque::new(), size: SCREEN, most: 9999.0, open: false, dress, lies: false, look: None, dark: true, name: name.into(), tell: vec![], deeper: true } }
+    pub fn new(dress: bool, name: &str) -> Phone { Phone { pages: vec![], menus: vec![], gen: 0, had: VecDeque::new(), size: SCREEN, most: 9999.0, open: false, dress, lies: false, look: None, dark: true, name: name.into(), tell: vec![], deeper: true, next: None } }
     fn edges(&self) -> [f32; 4] { if self.dress { if self.lies { [47.0, 0.0, 47.0, 21.0] } else { [0.0, 54.0, 0.0, 28.0] } } else { *EDGES.lock().unwrap() } }
     fn screen(&self) -> (f32, f32) { if !self.dress { self.size } else if self.lies { (SCREEN.1, SCREEN.0) } else { (SCREEN.0, SCREEN.1.min(self.most - 2.0 * EDGE - AWAY[1] - AWAY[3])) } }
     fn window(&self) -> (f32, f32) { let (w, h) = self.screen(); (w + 2.0 * EDGE + AWAY[0] + AWAY[2], h + 2.0 * EDGE + AWAY[1] + AWAY[3]) }
     /// The bar over a page: only when there is a way back or something to choose.
-    fn bar(&self) -> bool { self.pages.len() > 1 || self.menus.iter().any(|m| !m.items.is_empty()) }
+    fn bar(&self) -> bool { let top = self.pages.last().map(|p| &p.at); if top.is_some_and(|p| p.bare) { return false; } self.pages.len() > 1 || top.is_some_and(|p| p.levels > 1 || p.back) || self.menus.iter().any(|m| !m.items.is_empty()) }
     /// As large as this is a page for the app.
-    fn room(&self) -> (f32, f32) { let (w, h) = self.screen(); let e = self.edges(); (w - e[0] - e[2], h - e[1] - e[3] - if self.bar() { 46.0 } else { 0.0 }) }
+    fn room(&self) -> (f32, f32) { let (w, h) = self.screen(); let e = self.edges(); FREE.with(|f| f.set(e)); if self.pages.last().is_some_and(|p| p.at.whole) { return (w, h); } (w - e[0] - e[2], h - e[1] - e[3] - if self.bar() { 46.0 } else { 0.0 }) }
     fn sizes(&mut self) { let (w, h) = self.room(); self.tell.extend(self.pages.iter().map(|p| ToApp::Size { win: p.id, w, h })); }
 
+    /// How often one can go back.
+    fn deep(&self) -> usize { self.pages.len() + self.pages.last().map_or(0, |p| p.at.level + p.at.back as usize + p.view.as_ref().is_some_and(|v| sheet(v).is_some()) as usize) }
     fn draw(&mut self) -> Vec<ToBoard> {
-        if !self.dress { DEEP.store(self.pages.len(), std::sync::atomic::Ordering::Relaxed); }
-        let Some(p) = self.pages.last().filter(|p| p.view.is_some()) else { return vec![] }; let (id, gen, title, view) = (p.id, p.gen, p.title.clone(), p.view.clone().unwrap()); self.gen += 1; self.had.push_back((self.gen, id, gen)); if self.had.len() > 48 { self.had.pop_front(); }
+        if !self.dress { DEEP.store(self.deep(), std::sync::atomic::Ordering::Relaxed); }
+        let Some(p) = self.pages.last().filter(|p| p.view.is_some()) else { return vec![] }; let (id, gen, title, view, level, levels, name) = (p.id, p.gen, p.title.clone(), p.view.clone().unwrap(), p.at.level, p.at.levels, p.at.name.clone()); let (over, whole) = (p.at.back.then(|| p.at.over.clone()), p.at.whole); self.gen += 1; self.had.push_back((self.gen, id, gen)); if self.had.len() > 48 { self.had.pop_front(); }
         // (the ground of the page goes on under the clock)
         let ground = view.m.bg.clone().unwrap_or(Tone::Window.into()); let e = self.edges(); let mut c = ui::column().align(Side::Fill).fill();
         if self.bar() {
-            let many = self.pages.len() > 1; let mut r = ui::row().gap(4.0).fill_w().h(46.0).pad2(10.0, 0.0).key("bar").add_if(many, || ui::row().gap(5.0).hug().h(40.0).pad4(4.0, 0.0, 12.0, 0.0).press(0.94).tap(BACK).key("back").add(ui::symbol("caret-left.bold", 19.0).col(Tone::Accent)).add(ui::text(tongue::t("Back"), 16.5).lines(1).col(Tone::Accent))).add(ui::gap());
+            let pages = self.pages.len() > 1; let many = pages || level > 0 || over.is_some(); let above = if level > 1 && !name.is_empty() { name.clone() } else { title.clone() }; let above = over.clone().filter(|o| !o.is_empty()).unwrap_or(above); let back = if (level > 0 || over.as_ref().is_some_and(|o| !o.is_empty())) && above.chars().count() < 14 { above } else { tongue::t("Back") }; let mut r = ui::row().gap(4.0).fill_w().h(46.0).pad2(10.0, 0.0).key("bar").add_if(many, || ui::row().gap(5.0).hug().h(40.0).pad4(4.0, 0.0, 12.0, 0.0).press(0.94).tap(BACK).key("back").add(ui::symbol("caret-left.bold", 19.0).col(Tone::Accent)).add(ui::text(back, 16.5).lines(1).col(Tone::Accent))).add(ui::gap());
             let mut l: Vec<ui::Item> = vec![]; for m in &self.menus { let k: Vec<ui::Item> = m.items.iter().map(for_menu).collect(); if k.is_empty() { continue; } if self.menus.len() == 1 { l = k; } else { l.push(ui::Item { title: tongue::t(&m.title), kids: k, ..Default::default() }); } }
-            if !l.is_empty() { r = r.add(ui::pile().size(34.0, 34.0).round(17.0).bg(Tone::Field).press(0.92).menu(l).key("more").add(ui::symbol("dots-three.bold", 19.0).col(Tone::Accent))); }
-            c = c.add(ui::pile().fill_w().h(46.0).add(ui::row().fill().pad2(90.0, 0.0).add(ui::gap()).add_if(many, || ui::text(&title, 16.5).weight(600).lines(1).col(Tone::Text)).add(ui::gap())).add(r));
+            if !l.is_empty() { r = r.add(ui::pile().size(34.0, 34.0).round(17.0).bg(Tone::Field).press(0.92).menu(l).key("more").add(ui::symbol("dots-three.bold", 20.0).col(Tone::Text))); }
+            c = c.add(ui::pile().fill_w().h(46.0).add_if(!many && levels > 1, || ui::row().fill().pad4(18.0, 0.0, 60.0, 0.0).key("name").add(ui::text(&title, 28.0).weight(700).fits().col(Tone::Text))).add(ui::row().fill().pad2(90.0, 0.0).add(ui::gap()).add_if(pages && level == 0 || level == 1 && !name.is_empty(), || ui::text(if level == 1 { &name } else { &title }, 16.5).weight(600).lines(1).col(Tone::Text)).add(ui::gap())).add(r));
         }
         let t = if self.pages.len() > 1 || !self.deeper { if self.deeper { Trans::Right } else { Trans::Left } } else { Trans::Fade }; c = c.add(ui::pile().fill().key(("page", id)).enter(t).add(view));
-        let v = ui::pile().fill().bg(ground).add(ui::pile().fill().pad4(e[0], e[1], e[2], e[3]).add(c)); vec![ToBoard::Show { win: ONE, view: if self.dress { self.dressed(v) } else { v }, gen: self.gen }]
+        let v = ui::pile().fill().bg(ground).add(ui::pile().fill().pad4(if whole { 0.0 } else { e[0] }, if whole { 0.0 } else { e[1] }, if whole { 0.0 } else { e[2] }, if whole { 0.0 } else { e[3] }).add(c)); vec![ToBoard::Show { win: ONE, view: if self.dress { self.dressed(v) } else { v }, gen: self.gen }]
     }
     /// The phone around the screen, and beside it what one does with a phone.
     fn dressed(&self, v: View) -> View {
@@ -77,7 +91,7 @@ impl Phone {
     pub fn out(&mut self, m: ToBoard) -> Vec<ToBoard> {
         let top = self.pages.last().map(|p| p.id); match m {
             ToBoard::Open { win, spec } => {
-                self.deeper = true; self.pages.push(Page { id: win, title: spec.title.clone(), view: None, gen: 0, shut: false }); self.sizes(); if std::mem::replace(&mut self.open, true) { return vec![]; } let (w, h) = self.window();
+                self.deeper = true; let at = self.next.take().filter(|n| n.0 == win).map(|n| n.1).unwrap_or_default(); self.pages.push(Page { id: win, title: spec.title.clone(), view: None, gen: 0, shut: false, at }); self.sizes(); if std::mem::replace(&mut self.open, true) { return vec![]; } let (w, h) = self.window();
                 vec![ToBoard::Open { win: ONE, spec: Spec { title: self.name.clone(), w, h, min_w: w, min_h: 480.0, fixed: true, bare: true, remember: true, key: "phone".into() } }]
             }
             ToBoard::Show { win, view, gen } => { let Some(p) = self.pages.iter_mut().find(|p| p.id == win) else { return vec![] }; p.view = Some(view); p.gen = gen; if top == Some(win) { self.draw() } else { vec![] } }
@@ -91,9 +105,12 @@ impl Phone {
         }
     }
     pub fn back(&mut self, m: ToApp) -> (Vec<ToApp>, Vec<ToBoard>) {
-        let top = self.pages.last().map(|p| p.id); let away = |p: &mut Vec<Page>| p.last_mut().map(|p| { p.shut = true; ToApp::Closing { win: p.id } }).into_iter().collect::<Vec<_>>();
+        let top = self.pages.last().map(|p| p.id); let away = |p: &mut Vec<Page>| p.last_mut().map(|p| {
+            // (what lies over the page goes first, then its own pages, then the page)
+            if let Some(act) = p.view.as_ref().and_then(sheet) { return ToApp::Event { win: p.id, ev: ui::Event { act, val: ui::Val::None }, gen: p.gen, mods: 0 }; } if p.at.level == 0 && !p.at.back { p.shut = true; } ToApp::Closing { win: p.id }
+        }).into_iter().collect::<Vec<_>>();
         match m {
-            ToApp::Event { ev, .. } if ev.act == BACK => if self.pages.len() > 1 { (away(&mut self.pages), vec![]) } else { (vec![], vec![]) },
+            ToApp::Event { ev, .. } if ev.act == BACK => if self.deep() > 1 { (away(&mut self.pages), vec![]) } else { (vec![], vec![]) },
             ToApp::Event { ev, .. } if ev.act == LEAVE => (vec![ToApp::Quit], vec![]),
             ToApp::Event { ev, .. } if ev.act == LIGHT => { self.dark = !self.dark; let l = self.look.clone().map(|l| if let ToApp::Look { accent, lang, h24, us, .. } = l { ToApp::Look { dark: self.dark, accent, lang, h24, us } } else { l }); let d = self.draw(); (l.into_iter().collect(), d) }
             ToApp::Event { ev, .. } if ev.act == TURN => { self.lies = !self.lies; let (w, h) = self.window(); let (sw, sh) = self.room(); let l = self.pages.iter().map(|p| ToApp::Size { win: p.id, w: sw, h: sh }).collect(); let mut o = vec![ToBoard::Resize { win: ONE, w, h }]; o.extend(self.draw()); (l, o) }
@@ -110,6 +127,8 @@ impl Phone {
         }
     }
 }
+/// What closes the sheet that lies on a page.
+fn sheet(v: &View) -> Option<u32> { let k = View::new(ui::Kind::Gap).key("sheet").m.key; if v.m.key == k { if let Some(e) = v.m.keys.iter().find(|k| k.0 == "escape") { return Some(e.1); } } if !matches!(v.kind, ui::Kind::Pile) { return None; } v.kids.iter().rev().find_map(sheet) }
 /// At this place of a pile that is so large, with its own size.
 fn put(v: View, (x, y): (f32, f32), (w, h): (f32, f32), (pw, ph): (f32, f32)) -> View { let k = |x: f32, room: f32| if room.abs() < 0.5 { 0.0 } else { x / room }; v.size(w, h).at(k(x, pw - w), k(y, ph - h)) }
 fn for_menu(i: &ui::Item) -> ui::Item { let mut i = i.clone(); if i.act != 0 { i.act |= MENU; } i.title = tongue::t(&i.title); i.kids = i.kids.iter().map(for_menu).collect(); i }

@@ -26,24 +26,24 @@ func same(a, b) { let x = date(a); let y = date(b); return x.day == y.day and x.
 
 window "Calendar", width: 1000, height: 660, minWidth: 680, minHeight: 460 {
     let d = date(at)
-    split {
+    split(start: 1, title: (look.view == "year" ? str(d.year) : look.view == "day" ? when(at, as: "d MMMM").trim() : monthName(d.month).cap() + " " + d.year)) {
         sidebar(width: 216) {
-            mini(at)
+            if not app.phone { mini(at) }
             section("Calendars")
-            for c in calendars { row(gap: 9) { check(c.on) { on in c.on = on }; label(t(c.name)).fillWidth().lines(1); circle_(c.color, 9) }.padding(8, 5).round(7).hover().context { command("Remove", symbol: "trash", red: true) { if calendars.count > 1 and confirm("Remove this calendar?", "All its events will also be deleted.", yes: "Remove", red: true) { events = events.filter { e in e.cal != c.id }; calendars.remove(c); store() } } } }
-            sideItem("New Calendar", symbol: "plus") { calendars.add([id: uuid(), name: t("Calendar") + " " + str(calendars.count + 1), color: ["#30d158", "#ff9f0a", "#bf5af2", "#40c8e0"][calendars.count % 4], on: true]) }
+            for c in calendars { row(gap: 9) { check(c.on) { on in c.on = on }; label(t(c.name)).fillWidth().lines(1); circle_(c.color, 9) }.padding(app.phone ? 14 : 8, app.phone ? 9 : 5).round(7).hover().context { command("Remove", symbol: "trash", red: true) { if calendars.count > 1 and confirm("Remove this calendar?", "All its events will also be deleted.", yes: "Remove", red: true) { events = events.filter { e in e.cal != c.id }; calendars.remove(c); store() } } } }
+            sideItem("New Calendar", stays: true, symbol: "plus") { calendars.add([id: uuid(), name: t("Calendar") + " " + str(calendars.count + 1), color: ["#30d158", "#ff9f0a", "#bf5af2", "#40c8e0"][calendars.count % 4], on: true]) }
             gap()
             section("Coming up")
-            for x in soon(4) { row(gap: 9, align: .center) { rect_(x.e.color()); column(gap: 0) { label(x.e.title).lines(1); small(same(x.t, now()) ? t("Today") + (x.e.all ? "" : ", " + x.e.hour()) : when(x.t, as: "EEE d MMM") + (x.e.all ? "" : ", " + x.e.hour())) }.fillWidth() }.padding(8, 5).round(7).hover().onTap { show(x.t, "day") } }
+            for x in soon(4) { row(gap: 9, align: .center) { rect_(x.e.color()); column(gap: 0) { label(x.e.title).lines(1); small(same(x.t, now()) ? t("Today") + (x.e.all ? "" : ", " + x.e.hour()) : when(x.t, as: "EEE d MMM") + (x.e.all ? "" : ", " + x.e.hour())) }.fillWidth() }.padding(app.phone ? 14 : 8, app.phone ? 8 : 5).round(app.phone ? 14 : 7).background(app.phone ? .card : .clear).hover().onTap { show(x.t, "day") }.opens() }
         }
         column(gap: 0, align: .fill) {
-            row(gap: 8) {
+            if app.phone { row(gap: 8) { segment([day: "Day", month: "Month", year: "Year"], look.view == "week" ? "day" : look.view) { v in look.view = v }.fillWidth(); tools { iconButton("caret-left") { go(-1) }; iconButton("circle") { show(now()) }; iconButton("caret-right") { go(1) } }; iconButton("plus") { draft = blank(at) } }.height(48).padding(left: 16, right: 8) } else { row(gap: 8) {
                 row(gap: 6) { title(look.view == "year" ? str(d.year) : look.view == "day" ? when(at, as: "d MMMM").trim() : monthName(d.month).cap()).lines(1, fit: true); if look.view != "year" { title(str(d.year)).weight(300).color(.text2) } }.id(when(at, as: look.view == "day" ? "d M y" : "M y")).enter(.fade)
                 gap()
                 segment([day: "Day", week: "Week", month: "Month", year: "Year"], $look.view).maxWidth(300)
                 tools { iconButton("caret-left", tip: "Back") { go(-1) }; button("Today", style: .plain) { show(now()) }; iconButton("caret-right", tip: "Forward") { go(1) } }
                 iconButton("plus", tip: "New Event") { draft = blank(at) }
-            }.height(52).padding(left: 20, right: 14)
+            }.height(52).padding(left: 20, right: 14) }
             stack { match_page(d) }.clip().fill()
         }
     }
@@ -51,9 +51,9 @@ window "Calendar", width: 1000, height: 660, minWidth: 680, minHeight: 460 {
 }
 component match_page(d) {
     match look.view {
-        "month" { month(d.year, d.month).id("m\(d.year)-\(d.month)").enter(way).exit(way == .left ? .right : .left) }
+        "month" { (app.phone ? small_(d.year, d.month) : month(d.year, d.month)).id("m\(d.year)-\(d.month)").enter(way).exit(way == .left ? .right : .left) }
         "year" { year(d.year).id("y\(d.year)").enter(.grow).exit(.fade) }
-        else { let a = look.view == "day" ? dayPlus(at, 0) : weekStart(at); hours(a, look.view == "day" ? 1 : 7).id("h\(look.view)\(a)").enter(way).exit(way == .left ? .right : .left) }
+        else { let one = look.view == "day" or app.phone; let a = one ? dayPlus(at, 0) : weekStart(at); hours(a, one ? 1 : 7).id("h\(look.view)\(a)").enter(way).exit(way == .left ? .right : .left) }
     }
 }
 component circle_(c, z) { stack { gap() }.size(z, z).round(z / 2).background(c.color()) }
@@ -71,6 +71,26 @@ component mini(t) {
     }.padding(bottom: 4)
 }
 
+/// The month on a phone: a point for each day on which something is, and below it what is on the day that was touched.
+component small_(y, m) {
+    let a = weekStart(time(y, m, 1)); let l = on(at)
+    column(gap: 0, align: .fill) {
+        row(gap: 0) { for n in weekNames() { text(n.slice(0, 1).upper(), 11).weight(600).color(.text3).center().fillWidth() } }.padding(x: 10).height(26)
+        for w in 0..6 { row(gap: 0) { for k in 0..7 {
+            let x = dayPlus(a, w * 7 + k); let e = date(x); let has = on(x); let today = same(x, now()); let here = same(x, at)
+            column(gap: 2, align: .center) {
+                stack { text(str(e.day), 16).center().weight(today or here ? 600 : 400).color(today ? .onAccent : here ? .window : e.month != m ? .text3 : .text) }.size(37, 37).round(18.5).background(today ? .accent : here ? .text : .clear)
+                row(gap: 3) { for i in has.slice(0, 3) { circle_(i.colour(), 5) } }.height(6)
+            }.fillWidth().height(50).onTap { at = x; if e.month != m { show(x) } }.press(0.88)
+        } }.padding(x: 10) }
+        divider()
+        scroll { column(gap: 9, align: .fill) {
+            small(when(at, as: "EEEE d MMMM").cap()).padding(left: 4, bottom: 2)
+            if l.empty { column(align: .center) { text("No events", 14).color(.text3) }.padding(18).fillWidth() }
+            for i in l { row(gap: 12) { stack { gap() }.size(4, 36).round(2).background(i.color()); column(gap: 1) { text(i.title.empty ? t("New Event") : i.title, 14).weight(600).lines(1); small(i.all ? t("All day") + (i.place.empty ? "" : " · " + i.place) : i.hour() + " – " + i.end() + (i.place.empty ? "" : " · " + i.place)).lines(1) }.fillWidth() }.padding(13, 10).round(15).background(.card).id(i.id).onTap { draft = i.copy() }.press(0.97).context { eventMenu(i) } }
+        }.padding(16, 12) }.fill()
+    }.fill()
+}
 component month(y, m) {
     let a = weekStart(time(y, m, 1)); let room = floor((win.height - 58 - 24) / 6); let fit = max(1, floor((room - 32) / 19))
     column(gap: 0, align: .fill) {
@@ -96,8 +116,9 @@ component chip(e, x) {
 func eventMenu(e) { return [command("Edit…", symbol: "pencil-simple") { draft = e.copy() }, command("Duplicate", symbol: "copy") { let n = e.copy(); n.id = uuid(); events.add(n); store() }, line(), command("Delete", symbol: "trash", red: true) { drop(e) }] }
 
 /// Hours down, days across.
+func across() { return app.phone ? win.width : win.width - 217 }
 component hours(a, n) {
-    let left = 52; let w = (win.width - 217 - left - 8) / n; let h = 46; let whole = (0..n).map({ i in on(dayPlus(a, i)).filter({ it.all }) }); let most = max(whole.map({ it.count }))
+    let left = 52; let w = (across() - left - 8) / n; let h = 46; let whole = (0..n).map({ i in on(dayPlus(a, i)).filter({ it.all }) }); let most = max(whole.map({ it.count }))
     column(gap: 0, align: .fill) {
         row(gap: 0, align: .start) {
             gap(left)
@@ -110,8 +131,8 @@ component hours(a, n) {
         scroll(to: "here") {
             stack {
                 stack { gap() }.at(0, 0).offset(0, max(0, min(16, (on(at).filter({ not it.all }).map({ it.h }) + [same(at, now()) ? date(now()).hour : 9]).min()) - 1) * h).frame(2, 360).id("here")
-                canvas(win.width - 217, 24 * h + 8) {
-                    for i in 0..24 { line([[left - 4, i * h + 8], [win.width - 217, i * h + 8]], 1, .line); if i > 0 { write(clock_(i, 0).replace(":00 ", " "), left - 10, i * h + 8 - 8, 10.5, align: .end, color: .text3) } }
+                canvas(across(), 24 * h + 8) {
+                    for i in 0..24 { line([[left - 4, i * h + 8], [across(), i * h + 8]], 1, .line); if i > 0 { write(clock_(i, 0).replace(":00 ", " "), left - 10, i * h + 8 - 8, 10.5, align: .end, color: .text3) } }
                     for i in 1..n { line([[left + i * w, 0], [left + i * w, 24 * h + 8]], 1, .line) }
                 }
                 for i in 0..n { let x = dayPlus(a, i)
@@ -129,15 +150,15 @@ component hours(a, n) {
     }.fill()
 }
 component year(y) {
-    scroll { grid(min: 190, gap: 22) { for m in 1..=12 {
+    scroll { grid(min: app.phone ? 150 : 190, gap: app.phone ? 12 : 22) { for m in 1..=12 {
         let a = weekStart(time(y, m, 1))
         column(gap: 4, align: .fill) {
             text(monthName(m).cap(), 16).weight(600).color(date(now()).month == m and date(now()).year == y ? .accent : .text)
             for w in 0..6 { row(gap: 0) { for k in 0..7 { let x = dayPlus(a, w * 7 + k); let e = date(x); let today = same(x, now()); if e.month != m { gap().height(20) } else {
                 stack { stack { gap() }.size(20, 20).round(10).background(today ? .accent : on(x).empty ? .clear : .press); text(str(e.day), 10.5).center().weight(today ? 600 : 400).color(today ? .onAccent : .text) }.height(20).fillWidth().onTap { show(x, "day") }.press(0.8)
             } } } }
-        }.padding(10).round(10).hover().onDouble { show(time(y, m, 1), "month") }
-    } }.padding(22) }.fill()
+        }.padding(app.phone ? 4 : 10).round(10).hover().onTap { if app.phone { show(time(y, m, 1), "month") } }.onDouble { show(time(y, m, 1), "month") }
+    } }.padding(app.phone ? 14 : 22) }.fill()
 }
 menu "File" { command("New Event", symbol: "plus", keys: "cmd+n") { draft = blank(at) }; line(); command("Import…", symbol: "download-simple") { let f = files.pick(kinds: ["ics"]); if f != none { read(f) } }; command("Export…", symbol: "export") { let f = files.save(t("Calendar") + ".ics"); if f != none { write_(f) } } }
 menu "View" {
