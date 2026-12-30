@@ -102,7 +102,8 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
 
     // ---- storage
     private fun store(): Leaf { val l = Leaf("Storage"); val st = sh.getSystemService(StorageStatsManager::class.java); val u = StorageManager.UUID_DEFAULT; val all = st.getTotalBytes(u); val free = st.getFreeBytes(u); val x = st.queryExternalStatsForUser(u, me); val a = st.queryStatsForUser(u, me); val media = x.imageBytes + x.videoBytes + x.audioBytes; val apps = a.appBytes + a.dataBytes; val other = (all - free - apps - media).coerceAtLeast(0)
-        fun part(b: Long, c: Int, n: String) = JSONArray(listOf(b.toDouble() / all, c, n, size(b))); l.group { line("bar", "", size(all), "raw" to true, "parts" to JSONArray(listOf(part(apps, 0x2f8bf0, "Apps"), part(media, 0x7f63e8, "Photos and media"), part(other, 0x8a8a94, "astraOS and the rest"), part(free, 0, "Free")))) }
+        fun part(b: Long, c: Int, n: String) = JSONArray(listOf(b.toDouble() / all, c, n, size(b)))
+        l.group { line("bar", "", size(all), "raw" to true, "parts" to JSONArray(listOf(part(apps, 0x2f8bf0, "Apps"), part(media, 0x7f63e8, "Photos and media"), part(other, 0x8a8a94, "astraOS and the rest"), part(free, 0, "Free")))) }
         for (o in all()) stats(o.pack)?.let { sizes[o.pack] = it.appBytes + it.dataBytes }; l.group("The largest apps") { for (o in all().sortedByDescending { sizes[it.pack] ?: 0 }.take(12)) app("go", "app ${o.pack}", o, "now" to sizes[o.pack]?.let(::size)) }; return l }
 
     // ---- what apps may see
