@@ -6,12 +6,12 @@ on:
   push: { branches: [mobile], paths: ["mobile/oneos/**", ".github/workflows/oneos.yml"] }
   workflow_dispatch:
 concurrency: { group: "oneos-${{ github.ref }}", cancel-in-progress: true }
-permissions: { contents: read, actions: read }
+permissions: { contents: read, actions: read, packages: read }
 jobs:
   oneos:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    env: { GH_TOKEN: "${{ github.token }}" }
+    env: { GH_TOKEN: "${{ github.token }}", GH_PACKAGES_USER: "${{ github.actor }}", GH_PACKAGES_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -39,6 +39,7 @@ jobs:
         shell: bash
         working-directory: ${{ runner.temp }}/oneos
       - name: the part of OneOS that runs in the other system
+        # (one library of its lies on GitHub's own shelf, which wants a name even for what everybody may have: this run's own, that can only read)
         run: sh scripts/build-guest-manager.sh debug
         working-directory: ${{ runner.temp }}/oneos
       - run: python3 -I mobile/oneos/port.py sets "$RUNNER_TEMP/oneos" out/system.img "out/astraOS-mobile-$V.img.gz" out/rom.json oem "$RUNNER_TEMP/oneos/out/overlays_astraos"; rm out/system.img
