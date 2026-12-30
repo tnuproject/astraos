@@ -9,6 +9,8 @@ on start { app.stay(); spawn { zones = (try board.ask("zones")) ?? []; offsets()
 on open(l) { for f in l {
     if f.starts("ring:") { goOff(f.after(":")) }
     else if f.starts("timer:") { page = "timer"; startTimer(f.after(":").number() ?? 60, ""); open("main") }
+    else if f == "timers" { page = "timer" } else if f == "alarms" { page = "alarms" }
+    else if f.starts("set:") { let h = f.after(":").split(":"); page = "alarms"; newAlarm(h[0].number() ?? 7, h[1].number() ?? 0); draft.name = h.slice(2).join(":"); keep() }
     else if f.starts("alarm:") { page = "alarms"; open("main"); let h = f.after(":").split(":"); newAlarm(h[0].number() ?? 7, h[1].number() ?? 0) }
 } }
 on reopen { open("main") }

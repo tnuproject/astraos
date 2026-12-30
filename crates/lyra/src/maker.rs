@@ -51,14 +51,14 @@ pub mod versions {
 
 /// One signed file from a folder. The faults, if there are any, in place of it.
 pub fn pack(dir: &Path, key: &Path, to: &Path) -> Result<(), String> { pack_for(dir, key, to, None) }
-/// An app of the system itself has the version of that system, and runs on no older one.
+/// An app of the system itself has the version of that system, and runs on no older one. On phones its name begins with it.astraos.
 pub fn pack_for(dir: &Path, key: &Path, to: &Path, system: Option<&str>) -> Result<(), String> {
     let (f, mut m) = crate::run::Files::open(dir)?; if let Some(s) = system { m.version = s.into(); m.system = s.into(); } m.system = apkg::level(&m.system); if m.id.is_empty() || m.name.is_empty() || m.version.is_empty() { return Err("app.json needs id, name and version".into()); }
     if !matches!(m.device.as_str(), "" | "computer" | apkg::PHONE) { return Err("device is \"phone\", \"computer\" or nothing".into()); }
     let made = m.phone() && f.read(apkg::ANDROID).is_some(); let v = if m.run.is_empty() && !made { crate::run::check(&f.code()) } else { vec![] }; if !v.is_empty() { return Err(v.iter().map(|f| format!("{}:{}:{}: {}", f.file, f.line, f.col, f.what)).collect::<Vec<_>>().join("\n")); }
     let mut files: Vec<(String, Vec<u8>)> = f.names().into_iter().filter(|n| n != "app.json").filter_map(|n| { let b = f.read(&n)?; Some((n, b)) }).collect(); if let Some(d) = key.parent() { let _ = std::fs::create_dir_all(d); } let k = apkg::key(key).map_err(|e| format!("{}: {e}", key.display()))?;
     // (an app for phones is one of Android: the code goes into a copy of the player, and outside it stays what the Market shows)
-    if m.phone() && !made { let a = apk::make(&player()?, &apk::App { id: m.id.clone(), name: m.name.clone(), version: m.version.clone(), allow: m.allow.clone(), opens: m.opens.clone(), icon: picture(&f, &m.icon), files: files.iter().cloned().chain([("app.json".to_string(), serde_json::to_vec(&m).map_err(|e| e.to_string())?)]).collect() }, &k.to_bytes())?; files.retain(|(n, _)| !n.starts_with("src/") && !n.starts_with("lang/")); files.push((apkg::ANDROID.into(), a)); }
+    if m.phone() && !made { let a = apk::make(&player()?, &apk::App { id: if system.is_some() && !m.id.contains('.') { format!("it.astraos.{}", m.id) } else { m.id.clone() }, name: m.name.clone(), version: m.version.clone(), allow: m.allow.clone(), opens: m.opens.clone(), icon: picture(&f, &m.icon), files: files.iter().cloned().chain([("app.json".to_string(), serde_json::to_vec(&m).map_err(|e| e.to_string())?)]).collect() }, &k.to_bytes())?; files.retain(|(n, _)| !n.starts_with("src/") && !n.starts_with("lang/")); files.push((apkg::ANDROID.into(), a)); }
     if let Some(d) = to.parent() { let _ = std::fs::create_dir_all(d); } apkg::pack(&m, &files, &k, to).map_err(|e| e.to_string())
 }
 /// The player for phones (`mobile/android/player`): it comes with Astra Code, or lies where somebody has put it.

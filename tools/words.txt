@@ -1127,3 +1127,138 @@ This Phone
 Write a note here.
 This is only on a phone
 The phone does not answer
+No Photos
+Retake
+Use Photo
+Use Video
+File chooser for other apps.
+to full
+Fast charging
+App Gallery
+Your phone and your computer, together.
+Calls and notifications on your computer, quick file transfers, and the same contacts and photos on both.
+No computer connected
+Turn on your astraOS computer and sign in with the same astraID.
+Waiting for {}…
+Waiting for {} to accept. Code: {}
+Sent to {}
+Stopped
+The other device disconnected
+The file could not be verified and was deleted
+Open PetalDrop on another device on the same network, or visit {} in its browser.
+Visible to nearby devices
+Devices on the same network can see this phone. Your own devices always can.
+Contacts synced from your account are removed from this phone. They stay in your account.
+{} wants to share with you
+Check that the other device shows the same code.
+Tap a device to send files or text.
+Choose a device.
+Active
+Not active
+Confirm sign out
+Search the web
+No notifications
+Sign in with astraID
+astraID, cloud and Market
+Keep the phone on. You can continue using it.
+Your phone is up to date
+Updates powered by Raynet
+Your files stay as they are. The phone restarts.
+No drivers were laid down for this phone.
+Not playing
+Torch
+It can ask to use
+Try again in {} minutes
+Try again in {} seconds
+No open apps
+Swipe up to open
+Touch the sensor or enter the code
+Enter the code
+Incorrect passcode. Try again.
+This passcode is easy to guess.
+The passcodes are not the same. Try again.
+For calls, messages and the internet on the move.
+The PIN is not right. Attempts left: {}
+Enter the PIN of your SIM card.
+Unlock
+This SIM card is locked
+Your operator can help you unlock it. The phone works without it too.
+Insert one now or later, whenever you like.
+Choose a Wi-Fi network
+Your phone is already connected.
+Your phone needs the internet to be set up.
+One account for your contacts, notes, photos and settings on all your devices. Everything is encrypted before it leaves this phone: only you can read it.
+Your phone is activated as soon as you sign in.
+Registering your phone with the activation server.
+Your phone is activated
+This phone cannot be activated
+You can use the phone, but not the Market, astraID and the other astra Services.
+Your phone will be activated automatically as soon as possible. Until then, astra services are unavailable.
+astraOS is activated once per phone.
+Enter your passcode
+It protects your phone and everything on it.
+Your fingerprint was added.
+It did not work. Try again.
+Lift your finger and touch again.
+Touch the sensor with your finger.
+Your fingerprint
+Unlock the phone with a touch.
+Use my location
+Your location
+It shows the weather where you are. Every app has to ask you before it may know.
+Good to know
+Welcome
+This phone was refused
+Use 6 digits
+Use 4 digits
+Enter the passcode again
+Create a passcode
+free of {}
+New recording
+Nothing written yet
+New note
+Planet
+Books
+Maps
+Translate
+Social
+Photos & Music
+This app is for computers with astraOS.
+The app could not be installed.
+Control the computer
+Read, dismiss and answer them on the computer.
+See who is calling, answer or decline from the computer.
+The same contacts on phone and computer.
+Your photos and videos appear in Photos on the computer. They are not stored on our servers.
+Phone screen
+View this screen in a window. The phone asks every time.
+Hear on the computer what this phone plays. The microphone is not used.
+Remote control
+Use the computer’s mouse and keyboard on this screen.
+On your computer
+Manage your astraID
+Suggestions
+Your photos
+Your contacts
+Your calendar
+Phone calls
+Nearby devices
+Fingerprint and passcode
+An unusual number of accounts was created on this phone.
+Several suspended accounts were used on this phone.
+Too many incorrect passwords were entered on this phone.
+Too many phones were activated from this network today. Try again tomorrow.
+The server did not accept this phone.
+Swipe up from the bottom edge.
+Swipe up from the bottom edge and hold.
+Swipe in from the left or right edge.
+Swipe down from the top right corner.
+Swipe down from the top left corner.
+Swipe down in the middle of the home screen.
+Hold the power button for 3 seconds.
+Buys
+Ads
+Tracking
+Save to Files
+Open with
+Another app

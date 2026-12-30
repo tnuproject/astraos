@@ -13,7 +13,11 @@ android {
     lint { checkReleaseBuilds = false; abortOnError = false }
     dependenciesInfo { includeInApk = false; includeInBundle = false }
     packaging { resources.excludes += listOf("META-INF/**", "kotlin/**", "**/*.kotlin_builtins", "DebugProbesKt.bin") }
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("astra"))
+    // whole: with everything that an app needs, for any phone. thin: for the apps that come with astraOS, which has the engine, the
+    // letters and the symbols once for all of them (mobile/rom/build.py)
+    flavorDimensions += "kind"; productFlavors { create("whole") { dimension = "kind" }; create("thin") { dimension = "kind" } }
+    sourceSets["main"].jniLibs.setSrcDirs(emptyList<String>())
+    sourceSets["whole"].jniLibs.setSrcDirs(listOf("src/main/jniLibs")); sourceSets["whole"].assets.srcDir(layout.buildDirectory.dir("astra"))
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 

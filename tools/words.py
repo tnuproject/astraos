@@ -12,7 +12,7 @@ and cannot be found in the code is in tools/words.txt.
 """
 import glob, json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); # marks of file formats and words that are looked for in letters: the same everywhere
-SAME = {"HDR", "toggle-maximize", "none", "menu", "Astra", "astra", "Inter 10", "JetBrains Mono 10", "grayscale", "rgb", "Astra-dark", "QUOTED-PRINTABLE", "WORK", "CELL", "MOBILE", "END:VCARD", "Path=", "in allegato", "ti allego", "vi allego", "pièce jointe", "im anhang", "em anexo", '<incomingServer type="imap"', "LicenseRef-proprietary", "Name=", "h:mm a", "XXXX XXXX XXXX XXXX …", "SHELL", "ASTRA Bubble Motion", "MM-dd"}
+SAME = {"HDR", "EGL does not start", "toggle-maximize", "none", "menu", "Astra", "astra", "Inter 10", "JetBrains Mono 10", "grayscale", "rgb", "Astra-dark", "QUOTED-PRINTABLE", "WORK", "CELL", "MOBILE", "END:VCARD", "Path=", "in allegato", "ti allego", "vi allego", "pièce jointe", "im anhang", "em anexo", '<incomingServer type="imap"', "LicenseRef-proprietary", "Name=", "h:mm a", "XXXX XXXX XXXX XXXX …", "SHELL", "ASTRA Bubble Motion", "MM-dd"}
 LANGS = ["it", "es", "fr", "de", "pt", "ru", "uk", "ja", "ko", "zh"]
 APKG = next((p for p in (ROOT + "/target/release/apkg", ROOT + "/target/debug/apkg") if os.path.exists(p)), None) or sys.exit("first: cargo build -p lyra")
 def lyra(*a): return subprocess.run([APKG, "words", *a], check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split("\n")
@@ -33,7 +33,7 @@ def sources():
     for a in sorted(glob.glob(ROOT + "/apps/*") + glob.glob(ROOT + "/apps/*/phone")):
         for s in lyra(a): put(s, os.path.basename(a))
         if os.path.exists(a + "/app.json"): o.setdefault(json.load(open(a + "/app.json")).get("about", ""), os.path.basename(a))
-    for p in sorted(glob.glob(ROOT + "/sysboard/src/**/*.rs", recursive=True) + glob.glob(ROOT + "/crates/*/src/**/*.rs", recursive=True) + glob.glob(ROOT + "/astrad/src/*.rs")):
+    for p in sorted(glob.glob(ROOT + "/sysboard/src/**/*.rs", recursive=True) + glob.glob(ROOT + "/crates/*/src/**/*.rs", recursive=True) + glob.glob(ROOT + "/astrad/src/*.rs") + glob.glob(ROOT + "/mobile/sysboard/src/*.rs")):
         x = re.split(r"#\[cfg\(test\)\]\s*mod ", open(p).read())[0]; w = os.path.relpath(p, ROOT)  # (a single thing for tests may stand above more words)
         for s in re.findall(r'\btf?\(\s*"((?:[^"\\]|\\.)*)"', x):
             s = plain(s).strip()  # what is looked up by hand is a word, however small

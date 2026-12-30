@@ -1,7 +1,7 @@
 //! What lies over the home screen: control centre, search, all apps, the code, the power menu, Miria. All of it is
 //! made of views, as on the desktop.
 use crate::acts::{Acts, Msg};
-use crate::host::{App, Pack, Sys};
+use crate::host::{App, Pack, Offer, Sys};
 use gfx::{hex, white, Color, Rec, Rect};
 use tongue::{t, tf};
 use ui::kit::pane::card;
@@ -67,6 +67,16 @@ pub fn folder(name: &str, apps: &[&App], w: f32, a: &mut Acts) -> View { let g =
 pub const ASKS: [(&str, &str, &str); 12] = [("network", "globe.fill", "The internet"), ("files", "folder.fill", "Your files"), ("photos", "image.fill", "Your photos"), ("microphone", "microphone.fill", "The microphone"), ("camera", "camera.fill", "The camera"), ("place", "map-pin.fill", "Your location"), ("people", "user.fill", "Your contacts"), ("days", "calendar-blank.fill", "Your calendar"), ("words", "chat-circle.fill", "Messages"), ("calls", "phone.fill", "Phone calls"), ("near", "bluetooth.bold", "Nearby devices"), ("notes", "bell.fill", "Notifications")];
 /// An app is about to come: a sheet at the lower edge, as high as what it says.
 pub fn pack(p: &Pack, a: &mut Acts) -> View { let out = a.on(Msg::Cancel); column().gap(0.0).align(Side::Fill).fill().add(pile().fill().tap(out)).add(asked(p, a).bg(hex(0x15151a)).round4([34.0, 34.0, 0.0, 0.0])) }
+/// Something is to be shared, or opened with one of several apps.
+pub fn offer(o: &Offer, a: &mut Acts) -> View {
+    let out = a.on(Msg::Cancel); let cell = |g: &(String, String, String), a: &mut Acts| column().gap(7.0).align(Side::Center).fill_w().key(("offer", &g.0)).press(0.9).tap(a.on(Msg::Go("offer".into(), g.0.clone()))).add(app_icon(&g.2, 60.0)).add(text(&g.1, 12.0).weight(500).lines(2).col(white(0.95)).center());
+    let line = |g: &(String, String, String), a: &mut Acts| row().gap(14.0).fill_w().h(54.0).pad2(18.0, 0.0).press(0.98).tap(a.on(Msg::Go("offer".into(), g.0.clone()))).key(("more", &g.0)).add(text(t(&g.1), 16.5).lines(1).col(white(0.95)).fill_w()).add(symbol(g.2.clone(), 21.0).col(white(0.9)));
+    let head = row().gap(14.0).fill_w().add_if(!o.face.is_empty(), || app_icon(&o.face, 54.0)).add(column().gap(3.0).fill_w().align(Side::Start).add(text(&o.title, 19.0).weight(700).lines(2).col(white(1.0))).add_if(!o.text.is_empty(), || text(&o.text, 14.0).lines(2).col(white(0.62)))).add(pile().size(32.0, 32.0).round(16.0).bg(white(0.14)).tap(out).press(0.9).add(symbol("x.bold", 14.0).col(white(0.85))));
+    let rows = o.goods.len().div_ceil(4).max(1) as f32; let grid = columns(4).gap(16.0).fill_w().kids(o.goods.iter().map(|g| cell(g, a)).collect::<Vec<_>>());
+    let mut c = column().gap(20.0).align(Side::Fill).fill_w().pad4(22.0, 24.0, 22.0, 38.0).add(head).add(scroll(grid).fill_w().h((rows * 102.0).min(330.0)));
+    if !o.more.is_empty() { let n = o.more.len(); let mut l = column().gap(0.0).align(Side::Fill).fill_w().round(18.0).bg(white(0.09)).clip(); for (i, g) in o.more.iter().enumerate() { l = l.add(line(g, a)); if i + 1 < n { l = l.add(pile().fill_w().h(0.7).bg(white(0.12))); } } c = c.add(l); }
+    column().gap(0.0).align(Side::Fill).fill().add(pile().fill().tap(out)).add(c.bg(hex(0x15151a)).round4([34.0, 34.0, 0.0, 0.0]))
+}
 fn asked(p: &Pack, a: &mut Acts) -> View {
     let knob = |words: &str, strong: bool, act: u32| pile().fill_w().h(54.0).round(27.0).bg(if strong { Col::from(Tone::Bright) } else { white(0.13).into() }).press(0.97).light().tap(act).key(("pack", words)).add(text(t(words), 17.0).weight(600).col(white(1.0)).center());
     let head = row().gap(16.0).fill_w().add(app_icon("plate:pack", 76.0)).add(column().gap(3.0).fill_w().align(Side::Start).add(text(&p.name, 22.0).weight(700).lines(2).col(white(1.0))).add_if(!p.by.is_empty(), || text(&p.by, 14.5).lines(1).col(white(0.62))).add(text(if p.had.is_empty() || p.had == p.version { tf("Version {}", &p.version) } else { format!("{} → {}", p.had, p.version) }, 14.5).lines(1).col(white(0.62))));

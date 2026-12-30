@@ -22,8 +22,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.13" }
-      - run: rustup target add aarch64-linux-android x86_64-linux-android && PARTS=player sh mobile/engine.sh && cd mobile/android && gradle --no-daemon -q :player:assembleRelease
-      - run: mkdir out && cp $(find mobile/android/player/build/outputs/apk/release -name '*.apk' | head -1) out/player.apk && ANDROID_HOME=$ANDROID_HOME sh mobile/try/lyra.sh out/player.apk "$PWD/try.apkg"; ls -l out
+      - run: rustup target add aarch64-linux-android x86_64-linux-android && PARTS=player sh mobile/engine.sh && cd mobile/android && gradle --no-daemon -q :player:assembleWholeRelease
+      - run: mkdir out && cp $(find mobile/android/player/build/outputs/apk/whole/release -name '*.apk' | head -1) out/player.apk && ANDROID_HOME=$ANDROID_HOME sh mobile/try/lyra.sh out/player.apk "$PWD/try.apkg"; ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: player, path: out, retention-days: 5 }
   linux:

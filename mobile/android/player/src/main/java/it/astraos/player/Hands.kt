@@ -52,6 +52,8 @@ object Hands {
         "open" -> { val p = (w as? JSONObject)?.optString("path") ?: "$w"; main.post { open(p) }; true }
         "set" -> { val j = w as? JSONObject; if (j?.optString("k") == "wallpaper") { val p = j.getString("v"); main.post { wallpaper(p) } }; true }
         "refresh" -> true
+        // what somebody waits for: files, or none
+        "give" -> { val l = (w as? JSONArray)?.let { l -> List(l.length()) { l.getString(it) } } ?: listOfNotNull((w as? String)?.ifEmpty { null }); main.post { (Run.seen as? Give)?.done(l) }; true }
         "people" -> People.all(app)
         "people.keep" -> { People.keep(app, w as JSONArray); true }
         "days" -> Days.all(app)

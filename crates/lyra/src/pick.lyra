@@ -36,7 +36,7 @@ func fileIcon(f, seen = true) {
     return k ? "doc-" + k : "document"
 }
 
-struct _Pick { dir = "", list = [], sel = [], name = "", kinds = none, folder = false, saving = false, many = false, gate = none, back = [], title = "", folderName = none, find = "", yes = "", filters = [], filter = 0 }
+struct _Pick { dir = "", list = [], sel = [], name = "", kinds = none, folder = false, saving = false, many = false, gate = none, back = [], title = "", folderName = none, find = "", yes = "", filters = [], filter = 0, roll = true }
 
 func _read(p) { p.list = (try _disk.list(p.dir)) ?? [] }
 func _go(p, d) { p.back.add(p.dir); p.dir = d; p.sel = []; p.find = ""; _read(p) }
@@ -62,7 +62,7 @@ func _choose(p) {
     _done(p, p.many ? p.sel : p.sel[0])
 }
 
-func _start(p) { p.gate = gate(); p.dir = files.path(p.dir); _read(p); open("_pick", p); return p.gate.wait() }
+func _start(p) { p.gate = gate(); p.dir = files.path(p.dir); _read(p); if app.phone and _pictures(p) { spawn { _photos() } }; open("_pick", p); return p.gate.wait() }
 
 /// Asks for a file. None: they changed their mind.
 func files_pick(kinds = none, many = false, folder = false, title = none, from = "~") {
@@ -80,9 +80,49 @@ func files_ask(q) {
     return [files: got == none ? [] : kind(got) == "list" ? got : [got], filter: p.filter]
 }
 
+// On a phone: the newest photos first, where photos may be meant, and the folders as a list.
+state _seen = [at: 0, list: []]
+func _photos() {
+    if now() - _seen.at < 4 { return }; _seen.at = now(); let l = []; let todo = ["DCIM", "Pictures", "Movies", "Download"].map({ [files.path("~") + "/" + it, 0] })
+    while not todo.empty { let d = todo.pop(0); for f in (try _disk.list(d[0])) ?? [] { if f.dir { if d[1] < 2 { todo.add([f.path, d[1] + 1]) } } else if f.ext.lower() in fileKinds.image or f.ext.lower() in fileKinds.video { l.add(f) } } }
+    _seen.list = l.sorted(by: "time", down: true).slice(0, 600)
+}
+func _pictures(p) { if p.saving or p.folder { return false }; let k = p.filters.empty ? p.kinds : p.filters[p.filter].kinds; return k == none or k.some({ it in fileKinds.image or it in fileKinds.video }) }
+func _tap(p, f) { if f.dir { _go(p, f.path); return }; if p.saving { p.name = f.name; return }; if not p.many { p.sel = [f.path]; _choose(p); return }; if f.path in p.sel { p.sel.remove(f.path) } else { p.sel.add(f.path) } }
+func _much(n) { return n < 100000 ? max(1, (n / 1000).round()) + " KB" : (n / 1000000).round(1) + " MB" }
+component _handheld(p) {
+    let shown = p.list.filter { f in p.find.empty or f.name.like(p.find) }; let photos = _pictures(p) and p.roll; let top = p.dir == files.path("~")
+    column(gap: 0, align: .fill) {
+        row(gap: 8) {
+            row { text("Cancel", 16.5).color(.accent).onTap { _done(p, none) }.press(0.94) }.width(80)
+            gap(); text(p.title == "" ? "Open" : p.title, 16.5).weight(600).lines(1); gap()
+            row { gap(); if p.saving or p.folder or p.many { let no = p.saving ? p.name.trim().empty : not p.folder and p.sel.empty; text(p.yes != "" ? p.yes : p.saving ? "Save" : p.folder ? "Choose" : "Open", 16.5).weight(600).color(no ? .text3 : .accent).onTap { if not no { _choose(p) } }.press(0.94) } }.width(80)
+        }.padding(16, 14)
+        if _pictures(p) { segment([photos: "Photos", files: "Files"], p.roll ? "photos" : "files") { p.roll = it == "photos" }.padding(16, 0) }
+        if p.saving { column(align: .fill) { row(gap: 10) { image(fileIcon([dir: false, path: p.name, name: p.name, ext: p.name.afterLast(".").lower(), time: 0], false)).size(34); field($p.name, hint: "Name", bare: true, size: 16.5, onEnter: { _choose(p) }).fillWidth() }.padding(14, 11).round(14).background(.field) }.padding(16, 4) }
+        if photos {
+            if _seen.list.empty { nothing("image", "No Photos", "") } else { scroll { grid(min: 118, gap: 2) { for f in _seen.list.filter({ _fits(p, it) }) { let on = f.path in p.sel; stack {
+                if f.ext.lower() in fileKinds.video { image("doc-video").fillWidth().height(130) } else { photo(f.path + "?" + f.time).fillWidth().height(130) }
+                if p.many { column { row { gap(); symbol(on ? "check-circle.fill" : "circle", 23).color(on ? .accent : #ffffff).background(on ? #ffffff : #00000030).round(12) }; gap() }.padding(7) }
+            }.fillWidth().height(130).opacity(on ? 0.78 : 1).id(f.path).onTap { _tap(p, f) } } } } }
+        } else {
+            row(gap: 6) {
+                if not top and p.dir != "/" { row(gap: 3) { symbol("caret-left", 17).color(.accent); text(p.dir.folder() == files.path("~") ? "This Phone" : folderName(p.dir.folder()), 16).color(.accent).lines(1) }.onTap { _go(p, p.dir.folder()) }.press(0.94) }
+                text(top ? "This Phone" : folderName(p.dir), 21).weight(700).lines(1).fillWidth()
+                if p.saving or p.folder { symbol("folder-plus", 23).color(.accent).onTap { p.folderName = t("New Folder") }.press(0.9) }
+            }.padding(16, 12)
+            if shown.empty { nothing("folder-open", "No Items", "") } else { scroll { column(gap: 0, align: .fill) { for f in shown { let on = f.path in p.sel; let ok = _fits(p, f); column(gap: 0, align: .fill) {
+                row(gap: 13) { image(fileIcon(f)).size(38).round(7); column(gap: 2, align: .start) { text(f.dir ? folderName(f.path) : f.name, 16).lines(1); if not f.dir { text(when(f.time, as: "short") + " · " + _much(f.size), 12.5).color(.text2).lines(1) } }.fillWidth(); if f.dir { symbol("caret-right", 15).color(.text3) } else if p.many { symbol(on ? "check-circle.fill" : "circle", 22).color(on ? .accent : .text3) } }.padding(16, 9)
+                column(align: .fill) { divider() }.padding(left: 67).height(1)
+            }.opacity(ok ? 1 : 0.35).id(f.path).onTap { if ok { _tap(p, f) } } } } } }
+        }
+        if p.filters.count > 1 and not photos { row { gap(); picker(p.filters.map({ f, i in [id: i, name: f.name] }), $p.filter); gap() }.padding(8) }
+    }.fill().background(.window).bare()
+}
 window _pick p.title, width: 780, height: 500, minWidth: 560, minHeight: 360, remember: false, onClose: { p.gate.open(none); win.close() } { p in
+    if app.phone { _handheld(p) }
     let shown = p.list.filter { f in p.find.empty or f.name.like(p.find) }
-    split {
+    if not app.phone { split {
         sidebar(width: 190) {
             section("Places")
             for n in ["", "Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"] {
@@ -127,7 +167,7 @@ window _pick p.title, width: 780, height: 500, minWidth: 560, minHeight: 360, re
                 button(p.yes != "" ? p.yes : p.saving ? "Save" : p.folder ? "Choose" : "Open", style: .main) { _choose(p) }.disabled(p.saving ? p.name.trim().empty : not p.folder and p.sel.empty)
             }.padding(14, 11)
         }
-    }
+    } }
     if p.folderName != none {
         sheet(close: { p.folderName = none }, width: 320) {
             heading("New Folder")

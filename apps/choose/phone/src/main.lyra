@@ -1,0 +1,7 @@
+// Another app asks for photos or files, or where to keep one: SysBoard starts this (Choose.kt) and hands on what is chosen.
+app "Files"
+
+on open(l) { for s in l { if s.starts("wants:") { ask(s.after(":").json()) } } }
+func ask(q) { let got = try files.ask(q) ?? [files: []]; board.ask("give", got.files) }
+
+window main "Files" { column { gap() }.fill().background(.window).bare() }

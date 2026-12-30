@@ -27,6 +27,7 @@ class Door : ContentProvider() {
         fun kind(p: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(p.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
         /** The files that somebody has opened this app with, as paths. What has none is copied to a place of our own. */
         fun taken(c: Context, i: Intent): List<String> {
+            Give.word(i)?.let { return listOf(it) }
             i.getStringExtra("files")?.let { s -> val a = runCatching { JSONArray(s) }.getOrDefault(JSONArray()); i.removeExtra("files"); return List(a.length()) { a.getString(it) } }
             val l = ArrayList<Uri>(); when (i.action) { Intent.ACTION_VIEW, Intent.ACTION_EDIT, Intent.ACTION_SENDTO, Intent.ACTION_DIAL -> i.data?.let(l::add); Intent.ACTION_SEND -> i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(l::add); Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let(l::addAll) }
             return l.mapNotNull { runCatching { path(c, it) }.getOrNull() }
