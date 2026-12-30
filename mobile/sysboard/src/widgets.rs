@@ -1,5 +1,5 @@
-//! The widgets of the phone, all of them in the dress of those of the desktop (sysboard/src/widgets.rs): a plain ground, the
-//! name in the colour of the app, one thing said large, and at the foot a few words beside something round. Weather and
+//! The widgets of the phone, all of them in the dress of those of the desktop (sysboard/src/widgets.rs): a plain ground
+//! or one in the colour of the app, its name, one thing said large, and at the foot a few words beside something round. Weather and
 //! calendar are the ones of the desktop, to the point. They are drawn in its measure (164 points for a square) and brought
 //! to the size of their place.
 use crate::host::{Sky, Sys};
@@ -23,7 +23,7 @@ pub fn cells(kind: &str) -> (u8, u8) { of(kind).map_or((2, 2), |w| w.3) }
 pub fn draw(c: &mut Rec, kind: &str, r: Rect, s: &Sys, dark: bool) {
     let (cw, _) = cells(kind); let k = r.w / if cw > 2 { Z * 2.0 + 14.0 } else { Z };
     c.with(|c| { c.shift(r.x, r.y); c.zoom(k, 0.0, 0.0); let r = rect(0.0, 0.0, r.w / k, r.h / k);
-        match kind { "weather" => weather(c, r, &s.sky), "hours" => hours(c, r, &s.sky), "day" => day(c, r, s, dark), "calendar" => month(c, r, s, dark), "clock" => clock(c, r, s, dark), "battery" => battery(c, r, s, dark), "storage" => storage(c, r, s, dark), "system" => system(c, r, s, dark), "voice" => voice(c, r, dark), "music" => music(c, r, s, true, dark), "play" => music(c, r, s, false, dark), _ => notes(c, r, dark) }
+        match kind { "weather" => weather(c, r, &s.sky), "hours" => hours(c, r, &s.sky), "day" => day(c, r, s, dark), "calendar" => month(c, r, s, dark), "clock" => clock(c, r, s, dark), "battery" => battery(c, r, s), "storage" => storage(c, r, s, dark), "system" => system(c, r, s), "voice" => voice(c, r, dark), "music" => music(c, r, s, true), "play" => music(c, r, s, false), _ => notes(c, r) }
     });
 }
 
@@ -34,6 +34,8 @@ const PAD: f32 = 12.5;
 fn card(c: &mut Rec, r: Rect, dark: bool) -> (Color, Color) {
     let (a, b, ink, low) = if dark { (hex(0x212121), hex(0x101010), white(1.0), hex(0xcfcfcf)) } else { (white(1.0), hex(0xededf0), hex(0x111111), hex(0x5c5c60)) }; c.fill(r, RAD, Paint::down(a, b)); c.ring(r, RAD, 1.0, Paint::down(white(if dark { 0.12 } else { 0.9 }), white(0.04))); (ink, low)
 }
+/// Not all of them stand on the plain ground: some have the colour of their app, as the weather has the one of the sky.
+fn tinted(c: &mut Rec, r: Rect, a: u32, b: u32) -> (Color, Color) { c.fill(r, RAD, Paint::down(hex(a), hex(b))); c.ring(r, RAD, 1.0, Paint::down(white(0.2), white(0.05))); (white(1.0), white(0.82)) }
 fn title(c: &mut Rec, s: &str, w: f32, col: impl Into<Color>) { word(c, s, 15.5, 500, Align::Start, rect(PAD, 11.0, w, 21.0), col.into()); }
 fn big(c: &mut Rec, s: &str, z: f32, w: u16, x: f32, y: f32, col: Color) -> f32 { let t = gfx::text(s, &Style { track: -0.01, lead: 0.92, ..Style::new(z, w) }, &gfx::Lay::default()); c.text(&t, x, y, col); t.w }
 /// The large thing, and what it is counted in.
@@ -45,10 +47,11 @@ fn foot(c: &mut Rec, r: Rect, a: &str, b: &str, ink: Color, low: Color) {
     let q = spot(r); let w = r.w - 66.0; if b.is_empty() { let x = gfx::text(a, &Style::new(14.0, 400), &gfx::Lay { width: w, align: Align::Start, lines: 2 }); c.text(&x, PAD, q.cy() - x.h / 2.0, low); } else { word(c, a, 13.5, 500, Align::Start, rect(PAD, q.cy() - 18.0, w, 18.0), ink); word(c, b, 12.0, 400, Align::Start, rect(PAD, q.cy() + 1.0, w, 16.0), low); }
 }
 /// The round button, with a dark sign on it as on the desktop.
-fn knob(c: &mut Rec, r: Rect, col: u32, sym: &str) { let q = spot(r); c.fill(q, 16.5, hex(col)); c.symbol(sym, q.mid(18.0, 18.0), hex(0x1a0505)); }
+fn knob(c: &mut Rec, r: Rect, col: u32, sym: &str) { knob2(c, r, col, 0x1a0505, sym); }
+fn knob2(c: &mut Rec, r: Rect, col: u32, sign: u32, sym: &str) { let q = spot(r); c.fill(q, 16.5, hex(col)); c.symbol(sym, q.mid(18.0, 18.0), hex(sign)); }
 /// Or a ring that says how much, in the same place.
 fn gauge(c: &mut Rec, r: Rect, k: f32, col: Color, sym: &str, ink: Color) {
-    let q = spot(r); let bow = |k: f32| { let mut p = Path::new(); p.arc(q.cx(), q.cy(), q.w / 2.0 - 2.25, -FRAC_PI_2, -FRAC_PI_2 + TAU * k); p }; c.stroke(&bow(0.9999), 4.5, ink.fade(0.13)); if k > 0.01 { c.stroke(&bow(k.min(0.9999)), 4.5, col); } if !sym.is_empty() { c.symbol(sym, q.mid(14.0, 14.0), ink); }
+    let q = spot(r); let bow = |k: f32| { let mut p = Path::new(); p.arc(q.cx(), q.cy(), q.w / 2.0 - 2.25, -FRAC_PI_2, -FRAC_PI_2 + TAU * k); p }; c.stroke(&bow(0.9999), 4.5, ink.fade(if col == ink { 0.28 } else { 0.13 })); if k > 0.01 { c.stroke(&bow(k.min(0.9999)), 4.5, col); } if !sym.is_empty() { c.symbol(sym, q.mid(14.0, 14.0), ink); }
 }
 
 // ---- the sky, as on the desktop
@@ -82,16 +85,16 @@ fn month(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
 
 // ---- the phone itself, and the other apps
 pub fn long(min: u32) -> String { if min >= 60 { if min % 60 < 5 || min > 600 { format!("{} h", (min + 30) / 60) } else { format!("{} h {} min", min / 60, min % 60) } } else { format!("{min} min") } }
-fn battery(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
-    let col = hex(if s.battery < 0.2 && !s.charging { 0xff3b30 } else if s.saver { 0xffb400 } else { 0x30c759 }); let (ink, low) = card(c, r, dark); title(c, &t("Battery"), r.w - 25.0, col); hero(c, &format!("{:.0}", s.battery * 100.0), "%", ink, low);
+fn battery(c: &mut Rec, r: Rect, s: &Sys) {
+    let (a, b) = if s.battery < 0.2 && !s.charging { (0xd9201a, 0xff6a5e) } else if s.saver { (0xe08600, 0xffb52e) } else { (0x15913f, 0x43c86b) }; let (ink, low) = tinted(c, r, a, b); let col = ink; title(c, &t("Battery"), r.w - 25.0, ink); hero(c, &format!("{:.0}", s.battery * 100.0), "%", ink, low);
     let left = if s.left > 0 { long(s.left) } else { String::new() }; if left.is_empty() { foot(c, r, &t(if s.charging { "Charging" } else { "On battery" }), "", ink, low); } else { foot(c, r, &left, &t(if s.charging { "to full" } else { "left" }), ink, low); } gauge(c, r, s.battery, col, if s.charging { "lightning.fill" } else { "" }, ink);
 }
 fn storage(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
     let col = hex(0x2f8bf0); let (ink, low) = card(c, r, dark); let [all, apps, media, rest] = s.store; let used = apps + media + rest; title(c, &t("Storage"), r.w - 25.0, col); hero(c, &format!("{:.0}", (all - used).max(0.0)), "GB", ink, low); foot(c, r, &tongue::tf("free of {}", &format!("{all:.0}\u{a0}GB")), "", ink, low); gauge(c, r, used / all.max(1.0), col, "", ink);
 }
 /// How much of the memory is in use, and how warm it is.
-fn system(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
-    let col = hex(0xa45cff); let (ink, low) = card(c, r, dark); title(c, &t("System"), r.w - 25.0, col); hero(c, &format!("{:.0}", s.memory * 100.0), "%", ink, low); foot(c, r, &t("Memory"), &format!("{:.0}°", s.heat), ink, low); gauge(c, r, s.memory, col, "", ink);
+fn system(c: &mut Rec, r: Rect, s: &Sys) {
+    let (ink, low) = tinted(c, r, 0x5a2bd0, 0xa274ff); let col = ink; title(c, &t("System"), r.w - 25.0, col); hero(c, &format!("{:.0}", s.memory * 100.0), "%", ink, low); foot(c, r, &t("Memory"), &format!("{:.0}°", s.heat), ink, low); gauge(c, r, s.memory, col, "", ink);
 }
 /// The face of the desktop.
 fn clock(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
@@ -102,13 +105,14 @@ fn voice(c: &mut Rec, r: Rect, dark: bool) {
     let col = red(dark); let (ink, low) = card(c, r, dark); title(c, &t("Voice Memos"), r.w - 25.0, col); let n = 26; let g = (r.w - 25.0) / n as f32; for i in 0..n { let k = i as f32 / n as f32; let h = 5.0 + 34.0 * ((k * 9.0).sin() * (k * 23.0 + 1.0).cos()).abs() * (k * std::f32::consts::PI).sin(); c.fill(rect(PAD + i as f32 * g + g / 2.0 - 1.4, 64.0 - h / 2.0, 2.8, h), 1.4, if i < n / 2 { ink } else { ink.fade(0.25) }); } foot(c, r, &t("New recording"), "", ink, low); knob(c, r, RED, "microphone.fill");
 }
 fn cover(c: &mut Rec, q: Rect) { c.fill(q, q.w * 0.22, Paint::slant(hex(0xff8a5c), hex(0xd6249f))); c.symbol("music-note.fill", q.mid(q.w * 0.5, q.w * 0.5), white(1.0)); }
-fn music(c: &mut Rec, r: Rect, s: &Sys, wide: bool, dark: bool) {
-    const PINK: u32 = 0xff2d6b; let (ink, low) = card(c, r, dark); title(c, &t("Music"), r.w - 70.0, hex(PINK)); let z = if wide { 60.0 } else { 34.0 }; cover(c, rect(r.w - PAD - z, PAD, z, z)); let Some((a, b, on, at, of)) = &s.music else { words(c, &t("Not playing"), 22.0, 500, Align::Start, rect(PAD, 40.0, r.w - 40.0 - z, 56.0), 2, ink); knob(c, r, PINK, "play.fill"); return };
-    knob(c, r, PINK, if *on { "pause.fill" } else { "play.fill" }); words(c, a, 22.0, 500, Align::Start, rect(PAD, if wide { 37.0 } else { 50.0 }, r.w - if wide { 40.0 + z } else { 25.0 }, 56.0), if wide { 1 } else { 2 }, ink); if !wide { foot(c, r, b, "", ink, low); return; }
-    word(c, b, 14.0, 400, Align::Start, rect(PAD, 66.0, r.w - 40.0 - z, 19.0), low); let q = spot(r); let k = (at / of.max(1.0)).clamp(0.0, 1.0); let time = |s: f32| format!("{}:{:02}", s as u32 / 60, s as u32 % 60); let l = rect(PAD, q.cy() - 13.0, r.w - 172.0, 5.0); c.fill(l, 2.5, ink.fade(0.16)); c.fill(rect(l.x, l.y, (l.w * k).max(5.0), 5.0), 2.5, hex(PINK)); word(c, &time(*at), 12.0, 400, Align::Start, rect(l.x, q.cy() + 1.0, 60.0, 16.0), low); word(c, &time(*of), 12.0, 400, Align::End, rect(l.right() - 60.0, q.cy() + 1.0, 60.0, 16.0), low);
+fn music(c: &mut Rec, r: Rect, s: &Sys, wide: bool) {
+    const PINK: u32 = 0xe0245e; let (ink, low) = tinted(c, r, 0xd81b60, 0xff7a6b); title(c, &t("Music"), r.w - 70.0, ink); let z = if wide { 60.0 } else { 34.0 }; cover(c, rect(r.w - PAD - z, PAD, z, z)); let Some((a, b, on, at, of)) = &s.music else { words(c, &t("Not playing"), 22.0, 500, Align::Start, rect(PAD, 40.0, r.w - 40.0 - z, 56.0), 2, ink); knob2(c, r, 0xffffff, PINK, "play.fill"); return };
+    knob2(c, r, 0xffffff, PINK, if *on { "pause.fill" } else { "play.fill" }); words(c, a, 22.0, 500, Align::Start, rect(PAD, if wide { 37.0 } else { 50.0 }, r.w - if wide { 40.0 + z } else { 25.0 }, 56.0), if wide { 1 } else { 2 }, ink); if !wide { foot(c, r, b, "", ink, low); return; }
+    word(c, b, 14.0, 400, Align::Start, rect(PAD, 66.0, r.w - 40.0 - z, 19.0), low); let q = spot(r); let k = (at / of.max(1.0)).clamp(0.0, 1.0); let time = |s: f32| format!("{}:{:02}", s as u32 / 60, s as u32 % 60); let l = rect(PAD, q.cy() - 13.0, r.w - 172.0, 5.0); c.fill(l, 2.5, ink.fade(0.3)); c.fill(rect(l.x, l.y, (l.w * k).max(5.0), 5.0), 2.5, ink); word(c, &time(*at), 12.0, 400, Align::Start, rect(l.x, q.cy() + 1.0, 60.0, 16.0), low); word(c, &time(*of), 12.0, 400, Align::End, rect(l.right() - 60.0, q.cy() + 1.0, 60.0, 16.0), low);
     for (i, n) in ["skip-back.fill", "skip-forward.fill"].iter().enumerate() { c.symbol(n, rect(q.x - 88.0 + i as f32 * 42.0, q.cy() - 11.0, 22.0, 22.0), ink); }
 }
-fn notes(c: &mut Rec, r: Rect, dark: bool) { const GOLD: u32 = 0xffb400; let (ink, low) = card(c, r, dark); title(c, &t("Notes"), r.w - 25.0, hex(if dark { GOLD } else { 0xc98a00 })); words(c, &t("Nothing written yet"), 19.0, 500, Align::Start, rect(PAD, 39.0, r.w - 25.0, 60.0), 2, ink); foot(c, r, &t("New note"), "", ink, low); knob(c, r, GOLD, "plus.bold"); }
+/// Yellow paper, with dark ink.
+fn notes(c: &mut Rec, r: Rect) { tinted(c, r, 0xffb800, 0xffdb66); let (ink, low) = (hex(0x241a00), hex(0x5a4300)); title(c, &t("Notes"), r.w - 25.0, ink); words(c, &t("Nothing written yet"), 19.0, 500, Align::Start, rect(PAD, 39.0, r.w - 25.0, 60.0), 2, ink); foot(c, r, &t("New note"), "", ink, low); knob2(c, r, 0x241a00, 0xffc62e, "plus.bold"); }
 pub fn cap(s: &str) -> String { crate::home::cap(s) }
 
 /// Water in a box, up to this level, with a wave that runs. (The glass it stands in cuts it off: `clip_round`.)

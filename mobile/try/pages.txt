@@ -8,12 +8,6 @@ shot 50-settings
 drag 200 700 200 200 0.3
 wait 1.5
 shot 51-settings-low
-page update
-wait 1
-shot 52-update
-rom comes
-wait 0.5
-shot 53-comes
 page drivers
 wait 1
 shot 54-drivers

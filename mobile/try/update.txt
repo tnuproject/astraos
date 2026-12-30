@@ -1,0 +1,25 @@
+unlock
+wait 1.4
+open settings
+wait 1
+page update
+wait 1
+shot 60-new
+rom comes
+wait 0.5
+shot 61-comes
+rom ready
+wait 0.5
+shot 62-ready
+rom none
+wait 0.5
+shot 63-none
+drag 200 700 200 200 0.3
+wait 1.5
+shot 64-low
+page wait
+wait 1
+shot 65-wait
+page before
+wait 1
+shot 66-before
