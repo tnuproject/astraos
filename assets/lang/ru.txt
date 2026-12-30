@@ -2993,3 +2993,5 @@ Your phone is already connected. = Ваш телефон уже подключё
 Your phone needs the internet to be set up. = Для настройки телефону нужен интернет.
 Your phone will be activated automatically as soon as possible. Until then, astra services are unavailable. = Телефон будет активирован автоматически, как только это станет возможно. До этого службы astra недоступны.
 astraOS is activated once per phone. = astraOS активируется один раз для каждого телефона.
+Try again in {} seconds = Повторите через {} с
+Try again in {} minutes = Повторите через {} мин

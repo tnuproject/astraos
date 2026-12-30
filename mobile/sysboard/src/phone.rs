@@ -177,7 +177,7 @@ impl Phone {
             Grab::Own => self.set_ui.get_mut().up(x, y), Grab::Pad => self.pad_ui.up(x, y), Grab::Miria => self.miria_ui.up(x, y),
             Grab::Note(i) => { self.notes.press(i, false); let id = self.notes.cards.get(i).map(|c| c.note.id); if dx.abs() < 6.0 && dy.abs() < 8.0 { if !self.notes.open() && self.notes.many() > 1 { self.notes.part(true); self.host.go("tick", "light"); } else if let Some(id) = id { self.does(Msg::OpenNote(id)); } } else if let Some(id) = self.notes.release(i, v[0], self.w) { self.does(Msg::DropNote(id)); } }
             Grab::Bar => {
-                if self.locked { if self.pad.goal() < 0.5 { self.grab = Grab::Unlock; self.up(x, y); } return; } if let Some(o) = self.top() { if dy < -20.0 { self.show(o, false); } return; } if self.cards.goal() > 0.5 { if dy < -20.0 { self.front = None; self.cards.set(0.0); self.arrive.snap(0.4); self.arrive.set(1.0); } return; }
+                if let Some(o) = self.top() { if dy < -20.0 { self.show(o, false); } return; } if self.locked { if self.pad.goal() < 0.5 { self.grab = Grab::Unlock; self.up(x, y); } return; } if self.cards.goal() > 0.5 { if dy < -20.0 { self.front = None; self.cards.set(0.0); self.arrive.snap(0.4); self.arrive.set(1.0); } return; }
                 if dx.abs() > 50.0 && v[0].abs() > 300.0 && dy > -90.0 && self.recent.len() > 1 { let i = if v[0] > 0.0 { self.recent.len() - 2 } else { 0 }; self.card.snap(self.recent.len() as f32 - 1.0); return self.pick(i); }
                 if v[1] < -420.0 || dy < -60.0 && v[1] < 60.0 && dy > -150.0 && v[1].abs() > 60.0 { self.go_home(v); } else if dy < -110.0 && v[1].abs() < 260.0 { self.switch(); } else if dy < -70.0 { self.go_home(v); } else if let Some(w) = &mut self.front { w.r.spring = OPEN; w.r.go([0.0, 0.0, self.w, self.h]); }
             }
@@ -230,7 +230,7 @@ impl Phone {
             Msg::Enter => { let w = self.words.trim().to_lowercase(); if w.is_empty() { return; } let id = self.home.apps.iter().find(|a| a.name.to_lowercase().starts_with(&w)).map(|a| a.id.clone()); match id { Some(id) => self.launch(&id), None => { self.host.go("web", &w); for o in OVERS { self.show(o, false); } } } }
             Msg::OpenNote(id) => { if self.locked { if self.host.sys().code && !self.known { self.pad.set(1.0); return; } self.unlock(); } let app = self.notes.cards.iter().find(|c| c.note.id == id).map(|c| c.note.app.clone()); self.host.go("note", &id.to_string()); if let Some(a) = app { self.launch(&a); } self.fresh(); }
             Msg::DropNote(id) => { self.host.go("drop", &id.to_string()); self.fresh(); } Msg::ClearNotes => { self.host.go("clear", ""); self.fresh(); }
-            Msg::Digit(d) => { let n = self.digits(); if self.typed.len() < n { self.typed.push(d); if self.typed.len() == n { if let Some(y) = self.host.code(&self.typed.clone()) { self.answer(y); } } } } Msg::Erase => { self.typed.pop(); } Msg::Cancel if self.on(Over::Pack) => { self.show(Over::Pack, false); self.host.go("pack", "no"); } Msg::Cancel => { self.typed.clear(); self.pad.set(0.0); }
+            Msg::Digit(d) => { let n = self.digits(); if self.host.sys().hold > 0 { self.wrong.kick(400.0); } else if self.typed.len() < n { self.typed.push(d); if self.typed.len() == n { if let Some(y) = self.host.code(&self.typed.clone()) { self.answer(y); } } } } Msg::Erase => { self.typed.pop(); } Msg::Cancel if self.on(Over::Pack) => { self.show(Over::Pack, false); self.host.go("pack", "no"); } Msg::Cancel => { self.typed.clear(); self.pad.set(0.0); }
             Msg::PowerOff => self.host.go("off", ""), Msg::Restart => self.host.go("restart", ""), Msg::Lock => self.sleep(true), Msg::Torch => self.does(Msg::Flip("torch")), Msg::Page(_) | Msg::Setup(_) => {}
         }
     }
@@ -262,7 +262,7 @@ impl Phone {
         if !self.deep && self.recent.iter().any(|r| r == "settings") { let p = self.set_ui.get_mut(); p.ui.retheme(self.theme); let f = fresh(p); let n = self.page.as_str(); p.view(full, f, |a| match n { "update" => crate::pages::update(&s, w, h, a), "wait" => crate::pages::wait(&s, h, a), "before" => crate::pages::before(&s, h, a), "drivers" => crate::pages::drivers(&s, h, a), _ => crate::pages::settings(&s, h, a) }); }
         if self.on(Over::Pack) { let p = &mut self.pans[Over::Pack as usize]; let f = fresh(p); p.view(full, f, |a| panel::pack(&s.pack, a)); }
         if let Some((n, ids, _)) = &self.fold { if self.on(Over::Folder) { let v: Vec<&App> = ids.iter().filter_map(|i| self.home.apps.iter().find(|a| a.id == *i)).collect(); let ww = w - 56.0; let hh = 58.0 + ww; let p = &mut self.pans[Over::Folder as usize]; let f = fresh(p); p.view(rect(28.0, ((h - hh) * 0.44).max(60.0), ww, hh.min(h - 120.0)), f, |a| panel::folder(n, &v, ww, a)); } }
-        if self.locked { let (n, long) = (self.typed.len(), self.digits()); let word = t(if s.finger { "Touch the sensor or enter the code" } else { "Enter the code" }); let f = fresh(&self.pad_ui); self.pad_ui.view(rect(20.0, h * 0.2, w - 40.0, h * 0.7), f, |a| panel::code(n, long, &word, a)); }
+        if self.locked { let (n, long) = (self.typed.len(), self.digits()); let word = match s.hold { 0 => t(if s.finger { "Touch the sensor or enter the code" } else { "Enter the code" }), n if n > 90 => tongue::tf("Try again in {} minutes", &n.div_ceil(60).to_string()), n => tongue::tf("Try again in {} seconds", &n.to_string()) }; let f = fresh(&self.pad_ui); self.pad_ui.view(rect(20.0, h * 0.2, w - 40.0, h * 0.7), f, |a| panel::code(n, long, &word, a)); }
         if self.miria.goal() > 0.5 { let said = self.asked.clone(); let f = fresh(&self.miria_ui); self.miria_ui.view(rect(14.0, h - 98.0, w - 28.0, 64.0), f, |a| panel::miria(&said, a)); }
         if self.locked && !self.on(Over::Notes) { self.notes.stand(rect(0.0, h * 0.3, w, h - 122.0 - h * 0.3), true); } else { self.notes.stand(rect(0.0, 176.0, w, h - 176.0 - 44.0), false); }
     }
@@ -340,3 +340,14 @@ impl Phone {
 }
 /// For what needs a spot of its own (the setup, tests).
 pub fn spot(what: Thing) -> Spot { Spot::new(what) }
+
+#[cfg(test)] mod tests {
+    use super::*; use crate::host::Demo;
+    fn phone() -> Phone { let mut p = Phone::new(384.0, 832.0, 3.0, Box::new(Demo::new())); p.lock(); run(&mut p, 1.0); p }
+    fn run(p: &mut Phone, s: f32) { for _ in 0..(s * 100.0) as u32 { p.tick(0.01); } }
+    fn drag(p: &mut Phone, a: [f32; 2], b: [f32; 2]) { p.touch(Touch::Down, a[0], a[1]); for i in 1..=12 { let k = i as f32 / 12.0; p.tick(0.01); p.touch(Touch::Move, a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); } p.touch(Touch::Up, b[0], b[1]); run(p, 1.2); }
+    fn code(p: &mut Phone, c: &str) { for d in c.chars() { p.does(Msg::Digit(d)); } run(p, 0.5); }
+    #[test] fn what_lies_over_the_lock_goes_away_first() { let mut p = phone(); drag(&mut p, [330.0, 4.0], [330.0, 560.0]); assert_eq!(p.top(), Some(Over::Control)); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert_eq!(p.top(), None); assert!(p.locked && p.pad.goal() < 0.5); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert!(p.locked && p.pad.goal() > 0.5); }
+    #[test] fn only_the_right_code_opens() { let mut p = phone(); code(&mut p, "111111"); assert!(p.locked && p.typed.is_empty()); code(&mut p, "123456"); assert!(!p.locked); }
+    #[test] fn after_too_many_nothing_can_be_typed_for_a_while() { let mut p = phone(); p.host.sys_mut().hold = 30; code(&mut p, "123456"); assert!(p.locked && p.typed.is_empty()); p.host.sys_mut().hold = 0; code(&mut p, "123456"); assert!(!p.locked); }
+}

@@ -3,7 +3,7 @@
 
     build.py ARCH BASE APKS OUT [--version 27.1.2] [--oem FOLDER]
 
-(--oem: drivers in the image itself, for trying them out in a pretended phone.) BASE is what get.sh fetched, APKS holds app.apk (SysBoard) and look.apk (values for Android). Into OUT go
+(--oem: drivers in the image itself, for trying them out in a pretended phone.) BASE is what get.sh fetched, APKS holds app.apk (SysBoard) look.apk (values for Android) and keys.apk (the dress of its keyboard). Into OUT go
 system.img (all of the system in one ext4 image, as a generic system image has it: system_ext and product are folders in it)
 and rom.json (what it is). No drivers are in it: those of the phone come from its own vendor partition and from the packs
 of mobile/drivers, laid at /oem.
@@ -75,11 +75,11 @@ class Rom:
 
     def ours(s):
         s.drop("Launcher3QuickStep", "Launcher3", "Launcher3QuickStepGo", "QuickSearchBox", "ThreadNetworkDemoApp", "Provision", "SetupWizard")
-        app, look = s.signed(s.apks / "app.apk"), s.signed(s.apks / "look.apk"); perms = s.manifest(app); print(len(perms), "permissions")
-        s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look)
+        app, look, keys = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "keys")); perms = s.manifest(app); print(len(perms), "permissions")
+        s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look); s.put("/system/product/overlay/AstraKeys/AstraKeys.apk", keys)
         s.put("/system/system_ext/etc/permissions/privapp-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n    <privapp-permissions package="it.astraos.sysboard">\n' + "".join(f'        <permission name="{p}"/>\n' for p in perms) + "    </privapp-permissions>\n</permissions>\n")
         ask = [p for p in perms if re.search(r"LOCATION|NEARBY|BLUETOOTH_CONNECT|READ_PHONE_STATE|READ_CALENDAR|READ_MEDIA|POST_NOTIF", p)]
-        s.put("/system/system_ext/etc/default-permissions/default-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<exceptions>\n    <exception package="it.astraos.sysboard">\n' + "".join(f'        <permission name="{p}" fixed="true"/>\n' for p in ask) + "    </exception>\n</exceptions>\n")
+        s.put("/system/system_ext/etc/default-permissions/default-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<exceptions>\n    <exception package="it.astraos.sysboard">\n' + "".join(f'        <permission name="{p}" fixed="true"/>\n' for p in ask) + '    </exception>\n    <exception package="com.android.inputmethod.latin">\n        <permission name="android.permission.READ_CONTACTS" fixed="false"/>\n    </exception>\n</exceptions>\n')
         for f in sorted((H / "files").rglob("*")):
             if f.is_file(): s.put("/" + str(f.relative_to(H / "files")), f)
         for d in ("etc/displayconfig", "usr"): s.put(f"/system/product/{d}/.astra", "")

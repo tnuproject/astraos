@@ -14,7 +14,7 @@ sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00
 tap 192 338; keys; n 00g-keys; a shell input text anna; sleep 2; n 00g-typed; a shell input keyevent 4; sleep 3; skip
 page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; digits 280419 434; page Finger; n 00j-finger; skip; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
 # dark and lit again: now the code is asked for
-a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 280419 317; sleep 3; n 03-home; a shell dumpsys trust | head -12
+a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 317; n 02b-wrong; digits 280419 317; sleep 3; n 03-home; a shell dumpsys trust | head -12
 drag 300 10 300 600 250; n 04-control; drag 192 820 192 400 150; drag 80 10 80 600 250; n 05-notes; drag 192 820 192 400 150
 drag 192 300 192 650 200; n 06-search; a shell input text set; sleep 2; n 07-found; a shell input keyevent 4; sleep 1
 drag 330 400 40 400 120; n 08-page2; drag 330 400 40 400 120; n 09-gallery; drag 40 400 330 400 120; drag 40 400 330 400 120; drag 40 400 330 400 120; n 10-left; drag 330 400 40 400 120

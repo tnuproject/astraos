@@ -32,7 +32,8 @@ pub struct Id { pub at: P, name: String, mail: String, word: String, again: Stri
     pub me: Value }
 /// The activation: not asked, asked, answered, or not to be reached.
 #[derive(Default, PartialEq, Debug)] enum Act { #[default] Not, Asks(u64), Yes, No(Value), Lost(String) }
-pub struct Setup { pub pan: Pan, at: usize, forth: bool, t: f32, here: f32, leave: Anim, card: Anim, shake: Anim, pub done: bool, find: String, lang: String, region: String, /// the network whose password is written
+pub struct Setup { pub pan: Pan, at: usize, forth: bool, t: f32, here: f32, leave: Anim, card: Anim, shake: Anim, pub done: bool, find: String, lang: String, region: String, /// the country that was chosen when the page came: it stands first
+    near: String, /// the network whose password is written
     net: String, word: String, typed: String, first: String, short: bool, wrong: String, /// there is a code since this page
     coded: bool, place: bool, pub id: Id, act: Act, /// so many times the server was not there
     lost: u32, pub door: Door, pub stale: bool, fresh: bool, began: bool, from: [f32; 2], side: bool }
@@ -61,7 +62,7 @@ fn easy(c: &str) -> bool { let b = c.as_bytes(); let step = |d: i32| b.windows(2
 impl Setup {
     pub fn new(theme: Theme, lang: &str) -> Setup {
         let z = |s: Spring| Anim::at(0.0).with(s).eps(0.001); let region = crate::places::for_lang(lang).0.to_string();
-        Setup { pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false }
+        Setup { pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false }
     }
     pub fn page(&self) -> St { ORDER[self.at] }
     /// It stands before everything: nothing behind it is seen.
@@ -78,7 +79,7 @@ impl Setup {
     fn turn(&mut self, forth: bool, h: &mut dyn Host) {
         let mut i = self.at; loop { if forth { if i + 1 >= ORDER.len() { break; } i += 1; } else { if i <= 1 { i = 0; break; } i -= 1; } if self.has(ORDER[i], h.sys()) { break; } }
         self.at = i; self.forth = forth; self.here = 0.0; self.find.clear(); self.typed.clear(); self.first.clear(); self.wrong.clear(); self.net.clear(); self.word.clear(); self.pan.ui.focus = 0; self.card.set((i > 0) as u8 as f32); self.stale = true;
-        h.go("first", "still"); match ORDER[i] { St::Zone | St::Region => h.go("first", &format!("region {}", self.region)), St::Wifi => h.go("first", "nets"), St::Active if self.act != Act::Yes => self.activate(), St::Finger => h.go("first", "finger"), _ => {} }
+        h.go("first", "still"); match ORDER[i] { St::Zone | St::Region => { self.near = self.region.clone(); h.go("first", &format!("region {}", self.region)); } St::Wifi => h.go("first", "nets"), St::Active if self.act != Act::Yes => self.activate(), St::Finger => h.go("first", "finger"), _ => {} }
         h.go("tick", "light"); h.go("first", &format!("page {:?}", ORDER[i]));
     }
     fn activate(&mut self) { self.act = Act::Asks(self.door.ask(json!({ "do": "activate", "lang": tongue::which() }))); self.stale = true; }
@@ -149,7 +150,7 @@ impl Setup {
         let (icon, title, sub, body): (&str, String, String, View) = match st {
             St::Hello => return column().fill().align(Side::Fill).spread(Spread::End).pad4(24.0, 0.0, 24.0, 34.0).add(pill(t("Get Started"), true, set(a, S::Next)).enter(Trans::Up).exit(Trans::Fade)).key("hello"),
             St::Lang => ("translate.bold", t("Choose your language"), String::new(), list(LANGS.iter().map(|l| pick(l.0, self.lang == l.0, None, l.1, String::new(), set(a, S::Lang(l.0.into())))).collect())),
-            St::Region => ("globe-hemisphere-west.fill", t("Country or region"), String::new(), column().gap(12.0).align(Side::Fill).fill().add(find(a, "Search for a country")).add(list(REGIONS.iter().map(|r| (r.0, t(r.1))).filter(|r| hit(&r.1)).map(|r| pick(r.0, self.region == r.0, None, &r.1, String::new(), set(a, S::Region(r.0.into())))).collect()))),
+            St::Region => ("globe-hemisphere-west.fill", t("Country or region"), String::new(), column().gap(12.0).align(Side::Fill).fill().add(find(a, "Search for a country")).add(list(REGIONS.iter().filter(|r| r.0 == self.near).chain(REGIONS.iter().filter(|r| r.0 != self.near)).map(|r| (r.0, t(r.1))).filter(|r| hit(&r.1)).map(|r| pick(r.0, self.region == r.0, None, &r.1, String::new(), set(a, S::Region(r.0.into())))).collect()))),
             St::Zone => ("clock.fill", t("Time Zone"), t("Used to set the time and show the weather."), column().gap(12.0).align(Side::Fill).fill().add(find(a, "Search for a city")).add(list(s.zones.iter().filter(|z| hit(&z.name)).map(|z| pick(&z.id, z.on, None, &z.name, z.now.clone(), set(a, S::Zone(z.id.clone())))).collect()))),
             St::Sim => { let lay = |sym: &str, c: u32, x: String, y: String| mid(symbol(sym, 78.0).col(hex(c))).add(text(x, 19.0).weight(600).col(white(1.0)).center()).add_if(!y.is_empty(), || small(y)); let mut sub = t("For calls, messages and the internet on the move."); let v = match s.sim.as_str() {
                 "ready" => lay("check-circle.fill", 0x30d158, if s.carrier.is_empty() { t("Connected") } else { s.carrier.clone() }, String::new()), "pin" => { sub = if s.sim_left > 0 && s.sim_left < 3 { tf("The PIN is not right. Attempts left: {}", &s.sim_left.to_string()) } else { t("Enter the PIN of your SIM card.") }; next = t("Unlock"); mid(panel::code(self.typed.len(), self.typed.len().max(4), "", a)) }

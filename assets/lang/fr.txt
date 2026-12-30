@@ -2993,3 +2993,5 @@ Your phone is already connected. = Ton téléphone est déjà connecté.
 Your phone needs the internet to be set up. = Ton téléphone a besoin d'Internet pour être configuré.
 Your phone will be activated automatically as soon as possible. Until then, astra services are unavailable. = Ton téléphone sera activé automatiquement dès que possible. D'ici là, les services astra ne sont pas disponibles.
 astraOS is activated once per phone. = astraOS est activé une fois par téléphone.
+Try again in {} seconds = Réessayez dans {} secondes
+Try again in {} minutes = Réessayez dans {} minutes

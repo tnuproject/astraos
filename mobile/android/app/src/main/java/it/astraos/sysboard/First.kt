@@ -68,7 +68,7 @@ class First(private val sh: Shell) {
         val v = android.icu.util.TimeZone.getAvailableIDs(android.icu.util.TimeZone.SystemTimeZoneType.CANONICAL_LOCATION, region, null).toList(); if (v.isEmpty()) return; val now = TimeZone.getDefault().id
         val on = v.firstOrNull { it == now } ?: most[region.uppercase()]?.let { m -> v.firstOrNull { it == m || android.icu.util.TimeZone.getCanonicalID(it) == android.icu.util.TimeZone.getCanonicalID(m) } } ?: v[0]; if (on != now) clock(on)
         val names = TimeZoneNames.getInstance(android.icu.util.ULocale.getDefault()); val t = java.util.Date(); val f = android.text.format.DateFormat.getTimeFormat(sh)
-        sh.sys.say("zones" to JSONArray(v.map { z -> JSONObject().put("id", z).put("name", names.getExemplarLocationName(z) ?: z.substringAfterLast('/').replace('_', ' ')).put("now", f.apply { timeZone = TimeZone.getTimeZone(z) }.format(t)).put("on", z == on) }.sortedBy { it.getString("name") }))
+        sh.sys.say("zones" to JSONArray(v.map { z -> JSONObject().put("id", z).put("name", names.getExemplarLocationName(z) ?: z.substringAfterLast('/').replace('_', ' ')).put("now", f.apply { timeZone = TimeZone.getTimeZone(z) }.format(t)).put("on", z == on) }.sortedWith(compareBy({ !it.getBoolean("on") }, { it.getString("name") }))))
     }
     private fun clock(id: String) { get(AlarmManager::class.java)!!.setTimeZone(id) }
 

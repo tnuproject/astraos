@@ -2993,3 +2993,5 @@ Your phone is already connected. = 你的手机已连接网络。
 Your phone needs the internet to be set up. = 设置手机需要连接互联网。
 Your phone will be activated automatically as soon as possible. Until then, astra services are unavailable. = 手机会尽快自动激活。在此之前，astra 服务不可用。
 astraOS is activated once per phone. = astraOS 每部手机激活一次。
+Try again in {} seconds = 请在 {} 秒后重试
+Try again in {} minutes = 请在 {} 分钟后重试

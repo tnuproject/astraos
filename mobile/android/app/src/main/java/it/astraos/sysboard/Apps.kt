@@ -29,6 +29,8 @@ class Apps(private val sh: Shell) {
         "music" to listOf("com.android.music"), "calendar" to listOf("com.android.calendar", "org.lineageos.etar"), "files" to listOf("com.android.documentsui"), "clock" to listOf("com.android.deskclock"), "calculator" to listOf("com.android.calculator2"), "settings" to listOf("com.android.settings"),
         "browser" to listOf("it.astraos.planet", "org.chromium.webview_shell", "com.android.browser"), "email" to listOf("com.android.email"), "market" to listOf("it.astraos.market"), "myastra" to listOf("it.astraos.phone"))
     private val names = mapOf("phone" to Triple("Phone", "phone", "talk"), "mechat" to Triple("MeChat", "mechat", "talk"), "contacts" to Triple("Contacts", "contacts", "talk"), "camera" to Triple("Camera", "camera", "pictures"), "photos" to Triple("Photos", "photos", "pictures"), "music" to Triple("Music", "music", "pictures"), "calendar" to Triple("Calendar", "calendar", "work"), "files" to Triple("Files", "filemanager", "work"), "clock" to Triple("Clock", "clock", "tools"), "calculator" to Triple("Calculator", "calculator", "tools"), "settings" to Triple("Settings", "settings", "system"), "browser" to Triple("Planet", "browser", "tools"), "email" to Triple("Mail", "email", "talk"), "market" to Triple("Market", "market", "system"), "myastra" to Triple("MyAstra", "myastra", "system"))
+    /** What only a SIM card has to say. */
+    private val not = setOf("com.android.stk")
     private val at = HashMap<String, ComponentName>()
     private val back = HandlerThread("apps").apply { start() }.let { Handler(it.looper) }
     private var began = false
@@ -36,7 +38,7 @@ class Apps(private val sh: Shell) {
 
     fun begin() { if (!began) { began = true; sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (!(i.action == Intent.ACTION_PACKAGE_REMOVED && i.getBooleanExtra(Intent.EXTRA_REPLACING, false))) back.post(::list) } }, IntentFilter().apply { listOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED).forEach(::addAction); addDataScheme("package") }) }; back.post(::list) }
     private fun list() {
-        val pm = sh.packageManager; val v = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of(0)).filter { it.activityInfo.packageName != sh.packageName }; val a = JSONArray(); val had = HashSet<String>()
+        val pm = sh.packageManager; val v = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of(0)).filter { it.activityInfo.packageName != sh.packageName && it.activityInfo.packageName !in not }; val a = JSONArray(); val had = HashSet<String>()
         synchronized(at) { at.clear() }
         for ((id, ps) in stand) { val i = ps.firstNotNullOfOrNull { p -> v.firstOrNull { it.activityInfo.packageName == p } } ?: continue; val n = names[id] ?: continue; synchronized(at) { at[id] = ComponentName(i.activityInfo.packageName, i.activityInfo.name) }; had += i.activityInfo.packageName; a.put(JSONObject().put("id", id).put("name", n.first).put("icon", n.second).put("kind", n.third).put("system", true).put("ours", true)) }
         for (i in v) { val p = i.activityInfo.packageName; if (p in had) continue; val id = "$p/${i.activityInfo.name}"; synchronized(at) { at[id] = ComponentName(p, i.activityInfo.name) }

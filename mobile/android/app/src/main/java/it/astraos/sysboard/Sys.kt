@@ -136,7 +136,7 @@ class Sys(private val sh: Shell) {
         "sleep" -> if (power.isInteractive) Hidden.call(power, "goToSleep", SystemClock.uptimeMillis())
         "tick" -> get(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(when (with) { "heavy" -> VibrationEffect.EFFECT_HEAVY_CLICK; "error" -> VibrationEffect.EFFECT_DOUBLE_CLICK; else -> VibrationEffect.EFFECT_TICK }))
         "back" -> back(); "code" -> code(with); "unlocked" -> open(); "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
-        "rom" -> sh.update.go(with); "ask" -> Log.i(Shell.TAG, "Miria is asked"); else -> Log.i(Shell.TAG, "not done yet: $what")
+        "rom" -> sh.update.go(with); "wake" -> {} "ask" -> Log.i(Shell.TAG, "Miria is asked"); else -> Log.i(Shell.TAG, "not done yet: $what")
     } }
     private fun back() { val t = SystemClock.uptimeMillis(); val m = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance"); for (a in 0..1) Hidden.call(m, "injectInputEvent", android.view.KeyEvent(t, t, a, android.view.KeyEvent.KEYCODE_BACK, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, android.view.KeyEvent.FLAG_FROM_SYSTEM or android.view.KeyEvent.FLAG_VIRTUAL_HARD_KEY, android.view.InputDevice.SOURCE_KEYBOARD), 0) }
 
@@ -144,8 +144,10 @@ class Sys(private val sh: Shell) {
     private val locks by lazy { Hidden.cls("com.android.internal.widget.LockPatternUtils")?.getConstructor(Context::class.java)?.newInstance(sh) }
     fun lock() { val k = get(KeyguardManager::class.java)!!; say("code" to k.isDeviceSecure, "digits" to ((Hidden.call(locks, "getPinLength", 0) as? Int)?.takeIf { it in 4..16 } ?: 6)) }
     private fun code(c: String) { Thread {
-        val pin = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c); val ok = Hidden.call(locks, "checkCredential", pin, 0, null) == true
+        // (yes or no in older ones; since Android 17 QPR2 an answer that also knows how long the next one has to wait)
+        val pin = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c); val r = Hidden.call(locks, "checkCredential", pin, 0, null); val ok = r as? Boolean ?: (r != null && Hidden.call(r, "isMatched") == true); val wait = if (ok || r == null || r is Boolean || Hidden.call(r, "hasTimeout") != true) 0L else (Hidden.call(r, "getTimeout") as? java.time.Duration)?.seconds ?: 0L
         if (ok) { Hidden.call(locks, "reportSuccessfulPasswordAttempt", 0); Trust.now?.let { sh.main.post { it.yes() } } } else Hidden.call(locks, "reportFailedPasswordAttempt", 0); sh.tell("answer", ok.toString())
+        for (s in wait downTo 1L) { say("hold" to s); Thread.sleep(1000) }; if (wait > 0) say("hold" to 0)
     }.start() }
     private fun open() { Hidden.call(Hidden.static("android.view.WindowManagerGlobal", "getWindowManagerService"), "dismissKeyguard", null, null) }
 

@@ -45,7 +45,7 @@ jobs:
         with: { pattern: "engine-*", path: mobile/android/app/src/main/jniLibs, merge-multiple: true }
       - run: gradle --no-daemon -q assembleRelease
         working-directory: mobile/android
-      - run: mkdir out && for m in app look; do n=$(echo $m | tr / -); cp $(find mobile/android/$m/build/outputs/apk/release -name '*.apk' | head -1) out/$n.apk; done; ls -l out
+      - run: mkdir out && for m in app look keys; do n=$(echo $m | tr / -); cp $(find mobile/android/$m/build/outputs/apk/release -name '*.apk' | head -1) out/$n.apk; done; ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, retention-days: 5 }
   rom:

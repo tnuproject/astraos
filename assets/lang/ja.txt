@@ -2993,3 +2993,5 @@ Your phone is already connected. = 電話はすでに接続されています。
 Your phone needs the internet to be set up. = 設定にはインターネット接続が必要です。
 Your phone will be activated automatically as soon as possible. Until then, astra services are unavailable. = 電話はできるだけ早く自動的にアクティベートされます。それまでastraサービスは利用できません。
 astraOS is activated once per phone. = astraOSは電話ごとに一度アクティベートされます。
+Try again in {} seconds = {}秒後にもう一度お試しください
+Try again in {} minutes = {}分後にもう一度お試しください
