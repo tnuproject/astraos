@@ -16,7 +16,8 @@ object Hidden {
             }
             k = k.superclass
         }
-        Log.w("SysBoard", "${c.simpleName}.$name(${a.size}) is not there"); return null
+        val near = generateSequence<Class<*>>(c) { it.superclass }.flatMap { it.declaredMethods.asSequence() }.filter { it.name.contains(name.takeLast(9), true) }.take(6).joinToString { it.name + it.parameterTypes.joinToString(",", "(", ")") { t -> t.simpleName } }
+        Log.w("SysBoard", "${c.name}.$name(${a.size}) is not there; there is: $near"); return null
     }
     private fun fits(t: Class<*>, v: Any?): Boolean = when {
         v == null -> !t.isPrimitive

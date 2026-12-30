@@ -67,5 +67,8 @@ class Apps(private val sh: Shell) {
     /** Whatever is in front, whoever opened it. */
     fun came() { back.post { if (home) return@post; val p = front()?.topActivity?.packageName ?: return@post; val id = idOf(p) ?: return@post; sh.say("came", id); sh.say("drawn", id) } }
     /** The app in front as it looks now, for the moment in which it is lifted. The card gets it as it is, nothing is copied. */
-    fun look() { back.post { val f = front() ?: return@post; val id = f.topActivity?.packageName?.let(::idOf) ?: return@post; val s = Hidden.call(atm, "takeTaskSnapshot", f.taskId, true) ?: Hidden.call(atm, "getTaskSnapshot", f.taskId, false) ?: return@post; val b = Hidden.call(s, "getHardwareBuffer") as? HardwareBuffer ?: return@post; sh.board.post { Engine.buffer("face:$id", b); b.close(); sh.kick() } } }
+    /** What an app looks like now. Since Android 17 pictures of apps have a place of their own. */
+    private val snaps by lazy { Hidden.cls("android.window.TaskSnapshotManager")?.let { Hidden.static(it.name, "getInstance") } }
+    private fun snap(id: Int): Any? = if (snaps != null) Hidden.call(snaps, "takeTaskSnapshot", id, true) else Hidden.call(atm, "takeTaskSnapshot", id, true) ?: Hidden.call(atm, "getTaskSnapshot", id, false)
+    fun look() { back.post { val f = front() ?: return@post; val id = f.topActivity?.packageName?.let(::idOf) ?: return@post; val s = snap(f.taskId) ?: return@post; val b = Hidden.call(s, "getHardwareBuffer") as? HardwareBuffer ?: return@post; sh.board.post { Engine.buffer("face:$id", b); b.close(); sh.kick() } } }
 }
