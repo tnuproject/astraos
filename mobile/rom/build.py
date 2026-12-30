@@ -74,7 +74,7 @@ class Rom:
         run(*cmd, "sign", "--key", k / "platform.pk8", "--cert", k / "platform.x509.pem", "--out", o, s.w / "a.apk"); return o
 
     def ours(s):
-        s.drop("Launcher3QuickStep", "Launcher3", "Launcher3QuickStepGo", "QuickSearchBox", "ThreadNetworkDemoApp", "Provision", "SetupWizard", "messaging")
+        s.drop("Launcher3QuickStep", "Launcher3", "Launcher3QuickStepGo", "QuickSearchBox", "ThreadNetworkDemoApp", "Provision", "SetupWizard", "messaging", "EasterEgg", "PhotoTable", "BasicDreams", "Traceur", "LiveWallpapersPicker", "EyeDropper")
         app, look, keys, beside, chat = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "keys", "beside", "mechat"))
         have = {"it.astraos.sysboard": s.manifest(app), "it.astraos.beside": s.manifest(beside), "it.astraos.mechat": s.manifest(chat)}; print({k: len(v) for k, v in have.items()}, "permissions")
         s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look); s.put("/system/product/overlay/AstraKeys/AstraKeys.apk", keys)
@@ -116,6 +116,14 @@ class Rom:
         for k, x in set_.items(): t = re.sub(rf"(?m)^{re.escape(k)}=.*$", f"{k}={x}", t)
         t += f"\n# astraOS\nro.astraos.version={v}\nro.astraos.base={n['build']}\nro.astraos.kind=mobile\nro.config.wallpaper=/product/media/astra/wallpaper.png\n# (what a pack of drivers says about its phone)\nimport /oem/oem.prop ro.astraos.*\n"
         p.write_text(t)
+        # On a phone nobody gets root by asking for it: no su, no "adb root". (The pretended phone of try.sh needs it to look inside.)
+        if s.arch == "arm64":
+            for q in s.root.rglob("*.prop"):
+                if not q.is_file() or q.is_symlink(): continue
+                a = q.read_text(errors="surrogateescape"); b = re.sub(r"(?m)^ro\.debuggable=1$", "ro.debuggable=0", re.sub(r"(?m)^ro\.adb\.secure=0$", "ro.adb.secure=1", re.sub(r"(?m)^ro\.secure=0$", "ro.secure=1", a)))
+                if a != b: q.write_text(b, errors="surrogateescape"); print("closed", q.relative_to(s.root))
+            su = s.root / "system/xbin/su"
+            if su.exists(): su.unlink(); print("without su")
 
     def pack(s):
         """An ext4 image that is only as large as what is in it."""

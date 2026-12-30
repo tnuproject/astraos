@@ -43,11 +43,15 @@ jobs:
         run: sh scripts/build-guest-manager.sh debug
         working-directory: ${{ runner.temp }}/oneos
       - run: python3 -I mobile/oneos/port.py sets "$RUNNER_TEMP/oneos" out/system.img "out/astraOS-mobile-$V.img.gz" out/rom.json oem "$RUNNER_TEMP/oneos/out/overlays_astraos"; rm out/system.img
+      - run: python3 -I mobile/oneos/port.py only "$RUNNER_TEMP/oneos" e3q
       - run: cd app-android && ./gradlew --no-daemon -q :app:assembleFullDebug -Poneos.series=astraos -Poneos.packSets=true && ls -l app/build/outputs/apk/full/debug
         working-directory: ${{ runner.temp }}/oneos
-      - run: |
-          mkdir keep; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk "OneOS-astraOS-$V.apk"; sha256sum "OneOS-astraOS-$V.apk" out/*.gz
-          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "OneOS-astraOS-$V.apk" -out "keep/OneOS-astraOS-$V.apk.cms" mobile/oneos/try.pem; python3 -I mobile/oneos/port.py card "OneOS-astraOS-$V.apk" out/*.gz out/rom.json e3q keep/build.json; mv out/*.gz keep/; ls -l keep
+      - name: one file with all of it
+        run: |
+          B=$(ls -d $ANDROID_HOME/build-tools/37* | tail -1); N="astraOS-Mobile-$V-s24-ultra.apk"; mkdir keep assets; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk t.apk; mv out/*.img.gz assets/astraos.img.gz
+          zip -q -0 t.apk assets/astraos.img.gz; rm assets/astraos.img.gz; $B/zipalign -P 16 4 t.apk a.apk; rm t.apk; $B/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android --v4-signing-enabled false --out "$N" a.apk; rm a.apk
+          $B/apksigner verify "$N"; ls -l "$N"; sha256sum "$N"; $B/aapt2 dump badging "$N" | grep -E "^package|^application-label:|^launchable"; python3 -I mobile/oneos/port.py card "$N" out/rom.json e3q keep/build.json
+          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "$N" -out "keep/$N.cms" mobile/oneos/try.pem
       - uses: actions/upload-artifact@v4
         with: { name: oneos-try, path: keep, retention-days: 7, compression-level: 0 }
       - if: always()

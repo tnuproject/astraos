@@ -26,7 +26,7 @@ impl Looked {
     /// What is in the way of this version. Each: a word for the program, and whether it can be done all the same.
     pub fn against(&self, b: &Build) -> Vec<(&'static str, bool)> {
         let mut v = vec![]; if !self.report.all("device").iter().any(|d| b.phones.contains(d)) { v.push(("phone", false)); } if let (Some(s), Ok(n)) = (b.sdk, self.report.one("sdk").parse::<u32>()) { if n < s { v.push(("old", false)); } else if n > s { v.push(("new", true)); } }
-        if !self.root { v.push(("root", false)); } if self.battery < 40 { v.push(("battery", self.battery >= 20 && self.plugged)); } if self.free < b.image.size + b.raw + b.raw / 4 + (3 << 30) { v.push(("room", false)); } v
+        if !self.root { v.push(("root", false)); } if self.battery < 40 { v.push(("battery", self.battery >= 20 && self.plugged)); } if self.free < b.image.size.max(b.app.size) + b.raw + b.raw / 4 + (3 << 30) { v.push(("room", false)); } v
     }
     pub fn json(&self, b: Option<&Build>) -> Value {
         json!({ "device": self.device(), "name": self.name(), "model": self.report.one("model"), "chip": self.known["chip"].as_str().unwrap_or(self.report.one("soc")), "sdk": self.report.one("sdk").parse::<u32>().unwrap_or(0), "known": !self.known.is_null(), "battery": self.battery, "plugged": self.plugged, "free": self.free, "root": self.root,
@@ -45,17 +45,28 @@ pub fn bundle(lay: &BTreeMap<String, Vec<u8>>) -> Res<Vec<u8>> {
 /// All the steps. `tell` hears the step and how far it is (0..=1); if it says no, it stops there.
 pub fn lay(p: &mut Phone, l: &Looked, b: &Build, tell: &mut dyn FnMut(&str, f32) -> bool) -> Res<()> {
     if let Some((w, _)) = l.against(b).into_iter().find(|x| !x.1) { return Err(format!("not on this phone: {w}")); } let part = |a: u64, n: u64| (a as f32 / n.max(1) as f32).min(1.0); let stop = || "stopped".to_string(); let q = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
-    if !tell("fetch", 0.0) { return Err(stop()); } let app = shelf::bring(b, &b.app, &mut |n| tell("fetch", part(n, b.size())))?; let img = shelf::bring(b, &b.image, &mut |n| tell("fetch", part(b.app.size + n, b.size())))?;
+    if !tell("fetch", 0.0) { return Err(stop()); } let app = shelf::bring(b, &b.app, &mut |n| tell("fetch", part(n, b.size())))?; let whole = b.image.file.is_empty(); let img = if whole { Default::default() } else { shelf::bring(b, &b.image, &mut |n| tell("fetch", part(b.app.size + n, b.size())))? };
     // the drivers first: they are small, and if root says no nothing else has been done yet
     if !tell("drivers", 0.0) { return Err(stop()); } let t = bundle(&l.chosen.lay)?; let tmp = "/data/local/tmp/astra-oem.tar"; p.put(&mut &t[..], tmp, 0o600, &mut |_| {})?; let r = p.say(&format!("su -c {}", q(&format!("mkdir -p {OURS} && chmod 700 {OURS} && cp {tmp} {OURS}/oem.new && chown 0:0 {OURS}/oem.new && chmod 600 {OURS}/oem.new && mv -f {OURS}/oem.new {OURS}/oem.tar && echo laid")))); let _ = p.run(&format!("rm -f {tmp}")); if !r?.contains("laid") { return Err("the drivers could not be laid down".into()); }
     if !tell("app", 0.0) { return Err(stop()); } let mut f = std::fs::File::open(&app).map_err(crate::e)?; p.install(&mut f, &mut |n| { tell("app", part(n, b.app.size)); })?;
-    if !tell("image", 0.0) { return Err(stop()); } let d = sd(); let start = format!("am start -n {APP}/.ui.MainActivity");
+    let start = format!("am start -n {APP}/.ui.MainActivity"); if whole { tell("open", 0.0); p.say(&start)?; tell("done", 1.0); return Ok(()); }
+    if !tell("image", 0.0) { return Err(stop()); } let d = sd();
     // (the app makes its folder itself when it is started, and then it is its own; made from here it could not read it)
     p.say(&start)?; for _ in 0..20 { if p.say(&format!("ls -d {d} 2>/dev/null")).is_ok_and(|s| s.contains(APP)) { break; } std::thread::sleep(std::time::Duration::from_millis(500)); } p.say(&format!("mkdir -p {d}"))?; let (half, there) = (format!("{d}/coming"), format!("{d}/astraos.img.gz")); let mut f = Halt { f: std::fs::File::open(&img).map_err(crate::e)?, n: 0, all: b.image.size, tell }; let r = p.put(&mut f, &half, 0o644, &mut |_| {}); let tell = f.tell; if r.is_err() { let _ = p.run(&format!("rm -f {half}")); } r?;
     if !tell("check", 0.0) { let _ = p.run(&format!("rm -f {half}")); return Err(stop()); } let s = p.say(&format!("sha256sum {half}"))?; if s.split_whitespace().next() != Some(b.image.sha256.to_lowercase().as_str()) { let _ = p.run(&format!("rm -f {half}")); return Err("what is on the phone is not what was sent: try another cable".into()); } p.say(&format!("mv -f {half} {there}"))?;
     // what the cable brought belongs to the app now (where the phone lets root do so; elsewhere it can be read as it is)
     let low = format!("/data/media/0/Android/data/{APP}/files"); let _ = p.run(&format!("su -c {}", q(&format!("chown $(stat -c %u:%g {low}) {low}/astraos.img.gz && chmod 660 {low}/astraos.img.gz"))));
     tell("open", 0.0); p.say(&format!("am force-stop {APP}"))?; p.say(&start)?; tell("done", 1.0); Ok(())
+}
+/// Root in astraOS: off, unless the owner puts it on from here, over the cable. The other system of the phone (the maker's) has to
+/// be running, with its own root, which asks on the screen; astraOS itself has nothing that could give it, and no app can ask for
+/// it to be put on. It holds from the next start of astraOS.
+pub fn root(p: &mut Phone, to: Option<bool>) -> Res<bool> {
+    let at = "/data/local/tmp/oneos"; let f = format!("{at}/data/oneos_root/enabled"); let ours = p.say("getprop ro.astraos.version")?; if !ours.trim().is_empty() { return Err("astraOS is running on the phone: go back to the maker's system first, root is put on and off from there".into()); }
+    if !p.root() { return Err("the maker's system has no root for this computer: allow \"Shell\" in its root app, then once more".into()); } let q = |s: &str| format!("su -c '{s}'");
+    let make = match to { None => String::new(), Some(false) => format!("rm -f {f}; "), Some(true) => format!("for d in {at}/data {at}/data/oneos_root; do [ ! -L $d ] || exit 4; [ -d $d ] || mkdir $d; done; grep -q \" {at}/data\" /proc/mounts && exit 5; printf \"\" > {f}; ") };
+    let (s, c) = p.run(&q(&format!("[ -f {at}/.oneos_stage ] || exit 3; {make}if [ -f {f} ]; then echo root-on; else echo root-off; fi")))?; match c { 3 => return Err("astraOS is not on this phone yet".into()), 4 => return Err("what lies there is not as astraOS makes it: nothing was changed".into()), 5 => return Err("astraOS is still open: start the phone once more, then again".into()), _ => {} }
+    if s.contains("root-on") { Ok(true) } else if s.contains("root-off") { Ok(false) } else { Err(format!("the phone did not answer: {}", s.trim())) }
 }
 /// A file that stops being read when somebody says stop.
 struct Halt<'a> { f: std::fs::File, n: u64, all: u64, tell: &'a mut dyn FnMut(&str, f32) -> bool }

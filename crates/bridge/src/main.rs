@@ -15,6 +15,7 @@ const HELP: &str = "astra: a phone, from this computer (USB debugging has to be 
   astra get THERE FILE             a file from the phone
   astra install APP                an app: .apkg for phones, or .apk
   astra restart [recovery|bootloader|download]
+  astra root [on|off]              root in astraOS: off, unless you put it on from here
   astra pack DRIVERS FILE          a folder of drivers as one file, as Astraify has it
 
   -p PHONE    which phone, if there is more than one; HOST:PORT for one on the network
@@ -40,6 +41,7 @@ fn go() -> Res<i32> {
         ["probe"] => { let mut p = open()?; let there = "/data/local/tmp/astra-look.sh"; p.put(&mut phone::PROBE.as_bytes(), there, 0o755, &mut |_| {})?; print!("{}", p.run(&format!("sh {there}; rm -f {there}"))?.0) }
         ["drivers"] => { let d = drivers(); let l = lay::look(&mut open()?, &bridge::drivers(&d)?.0, &bridge::drivers(&d)?.1)?; println!("{} ({})", l.name(), l.device()); for (c, f) in &l.chosen.parts { match f { Fit::Yes(_) => println!("  ok  {:<9}{}", c.name, c.words), Fit::Lacks(x) => println!("  --  {:<9}{}: {}", c.name, c.words, if c.missing.is_empty() { x.join("; ") } else { c.missing.clone() }), Fit::No => println!("      {:<9}{}: not for this phone", c.name, c.words) } } }
         ["lay", at] => { let b = shelf::here(Path::new(at))?; let d = drivers(); let mut p = open()?; let l = lay::look(&mut p, &bridge::drivers(&d)?.0, &bridge::drivers(&d)?.1)?; let mut was = String::new(); println!("astraOS {} on {}", b.version, l.name()); lay::lay(&mut p, &l, &b, &mut |w, f| { if live { if w != was { if !was.is_empty() { eprintln!(); } was = w.into(); } eprint!("\r{w:<8} {:3} %", (f * 100.0) as u32); } true })?; if live { eprintln!(); } println!("It is on the phone. Go on there.") }
+        ["root", to @ ..] if matches!(to, [] | ["on" | "off"]) => { let on = lay::root(&mut open()?, to.first().map(|x| *x == "on"))?; println!("root in astraOS is {}", if on { "on, from its next start" } else { "off" }) }
         ["restart"] => open()?.restart("")?, ["restart", to @ ("recovery" | "bootloader" | "download")] => open()?.restart(to)?,
         ["pack", d, f] => { let d = Path::new(d); let mut m = Default::default(); bridge::gather(d, d, &mut m); std::fs::write(f, lay::bundle(&m)?).map_err(io)?; let (s, n) = bridge::drivers(Path::new(f))?; println!("{} drivers, {} phones", s.len(), n.len()) }
         ["serve", r @ ..] => { let g = |k: &str| r.iter().position(|x| *x == k).and_then(|i| r.get(i + 1)); let p = g("--pretend").map(std::fs::read_to_string).transpose().map_err(io)?; serve::serve(g("--drivers").map(PathBuf::from).unwrap_or_else(drivers), p)? }

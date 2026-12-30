@@ -895,3 +895,5 @@ This app cannot be fetched from Google Play.
 It expects Google's services, which astraOS does not have. Some parts, like notifications, may not work.
 It sells things inside the app.
 Rotate
+Back to {}
+astraOS stays as it is, with all your things. You come back to it from its app.

@@ -10,17 +10,17 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)] #[serde(default)]
 pub struct Build { pub version: String, pub released: String, pub notes: String, /// how it gets there: "oneos", beside the system of the maker
     pub way: String, pub phones: Vec<String>, /// the maker's Android that it needs (its number)
-    pub sdk: Option<u32>, /// what runs it on the phone, and its image
+    pub sdk: Option<u32>, /// what runs it on the phone, and its image (none: the app has it in itself)
     pub app: Part, pub image: Part, /// so many bytes when it is unpacked
     pub raw: u64, /// where it lies; empty: on the net
     #[serde(skip_deserializing)] pub at: String }
 impl Build {
-    fn good(&self) -> Res<()> { let f = |p: &Part| !p.file.is_empty() && !p.file.contains(['/', '\\']) && !p.file.starts_with('.') && p.size > 0 && p.sha256.len() == 64; if self.version.is_empty() || self.version.len() > 20 || !f(&self.app) || !f(&self.image) { return Err("the card of this version cannot be read".into()); } if self.way != "oneos" { return Err("this version is laid down in a way that this Astraify does not know: a newer one does".into()); } Ok(()) }
+    fn good(&self) -> Res<()> { let f = |p: &Part| !p.file.is_empty() && !p.file.contains(['/', '\\']) && !p.file.starts_with('.') && p.size > 0 && p.sha256.len() == 64; if self.version.is_empty() || self.version.len() > 20 || !f(&self.app) || (!self.image.file.is_empty() && !f(&self.image)) { return Err("the card of this version cannot be read".into()); } if self.way != "oneos" { return Err("this version is laid down in a way that this Astraify does not know: a newer one does".into()); } Ok(()) }
     pub fn size(&self) -> u64 { self.app.size + self.image.size }
 }
 pub const LIST: &str = "https://github.com/tnuproject/astraos/releases/latest/download/";
 /// What lies in a folder.
-pub fn here(d: &Path) -> Res<Build> { let mut b: Build = serde_json::from_slice(&std::fs::read(d.join("build.json")).map_err(|_| "there is no version of astraOS for phones in this folder")?).map_err(|_| "the card of this version cannot be read")?; b.good()?; for p in [&b.app, &b.image] { let n = std::fs::metadata(d.join(&p.file)).map_err(|_| format!("{} is not there", p.file))?.len(); if n != p.size { return Err(format!("{} did not come whole", p.file)); } } b.at = d.display().to_string(); Ok(b) }
+pub fn here(d: &Path) -> Res<Build> { let mut b: Build = serde_json::from_slice(&std::fs::read(d.join("build.json")).map_err(|_| "there is no version of astraOS for phones in this folder")?).map_err(|_| "the card of this version cannot be read")?; b.good()?; for p in [&b.app, &b.image].into_iter().filter(|p| !p.file.is_empty()) { let n = std::fs::metadata(d.join(&p.file)).map_err(|_| format!("{} is not there", p.file))?.len(); if n != p.size { return Err(format!("{} did not come whole", p.file)); } } b.at = d.display().to_string(); Ok(b) }
 /// What is on the net. The list is signed with the key of astraOS, and holds the sums of the rest.
 pub fn net_list(base: &str, key: &str) -> Res<Vec<Build>> {
     let one = |n: &str| -> Res<Vec<u8>> { let mut o = vec![]; net::get(&format!("{base}{n}"), &mut o, &mut |n, _| n < 1 << 20)?; Ok(o) }; let l = one("phones.json")?; checked(&l, &String::from_utf8_lossy(&one("phones.json.sig")?), key)?;

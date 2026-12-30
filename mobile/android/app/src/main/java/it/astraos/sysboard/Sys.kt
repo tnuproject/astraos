@@ -43,6 +43,7 @@ import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
 
+private const val OTHER = "com.fahadali.oneos.guest"
 /** What stands in the status bar and in the control centre: it is told to the engine when it changes, and changed when the engine asks. */
 class Sys(private val sh: Shell) {
     private fun <T> get(c: Class<T>): T? = sh.getSystemService(c)
@@ -52,6 +53,8 @@ class Sys(private val sh: Shell) {
     private val said = HashMap<String, Any?>()
     /** Only what is different goes over. */
     fun say(vararg v: Pair<String, Any?>) { val o = JSONObject(); synchronized(said) { for ((k, x) in v) { val s = x?.toString(); if (k !in said || said[k] != s) { said[k] = s; o.put(k, x ?: JSONObject.NULL) } } }; if (o.length() > 0) sh.tell("sys", o.toString()) }
+    /** Back to the maker's system: what started this one on the phone (mobile/oneos) hears it from its own part in here. */
+    fun leave() = safe("back") { sh.startActivity(Intent().setClassName(OTHER, "$OTHER.ReturnSplashActivity").putExtra("asked_at", System.currentTimeMillis()).putExtra("$OTHER.REASON", "app").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     private fun safe(what: String, f: () -> Unit) { try { f() } catch (e: Throwable) { Log.w(Shell.TAG, "$what: $e") } }
 
     fun begin() = sh.main.post {
@@ -62,6 +65,7 @@ class Sys(private val sh: Shell) {
         // Android's own bar has nothing in it and cannot be pulled down: SysBoard's is there. (no expand, icons, alerts, ticker, system info, clock)
         safe("bars") { Hidden.call(sh.getSystemService("statusbar"), "disable", 0x10000 or 0x20000 or 0x40000 or 0x80000 or 0x100000 or 0x800000) }
         safe("internet") { get(ConnectivityManager::class.java)!!.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() { override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) = say("online" to c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)); override fun onLost(n: Network) = say("online" to false) }) }
+        safe("beside") { sh.packageManager.getPackageInfo(OTHER, 0); say("other" to if (Build.MANUFACTURER.equals("samsung", true)) "One UI" else Build.MANUFACTURER) }
         time(); look(); lock(); say("finger_there" to sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT))
         safe("network") { get(ConnectivityManager::class.java)!!.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
             override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { val i = c.transportInfo as? WifiInfo ?: return; say("net" to i.ssid.trim('"').takeIf { it != WifiManager.UNKNOWN_SSID }.orEmpty().ifEmpty { "Wi-Fi" }, "bars" to bars(if (c.signalStrength in -120..-1) c.signalStrength else i.rssi)) }
