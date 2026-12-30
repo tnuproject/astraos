@@ -38,8 +38,11 @@ jobs:
           mkdir ../soft; printf '#!/bin/sh\n/usr/bin/python3 "$@" || { echo "::error::does not fit: $(basename "$2") ($?)" >&2; exit 0; }\n' > ../soft/python3; chmod +x ../soft/python3; echo "---- once more, all of them"; PATH="$PWD/../soft:$PATH" make out/soft all || true; exit 1
         shell: bash
         working-directory: ${{ runner.temp }}/oneos
+      - name: the part of OneOS that runs in the other system
+        run: sh scripts/build-guest-manager.sh debug
+        working-directory: ${{ runner.temp }}/oneos
       - run: python3 -I mobile/oneos/port.py sets "$RUNNER_TEMP/oneos" out/system.img "out/astraOS-mobile-$V.img.gz" out/rom.json oem "$RUNNER_TEMP/oneos/out/overlays_astraos"; rm out/system.img
-      - run: sh scripts/build-guest-manager.sh debug && cd app-android && ./gradlew --no-daemon -q :app:assembleFullDebug -Poneos.series=astraos -Poneos.packSets=true && ls -l app/build/outputs/apk/full/debug
+      - run: cd app-android && ./gradlew --no-daemon -q :app:assembleFullDebug -Poneos.series=astraos -Poneos.packSets=true && ls -l app/build/outputs/apk/full/debug
         working-directory: ${{ runner.temp }}/oneos
       - run: |
           mkdir keep; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk "OneOS-astraOS-$V.apk"; sha256sum "OneOS-astraOS-$V.apk" out/*.gz
