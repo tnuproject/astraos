@@ -3,7 +3,7 @@
 //! is the whole screen, and this only keeps the app out of the corners and the clock (`edges`).
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use ui::{Side, Tone, Trans, View};
+use ui::{Col, Fill, Side, Tone, Trans, View};
 use wire::{Menu, Spec, ToApp, ToBoard};
 
 /// The window that the desktop knows, and what is touched in it that is not of the app.
@@ -21,6 +21,14 @@ pub fn glass(w: f32, h: f32) -> gfx::Rect { gfx::rect(AWAY[0] + EDGE, AWAY[1] + 
 /// How many pages lie on each other.
 pub fn deep() -> usize { DEEP.load(std::sync::atomic::Ordering::Relaxed) }
 static DEEP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// What the page in front is painted with, for the clock over it: a dark colour of its own, a light one, or none (as the phone is).
+pub fn ground() -> Option<bool> { match GROUND.load(std::sync::atomic::Ordering::Relaxed) { 1 => Some(true), 2 => Some(false), _ => None } }
+static GROUND: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// (a page that fills the screen says it with the first thing in it that does)
+fn shade(v: &View) -> Option<bool> {
+    let c = match &v.m.bg { Some(Fill::One(Col::C(c)) | Fill::Down(Col::C(c), _)) if c[3] > 0.9 => Some(*c), Some(Fill::Linear(_, l)) => l.first().and_then(|x| if let Col::C(c) = x.1 { Some(c) } else { None }), _ => None };
+    if let Some(c) = c { return Some(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 0.6); } if v.m.bg.is_some() { return None; } v.kids.iter().find(|k| matches!(k.m.w, Some(ui::Len::Fill(_))) && matches!(k.m.h, Some(ui::Len::Fill(_)))).and_then(shade)
+}
 
 struct Page { id: u32, title: String, view: Option<View>, gen: u32, shut: bool, at: Stand }
 /// How a page stands on the screen, as its app says it.
@@ -68,21 +76,22 @@ impl Phone {
         if !self.dress { DEEP.store(self.deep(), std::sync::atomic::Ordering::Relaxed); }
         let Some(p) = self.pages.last().filter(|p| p.view.is_some()) else { return vec![] }; let (id, gen, title, view, level, name) = (p.id, p.gen, p.title.clone(), p.view.clone().unwrap(), p.at.level, p.at.name.clone()); let (over, whole) = (p.at.back.then(|| p.at.over.clone()), p.at.whole); self.gen += 1; self.had.push_back((self.gen, id, gen)); if self.had.len() > 48 { self.had.pop_front(); }
         // (the ground of the page goes on under the clock)
+        let dark = shade(&view); GROUND.store(dark.map_or(0, |d| 2 - d as u8), std::sync::atomic::Ordering::Relaxed);
         let ground = view.m.bg.clone().unwrap_or(Tone::Window.into()); let e = self.edges(); let mut c = ui::column().align(Side::Fill).fill();
         if self.bar() {
             let pages = self.pages.len() > 1; let many = pages || level > 0 || over.is_some(); let above = if level > 1 && !name.is_empty() { name.clone() } else { title.clone() }; let above = over.clone().filter(|o| !o.is_empty()).unwrap_or(above); let back = if (level > 0 || over.as_ref().is_some_and(|o| !o.is_empty())) && above.chars().count() < 14 { above } else { tongue::t("Back") }; let mut r = ui::row().gap(4.0).fill_w().h(46.0).pad2(10.0, 0.0).key("bar").add_if(many, || ui::row().gap(5.0).hug().h(40.0).pad4(4.0, 0.0, 12.0, 0.0).press(0.94).tap(BACK).key("back").add(ui::symbol("caret-left.bold", 19.0).col(Tone::Accent)).add(ui::text(back, 16.5).lines(1).col(Tone::Accent))).add(ui::gap());
             let mut l: Vec<ui::Item> = vec![]; for m in &self.menus { let k: Vec<ui::Item> = m.items.iter().map(for_menu).collect(); if k.is_empty() { continue; } if self.menus.len() == 1 { l = k; } else { l.push(ui::Item { title: tongue::t(&m.title), kids: k, ..Default::default() }); } }
             if !l.is_empty() { r = r.add(ui::pile().size(34.0, 34.0).round(17.0).bg(Tone::Field).press(0.92).menu(l).key("more").add(ui::symbol("dots-three.bold", 20.0).col(Tone::Text))); }
-            c = c.add(ui::pile().fill_w().h(46.0).add_if(!many, || ui::row().fill().pad4(18.0, 0.0, 60.0, 0.0).key("name").add(ui::text(&title, 28.0).weight(700).fits().col(Tone::Text))).add(ui::row().fill().pad2(90.0, 0.0).add(ui::gap()).add_if(pages && level == 0 || level == 1 && !name.is_empty(), || ui::text(if level == 1 { &name } else { &title }, 16.5).weight(600).lines(1).col(Tone::Text)).add(ui::gap())).add(r));
+            let mut b = ui::pile().fill_w().h(46.0); b.m.dark = dark; c = c.add(b.add_if(!many, || ui::row().fill().pad4(18.0, 0.0, 60.0, 0.0).key("name").add(ui::text(&title, 28.0).weight(700).fits().col(Tone::Text))).add(ui::row().fill().pad2(90.0, 0.0).add(ui::gap()).add_if(pages && level == 0 || level == 1 && !name.is_empty(), || ui::text(if level == 1 { &name } else { &title }, 16.5).weight(600).lines(1).col(Tone::Text)).add(ui::gap())).add(r));
         }
         let t = if self.pages.len() > 1 || !self.deeper { if self.deeper { Trans::Right } else { Trans::Left } } else { Trans::Fade }; c = c.add(ui::pile().fill().key(("page", id)).enter(t).add(view));
         let v = ui::pile().fill().bg(ground).add(ui::pile().fill().pad4(if whole { 0.0 } else { e[0] }, if whole { 0.0 } else { e[1] }, if whole { 0.0 } else { e[2] }, if whole { 0.0 } else { e[3] }).add(c)); vec![ToBoard::Show { win: ONE, view: if self.dress { self.dressed(v) } else { v }, gen: self.gen }]
     }
     /// The phone around the screen, and beside it what one does with a phone.
     fn dressed(&self, v: View) -> View {
-        let (w, h) = self.screen(); let (ww, wh) = self.window(); let (px, py) = (AWAY[0], AWAY[1]); let ink = Tone::Text; let clock = ui::row().fill_w().h(54.0).pad4(36.0, 8.0, 28.0, 0.0).key("clock").add(ui::text("9:41", 16.5).weight(650).col(ink)).add(ui::gap()).add(ui::row().gap(6.0).hug().add(ui::symbol("cell-signal-full.fill", 17.0).col(ink)).add(ui::symbol("wifi-high.bold", 17.0).col(ink)).add(ui::symbol("battery-full.fill", 22.0).col(ink)));
+        let (w, h) = self.screen(); let (ww, wh) = self.window(); let (px, py) = (AWAY[0], AWAY[1]); let ink = Tone::Text; let of = |mut v: View| { v.m.dark = ground(); v }; let clock = of(ui::row()).fill_w().h(54.0).pad4(36.0, 8.0, 28.0, 0.0).key("clock").add(ui::text("9:41", 16.5).weight(650).col(ink)).add(ui::gap()).add(ui::row().gap(6.0).hug().add(ui::symbol("cell-signal-full.fill", 17.0).col(ink)).add(ui::symbol("wifi-high.bold", 17.0).col(ink)).add(ui::symbol("battery-full.fill", 22.0).col(ink)));
         let hole = put(ui::pile().round(6.5).bg(gfx::hex(0x000000)), if self.lies { (15.0, h / 2.0 - 6.5) } else { (w / 2.0 - 6.5, 19.0) }, (13.0, 13.0), (w, h));
-        let screen = put(ui::pile().round(46.0).clip().key("screen").dark(self.dark), (px + EDGE, py + EDGE), (w, h), (ww, wh)).add(v).add_if(!self.lies, || ui::column().fill().align(Side::Fill).add(clock).add(ui::gap())).add(hole.key("eye")).add(ui::column().fill().align(Side::Center).add(ui::gap()).add(ui::pile().size(136.0, 5.0).round(2.5).bg(Tone::Text).press(0.95).tap(LEAVE)).add(ui::space(9.0)));
+        let screen = put(ui::pile().round(46.0).clip().key("screen").dark(self.dark), (px + EDGE, py + EDGE), (w, h), (ww, wh)).add(v).add_if(!self.lies, || ui::column().fill().align(Side::Fill).add(clock).add(ui::gap())).add(hole.key("eye")).add(ui::column().fill().align(Side::Center).add(ui::gap()).add(of(ui::pile()).size(136.0, 5.0).round(2.5).bg(Tone::Text).press(0.95).tap(LEAVE)).add(ui::space(9.0)));
         let knob = |n: &str, a: u32, k: &str, tip: &str| ui::pile().size(40.0, 40.0).round(20.0).bg(gfx::hex(0x1c1c1f)).border(1.0, gfx::white(0.14)).press(0.92).tap(a).tip(tongue::t(tip)).key(k.to_string()).add(ui::symbol(n, 19.0).col(gfx::white(0.9)));
         let tools = put(ui::column().gap(9.0).align(Side::Center).key("tools"), (ww - 53.0, py + EDGE + 14.0), (40.0, h - 28.0), (ww, wh)).add(knob("x.bold", LEAVE, "leave", "Close")).add(knob("arrow-left.bold", BACK, "return", "Back")).add(knob(if self.dark { "sun.bold" } else { "moon.bold" }, LIGHT, "light", if self.dark { "Light" } else { "Dark" })).add(knob("device-rotate.bold", TURN, "turn", "Rotate")).add(ui::gap());
         ui::pile().size(ww, wh).add(put(ui::pile().round(57.0).bg(gfx::hex(0x050506)).border(1.5, gfx::hex(0x5b5b62)).titlebar().key("body"), (px, py), (w + 2.0 * EDGE, h + 2.0 * EDGE), (ww, wh))).add(screen).add(tools)

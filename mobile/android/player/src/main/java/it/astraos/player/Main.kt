@@ -41,6 +41,8 @@ import org.json.JSONArray
 /** The app runs as long as its process: the activity may go and come back meanwhile. */
 object Run : Choreographer.FrameCallback {
     private val thread = HandlerThread("app", Process.THREAD_PRIORITY_DISPLAY); lateinit var board: Handler; private val main = Handler(Looper.getMainLooper())
+    /** What the page in front is painted with: "dark", "light", or as the phone is. */
+    var ground = ""
     /** It has only its own folder. */
     var small = false
     @Volatile var seen: Main? = null; private var begun = false; private var going = false; private var last = 0L; private var state = 0
@@ -88,7 +90,7 @@ class Main : Activity() {
     /** All files are a question of their own in Android, on a page of the settings: asked once too. What was begun without them begins again with them. */
     private fun room() { if (Run.small && packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(Manifest.permission.MANAGE_EXTERNAL_STORAGE) == true) { val p = getPreferences(0); if (!p.getBoolean("room", false)) { p.edit().putBoolean("room", true).apply(); runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) } } } }
     override fun onResume() { super.onResume(); if (Run.small && Environment.isExternalStorageManager()) { startActivity(Intent.makeRestartActivityTask(componentName)); Process.killProcess(Process.myPid()) } }
-    private fun bars() { val on = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; window.insetsController?.setSystemBarsAppearance(if (Run.dark(this)) 0 else on, on) }
+    private fun bars() { val on = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; window.insetsController?.setSystemBarsAppearance(if (Run.ground == "dark" || Run.ground != "light" && Run.dark(this)) 0 else on, on) }
     private fun back() = Run.board.post { if (!Engine.back()) runOnUiThread { moveTaskToBack(true) } else Run.does {} }
     @Deprecated("before Android 13") override fun onBackPressed() { back() }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val d = Run.dark(this); bars(); Run.does { Engine.tell("dark", if (d) "yes" else "no") } }
@@ -107,6 +109,7 @@ class Main : Activity() {
     /** What the app wants of Android. */
     fun act(what: String, with: String) { when (what) {
         "open" -> Hands.open(with)
+        "ground" -> { Run.ground = with; bars() }
         "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", with))
         "note" -> { val a = JSONArray(with); val m = getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel("app", applicationInfo.loadLabel(packageManager), NotificationManager.IMPORTANCE_DEFAULT)); m.notify(a.getInt(0), Notification.Builder(this, "app").setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(a.getString(1)).setContentText(a.getString(2)).setStyle(Notification.BigTextStyle().bigText(a.getString(2))).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Main::class.java), PendingIntent.FLAG_IMMUTABLE)).build()) }
     } }
