@@ -170,6 +170,27 @@ def card(app, rom, dev, to):
     open(to, "w").write(json.dumps(j, indent=2) + "\n"); print(json.dumps(j))
 
 
+def around(apk, to):
+    """The app without the system in it (which is most of it, and often the same as last time): a line with where it was and its
+    sum, then what is before and after it. `join` puts one that is already there back into its place, byte for byte."""
+    at, n = place(apk); h = hashlib.sha256()
+    with open(apk, "rb") as f, open(to, "wb") as o:
+        a = f.read(at); left = n
+        while left: b = f.read(min(left, 1 << 22)); h.update(b); left -= len(b)
+        o.write(json.dumps({"at": at, "size": n, "image": h.hexdigest(), "sha256": sha(apk)}).encode() + b"\n" + a); shutil.copyfileobj(f, o)
+
+def join(part, old, to):
+    """What `around` made, and an app that has the same system in it."""
+    with open(part, "rb") as p, open(old, "rb") as f, open(to, "wb") as o:
+        j = json.loads(p.readline()); o.write(p.read(j["at"])); at, n = place(old); n == j["size"] or sys.exit("another system"); f.seek(at); h = hashlib.sha256()
+        while n: b = f.read(min(n, 1 << 22)); h.update(b); o.write(b); n -= len(b)
+        h.hexdigest() == j["image"] or sys.exit("another system"); shutil.copyfileobj(p, o)
+    sha(to) == j["sha256"] or sys.exit("it did not come out the same"); print("the same, byte for byte:", j["sha256"])
+
+def place(apk):
+    import zipfile
+    i = zipfile.ZipFile(apk).getinfo("assets/astraos.img.gz"); f = open(apk, "rb"); f.seek(i.header_offset); h = f.read(30); return i.header_offset + 30 + int.from_bytes(h[26:28], "little") + int.from_bytes(h[28:30], "little"), i.compress_size
+
 def only(top, dev):
     """One system and one phone: what is left of OneOS's app is the way into astraOS and back. Nobody is told anything of
     the phone, and nothing comes from OneOS's servers that was not looked at here. Who made it stays written in "About"."""
@@ -186,6 +207,12 @@ def only(top, dev):
     Text(top, "app-android/app/src/main/kotlin/com/fahadali/oneos/report/ReportSender.kt").sub('        get() = BuildConfig.REPORT_URL', '        get() = false && BuildConfig.REPORT_URL').save()
     Text(top, SES + "AppUpdater.kt").sub("    fun check(ctx: Context, force: Boolean = false) {\n", "    fun check(ctx: Context, force: Boolean = false) {\n        if (NONE) return\n").sub("    fun dir(ctx: Context): File = ", "    /** What is newer comes with astraOS. */\n    private val NONE = true\n\n    fun dir(ctx: Context): File = ").save()
     Text(top, SES + "HotfixStore.kt").sub('    fun isOptOut(ctx: Context): Boolean = runCatching { prefs(ctx).getBoolean("opt_out", false) }.getOrDefault(false)', "    fun isOptOut(ctx: Context): Boolean = true").sub("    fun refresh(ctx: Context, budgetMs: Long = 60_000L): String {\n", '    fun refresh(ctx: Context, budgetMs: Long = 60_000L): String {\n        if (isOptOut(ctx)) return ""\n').save()
+    # fixes that others keep for other phones: their list is checked against all phones, and here is only one
+    open(os.path.join(top, "app-android/packages/patch-sources.json"), "w").write('{ "schema": 1, "contributors": [] }\n')
+    # what this phone needs with plain Android (its sound over Bluetooth) is asked for by the name of the system
+    for f in ("guest_prepare.sh", "oneos_switch.sh"): Text(top, "switcher/assets/" + f).sub('"image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|', '"image": "(pixel9proxl-komodo|pixelos17-onyx|astraos27|lineage24-infiniti|').save()
+    # the whole way of setting it up and starting it, tried on a pretended phone (AstraTest.kt)
+    shutil.copy(f"{H}/AstraTest.kt", os.path.join(top, "app-android/core/root/src/test/kotlin/com/fahadali/oneos/core/root/AstraTest.kt"))
     v = Text(top, UI + "AdvancedActivity.kt")
     v.sub(r"        CardRows\.toggle\(sessions, getString\(R\.string\.usage_count_title\)(?:.*\n){3}", "", rx=True).sub(r"        // The technical screens, behind one entry\.\n(?:.*\n){2}", "", rx=True).save()
     # ---- the image is in the app itself (assets/astraos.img.gz, put there after the build): laid down where OneOS keeps what it
@@ -225,4 +252,6 @@ if __name__ == "__main__":
     elif c == "inside" and len(a) == 1: inside(*a)
     elif c == "only" and len(a) == 2: only(*a)
     elif c == "card" and len(a) == 4: card(*a)
+    elif c == "around" and len(a) == 2: around(*a)
+    elif c == "join" and len(a) == 3: join(*a)
     else: sys.exit(__doc__)
