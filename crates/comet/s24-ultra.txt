@@ -1,4 +1,5 @@
 device	e3q
+name	Galaxy S24 Ultra
 model	SM-S928B
 soc	SM8650
 platform	pineapple

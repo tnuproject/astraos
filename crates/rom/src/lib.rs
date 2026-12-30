@@ -68,13 +68,15 @@ impl Rooms {
     /// Before the system starts: which image. A version that came up says so (`up`); one that was tried twice and did not is put away.
     pub fn start(&self) -> Res<PathBuf> {
         let e = |e: std::io::Error| e.to_string(); let (now, old, next) = (self.file("now.img"), self.file("old.img"), self.file("next.img")); let tries = self.file("tries");
-        if self.waits().is_some() { let t = std::fs::read_to_string(self.file("next")).unwrap_or_default(); let want = t.lines().nth(1).unwrap_or(""); let (n, s) = sum(&next)?; if format!("{n} {s}") == want { if now.exists() { std::fs::rename(&now, &old).map_err(e)?; } std::fs::rename(&next, &now).map_err(e)?; std::fs::write(&tries, "0").map_err(e)?; } else { let _ = std::fs::remove_file(&next); } let _ = std::fs::remove_file(self.file("next")); }
-        else if let Ok(t) = std::fs::read_to_string(&tries) { let t: u32 = t.trim().parse().unwrap_or(0); if t >= 2 && old.exists() { let _ = std::fs::rename(&now, self.file("bad.img")); std::fs::rename(&old, &now).map_err(e)?; let _ = std::fs::remove_file(self.file("bad.img")); let _ = std::fs::remove_file(&tries); let _ = std::fs::write(self.file("went-back"), ""); } }
+        if self.waits().is_some() { let t = std::fs::read_to_string(self.file("next")).unwrap_or_default(); let want = t.lines().nth(1).unwrap_or(""); let (n, s) = sum(&next)?; if format!("{n} {s}") == want { if now.exists() { std::fs::rename(&now, &old).map_err(e)?; } std::fs::rename(&next, &now).map_err(e)?; std::fs::write(&tries, "0").map_err(e)?; let _ = std::fs::rename(self.file("now"), self.file("old")); let _ = std::fs::write(self.file("now"), t.lines().next().unwrap_or("")); } else { let _ = std::fs::remove_file(&next); } let _ = std::fs::remove_file(self.file("next")); }
+        else if let Ok(t) = std::fs::read_to_string(&tries) { let t: u32 = t.trim().parse().unwrap_or(0); if t >= 2 && old.exists() { let _ = std::fs::rename(&now, self.file("bad.img")); std::fs::rename(&old, &now).map_err(e)?; let _ = std::fs::remove_file(self.file("bad.img")); let _ = std::fs::remove_file(&tries); let _ = std::fs::rename(self.file("old"), self.file("now")); let _ = std::fs::write(self.file("went-back"), ""); } }
         if let Ok(t) = std::fs::read_to_string(&tries) { let _ = std::fs::write(&tries, (t.trim().parse::<u32>().unwrap_or(0) + 1).to_string()); }
         if now.exists() { Ok(now) } else { Err("there is no system here".into()) }
     }
     /// The system is up and somebody can use it.
-    pub fn up(&self) { let _ = std::fs::remove_file(self.file("tries")); }
+    pub fn up(&self, version: &str) { let _ = std::fs::remove_file(self.file("tries")); if self.file("now.img").exists() { let _ = std::fs::write(self.file("now"), version); } }
+    /// The version before this one, if it is still there.
+    pub fn old(&self) -> Option<String> { if !self.file("old.img").exists() { return None; } std::fs::read_to_string(self.file("old")).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) }
     /// Back to the version before, at the next start.
     pub fn back(&self) -> Res<()> { if !self.file("old.img").exists() { return Err("there is no version to go back to".into()); } std::fs::write(self.file("tries"), "9").map_err(|e| e.to_string()) }
 }
@@ -98,7 +100,7 @@ mod tests {
         for x in [News { sha256: "00".repeat(32), ..n.clone() }, News { image: 1 << 20, ..n.clone() }, News { image_sha256: "00".repeat(32), ..n.clone() }] { assert!(r.lay(&b, &x, &mut |_| true).is_err()); } assert!(r.lay(&b, &n, &mut |f| f < 0.5).is_err()); assert!(r.waits().is_none() && !r.file("new.img").exists());
         let mut far = 0.0; r.lay(&b, &n, &mut |f| { far = f; true }).unwrap(); assert!((far - 1.0).abs() < 1e-3); assert_eq!(r.waits().as_deref(), Some("27.1.3")); assert_eq!(std::fs::read(r.file("now.img")).unwrap(), b"the first");
         // it is taken, comes up, and stays
-        assert_eq!(std::fs::read(r.start().unwrap()).unwrap(), img); r.up(); for _ in 0..4 { assert_eq!(std::fs::read(r.start().unwrap()).unwrap(), img); }
+        r.up("27.1.2"); assert_eq!(r.old(), None); assert_eq!(std::fs::read(r.start().unwrap()).unwrap(), img); r.up("27.1.3"); assert_eq!(r.old().as_deref(), Some("27.1.2")); for _ in 0..4 { assert_eq!(std::fs::read(r.start().unwrap()).unwrap(), img); }
         // one that never comes up: after two tries the one before is back
         r.lay(&b, &n, &mut |_| true).unwrap(); std::fs::write(r.file("now.img"), "good").unwrap(); r.start().unwrap(); r.start().unwrap(); assert_eq!(std::fs::read(r.start().unwrap()).unwrap(), b"good"); assert!(r.file("went-back").exists());
         // damaged while it waited: it is not taken
