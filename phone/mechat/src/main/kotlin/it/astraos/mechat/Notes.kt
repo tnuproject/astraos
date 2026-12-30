@@ -34,6 +34,7 @@ object Notes {
         val b = NotificationCompat.Builder(Hub.app, if (asked) "asks" else "words").setSmallIcon(R.drawable.mark).setColor(0xff17b83f.toInt()).setStyle(style).setCategory(NotificationCompat.CATEGORY_MESSAGE).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(Hub.app, c.hashCode(), into(c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).setShortcutId(c).setGroup("chats").setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(Hub.app, "words").setSmallIcon(R.drawable.mark).setColor(0xff17b83f.toInt()).setContentTitle("MeChat").setContentText(t("New message")).build())
         if (asked) b.setContentTitle(t("Message request")).setContentText(text) else b.addAction(NotificationCompat.Action.Builder(0, t("Reply"), act(c, "reply", true)).addRemoteInput(RemoteInput.Builder("text").setLabel(t("Message")).build()).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).setAllowGeneratedReplies(true).build()).addAction(NotificationCompat.Action.Builder(0, t("Mark as Read"), act(c, "read")).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
+        e.s("code").let { if (it.isNotEmpty()) b.addAction(NotificationCompat.Action.Builder(0, t("Copy {}", it), act(c, "copy $it")).setShowsUserInterface(false).build()) }
         runCatching { shortcut(c, if (group) e.s("title").ifEmpty { t("Group") } else name, face, who); m.notify(c, ONE, b.build()) }.onFailure { Hub.warn("note", it) } }
     /** It was read, here or on another device. */
     fun gone(c: String) { synchronized(said) { said.remove(c) }; m.cancel(c, ONE) }
@@ -46,6 +47,7 @@ object Notes {
 }
 /** Something was pressed in a notification. */
 class Pressed : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { Hub.start(c); val chat = i.getStringExtra("chat") ?: return; val text = RemoteInput.getResultsFromIntent(i)?.getCharSequence("text")?.toString()?.trim().orEmpty(); val p = goAsync()
+    if (i.action?.startsWith("copy ") == true) { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("MeChat", i.action!!.drop(5))); Hub.work.execute { runCatching { Hub.ask("chat.seen", obj("chat" to chat, "only" to true)) }; p.finish() }; return }
     Hub.work.execute { Hub.settle(); try { if (i.action == "reply" && text.isNotEmpty()) Hub.ask("chat.send", obj("chat" to chat, "body" to obj("t" to "text", "text" to text))); Notes.gone(chat); Hub.ask("chat.seen", obj("chat" to chat, "only" to true)); Thread.sleep(1500) } catch (e: Exception) { Hub.oops(e) } finally { p.finish() } } } }
 
 /** Keeps the line open, so that messages come at once and pass nobody else's hands: there is no push service of another company in between.

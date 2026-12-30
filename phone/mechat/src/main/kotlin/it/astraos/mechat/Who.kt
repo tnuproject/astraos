@@ -23,7 +23,8 @@ fun gameName(k: String) = when (k) { "three" -> t("Tic-tac-toe"); "four" -> t("F
 /** What one's own bubbles look like: a colour for every conversation, and what is behind them. */
 val LOOKS = linkedMapOf("green" to (0xff17b83f to 0xff078f38), "blue" to (0xff2f97ff to 0xff0b5cf0), "astra" to (0xffff4f9f to 0xff8b3dff), "sun" to (0xfff8861a to 0xffe8470b), "red" to (0xfff4506a to 0xffc91f45), "sea" to (0xff12a5ae to 0xff0a6f9c), "grape" to (0xff9b6bff to 0xff5d35de), "night" to (0xff5d6780 to 0xff343c50)).mapValues { listOf(Color(it.value.first), Color(it.value.second)) }
 val BACKS = linkedMapOf("dawn" to listOf(0xffffe3ec, 0xffe6dcff, 0xff3b1d33, 0xff1d1836), "sky" to listOf(0xffd9ecff, 0xffeef6ff, 0xff11283f, 0xff0e1524), "mint" to listOf(0xffd8f7e9, 0xffedfbe8, 0xff0f3129, 0xff101c1c), "peach" to listOf(0xffffe9d2, 0xffffdfe0, 0xff3d2417, 0xff28141c), "dusk" to listOf(0xffd8d3ff, 0xffffd9ec, 0xff221c4b, 0xff3a1734), "smoke" to listOf(0xffe9ebf0, 0xffdcdfe7, 0xff23262d, 0xff16181d)).mapValues { l -> l.value.map { Color(it) } }
-fun look(r: Room) = LOOKS[r.own.s("look")] ?: LOOKS.getValue("green")
+/** (what goes by the phone's number is blue, so that one sees at once that it is not MeChat) */ fun look(r: Room) = LOOKS[lookName(r)] ?: LOOKS.getValue("green")
+fun lookName(r: Room) = r.own.s("look").ifEmpty { if (r.sms) "blue" else "green" }
 
 fun nameOf(id: String): String { if (id == Hub.mine) return t("You"); val p = Hub.people[id]; return p?.mail?.let { Book.name(it) }?.ifEmpty { null } ?: p?.name?.ifEmpty { null } ?: t("Somebody") }
 fun short(id: String) = if (id == Hub.mine) t("You") else nameOf(id).substringBefore(' ')

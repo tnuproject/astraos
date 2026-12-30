@@ -1,6 +1,7 @@
 //! MeChat on a phone: what goes on whether something is on the screen or not.
 //! The app says `act(what, {…})` and gets {ok, with}; what happens on its own
 //! comes out of `next()`, one after the other. Both are JSON.
+mod mms;
 mod tls;
 use link::{chat::Chat, net::Msg, site::Me};
 use serde_json::{json, Value};
@@ -43,6 +44,8 @@ impl Engine {
             // {sure}: the network is another one; else only if there is no line
             "wake" => { if w["sure"] == true || !*self.up.lock().unwrap() { self.wake(); } Ok(json!(true)) }
             "tools" => link::site::get(&self.base, None, "/api/tools"), "save" if s("path").starts_with("/api/") => link::site::save(&self.base, s("path"), &PathBuf::from(s("to"))).map(|_| json!(true)),
+            // {path}, {…, out}, {id, out}: the phone's own messages with pictures
+            "mms.read" => mms::read(&std::fs::read(s("path")).map_err(|e| e.to_string())?), "mms.write" => { let b = mms::write(w)?; std::fs::write(s("out"), &b).map_err(|e| e.to_string())?; Ok(json!(b.len())) } "mms.thanks" => { std::fs::write(s("out"), mms::thanks(s("id"))).map_err(|e| e.to_string())?; Ok(json!(true)) }
             "chess" => chess_(w), _ if what.starts_with("chat.") => now()?.1.act(what, w), _ => Err(format!("unknown: {what}")),
         }
     }

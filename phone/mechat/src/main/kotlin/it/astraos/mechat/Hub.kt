@@ -41,6 +41,7 @@ class Room(val v: JSONObject) {
     val id = v.s("id"); val group = v.optBoolean("group"); val state = v.s("state"); val title = v.s("title"); val pic = v.s("pic"); val by = v.s("by"); val admin = v.optBoolean("admin"); val made = v.optLong("made"); val unread = v.optInt("unread"); val own: JSONObject = v.optJSONObject("own") ?: JSONObject(); val last = v.optJSONObject("last")?.let { Msg(it) }
     val people = v.l("people").map { Seat(it.s("id"), it.optBoolean("admin"), it.optLong("seen"), it.optLong("got")) }
     val pin get() = own.optBoolean("pin"); val mute get() = own.optBoolean("mute"); val away get() = own.optBoolean("away"); val time get() = last?.time ?: made
+    /** by the phone's own number */ val sms get() = Sms.its(id); /** everything can be done here that MeChat can */ val full get() = state == "in" && !sms
     val others get() = people.map { it.id }.filter { it != Hub.mine }; val other get() = if (group) "" else others.firstOrNull() ?: ""
 }
 /** The conversation on the screen. */
@@ -90,10 +91,10 @@ object Hub {
     var large by mutableStateOf<Pair<Msg, Int>?>(null)
     var open = false; private set
 
-    fun start(c: Context) { if (::app.isInitialized) return; app = c.applicationContext; prefs = app.getSharedPreferences("chat", Context.MODE_PRIVATE); speak(app); signed = prefs.contains("me") || Lent.here && prefs.getBoolean("lent", false); Notes.channels()
+    fun start(c: Context) { if (::app.isInitialized) return; app = c.applicationContext; prefs = app.getSharedPreferences("chat", Context.MODE_PRIVATE); speak(app); Sms.look(); signed = prefs.contains("me") || Lent.here && prefs.getBoolean("lent", false); Notes.channels()
         work.execute { Engine.begin(app.filesDir.path, Lent.base, java.util.Locale.getDefault().language, "MeChat/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})"); Thread({ while (true) runCatching { hear(JSONObject(Engine.next())) }.onFailure { warn("hear", it) } }, "hear").start()
-            if (Lent.here) { lent(); there.countDown(); Lent.watch { work.execute { lent() } }; return@execute }
-            val m = load(); if (m == null) ui { signed = false; ready = true } else { runCatching { ask("load", m) }.onFailure { warn("load", it) }; Book.look(); me() }; there.countDown() } }
+            if (Lent.here) { lent(); there.countDown(); if (Sms.on) refresh(); Lent.watch { work.execute { lent() } }; return@execute }
+            val m = load(); if (m == null) ui { signed = false; ready = true } else { runCatching { ask("load", m) }.onFailure { warn("load", it) }; Book.look(); me() }; there.countDown(); if (Sms.on) refresh() } }
     private val there = java.util.concurrent.CountDownLatch(1)
     /** The system has the account: it is taken as it is there, now and whenever it changes. */
     @Synchronized private fun lent() { val m = Lent.me(); if (m == null) { if (prefs.getBoolean("lent", false)) leave(); ui { signed = false; ready = true } } else { prefs.edit().putBoolean("lent", true).apply(); runCatching { ask("load", m) }.onFailure { warn("load", it) }; ui { signed = true }; Book.look(); me() } }
@@ -112,11 +113,13 @@ object Hub {
     /** The keys are made, and others can write. */
     fun begin(found: Boolean) { ask("chat.start", obj("found" to found)); me(); Stay.go() }
     private fun me() { runCatching { val v = ask("chat.me") as JSONObject; val m = v.getJSONObject("me"); ui { mine = m.s("id"); name = m.s("name"); mail = m.s("mail"); on = v.optBoolean("on"); found = v.optBoolean("found", true); code = v.s("code"); conf = v.optJSONObject("conf") ?: JSONObject(); ready = true; if (on) { refresh(); Stay.go() } } }.onFailure { warn("me", it); ui { ready = true } } }
-    fun leave(tell: Boolean = true) { keep(null); prefs.edit().clear().apply(); Notes.clear(); Again.stop(); app.stopService(Intent(app, Stay::class.java)); if (tell) work.execute { runCatching { ask("leave") } }; File(app.filesDir, "stickers").deleteRecursively(); ui { signed = false; on = false; mine = ""; talk = null; page = ""; chats = emptyList(); no = emptyList(); people = emptyMap(); line = false } }
+    fun leave(tell: Boolean = true) { keep(null); prefs.edit().clear().apply(); Notes.clear(); Again.stop(); app.stopService(Intent(app, Stay::class.java)); if (tell) work.execute { runCatching { ask("leave") } }; File(app.filesDir, "stickers").deleteRecursively(); ui { signed = false; on = false; mine = ""; talk = null; page = ""; chats = emptyList(); no = emptyList(); people = emptyMap(); line = false; if (Sms.on) refresh() } }
 
     // ---- the engine
     /** Not on the thread of the screen. */
-    fun ask(what: String, with: JSONObject = JSONObject()): Any? { val v = JSONObject(Engine.act(what, with.toString())); if (!v.optBoolean("ok")) throw Oops(v.s("with")); return if (v.isNull("with")) null else v.get("with") }
+    fun ask(what: String, with: JSONObject = JSONObject()): Any? { if (Sms.takes(what, with)) { if (what == "chat.seen" && !with.optBoolean("only") && on) runCatching { engine(what, obj("chat" to "")) }; return Sms.act(what, with) }
+        if (what == "chat.search" && Sms.on && with.s("chat").isEmpty()) { val a = if (on) engine(what, with) as JSONArray else JSONArray(); val b = Sms.search(with.s("q")); for (i in 0 until b.length()) a.put(b.get(i)); return a }; return engine(what, with) }
+    fun engine(what: String, with: JSONObject): Any? { val v = JSONObject(Engine.act(what, with.toString())); if (!v.optBoolean("ok")) throw Oops(v.s("with")); return if (v.isNull("with")) null else v.get("with") }
     fun order(what: String, with: JSONObject = JSONObject(), then: (Any?) -> Unit = {}) { work.execute { runCatching { val r = ask(what, with); ui { then(r) } }.onFailure { oops(it) } } }
     fun oops(e: Throwable) { warn("oops", e); val s = e.message.orEmpty(); if (s == "out" || s == "busy") return; ui { remark = t(s.ifEmpty { "Something went wrong here" }) to true } }
     fun hint(s: String) = ui { remark = s to false }
@@ -127,10 +130,11 @@ object Hub {
 
     @Volatile private var due = false
     /** The list once more. What comes in one go is asked for only once. */
-    fun refresh() { if (due) return; due = true; work.execute { Thread.sleep(40); due = false; runCatching { val v = ask("chat.list") as JSONObject; val l = v.l("chats").map { Room(it) }; val n = v.l("no").map { Room(it) }; val p = v.map("people").mapValues { Person(it.value as JSONObject) }
+    fun refresh() { if (due) return; due = true; work.execute { Thread.sleep(40); due = false; runCatching { val v = if (on) engine("chat.list", JSONObject()) as JSONObject else JSONObject(); val (x, y) = Sms.list(); val s = x.map { Room(it) }; val l = (v.l("chats").map { Room(it) } + s.filter { it.state == "in" }).sortedByDescending { it.time }; val n = v.l("no").map { Room(it) } + s.filter { it.state == "no" }; val p = v.map("people").mapValues { Person(it.value as JSONObject) } + y
         ui { people = p; chats = l; no = n; talk?.let { k -> val r = l.find { it.id == k.id }; if (r != null) k.room = r else talk = null }; Notes.people(l) } }.onFailure { oops(it) } } }
 
-    private fun hear(e: JSONObject) { when (e.s("ev")) {
+    fun met(p: Person) { people = people + (p.id to p) }
+    fun hear(e: JSONObject) { when (e.s("ev")) {
         "line" -> ui { line = e.optBoolean("on") }
         "out" -> { if (Lent.here) Lent.out(); leave(false); Notes.word(t("Sign in again"), t("This phone is no longer signed in to your astraID.")) }
         "chat" -> chat(e)
@@ -168,8 +172,8 @@ object Hub {
     fun shut() { talk?.let { draft(it) }; talk = null; seen() }
     fun draft(k: Talk) { val s = if (k.edit != null) k.before else k.writer.text.toString(); prefs.edit().apply { if (s.isBlank()) remove("draft ${k.id}") else putString("draft ${k.id}", s) }.apply() }
     /** What one has before the eyes counts as read, and nothing is told of it. */
-    fun seen() { val c = talk?.id?.takeIf { open && page.isEmpty() } ?: ""; if (on) work.execute { runCatching { ask("chat.seen", obj("chat" to c)) } } }
-    fun look(yes: Boolean) { open = yes; if (yes) { if (signed) work.execute { runCatching { ask("wake"); if (on) Stay.go() } } } else talk?.let { draft(it) }; seen() }
+    fun seen() { val c = talk?.id?.takeIf { open && page.isEmpty() } ?: ""; if (on || Sms.its(c)) work.execute { runCatching { ask("chat.seen", obj("chat" to c)) } } }
+    fun look(yes: Boolean) { open = yes; if (yes) { Sms.look(); if (Sms.on) refresh(); if (signed) work.execute { runCatching { ask("wake"); if (on) Stay.go() } } } else talk?.let { draft(it) }; seen() }
     /** The network is another one. */
     fun wake() { work.execute { runCatching { ask("wake", obj("sure" to true)) } } }
 

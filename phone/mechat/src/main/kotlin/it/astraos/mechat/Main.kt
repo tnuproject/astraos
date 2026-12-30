@@ -40,15 +40,18 @@ import java.io.File
 
 class Main : ComponentActivity() {
     override fun onCreate(b: Bundle?) { super.onCreate(b); enableEdgeToEdge(); if (b == null) take(intent)
-        setContent { CompositionLocalProvider(LocalTones provides Tones(isSystemInDarkTheme())) { Box(Modifier.fillMaxSize().background(tones.back)) { if (!Hub.ready) Unit else if (!Hub.signed) Welcome() else if (!Hub.on) Begin() else Inside(); Remark() } } } }
+        setContent { CompositionLocalProvider(LocalTones provides Tones(isSystemInDarkTheme())) { Box(Modifier.fillMaxSize().background(tones.back)) { if (!Hub.ready) Unit else if (Hub.on || Sms.on) Inside() else if (!Hub.signed) Welcome() else Begin(); Remark() } } } }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); take(i) }
     /** A notification was tapped, or another app shares something with us. */
     @Suppress("DEPRECATION") private fun take(i: Intent) { i.getStringExtra("chat")?.let { if (i.action == "it.astraos.mechat.GO") { Hub.ui { Hub.page = "" }; Hub.go(it) }; return }
+        // "write to this number": what is to be said is only laid into the field
+        if (i.action == Intent.ACTION_SENDTO || i.action == Intent.ACTION_VIEW) { val d = i.data?.schemeSpecificPart.orEmpty().trimStart('/'); val to = d.substringBefore('?').split(',', ';').map { it.trim() }.filter { n -> n.any { it.isDigit() } }.take(20); val body = (i.getStringExtra("sms_body") ?: i.getStringExtra(Intent.EXTRA_TEXT) ?: d.substringAfter("body=", "").substringBefore('&')).take(10_000)
+            Hub.work.execute { Hub.settle(); Sms.look(); if (to.isEmpty()) { Hub.ui { Hub.page = "new" }; return@execute }; runCatching { Sms.begin(to) }.onSuccess { c -> Hub.ui { Hub.page = ""; Hub.go(c) { k -> if (body.isNotEmpty() && k.writer.text.isEmpty()) k.writer.edit { append(body) } } } }.onFailure { Hub.oops(Oops("MeChat may not write to the messages of this phone")) } }; return }
         val l = when (i.action) { Intent.ACTION_SEND -> listOfNotNull(i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)); Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty(); else -> return }.filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }.take(10)
         // (nobody may make us send what is our own)
         val text = if (l.isEmpty()) i.getStringExtra(Intent.EXTRA_TEXT).orEmpty().take(10_000) else ""; val to = i.getStringExtra(Intent.EXTRA_SHORTCUT_ID); if (l.isEmpty() && text.isEmpty()) return
         Hub.work.execute { val c = l.mapNotNull { bring(it) }; if (c.isEmpty() && text.isEmpty()) return@execute; Hub.ui { if (to != null) { Hub.go(to) { k -> k.clips.addAll(c); if (text.isNotEmpty()) k.writer.edit { append(text) } } } else Hub.given = Hub.Given(c, text) } } }
-    override fun onStart() { super.onStart(); Hub.look(true); if (Hub.signed) { Hub.update(); Hub.work.execute { Book.look(); sweep() } } }
+    override fun onStart() { super.onStart(); Hub.look(true); if (Hub.signed || Sms.on) { Hub.update(); Hub.work.execute { Book.look(); sweep() } } }
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) { Hub.look(false); Player.hold() } }
 }
 
@@ -87,7 +90,7 @@ private val SCENE = listOf(false to "Are we still on for tonight? 🍕", true to
         Hub.given?.let { GiveSheet(it) }; Hub.large?.let { (m, i) -> Large(m, i) }
     } }
 private fun Modifier.zIndexOf(up: Boolean) = if (up) this.then(Modifier.shadow(12.dp)) else this
-@Composable private fun PageOf(p: String) { when (p) { "new" -> NewPage(); "me" -> MePage(); "asked", "away" -> DrawerPage(p); "no" -> NoPage() } }
+@Composable private fun PageOf(p: String) { when (p) { "new" -> NewPage(); "me" -> MePage(); "asked", "away" -> DrawerPage(p); "no" -> NoPage(); "in" -> { LaunchedEffect(Hub.on) { if (Hub.on) Hub.page = "" }; if (!Hub.signed) Welcome() else if (!Hub.on) Begin() } } }
 @Composable fun Nothing(sym: String, title: String, text: String) = Column(Modifier.fillMaxSize().padding(40.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Sym(sym, 58.dp, tones.faint); Spacer(Modifier.height(4.dp)); Txt(title, 19f, 600, align = TextAlign.Center); if (text.isNotEmpty()) Txt(text, 15f, color = tones.dim, align = TextAlign.Center) }
 
 /** A line that goes away by itself. */
@@ -100,9 +103,10 @@ fun free(c: Context) = c.getSystemService(PowerManager::class.java).isIgnoringBa
 @SuppressLint("BatteryLife") fun setFree(c: Context) = go(c, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", c.packageName, null)))
 @Composable fun Hints() { val c = LocalContext.current; var look by remember { mutableIntStateOf(0) }; val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current; DisposableEffect(owner) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) look++ }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> look++; if (!ok) go(c, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)) }
-    key(look) { val u = Hub.news; val quiet = Build.VERSION.SDK_INT >= 33 && !may(Manifest.permission.POST_NOTIFICATIONS); val tired = !free(c) && !Hub.prefs.getBoolean("hint battery", false)
+    key(look, Hub.on, Hub.signed) { val u = Hub.news; val quiet = Build.VERSION.SDK_INT >= 33 && !may(Manifest.permission.POST_NOTIFICATIONS); val tired = !free(c) && !Hub.prefs.getBoolean("hint battery", false)
         if (u != null) Updating(u) else if (quiet && !Hub.prefs.getBoolean("hint notes", false)) Hint("bell-ringing.fill", t("Allow notifications"), t("So that you hear when somebody writes to you."), t("Allow"), { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Hub.prefs.edit().putBoolean("hint notes", true).apply(); look++ }
-        else if (tired) Hint("lightning.fill", t("Messages at once"), t("Let MeChat stay connected when the phone rests. Your messages go through no other company, so nobody else can wake it."), t("Allow"), { setFree(c) }) { Hub.prefs.edit().putBoolean("hint battery", true).apply(); look++ } } }
+        else if (!Hub.on && Hub.ready && !Hub.prefs.getBoolean("hint in", false)) Hint("chats-circle.fill", t("More than text messages"), t("With an astraID you also write to people who have MeChat: encrypted, with games and effects."), if (Hub.signed) t("Start") else t("Sign in with astraID"), { Hub.page = "in" }) { Hub.prefs.edit().putBoolean("hint in", true).apply(); look++ }
+        else if (tired && Hub.on) Hint("lightning.fill", t("Messages at once"), t("Let MeChat stay connected when the phone rests. Your messages go through no other company, so nobody else can wake it."), t("Allow"), { setFree(c) }) { Hub.prefs.edit().putBoolean("hint battery", true).apply(); look++ } } }
 @Composable private fun Hint(sym: String, title: String, text: String, yes: String, act: () -> Unit, away: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(18.dp)).background(tones.field).padding(14.dp), Arrangement.spacedBy(12.dp)) { Tile(sym, GREEN, 36.dp); Column(Modifier.weight(1f)) { Txt(title, 15f, 600); Txt(text, 13f, color = tones.dim); Box(Modifier.press(act = act).padding(top = 8.dp, bottom = 2.dp)) { Txt(yes, 14.5f, 600, GREEN) } }; Box(Modifier.press(what = t("Close"), act = away).padding(4.dp)) { Sym("x", 16.dp, tones.dim) } }
 @Composable private fun Updating(u: Hub.Update) { val c = LocalContext.current; var busy by remember { mutableStateOf(false) }
     Hint("arrow-circle-down.fill", t("MeChat {} is here", u.version), bytes(u.size), if (busy) t("One moment…") else t("Update"), { if (!busy) { busy = true; Hub.work.execute { runCatching { val f = File(c.cacheDir, "update/" + File(u.file).name).apply { parentFile!!.mkdirs() }; if (f.length() != u.size) Hub.ask("save", obj("path" to "/api/tools/${u.file}", "to" to f.path)); Hub.ui { go(c, Intent(Intent.ACTION_VIEW).setDataAndType(uri(f), "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }.onFailure { Hub.oops(it) }; Hub.ui { busy = false } } } }) { Hub.news = null } }
