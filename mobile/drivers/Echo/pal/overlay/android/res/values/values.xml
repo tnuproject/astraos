@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Values from the device trees of the LineageOS project for the SM8650 of Samsung (github.com/samsung-sm8650)
+     SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <bool name="config_useDevInputEventForAudioJack">true</bool>
+    <bool name="config_speed_up_audio_on_mt_calls">true</bool>
+    <bool name="config_use_voip_mode_for_ims">true</bool>
+</resources>

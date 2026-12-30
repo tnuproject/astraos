@@ -362,6 +362,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "comet"
+version = "27.1.2"
+dependencies = [
+ "apkg",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

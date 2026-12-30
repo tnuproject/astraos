@@ -1,0 +1,40 @@
+{
+  "name": "Compass",
+  "version": "1.0.0",
+  "part": "sensors",
+  "words": "Sensors and location",
+  "what": "Which way it is held, where it is, how light it is; at the ear the screen goes dark by touch, for want of a sensor of its own.",
+  "use": [
+    {
+      "layer": "samsung",
+      "when": {
+        "file": [
+          "/sys/class/sensors"
+        ]
+      }
+    },
+    {
+      "layer": "ear-by-touch",
+      "when": {
+        "device": [
+          "e3q",
+          "e2q",
+          "e1q",
+          "q6q"
+        ]
+      }
+    }
+  ],
+  "needs": {
+    "hal": [
+      "android.hardware.sensors.ISensors/default|android.hardware.sensors@2.*::ISensors/default",
+      "android.hardware.gnss.IGnss/default"
+    ]
+  },
+  "gives": [
+    "rotation",
+    "light",
+    "location",
+    "proximity"
+  ]
+}

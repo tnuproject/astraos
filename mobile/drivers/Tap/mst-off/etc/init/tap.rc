@@ -1,0 +1,4 @@
+# (the coil of the magnetic card is shared with NFC: NFC has it)
+on post-fs-data
+    chown system /dev/mst_ctrl
+    chmod 0660 /dev/mst_ctrl

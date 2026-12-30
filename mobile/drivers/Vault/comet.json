@@ -1,0 +1,27 @@
+{
+  "name": "Vault",
+  "version": "1.0.0",
+  "part": "security",
+  "words": "Passcode",
+  "what": "Where the code of the phone and the keys are kept: the safe chip, asked through the phone's own services.",
+  "use": [
+    {
+      "layer": "strongbox",
+      "when": {
+        "soc": [
+          "SM8650"
+        ]
+      }
+    }
+  ],
+  "needs": {
+    "hal": [
+      "android.hardware.gatekeeper.IGatekeeper/default|android.hardware.weaver.IWeaver/default",
+      "android.hardware.security.keymint.IKeyMintDevice/default"
+    ]
+  },
+  "gives": [
+    "passcode",
+    "keys"
+  ]
+}

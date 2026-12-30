@@ -1,0 +1,9 @@
+# astraOS Mobile. The drivers of this phone are at /oem (mobile/drivers), an image of their own that an update of the
+# system leaves alone. What they have for places that Android only reads in the system is laid over those here; where
+# there is nothing, nothing happens.
+import /oem/etc/init/comets.rc
+
+on post-fs
+    mount overlay overlay /system/product/overlay ro lowerdir=/oem/over/product/overlay:/system/product/overlay
+    mount overlay overlay /system/product/etc/displayconfig ro lowerdir=/oem/over/product/etc/displayconfig:/system/product/etc/displayconfig
+    mount overlay overlay /system/product/usr ro lowerdir=/oem/over/product/usr:/system/product/usr

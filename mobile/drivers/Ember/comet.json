@@ -1,0 +1,41 @@
+{
+  "name": "Ember",
+  "version": "1.0.0",
+  "part": "battery",
+  "words": "Battery",
+  "what": "How much is left, how long it lasts, how fast it charges, and when to slow down.",
+  "use": [
+    {
+      "layer": "samsung",
+      "when": {
+        "driver": [
+          "max77775*",
+          "sec-direct-charger",
+          "sec-battery"
+        ]
+      }
+    },
+    {
+      "layer": "e3q",
+      "when": {
+        "device": [
+          "e3q"
+        ]
+      }
+    }
+  ],
+  "needs": {
+    "file": [
+      "/sys/class/power_supply/battery/capacity"
+    ],
+    "hal": [
+      "android.hardware.health.IHealth/default"
+    ]
+  },
+  "gives": [
+    "battery",
+    "fast-charge",
+    "wireless-charge",
+    "thermal"
+  ]
+}

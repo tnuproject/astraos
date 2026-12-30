@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """astraOS Mobile, one image for every phone. Needs root (it mounts, and keeps the labels of SELinux):
 
-    build.py ARCH BASE APKS OUT [--version 27.1.2]
+    build.py ARCH BASE APKS OUT [--version 27.1.2] [--oem FOLDER]
 
-BASE is what get.sh fetched, APKS holds app.apk (SysBoard) and look.apk (values for Android). Into OUT go
+(--oem: drivers in the image itself, for trying them out in a pretended phone.) BASE is what get.sh fetched, APKS holds app.apk (SysBoard) and look.apk (values for Android). Into OUT go
 system.img (all of the system in one ext4 image, as a generic system image has it: system_ext and product are folders in it)
 and rom.json (what it is). No drivers are in it: those of the phone come from its own vendor partition and from the packs
 of mobile/drivers, laid at /oem.
@@ -22,8 +22,8 @@ def label(p, like="u:object_r:system_file:s0"):
     os.setxattr(p, "security.selinux", like.encode() + b"\0", follow_symlinks=False)
 
 class Rom:
-    def __init__(s, arch, base, apks, out, version):
-        s.arch, s.base, s.apks, s.out, s.version = arch, base, apks, out, version
+    def __init__(s, arch, base, apks, out, version, oem=None):
+        s.oem = oem; s.arch, s.base, s.apks, s.out, s.version = arch, base, apks, out, version
         s.t = base / "tools/bin"; s.w = out / "work"; s.root = s.w / "root"
         s.info = json.load(open(H / "base.json"))
 
@@ -82,6 +82,12 @@ class Rom:
         s.put("/system/system_ext/etc/default-permissions/default-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<exceptions>\n    <exception package="it.astraos.sysboard">\n' + "".join(f'        <permission name="{p}" fixed="true"/>\n' for p in ask) + "    </exception>\n</exceptions>\n")
         for f in sorted((H / "files").rglob("*")):
             if f.is_file(): s.put("/" + str(f.relative_to(H / "files")), f)
+        for d in ("etc/displayconfig", "usr"): s.put(f"/system/product/{d}/.astra", "")
+        if s.oem:
+            p = s.root / "oem"
+            if p.is_symlink(): p.unlink()
+            for f in sorted(s.oem.rglob("*")):
+                if f.is_file(): s.put("/oem/" + str(f.relative_to(s.oem)), f)
         s.put("/system/product/media/astra/wallpaper.png", H.parents[1] / "assets/wallpapers/wallpaper_dark.png")
         b = s.apks / "bootanimation.zip"
         if b.exists(): s.put("/system/product/media/bootanimation.zip", b)
@@ -114,7 +120,7 @@ class Rom:
 
 def main():
     a = sys.argv[1:]; v = a[a.index("--version") + 1] if "--version" in a else re.search(r'version = "([0-9.]+)"', (H.parents[1] / "Cargo.toml").read_text())[1]
-    r = Rom(a[0], P(a[1]).resolve(), P(a[2]).resolve(), P(a[3]).resolve(), v)
+    r = Rom(a[0], P(a[1]).resolve(), P(a[2]).resolve(), P(a[3]).resolve(), v, P(a[a.index('--oem') + 1]).resolve() if '--oem' in a else None)
     for f in (r.parts, r.merge, r.ours, r.props, r.check, r.pack): print("==", f.__name__, flush=True); f()
 
 if __name__ == "__main__": main()

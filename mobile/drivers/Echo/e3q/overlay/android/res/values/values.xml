@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Values from the device trees of the LineageOS project for the SM8650 of Samsung (github.com/samsung-sm8650)
+     SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <bool name="config_supportAudioSourceUnprocessed">false</bool>
+</resources>

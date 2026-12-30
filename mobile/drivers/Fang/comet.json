@@ -1,0 +1,26 @@
+{
+  "name": "Fang",
+  "version": "1.0.0",
+  "part": "bluetooth",
+  "words": "Bluetooth",
+  "what": "Bluetooth of the same chip, with the sound of earbuds left to it.",
+  "use": [
+    {
+      "layer": "qti",
+      "when": {
+        "hal": [
+          "android.hardware.bluetooth*"
+        ]
+      }
+    }
+  ],
+  "needs": {
+    "hal": [
+      "android.hardware.bluetooth.IBluetoothHci/default|android.hardware.bluetooth@1.*::IBluetoothHci/default"
+    ]
+  },
+  "gives": [
+    "bluetooth",
+    "earbuds"
+  ]
+}

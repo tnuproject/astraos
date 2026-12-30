@@ -1,0 +1,102 @@
+{
+  "device": "e3q",
+  "name": "Galaxy S24 Ultra",
+  "maker": "Samsung",
+  "models": [
+    "SM-S928B",
+    "SM-S928N",
+    "SM-S928U",
+    "SM-S928U1",
+    "SM-S928W",
+    "SM-S9280"
+  ],
+  "soc": "SM8650",
+  "chip": "Snapdragon 8 Gen 3 for Galaxy",
+  "platform": "pineapple",
+  "gpu": "Adreno 750",
+  "screen": {
+    "size": [
+      1440,
+      3120
+    ],
+    "hz": [
+      80,
+      120
+    ],
+    "dpi": 600
+  },
+  "kernel": "6.1 android14 (GKI)",
+  "way": "oneos",
+  "from": {
+    "one-ui": "9",
+    "sdk": 37
+  },
+  "measured": {
+    "model": "SM-S928B",
+    "build": "S928BXXU6EZIF",
+    "when": "2026-11-19"
+  },
+  "about": "What each part needs is written in its comet. \"tried\" says what astraOS itself did on a real phone, not what others did: nothing yet.",
+  "parts": [
+    {
+      "comet": "Aurora",
+      "state": "untried"
+    },
+    {
+      "comet": "Prisma",
+      "state": "untried"
+    },
+    {
+      "comet": "Echo",
+      "state": "untried"
+    },
+    {
+      "comet": "Feather",
+      "state": "untried"
+    },
+    {
+      "comet": "Whorl",
+      "state": "untried"
+    },
+    {
+      "comet": "Iris",
+      "state": "untried"
+    },
+    {
+      "comet": "Halo",
+      "state": "untried"
+    },
+    {
+      "comet": "Fang",
+      "state": "untried"
+    },
+    {
+      "comet": "Relay",
+      "state": "untried"
+    },
+    {
+      "comet": "Tap",
+      "state": "untried"
+    },
+    {
+      "comet": "Ember",
+      "state": "untried"
+    },
+    {
+      "comet": "Pulse",
+      "state": "untried"
+    },
+    {
+      "comet": "Compass",
+      "state": "untried"
+    },
+    {
+      "comet": "Vault",
+      "state": "untried"
+    },
+    {
+      "comet": "Visage",
+      "state": "missing"
+    }
+  ]
+}

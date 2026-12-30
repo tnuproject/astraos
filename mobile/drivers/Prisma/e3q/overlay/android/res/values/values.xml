@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Values from the device trees of the LineageOS project for the SM8650 of Samsung (github.com/samsung-sm8650)
+     SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="config_mainBuiltInDisplayCutout">M 0,0 H -9.066666666666667 V 29.86666666666667 H 9.066666666666667 V 0 H 0 Z @dp</string>
+    <dimen name="rounded_corner_radius_top">2.0dip</dimen>
+    <dimen name="rounded_corner_radius_bottom">2.0dip</dimen>
+    <integer name="config_defaultRefreshRate">0</integer>
+    <integer name="config_defaultPeakRefreshRate">120</integer>
+    <integer name="config_defaultRefreshRateInZone">120</integer>
+    <integer-array name="config_brightnessThresholdsOfPeakRefreshRate"><item>7</item><item>11</item></integer-array>
+    <integer-array name="config_ambientThresholdsOfPeakRefreshRate"><item>-1</item><item>15</item></integer-array>
+    <integer-array name="config_availableColorModes"><item>0</item><item>256</item></integer-array>
+    <integer name="config_autoBrightnessBrighteningLightDebounce">4000</integer>
+    <integer name="config_autoBrightnessDarkeningLightDebounce">8000</integer>
+    <integer name="config_autoBrightnessLightSensorRate">250</integer>
+    <integer name="config_brightness_ramp_rate_fast">180</integer>
+    <integer name="config_brightness_ramp_rate_slow">60</integer>
+    <integer-array name="config_autoBrightnessLevels"><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>10</item><item>15</item><item>20</item><item>25</item><item>50</item><item>100</item><item>300</item><item>500</item><item>1000</item><item>2000</item><item>3000</item><item>4000</item><item>5000</item><item>6000</item><item>7000</item><item>8000</item><item>9000</item><item>10000</item><item>12000</item><item>50000</item><item>999999</item></integer-array>
+    <integer-array name="config_autoBrightnessDisplayValuesNits"><item>11</item><item>15</item><item>22</item><item>26</item><item>31</item><item>35</item><item>46</item><item>62</item><item>79</item><item>88</item><item>93</item><item>99</item><item>111</item><item>130</item><item>200</item><item>400</item><item>600</item><item>800</item><item>1000</item><item>1200</item><item>1400</item><item>1600</item><item>1800</item><item>2000</item><item>2450</item><item>2450</item><item>2450</item></integer-array>
+</resources>

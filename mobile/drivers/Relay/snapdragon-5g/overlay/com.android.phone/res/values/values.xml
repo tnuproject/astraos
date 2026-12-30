@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Values from the device trees of the LineageOS project for the SM8650 of Samsung (github.com/samsung-sm8650)
+     SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <bool name="send_mic_mute_to_AudioManager">true</bool>
+    <bool name="config_support_rtt">true</bool>
+    <bool name="config_support_simless_emergency_rtt">true</bool>
+</resources>
