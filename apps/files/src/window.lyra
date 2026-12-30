@@ -169,7 +169,7 @@ component appGrid(p) {
     }.padding(16) }
 }
 
-window finder p.path == "apps:" ? t("Applications") : p.home() ? t("Home") : p.path == trash ? t("Trash") : p.path == "/" ? "astraOS" : p.path.name(), width: 940, height: 580, minWidth: 620, minHeight: 360, onClose: { places.remove(p); win.close() } { p in
+window finder app.phone ? t("Files") : p.path == "apps:" ? t("Applications") : p.home() ? t("Home") : p.path == trash ? t("Trash") : p.path == "/" ? "astraOS" : p.path.name(), width: 940, height: 580, minWidth: 620, minHeight: 360, onClose: { places.remove(p); win.close() } { p in
     p.id = win.id
     let l = shown(p); if app.phone and app.page > 0 { if picks { app.back("Done") { picks = false; p.sel = [] } } else if not p.back.empty { let b = p.back.last; app.back(b == files.path("~") ? "This Phone" : folderName(b)) { back(p) } } }
     split(title: p.home() ? "This Phone" : p.path == trash ? "Trash" : folderName(p.path)) {

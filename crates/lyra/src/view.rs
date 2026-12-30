@@ -17,7 +17,7 @@ fn put(vm: &mut Vm, a: Act) -> Id { vm.acts.push(a); vm.acts.len() as Id }
 /// What is touched there leads to the next page of the window, if this is a phone.
 fn goes(vm: &mut Vm, id: Id, yes: bool) { if yes && kit::phone() { if let Some(a) = (id as usize).checked_sub(1).and_then(|i| vm.acts.get_mut(i)) { a.go = true; } } }
 /// Does what is seen of this page want no bar over it, and to go under the clock? (`.bare(edges: true)`)
-pub fn bare(v: &View, deep: u8) -> (bool, bool) { if let Some(k) = v.m.keys.iter().find(|k| k.0 == "bare:" || k.0 == "edges:") { return (true, k.0 == "edges:"); } if deep == 0 { return (false, false); } match v.kids.first() { Some(k) => bare(k, deep - 1), None => (false, false) } }
+pub fn bare(v: &View, deep: u8) -> (bool, bool) { if let Some(k) = v.m.keys.iter().find(|k| k.0 == "bare:" || k.0 == "edges:") { return (true, k.0 == "edges:"); } if deep == 0 { return (false, false); } if matches!(v.kind, Kind::Pile) { return v.kids.iter().rev().map(|k| bare(k, deep - 1)).find(|b| b.0).unwrap_or_default(); } match v.kids.first() { Some(k) => bare(k, deep - 1), None => (false, false) } }
 /// Bar, (list,) content. On a phone these are pages: the bar is the first, and what is chosen there comes from the right (`run.rs`: `Win.deep`).
 fn split(vm: &mut Vm, a: &mut A) -> Res {
     let start = a.n("start", usize::MAX, 0.0) as usize; let list = a.take("list", usize::MAX).and_then(|v| v.num()); let name = a.s("title", usize::MAX); let mut k = kids(vm, a); if k.is_empty() { return Ok(ui::gap().into()); }

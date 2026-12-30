@@ -66,7 +66,7 @@ component now_(s) { let w = win.width - 64
 }
 window "Music", width: 980, height: 660, minWidth: 660, minHeight: 440 { let s = here()
     if big { app.back { big = false } } else if album != none and app.page > 0 { app.back(name_()) { album = none } }
-    column(gap: 0, align: .fill) { split(title: album != none ? "" : name_()) {
+    stack { column(gap: 0, align: .fill) { split(title: album != none ? "" : name_()) {
         sidebar(width: 200) {
             sideItem("Songs", symbol: "music-note", selected: where == "songs") { where = "songs"; album = none }; sideItem("Albums", symbol: "vinyl-record", selected: where == "albums") { where = "albums"; album = none }; sideItem("Artists", symbol: "microphone-stage", selected: where == "artists") { where = "artists"; album = none }; sideItem("Favourites", symbol: "heart", selected: where == "hearts") { where = "hearts"; album = none }
             section("Playlists"); for p in lists { sideItem(p.name, symbol: "playlist", selected: where == p.id, badge: str(p.list.count)) { where = p.id; album = none }.id(p.id).onDrop { x in for f in x.split("\n") { if songs[f] != none { p.list.add(f) } } }.context { command("Rename…", symbol: "pencil-simple") { naming = [p: p, name: p.name] }; command("Remove", symbol: "trash", red: true) { lists.remove(p); where = "songs" } } }
@@ -89,11 +89,12 @@ window "Music", width: 980, height: 660, minWidth: 660, minHeight: 440 { let s =
             row(gap: 7) { iconButton(s.path in hearts ? "heart.fill" : "heart") { heart(s.path) }; symbol(volume == 0 ? "speaker-x" : "speaker-high", 16).color(.text2); slider($volume, from: 0, to: 100) { v in volume = v; player.set("volume", v) }.width(88) }
         }.padding(16, 9).glass("panel").enter(.up) }
         if player.wrong != "" { row { small(player.wrong).color(.red); gap(); iconButton("x") { player.wrong = "" } }.padding(18, 4) }
-    }
+    }.fill()
     if big and s != none and app.phone { now_(s) }
     if big and s != none and not app.phone { stack { if s.cover != "" { photo(s.cover).fill().opacity(0.35).scale(1.2) }; stack { gap() }.fill().glass(.thick); column(gap: 18, align: .center) { gap(); cover(s.cover, min(win.height - 250, 360), 22).shadow(40, 18).scale(player.paused ? 0.9 : 1); text(s.title, 24).weight(600).lines(1); text(s.artist + (s.album == "" ? "" : "  —  " + s.album), 15).color(.text2).lines(1)
         row(gap: 9) { text(clockText(player.pos), 11).digits().color(.text2); slider(player.length > 0 ? player.pos / player.length : 0) { v in player.seek(v * player.length) }.width(380); text(clockText(player.length), 11).digits().color(.text2) }
         row(gap: 26) { iconButton("skip-back.fill") { step(-1) }.scale(1.3); iconButton(player.paused ? "play.fill" : "pause.fill") { toggle_() }.scale(1.8); iconButton("skip-forward.fill") { step(1) }.scale(1.3) }; gap() }.fill(); iconButton("caret-down.bold") { big = false }.at(1, 0).padding(16) }.fill().enter(.up).exit(.down).key("escape") { big = false } }
+    }.fill()
     if naming != none { let ok = { let n = naming.name.trim(); if not n.empty { if naming.p != none { naming.p.name = n } else { let p = [id: uuid(), name: n, list: naming.list]; lists.add(p); where = p.id; album = none }; naming = none } }; sheet(close: { naming = none }, width: 320) { heading(naming.p != none ? "Rename…" : "New Playlist"); field($naming.name, hint: "Name", onEnter: ok).focus(); row { gap(); button("Cancel") { naming = none }; button("OK", style: .main, action: ok) } } }
 }
 menu "Playback" { command("Play or Pause", symbol: "play", keys: "cmd+p") { toggle_() }; command("Next", symbol: "skip-forward", keys: "cmd+right") { step(1) }; command("Back", symbol: "skip-back", keys: "cmd+left") { step(-1) }; line(); command("Shuffle", on: mix) { mix = not mix }; command("Repeat All", on: again == "all") { again = again == "all" ? "no" : "all" }; command("Repeat One", on: again == "one") { again = again == "one" ? "no" : "one" } }

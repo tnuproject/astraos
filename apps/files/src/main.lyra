@@ -49,7 +49,7 @@ func shown(p) {
 func look(p) { p.found = none; if p.find.trim().count > 1 { let q = p.find; sleep(0.35); if p.find == q { p.found = files.find(q, in: p.path == "apps:" ? "~" : p.path) } } }
 
 func act(what) { try { what() } catch e { alert("Something went wrong", str(e), symbol: "warning-circle") } }
-func openAll(p) { for s in p.sel { let f = files.info(s); if f != none { if f.dir { if p.sel.count == 1 { go(p, s) } else { open("finder", Place(path: s)) } } else { files.open(s) } } } }
+func openAll(p) { for s in p.sel { let f = files.info(s); if f != none { if f.dir { if p.sel.count == 1 or app.phone { go(p, s) } else { open("finder", Place(path: s)) } } else { files.open(s) } } } }
 func toTrash(p) {
     let s = p.sel.copy(); if s.empty { return }
     if p.path == trash { return erase(p) }
@@ -131,9 +131,9 @@ func openDisk(p, d) {
 }
 func eject(d) { try { board.root("disk.shut", [part: d.dev]); notify("The disk can be safely removed", d.name, symbol: "eject.fill") } catch e { alert("The disk is still being used", t(e), symbol: "eject") }; for p in places { if p.path.starts(d.at) { go(p, files.path("~")) } }; findDisks() }
 
-on start { spawn { findDisks() }; spawn { apps = (try board.ask("apps")) ?? [] } }
-on open(l) { for f in l { if f.starts("info:") or f.starts("look:") { let i = files.info(f.slice(5)); if i != none { open(f.starts("info:") ? "info" : "look", i) }; continue }; let i = files.info(f); if i != none { let p = window_(i.dir ? f : f.folder()); if not i.dir { p.sel = [f] } } } }
-on reopen { window_(files.path("~")) }
+on start { if app.phone { window_(files.path("~")) }; spawn { findDisks() }; spawn { apps = (try board.ask("apps")) ?? [] } }
+on open(l) { for f in l { if f.starts("info:") or f.starts("look:") { let i = files.info(f.slice(5)); if i != none { open(f.starts("info:") ? "info" : "look", i) }; continue }; let i = files.info(f); if i != none { let p = app.phone and not places.empty ? places.last : window_(i.dir ? f : f.folder()); if app.phone { go(p, i.dir ? f : f.folder()); app.go(1) }; if not i.dir { p.sel = [f] } } } }
+on reopen { if app.phone and not places.empty { return }; window_(files.path("~")) }
 every 2 { for p in places { let i = files.info(p.path); if p.found == none and i != none and i.time != p.stamp and p.rename == none { read(p, true) } } }
 every 6 { findDisks() }
 
