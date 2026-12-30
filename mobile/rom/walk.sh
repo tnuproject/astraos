@@ -11,10 +11,12 @@ next() { tap 192 771 0.2; }; skip() { tap 325 75 0.2; }
 # until the page of that name is there and stands still: a phone that is only pretended is slow, and never as slow as the last time
 page() { for i in $(seq 60); do [ "$(a logcat -d -s SysBoard:D | tr -d '\r' | sed -n 's/.*: page //p' | tail -1)" = "$1" ] && { sleep 3; return; }; sleep 0.5; done; echo "walk: no page $1"; }
 keys() { for i in $(seq 40); do a shell dumpsys input_method | grep -q 'mInputShown=true' && { sleep 2; return; }; sleep 0.5; done; echo "walk: no keyboard"; }
+# the keyboard goes: once more only if it is still there, for without one the same button leads a page back
+hide() { for i in 1 2 3; do a shell dumpsys input_method | grep -q "mInputShown=true" || return; a shell input keyevent 4; sleep 3; done; }
 a shell settings put secure show_ime_with_hard_keyboard 1; a shell setprop log.tag.SysBoard DEBUG
 # the first meeting, page after page: the button is always at the same place
 sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00a-lang; next; page Region; n 00b-region; next; page Zone; n 00c-zone; next; page Sim; n 00d-sim; next; page Wifi; sleep 6; n 00e-wifi; tap 192 328 9; n 00e-joined; next; page Id; n 00f-id
-tap 192 338; keys; n 00g-keys; a shell input text anna; sleep 2; n 00g-typed; a shell input keyevent 4; sleep 3; skip
+tap 192 338; keys; n 00g-keys; a shell input text anna; sleep 2; n 00g-typed; hide; page Id; skip
 page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; digits 280419 434; page Finger; n 00j-finger; skip; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
 # dark and lit again: now the code is asked for
 a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 317; n 02b-wrong; digits 280419 317; sleep 3; n 03-home; a shell dumpsys trust | head -12

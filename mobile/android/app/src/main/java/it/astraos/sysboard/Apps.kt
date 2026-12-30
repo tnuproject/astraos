@@ -53,6 +53,8 @@ class Apps(private val sh: Shell) {
     fun face(d: android.graphics.drawable.Drawable): Bitmap { val z = 192; val b = Bitmap.createBitmap(z, z, Bitmap.Config.ARGB_8888); val c = Canvas(b); if (d is android.graphics.drawable.AdaptiveIconDrawable) { val o = z / 4; for (l in listOf(d.background, d.foreground)) { l?.setBounds(-o, -o, z + o, z + o); l?.draw(c) } } else { d.setBounds(0, 0, z, z); d.draw(c) }; return b }
     /** What has no icon (a picker, a question of Android's own) is in front: it gets a window like everything else. */
     private fun guest(p: String) { val pm = sh.packageManager; val i = runCatching { pm.getApplicationInfo(p, 0) }.getOrNull() ?: return; runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }; sh.tell("guest", JSONArray(listOf("?$p", i.loadLabel(pm).toString())).toString()); sh.say("drawn", "?$p") }
+    /** What stands on the home screen: its name in here, what it is called, its picture and its package. */
+    fun shown(): List<List<String>> { val pm = sh.packageManager; return synchronized(at) { at.toList() }.mapNotNull { (id, c) -> val n = names[id]; if (n != null) listOf(id, n.first, n.second, c.packageName) else runCatching { listOf(id, pm.getApplicationInfo(c.packageName, 0).loadLabel(pm).toString(), "plate:app.${c.packageName}", c.packageName) }.getOrNull() } }
     fun idOf(p: String): String? = synchronized(at) { at.entries.firstOrNull { it.value.packageName == p }?.key }
     private fun still() = ActivityOptions.makeCustomAnimation(sh, 0, 0).toBundle()
 

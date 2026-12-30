@@ -19,8 +19,9 @@ pub enum S { Next, Back, Skip, Lang(String), Region(String), Zone(String), Find(
 #[derive(Clone, Copy, Debug, Default, PartialEq)] pub enum P { #[default] In, Code, New, Words, Back, Here }
 #[derive(Clone, Debug, PartialEq)] pub enum I { Go(P), Name(String), Mail(String), Word(String), Again(String), Code(String), Way(String), Other }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum St { Hello, Lang, Region, Zone, Sim, Wifi, Id, Active, Code, Finger, Place, Terms, Moves, Done }
-const ORDER: [St; 14] = [St::Hello, St::Lang, St::Region, St::Zone, St::Sim, St::Wifi, St::Id, St::Active, St::Code, St::Finger, St::Place, St::Terms, St::Moves, St::Done];
+pub enum St { Hello, Lang, Region, Zone, Sim, Wifi, Id, Active, /// (only from the settings: the code that there is)
+    Old, Code, Finger, Place, Terms, Moves, Done }
+const ORDER: [St; 15] = [St::Hello, St::Lang, St::Region, St::Zone, St::Sim, St::Wifi, St::Id, St::Active, St::Old, St::Code, St::Finger, St::Place, St::Terms, St::Moves, St::Done];
 /// So long (seconds) a network is looked for before one may go on without.
 const ALONE: f32 = 30.0;
 /// So many letters a password has at least.
@@ -37,7 +38,8 @@ pub struct Setup { pub pan: Pan, at: usize, forth: bool, t: f32, here: f32, leav
     net: String, word: String, typed: String, first: String, short: bool, wrong: String, /// there is a code since this page
     coded: bool, place: bool, pub id: Id, act: Act, /// so many times the server was not there
     lost: u32, pub door: Door, pub stale: bool, fresh: bool, began: bool, from: [f32; 2], side: bool, /// only to sign in, some time after the first start: it comes over what is there, and goes back to it
-    only: bool }
+    only: bool, /// from the settings: "code" (another one), "nocode" (none any more), "finger"; and how long the code is that there is
+    after: String, long: usize }
 
 impl Id {
     fn pair(&self) -> bool { self.word.chars().count() >= LEAST && self.word == self.again }
@@ -63,10 +65,18 @@ fn easy(c: &str) -> bool { let b = c.as_bytes(); let step = |d: i32| b.windows(2
 impl Setup {
     pub fn new(theme: Theme, lang: &str) -> Setup {
         let z = |s: Spring| Anim::at(0.0).with(s).eps(0.001); let region = crate::places::for_lang(lang).0.to_string();
-        Setup { pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false, only: false }
+        Setup { pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false, only: false, after: String::new(), long: 6 }
     }
     /// Later, from the settings: the astraID and the activation, and nothing else.
     pub fn again(theme: Theme, lang: &str) -> Setup { let mut s = Setup::new(theme, lang); s.only = true; s.at = ORDER.iter().position(|x| *x == St::Id).unwrap_or(0); s.card.snap(1.0); s.leave.snap(1.0); s.leave.set(0.0); s }
+    /// From the settings: a new code, none any more, or a finger. Whoever wants that has to know the code that there is.
+    pub fn guard(theme: Theme, lang: &str, what: &str, s: &Sys) -> Setup { let mut p = Setup::again(theme, lang); p.after = what.into(); p.long = s.digits.clamp(4, 16); let st = if s.code { St::Old } else { St::Code }; p.at = ORDER.iter().position(|x| *x == st).unwrap_or(0); p }
+    /// Whether that was the code. false: it was not asked for here.
+    pub fn answer(&mut self, right: bool, h: &mut dyn Host) -> bool { if self.done || self.page() != St::Old { return false; } self.stale = true; if right { self.wrong.clear(); self.guarded(h); } else { self.shake.kick(900.0); h.go("tick", "error"); self.wrong = t("Incorrect passcode. Try again."); } true }
+    fn guarded(&mut self, h: &mut dyn Host) {
+        let to = match (self.page(), self.after.as_str()) { (St::Old, "code") => St::Code, (St::Old | St::Code, "finger") => St::Finger, (St::Old, "nocode") => { h.go("first", "nocode"); St::Done } _ => St::Done };
+        if to == St::Done { h.go("first", "over"); return self.end(); } if to == St::Finger { h.go("first", "finger"); } self.at = ORDER.iter().position(|x| *x == to).unwrap_or(0); self.forth = true; self.typed.clear(); self.first.clear(); self.wrong.clear(); self.stale = true;
+    }
     fn end(&mut self) { if !self.done { self.done = true; self.began = !self.only; self.leave.set(1.0); self.pan.ui.focus = 0; } }
     pub fn page(&self) -> St { ORDER[self.at] }
     /// It stands before everything: nothing behind it is seen.
@@ -76,11 +86,12 @@ impl Setup {
     pub fn leave_began(&mut self) -> bool { std::mem::take(&mut self.began) }
     pub fn writes(&self) -> bool { !self.done && self.pan.ui.focus != 0 }
     /// Pages about something that is not there, or that is settled, are passed over.
-    fn has(&self, st: St, s: &Sys) -> bool { match st { St::Zone => s.zones.len() > 1, St::Sim => !s.sim.is_empty(), St::Active => self.id.me.is_object(), St::Finger => s.finger_there && (self.coded || s.code), St::Code => self.coded || !s.code, _ => true } }
-    fn ok(&self, s: &Sys) -> bool { match self.page() { St::Zone => s.zones.iter().any(|z| z.on), St::Wifi => s.online || self.alone(s), St::Id => self.id.ok(), St::Active => self.act == Act::Yes, St::Code => false, _ => true } }
+    fn has(&self, st: St, s: &Sys) -> bool { match st { St::Old => false, St::Zone => s.zones.len() > 1, St::Sim => !s.sim.is_empty(), St::Active => self.id.me.is_object(), St::Finger => s.finger_there && (self.coded || s.code), St::Code => self.coded || !s.code, _ => true } }
+    fn ok(&self, s: &Sys) -> bool { match self.page() { St::Zone => s.zones.iter().any(|z| z.on), St::Wifi => s.online || self.alone(s), St::Id => self.id.ok(), St::Active => self.act == Act::Yes, St::Code | St::Old => false, _ => true } }
     /// No network is there, and it has been tried for a while.
     fn alone(&self, s: &Sys) -> bool { !s.online && s.joining.is_empty() && self.net.is_empty() && self.here > ALONE }
     fn turn(&mut self, forth: bool, h: &mut dyn Host) {
+        if !self.after.is_empty() { if forth { return self.guarded(h); } h.go("first", "still"); h.go("first", "over"); self.stale = true; return self.end(); }
         if self.only && (!forth || self.page() == St::Active || !self.has(St::Active, h.sys())) { self.stale = true; return self.end(); }
         let mut i = self.at; loop { if forth { if i + 1 >= ORDER.len() { break; } i += 1; } else { if i <= 1 { i = 0; break; } i -= 1; } if self.has(ORDER[i], h.sys()) { break; } }
         self.at = i; self.forth = forth; self.here = 0.0; self.find.clear(); self.typed.clear(); self.first.clear(); self.wrong.clear(); self.net.clear(); self.word.clear(); self.pan.ui.focus = 0; self.card.set((i > 0) as u8 as f32); self.stale = true;
@@ -88,11 +99,11 @@ impl Setup {
         h.go("tick", "light"); h.go("first", &format!("page {:?}", ORDER[i]));
     }
     fn activate(&mut self) { self.act = Act::Asks(self.door.ask(json!({ "do": "activate", "lang": tongue::which() }))); self.stale = true; }
-    fn digits(&self) -> usize { if self.short { 4 } else { 6 } }
+    fn digits(&self) -> usize { if self.page() == St::Old { self.long } else if self.short { 4 } else { 6 } }
     /// A key of the pad: of the new code, or of the number of the SIM.
     fn digit(&mut self, d: Option<char>, h: &mut dyn Host) {
         self.stale = true; let sim = self.page() == St::Sim; let Some(d) = d else { self.typed.pop(); return }; if self.typed.len() >= if sim { 8 } else { self.digits() } { return; } self.typed.push(d); self.wrong.clear(); if sim || self.typed.len() < self.digits() { return; }
-        let c = std::mem::take(&mut self.typed); if self.first.is_empty() { if easy(&c) { self.wrong = t("This passcode is easy to guess."); } self.first = c; } else if self.first == c { h.go("first", &format!("code {c}")); self.first.clear(); self.coded = true; self.turn(true, h); } else { self.first.clear(); self.shake.kick(900.0); h.go("tick", "error"); self.wrong = t("The passcodes are not the same. Try again."); }
+        let c = std::mem::take(&mut self.typed); if self.page() == St::Old { h.go("first", &format!("old {c}")); if let Some(y) = h.code(&c) { self.answer(y, h); } return; } if self.first.is_empty() { if easy(&c) { self.wrong = t("This passcode is easy to guess."); } self.first = c; } else if self.first == c { h.go("first", &format!("code {c}")); self.first.clear(); self.coded = true; self.turn(true, h); } else { self.first.clear(); self.shake.kick(900.0); h.go("tick", "error"); self.wrong = t("The passcodes are not the same. Try again."); }
     }
     pub fn does(&mut self, m: Msg, h: &mut dyn Host) {
         self.stale = true; let m = match m { Msg::Setup(m) => m, Msg::Digit(d) => return self.digit(Some(d), h), Msg::Erase => return self.digit(None, h), _ => return };
@@ -102,6 +113,7 @@ impl Setup {
                 St::Id if self.id.at == P::Words => { self.id.go(P::Here); } St::Id if self.id.at != P::Here => { self.id.wrong.clear(); self.id.said.clear(); let w = self.id.asks(); self.id.busy = self.door.ask(w); self.pan.ui.focus = 0; return; }
                 St::Sim if s.sim == "pin" => { if self.typed.len() >= 4 { h.go("first", &format!("sim {}", std::mem::take(&mut self.typed))); } return; }
                 St::Place => h.go("first", if self.place { "place 1" } else { "place 0" }), _ => {} } self.turn(true, h); }
+            S::Skip if !self.after.is_empty() => self.turn(false, h),
             S::Skip => { if self.page() == St::Id { self.id.go(P::In); } if self.page() == St::Place { h.go("first", "place 0"); } self.turn(true, h); }
             S::Back => { if self.page() == St::Code && !self.first.is_empty() { self.first.clear(); self.typed.clear(); self.wrong.clear(); return; } if self.page() == St::Id && !matches!(self.id.at, P::In | P::Here | P::Words) { return self.id.go(P::In); } if self.page() == St::Id && self.id.at == P::Words || self.page() == St::Done { return; } self.turn(false, h); }
             S::Lang(l) => { tongue::set(&l); self.region = crate::places::for_lang(&l).0.into(); h.go("first", &format!("lang {l}")); self.lang = l; } S::Region(r) => { h.go("first", &format!("region {r}")); self.region = r; }
@@ -120,7 +132,7 @@ impl Setup {
         }
     }
     pub fn key(&mut self, k: &Key, h: &mut dyn Host) {
-        if k.name == "escape" { return self.does(Msg::Setup(S::Back), h); } if matches!(self.page(), St::Code | St::Sim) { if let Some(d) = k.text.chars().next().filter(char::is_ascii_digit) { self.digit(Some(d), h); } else if k.name == "backspace" { self.digit(None, h); } return; }
+        if k.name == "escape" { return self.does(Msg::Setup(S::Back), h); } if matches!(self.page(), St::Code | St::Old | St::Sim) { if let Some(d) = k.text.chars().next().filter(char::is_ascii_digit) { self.digit(Some(d), h); } else if k.name == "backspace" { self.digit(None, h); } return; }
         if k.name == "enter" && self.pan.ui.focus != 0 { if !self.net.is_empty() { return self.does(Msg::Setup(S::Join), h); } if self.page() == St::Id { if self.ok(h.sys()) { return self.does(Msg::Setup(S::Next), h); } self.pan.ui.key(&Key::plain("tab")); } else { self.pan.ui.focus = 0; } self.stale = true; return; }
         self.pan.ui.key(k); self.take(h);
     }
@@ -177,6 +189,7 @@ impl Setup {
                 Act::Not | Act::Asks(_) => lay(ring(None, 54.0).col(white(0.9)), t("One moment…"), t("Registering your phone with the activation server.")).key("asks"), Act::Yes => lay(big("check-circle.fill", 0x30d158), t("Your phone is activated"), t("The Market, astraID and all other astra Services are ready for you.")).key("yes"),
                 Act::No(v) => { skip = Some(t("Continue without")); show = false; lay(big("shield-warning.fill", 0xff9f0a), t("This phone cannot be activated"), t(why(v["why"].as_str().unwrap_or("")))).add(small(t("You can use the phone, but not the Market, astraID and the other astra Services."))).key("no") }
                 Act::Lost(e) => { if self.lost > 2 { skip = Some(t("Do it later")); } show = false; lay(big("cloud-slash.fill", 0x8e8e93), t("The server cannot be reached"), if self.lost > 2 { t("Your phone will be activated automatically as soon as possible. Until then, astra services are unavailable.") } else { t(e) }).add(space(8.0)).add(pill(t("Try Again"), true, set(a, S::Again)).key("again")).key("lost") } }; ("seal-check.fill", t("Activation"), t("astraOS is activated once per phone."), v) }
+            St::Old => { show = false; ("lock-key.fill", t("Enter your passcode"), self.wrong.clone(), mid(panel::code(self.typed.len(), self.long, "", a)).spread(Spread::End).add(space(39.5))) }
             St::Code => { skip = Some(t("Not now")); show = false; let again = !self.first.is_empty(); let sub = if !self.wrong.is_empty() { self.wrong.clone() } else if again { String::new() } else { t("It protects your phone and everything on it.") }; let other = quiet(t(if self.short { "Use 6 digits" } else { "Use 4 digits" }), set(a, S::Short(!self.short))); ("lock-key.fill", t(if again { "Enter the passcode again" } else { "Create a passcode" }), sub, mid(panel::code(self.typed.len(), self.digits(), "", a)).spread(Spread::End).add(if again { space(39.5) } else { other })) }
             St::Finger => { let e = &s.enroll; let done = e.0 == "done"; let bad = e.0 == "wrong"; if !done { skip = Some(t("Not now")); show = false; } let r = pile().size(190.0, 190.0).add(ring(Some(if done { 1.0 } else { e.1.clamp(0.0, 1.0) }), 190.0).col(if done { hex(0x30d158) } else { accent })).add(symbol(if done { "check.bold" } else { "fingerprint.bold" }, 92.0).col(white(if done { 1.0 } else { 0.9 })).key(("f", done)).trans(Trans::Zoom)); let say = if done { t("Your fingerprint was added.") } else if bad { t("It did not work. Try again.") } else if e.1 > 0.0 { t("Lift your finger and touch again.") } else { t("Touch the sensor with your finger.") }; ("fingerprint.bold", t("Your fingerprint"), t("Unlock the phone with a touch."), mid(r).add(space(10.0)).add(text(say, 17.0).weight(500).col(white(0.92)).center()).add_if(bad, || pill(t("Try Again"), true, set(a, S::Again)).key("again"))) }
             St::Place => { next = t("Continue"); let sw = row().gap(13.0).fill_w().h(64.0).pad4(18.0, 0.0, 16.0, 0.0).add(text(t("Use my location"), 16.5).weight(500).col(white(1.0)).fill_w()).add(toggle(self.place, set(a, S::Place))); ("map-pin.fill", t("Your location"), t("It shows the weather where you are. Every app has to ask you before it may know."), column().align(Side::Fill).fill().add(plate(vec![sw]))) }
@@ -185,7 +198,7 @@ impl Setup {
             St::Done => { let n = self.id.me["name"].as_str().unwrap_or("").split(' ').next().unwrap_or("").to_string(); return column().fill().align(Side::Fill).pad4(24.0, 0.0, 24.0, 34.0).add(mid(symbol("check-circle.fill", 96.0).col(white(1.0)).trans(Trans::Zoom).key("tick")).add(space(6.0)).add(text(if n.is_empty() { t("Welcome") } else { tf("Welcome, {}!", &n) }, 34.0).weight(700).col(white(1.0)).center()).add(text(t("Setup is complete."), 16.5).col(white(0.8)).center())).add(pill(t("Start using astraOS"), true, set(a, S::Next))).key("end").enter(Trans::Right); }
         };
         let slide = if self.forth { (Trans::Right, Trans::Left) } else { (Trans::Left, Trans::Right) }; let back = if self.id.at == P::Words && st == St::Id { space(40.0) } else { pile().size(40.0, 40.0).round(20.0).bg(white(0.13)).press(0.86).tap(set(a, S::Back)).add(symbol("caret-left.bold", 18.0).col(white(1.0))) };
-        let top = row().fill_w().h(40.0).add(back).add(gap()).kids(skip.map(|k| quiet(k, set(a, S::Skip)).key("skip"))); let pad = matches!(st, St::Code) || st == St::Sim && s.sim == "pin";
+        let top = row().fill_w().h(40.0).add(back).add(gap()).kids(skip.map(|k| quiet(k, set(a, S::Skip)).key("skip"))); let pad = matches!(st, St::Code | St::Old) || st == St::Sim && s.sim == "pin";
         let mut head = column().gap(7.0).align(Side::Center).fill_w(); if !tight && !pad { head = head.add(symbol(icon, 46.0).col(accent.lighter(0.12))).add(space(2.0)); } head = head.add(text(title, if tight { 22.0 } else if pad { 24.0 } else { 27.0 }).weight(700).lines(2).col(white(1.0)).center()); if !sub.is_empty() { head = head.add(text(sub, 14.5).lead(1.4).col(white(0.72)).center().max_w(330.0)); }
         let page = column().gap(if tight { 12.0 } else { 20.0 }).align(Side::Fill).fill().key(("page", self.at as u32, st == St::Code && !self.first.is_empty())).enter(slide.0).exit(slide.1).add(head).add(body); let _ = (h, black(0.0));
         column().gap(10.0).align(Side::Fill).fill().pad4(22.0, 48.0, 22.0, if tight { 12.0 } else { 34.0 }).add(top).add(page).add_if(show, || pill(next, ok, set(a, S::Next)))

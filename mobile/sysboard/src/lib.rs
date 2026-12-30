@@ -4,7 +4,7 @@ pub mod acts;
 pub mod apps;
 #[cfg(target_os = "android")]
 pub mod card;
-pub mod charge;
+pub mod charge; pub mod deep;
 pub mod home;
 #[cfg(target_os = "android")]
 pub mod droid;

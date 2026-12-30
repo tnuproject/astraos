@@ -55,7 +55,7 @@ class First(private val sh: Shell) {
         "join" -> { val j = JSONObject(x); join(j.getString("name"), j.getString("word")) }
         "sim" -> Thread { safe("sim") { val r = Hidden.call(tel, "supplyIccLockPin", x); (Hidden.call(r, "getAttemptsRemaining") as? Int)?.let { sh.sys.say("sim_left" to it.coerceAtLeast(0)) }; sim() } }.start()
         "page" -> Log.d(Shell.TAG, "page $x")
-        "code" -> code(x); "finger" -> learn(); "still" -> { seeks = false; stop?.cancel(); stop = null }
+        "code" -> code(x); "finger" -> learn(); "old" -> word = x; "nocode" -> code(null); "over" -> word = null; "still" -> { seeks = false; stop?.cancel(); stop = null }
         "place" -> Hidden.call(get(LocationManager::class.java), "setLocationEnabledForUser", x == "1", Process.myUserHandle())
         "done" -> { sh.store().edit().putBoolean("met", true).apply(); seeks = false; word = null; sh.sys.act("unlocked", "") }
         else -> Log.i(Shell.TAG, "first: $what") } } }
@@ -73,26 +73,32 @@ class First(private val sh: Shell) {
     private fun clock(id: String) { get(AlarmManager::class.java)!!.setTimeZone(id) }
 
     // the networks nearby
+    /** Which one the phone is trying to join, which one it was asked to, and what went wrong. */
+    @Volatile var joins = ""; @Volatile var wanted = ""; @Volatile var wrong = ""
+    private fun joined(name: String, bad: String) { joins = name; if (name.isNotEmpty()) wanted = name; wrong = bad; sh.sys.say("joining" to name, "join_wrong" to bad); sh.deep.fresh() }
     @Volatile private var seeks = false; private var wants = ""; private var before = 0
     private fun seek() { if (!seeks) return; @Suppress("DEPRECATION") safe("scan") { wifi?.startScan() }; sh.main.postDelayed({ if (seeks) { nets(); seek() } }, 8000) }
-    @Suppress("DEPRECATION") private fun nets() = safe("networks") {
+    @Suppress("DEPRECATION") fun around(): List<JSONObject> {
+        val w = wifi ?: return listOf(); val here = w.connectionInfo?.takeIf { it.networkId >= 0 && it.supplicantState == android.net.wifi.SupplicantState.COMPLETED }?.ssid?.trim('"'); val known = w.configuredNetworks.orEmpty().map { it.SSID.trim('"') }.toSet()
+        val v = w.scanResults.filter { !it.wifiSsid?.toString().isNullOrEmpty() }.map { it.wifiSsid.toString().trim('"') to it }.filter { it.first.isNotEmpty() }.groupBy { it.first }.map { (n, r) -> val b = r.maxBy { it.second.level }.second; Triple(n, b, n == here) }.sortedWith(compareBy({ !it.third }, { it.first !in known }, { -it.second.level })).take(24)
+        return v.map { (n, r, on) -> JSONObject().put("name", n).put("bars", when { r.level > -60 -> 3; r.level > -72 -> 2; else -> 1 }).put("locked", listOf("WPA", "WEP", "SAE", "PSK").any { it in r.capabilities }).put("safe", when { "SAE" in r.capabilities && "PSK" in r.capabilities -> "WPA2/WPA3"; "SAE" in r.capabilities -> "WPA3"; "EAP" in r.capabilities -> "WPA Enterprise"; "WPA2" in r.capabilities || "RSN" in r.capabilities -> "WPA2"; "WPA" in r.capabilities -> "WPA"; "WEP" in r.capabilities -> "WEP"; "OWE" in r.capabilities -> "OWE"; else -> "None" }).put("known", n in known).put("on", on) }
+    }
+    private fun nets() = safe("networks") {
         // (the number of the radio is known only while it is on)
         if (!whole) place()
-        val w = wifi ?: return@safe; val here = w.connectionInfo?.takeIf { it.networkId >= 0 && it.supplicantState == android.net.wifi.SupplicantState.COMPLETED }?.ssid?.trim('"'); val known = w.configuredNetworks.orEmpty().map { it.SSID.trim('"') }.toSet()
-        val v = w.scanResults.filter { !it.wifiSsid?.toString().isNullOrEmpty() }.map { it.wifiSsid.toString().trim('"') to it }.filter { it.first.isNotEmpty() }.groupBy { it.first }.map { (n, r) -> val b = r.maxBy { it.second.level }.second; Triple(n, b, n == here) }.sortedWith(compareBy({ !it.third }, { it.first !in known }, { -it.second.level })).take(24)
-        sh.sys.say("nets" to JSONArray(v.map { (n, r, on) -> JSONObject().put("name", n).put("bars", when { r.level > -60 -> 3; r.level > -72 -> 2; else -> 1 }).put("locked", listOf("WPA", "WEP", "SAE", "PSK").any { it in r.capabilities }).put("known", n in known).put("on", on) }))
-        if (here != null && here == wants) { wants = ""; sh.sys.say("joining" to "", "join_wrong" to "") }
+        val v = around(); sh.sys.say("nets" to JSONArray(v)); val here = v.firstOrNull { it.getBoolean("on") }?.getString("name")
+        if (here != null && here == wants) { wants = ""; joined("", "") }
     }
     /** Android keeps the word itself; the sign of the network says how it is asked for. */
     @Suppress("DEPRECATION") private fun join(name: String, word: String) {
-        val w = wifi!!; wants = name; sh.sys.say("joining" to name, "join_wrong" to ""); val r = w.scanResults.firstOrNull { it.wifiSsid?.toString()?.trim('"') == name }; val had = w.configuredNetworks.orEmpty().firstOrNull { it.SSID == "\"$name\"" }
+        val w = wifi!!; wants = name; joined(name, ""); val r = w.scanResults.firstOrNull { it.wifiSsid?.toString()?.trim('"') == name }; val had = w.configuredNetworks.orEmpty().firstOrNull { it.SSID == "\"$name\"" }
         val c = if (word.isEmpty() && had != null) had else WifiConfiguration().apply { SSID = "\"$name\""; val s = r?.capabilities.orEmpty(); if (word.isEmpty()) setSecurityParams(if ("OWE" in s) WifiConfiguration.SECURITY_TYPE_OWE else WifiConfiguration.SECURITY_TYPE_OPEN) else { setSecurityParams(if ("SAE" in s && "PSK" !in s) WifiConfiguration.SECURITY_TYPE_SAE else WifiConfiguration.SECURITY_TYPE_PSK); preSharedKey = "\"$word\"" } }
-        val id = if (c.networkId >= 0) c.networkId else w.addNetwork(c); before = id; if (id < 0 || !w.enableNetwork(id, true)) { wants = ""; sh.sys.say("joining" to "", "join_wrong" to "Could not connect. Check the password."); return }
-        w.reconnect(); sh.main.postDelayed({ if (wants == name) { nets(); if (wants == name) { wants = ""; forget(); sh.sys.say("joining" to "", "join_wrong" to "Could not connect. Check the password.") } } }, 25_000); for (t in 1..12) sh.main.postDelayed({ if (wants == name) nets() }, t * 2000L)
+        val id = if (c.networkId >= 0) c.networkId else w.addNetwork(c); before = id; if (id < 0 || !w.enableNetwork(id, true)) { wants = ""; joined("", "Could not connect. Check the password."); return }
+        w.reconnect(); sh.main.postDelayed({ if (wants == name) { nets(); if (wants == name) { wants = ""; forget(); joined("", "Could not connect. Check the password.") } } }, 25_000); for (t in 1..12) sh.main.postDelayed({ if (wants == name) nets() }, t * 2000L)
     }
     /** (a network that never let the phone in is not kept, or it would be tried again and again with the wrong word) */
     @Suppress("DEPRECATION") private fun forget() = safe("forget") { if (before >= 0) wifi?.removeNetwork(before); before = -1 }
-    private fun refused() { if (wants.isEmpty()) return; wants = ""; forget(); sh.sys.say("joining" to "", "join_wrong" to "Incorrect password.") }
+    private fun refused() { if (wants.isEmpty()) return; wants = ""; forget(); joined("", "Incorrect password.") }
 
     fun sim() = safe("sim") { val there = sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY); sh.sys.say("sim" to if (!there || tel == null) "" else when (tel.simState) { TelephonyManager.SIM_STATE_PIN_REQUIRED -> "pin"; TelephonyManager.SIM_STATE_PUK_REQUIRED, TelephonyManager.SIM_STATE_PERM_DISABLED, TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "puk"; TelephonyManager.SIM_STATE_READY -> "ready"; else -> "empty" }) }
 
@@ -101,7 +107,8 @@ class First(private val sh: Shell) {
     private fun pin(c: String) = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c)
     /** Kept until the finger is learnt (Android wants to see it once more for that), and no longer than this page. */
     private var word: String? = null
-    private fun code(c: String) { word = c; Thread { safe("code") { val none = Hidden.static("com.android.internal.widget.LockscreenCredential", "createNone"); val ok = Hidden.call(locks, "setLockCredential", pin(c), none, 0) == true; Log.i(Shell.TAG, "a code is set: $ok"); sh.sys.look(); sh.sys.lock() } }.start() }
+    /** (null: none any more. Android wants to see the one that there was.) */
+    private fun code(c: String?) { val old = word; word = c; Thread { safe("code") { val none = Hidden.static("com.android.internal.widget.LockscreenCredential", "createNone"); val ok = Hidden.call(locks, "setLockCredential", if (c == null) none else pin(c), if (old == null) none else pin(old), 0) == true; Log.i(Shell.TAG, "a code is set: $ok"); sh.sys.look(); sh.sys.lock(); sh.deep.fresh() } }.start() }
     private var stop: CancellationSignal? = null
     private fun say(s: String, far: Float) = sh.sys.say("enroll" to JSONArray(listOf(s, far.toDouble())))
     private fun learn() { val m = get(FingerprintManager::class.java) ?: return; val c = word ?: return say("wrong", 0f); say("goes", 0f); Thread { safe("finger") {

@@ -55,6 +55,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     lateinit var mine: Mine
     lateinit var mind: Mind
     lateinit var shop: Shop
+    lateinit var deep: Deep
     /** The system itself is a build for trying out. */
     val testing get() = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 || Hidden.static("android.os.SystemProperties", "get", "ro.debuggable") == "1"
 
@@ -63,8 +64,8 @@ class Shell : Application(), Choreographer.FrameCallback {
         wm = getSystemService(WindowManager::class.java); val b = wm.maximumWindowMetrics.bounds; w = b.width(); h = b.height()
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
-        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); mine = Mine(this); mind = Mind(this); shop = Shop(this)
-        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); kick() }
+        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); mine = Mine(this); mind = Mind(this); shop = Shop(this); deep = Deep(this)
+        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); kick() }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }
     fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!
@@ -116,13 +117,13 @@ class Shell : Application(), Choreographer.FrameCallback {
         val f = bigAt.flags; bigAt.flags = (if (quiet) f or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else f and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()).let { if (writes) it and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else it or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE }; if (bigAt.flags != f) wm.updateViewLayout(big, bigAt)
         val k = getSystemService(InputMethodManager::class.java); if (writes) { big.requestFocus(); big.post { k.showSoftInput(big, 0) } } else if (f and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0) k.hideSoftInputFromWindow(big.windowToken, 0)
     }
-    private fun wall() { val m = android.app.WallpaperManager.getInstance(this); val b = runCatching { if (m.wallpaperInfo == null && m.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM) > 0) (m.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap else null }.getOrNull() ?: runCatching { assets.open("astra/wallpapers/wallpaper_dark.png").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() ?: return; val k = maxOf(w.toFloat() / b.width, h.toFloat() / b.height); val ww = (w / k).roundToInt(); val hh = (h / k).roundToInt(); picture("wall", Bitmap.createScaledBitmap(Bitmap.createBitmap(b, (b.width - ww) / 2, (b.height - hh) / 2, ww, hh), w, h, true)) }
+    fun wall() { val m = android.app.WallpaperManager.getInstance(this); val b = runCatching { if (m.wallpaperInfo == null && m.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM) > 0) (m.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap else null }.getOrNull() ?: runCatching { assets.open("astra/wallpapers/wallpaper_dark.png").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() ?: return; val k = maxOf(w.toFloat() / b.width, h.toFloat() / b.height); val ww = (w / k).roundToInt(); val hh = (h / k).roundToInt(); picture("wall", Bitmap.createScaledBitmap(Bitmap.createBitmap(b, (b.width - ww) / 2, (b.height - hh) / 2, ww, hh), w, h, true)) }
 
     /** What SysBoard wants done. */
     private fun act(what: String, with: String) { when {
         what.startsWith("set ") -> sys.set(what.substring(4), with.toDouble())
         what == "pack" -> packs.act(with); what == "first" -> first.act(with); what == "beside" -> mine.act(with); what == "me" -> tell("leave", "null")
-        what == "shop" -> shop.act(with); what == "other" -> sys.leave()
+        what == "shop" -> shop.act(with); what == "deep" -> deep.act(with); what == "other" -> sys.leave()
         what == "layout" -> store().edit().putString("layout", with).apply()
         what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
         else -> sys.act(what, with)
