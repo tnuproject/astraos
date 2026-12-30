@@ -1,0 +1,88 @@
+package it.astraos.player
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.ImageFormat
+import android.graphics.SurfaceTexture
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.OutputConfiguration
+import android.hardware.camera2.params.SessionConfiguration
+import android.media.ImageReader
+import android.media.MediaRecorder
+import android.media.MediaScannerConnection
+import android.util.Log
+import android.util.Size
+import android.view.OrientationEventListener
+import android.view.Surface
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** What a camera sees, its photos and its films. Everything happens on the main thread, but the writing of a photo. */
+class Eye(private val which: String, private val pane: Surface, private val tex: SurfaceTexture, private val glass: Glass, private val prop: (String, Any?) -> Unit, private val wrong: (Any?) -> Unit) {
+    private val c = Hands.app; private val cm = c.getSystemService(CameraManager::class.java); private val h = Hands.main; private val look = cm.getCameraCharacteristics(which)
+    private var dev: CameraDevice? = null; private var ses: CameraCaptureSession? = null; private var over = false; private var lamp = false; private var zoom = 1f; private var turned = 0
+    private val front = look[CameraCharacteristics.LENS_FACING] == CameraMetadata.LENS_FACING_FRONT; private val sits = look[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90
+    private val sizes = look[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]!!
+    private fun wide(s: Size) = s.width.toFloat() / s.height
+    private val still: Size = (sizes.getOutputSizes(ImageFormat.JPEG).filter { wide(it) in 1.30f..1.36f }.ifEmpty { sizes.getOutputSizes(ImageFormat.JPEG).toList() }).maxBy { it.width.toLong() * it.height }
+    private val seen: Size = sizes.getOutputSizes(SurfaceTexture::class.java).filter { it.width <= 1920 && it.height <= 1440 && kotlin.math.abs(wide(it) - wide(still)) < 0.03f }.maxByOrNull { it.width * it.height } ?: Size(1280, 960)
+    private val moves: Size = sizes.getOutputSizes(MediaRecorder::class.java).filter { it.width <= 1920 && kotlin.math.abs(wide(it) - 16f / 9) < 0.03f }.maxByOrNull { it.width * it.height } ?: Size(1280, 720)
+    private val photo = ImageReader.newInstance(still.width, still.height, ImageFormat.JPEG, 2); private var to = ""
+    private var rec: MediaRecorder? = null; private var film = ""
+    private val level = object : OrientationEventListener(c) { override fun onOrientationChanged(a: Int) { if (a != ORIENTATION_UNKNOWN) turned = (a + 45) / 90 * 90 % 360 } }
+    /** How the picture has to be turned to stand as it was seen. */
+    private fun stands() = if (front) (sits - turned + 360) % 360 else (sits + turned) % 360
+
+    init { begin() }
+    @SuppressLint("MissingPermission")
+    private fun begin() {
+        if (level.canDetectOrientation()) level.enable(); val z = look[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]; prop("zooms", JSONArray().put(z?.lower ?: 1f).put(z?.upper ?: 1f)); prop("lamps", look[CameraCharacteristics.FLASH_INFO_AVAILABLE] == true)
+        try { cm.openCamera(which, object : CameraDevice.StateCallback() {
+            override fun onOpened(d: CameraDevice) { if (over) return d.close(); dev = d; show() }
+            override fun onDisconnected(d: CameraDevice) { d.close(); dev = null; if (!over) wrong("taken by another app") }
+            override fun onError(d: CameraDevice, e: Int) { d.close(); dev = null; if (!over) wrong("camera $e") }
+        }, h) } catch (e: Exception) { wrong(e) }
+    }
+    private fun show(on: Surface? = null, then: () -> Unit = {}) {
+        val d = dev ?: return; ses = null; val s = if (on != null) moves else seen; tex.setDefaultBufferSize(s.width, s.height); if (sits % 180 != 0) { glass.w = s.height; glass.h = s.width } else { glass.w = s.width; glass.h = s.height }; prop("dwidth", glass.w); prop("dheight", glass.h)
+        val l = listOf(pane, on ?: photo.surface).map(::OutputConfiguration)
+        try { d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, l, c.mainExecutor, object : CameraCaptureSession.StateCallback() { override fun onConfigured(x: CameraCaptureSession) { if (over || dev == null) return; ses = x; go(); then() }; override fun onConfigureFailed(x: CameraCaptureSession) { wrong("not in this size") } })) } catch (e: Exception) { wrong(e) }
+    }
+    private fun ask(kind: Int) = dev!!.createCaptureRequest(kind).apply {
+        set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO); val af = look[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES] ?: intArrayOf(); val w = if (rec != null) CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO else CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE; if (w in af) set(CaptureRequest.CONTROL_AF_MODE, w)
+        look[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]?.let { set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom.coerceIn(it.lower, it.upper)) }; if (lamp && (rec != null || shining)) set(CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_TORCH)
+        val steady = look[CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES] ?: intArrayOf(); if (rec != null && CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON in steady) set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+    }
+    private fun go() { val s = ses ?: return; runCatching { s.setRepeatingRequest(ask(if (rec != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(pane); rec?.let { addTarget(it.surface) } }.build(), null, h) }.onFailure { Log.w("Lyra", "camera: $it") } }
+    fun lamp(on: Boolean) { lamp = on; if (rec != null) go() }
+    fun zoom(x: Float) { zoom = x; go() }
+
+    private var shining = false
+    /** (with the light: first it goes on, then the camera needs a moment to get used to it) */
+    fun shoot(f: String) { if (ses == null || to.isNotEmpty() || rec != null) return; to = f; if (lamp && look[CameraCharacteristics.FLASH_INFO_AVAILABLE] == true) { shining = true; go(); h.postDelayed(::take, 700) } else take() }
+    private fun take() {
+        val s = ses; val f = to; if (s == null || over) { to = ""; return }
+        photo.setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use { i -> val b = i.planes[0].buffer; val a = ByteArray(b.remaining()); b.get(a); Hands.slow.execute { runCatching { File(f).parentFile?.mkdirs(); val t = File("$f.part"); t.writeBytes(a); t.renameTo(File(f)); MediaScannerConnection.scanFile(c, arrayOf(f), null, null) }.onFailure { Log.w("Lyra", "photo: $it") }; prop("shot", f) } }; to = ""; if (shining) { shining = false; go() } }, h)
+        runCatching { s.capture(ask(CameraDevice.TEMPLATE_STILL_CAPTURE).apply { addTarget(photo.surface); set(CaptureRequest.JPEG_ORIENTATION, stands()); set(CaptureRequest.JPEG_QUALITY, 95) }.build(), null, h) }.onFailure { Log.w("Lyra", "photo: $it"); to = "" }
+    }
+    fun film(f: String) {
+        if (rec != null || dev == null) return; film = f; File(f).parentFile?.mkdirs(); val sound = c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val r = MediaRecorder(c); try {
+            if (sound) r.setAudioSource(MediaRecorder.AudioSource.CAMCORDER); r.setVideoSource(MediaRecorder.VideoSource.SURFACE); r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); r.setOutputFile(f); r.setVideoEncodingBitRate(moves.width * moves.height * 8); r.setVideoFrameRate(30); r.setVideoSize(moves.width, moves.height); r.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+            if (sound) { r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC); r.setAudioEncodingBitRate(192000); r.setAudioSamplingRate(48000) }; r.setOrientationHint(stands()); r.prepare(); rec = r; show(r.surface) { runCatching { r.start(); prop("filming", true) }.onFailure { wrong(it) } }
+        } catch (e: Exception) { r.release(); rec = null; Log.w("Lyra", "film: $e"); prop("filmed", "") }
+    }
+    fun endFilm() { val r = rec ?: return; rec = null; val good = runCatching { ses?.stopRepeating(); r.stop() }.isSuccess; r.release(); if (good) MediaScannerConnection.scanFile(c, arrayOf(film), null, null) else File(film).delete(); prop("filmed", if (good) film else ""); if (!over) show() }
+    fun end() { if (over) return; endFilm(); over = true; level.disable(); runCatching { ses?.close() }; dev?.close(); dev = null; photo.close() }
+
+    companion object {
+        /** The cameras there are: the first one behind and the first one in front are the ones that show everything the phone can do. */
+        fun all(c: Context): JSONArray { val cm = c.getSystemService(CameraManager::class.java); val o = JSONArray(); val had = HashSet<Int>(); for (i in cm.cameraIdList) { val f = cm.getCameraCharacteristics(i)[CameraCharacteristics.LENS_FACING] ?: continue; if (!had.add(f)) continue; o.put(JSONObject().put("path", "camera:$i").put("name", when (f) { CameraMetadata.LENS_FACING_FRONT -> "Front"; CameraMetadata.LENS_FACING_BACK -> "Back"; else -> "Camera" }).put("front", f == CameraMetadata.LENS_FACING_FRONT)) }; return o }
+    }
+}

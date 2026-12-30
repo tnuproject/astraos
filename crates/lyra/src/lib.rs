@@ -1,5 +1,6 @@
 //! Lyra, the language of the apps of astraOS. An app says what its windows
 //! show; when something changes that it depends on, they show it.
+pub mod bridge;
 pub mod comp;
 pub mod kit;
 pub mod letters;

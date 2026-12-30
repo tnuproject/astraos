@@ -20,10 +20,23 @@ pub const FUNS: &[(&str, fn(&mut Vm, &mut A) -> Res)] = &[
     ("sound.level", |vm, a| { let p = path(vm, &a.s("", 0))?; Ok(level(&p).into()) }),
     ("sound.record", |vm, a| {
         if !vm.host.may("microphone") { return Err("this app may not listen (allow: \"microphone\")".into()); } let p = path(vm, &a.s("", 0))?; if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); }
-        record(&p)
+        if crate::bridge::there() { return Ok(crate::bridge::hand(vm, "recording", V::None, json!({ "path": p }))); } record(&p)
     }),
-    ("media.engine", engine),
+    ("media.engine", |vm, a| { if !crate::bridge::there() { return engine(vm, a); } let pic = a.s("picture", usize::MAX); let Some(line) = a.act("onEvent") else { return Err("“media.engine” needs a block for what happens".into()) }; Ok(crate::bridge::hand(vm, "player", line, json!({ "picture": pic.strip_prefix("live:").unwrap_or("") }))) }),
+    // what a song or a film says of itself: [len, w, h, title, artist, album, no, year, picture]
+    ("media.about", |vm, a| { let p = path(vm, &a.s("", 0))?; crate::kit::js(move || if crate::bridge::there() { crate::bridge::ask("about", json!(p)) } else { about(&p) }) }),
+    // the picture of a song, or one out of a film, as a file. true: there is one
+    ("media.picture", |vm, a| { let p = path(vm, &a.s("", 0))?; let to = path(vm, &a.s("to", 1))?; let (at, wide) = (a.n("at", 2, 0.0), a.n("wide", usize::MAX, 600.0).clamp(16.0, 4096.0) as u32); crate::kit::js(move || { if let Some(d) = to.parent() { let _ = std::fs::create_dir_all(d); } if crate::bridge::there() { return crate::bridge::ask("picture", json!({ "path": p, "to": to, "at": at, "wide": wide })); } let mut c = std::process::Command::new("ffmpeg"); c.args(["-v", "quiet", "-y"]); if at > 0.0 { c.args(["-ss", &at.to_string()]); } c.arg("-i").arg(&p).args(["-an", "-vf", &format!("scale={wide}:-1"), "-frames:v", "1"]).arg(&to).stdin(std::process::Stdio::null()); crate::kit::quiet(&mut c); let _ = c.status(); Ok(to.is_file().into()) }) }),
 ];
+fn about(p: &std::path::Path) -> Result<Value, String> {
+    let mut c = std::process::Command::new("ffprobe"); c.args(["-v", "quiet", "-print_format", "json", "-show_format", "-show_streams"]).arg(p).stdin(std::process::Stdio::null()); crate::kit::quiet(&mut c); let o = c.output().map_err(|e| e.to_string())?; let j: Value = serde_json::from_slice(&o.stdout).unwrap_or_default(); Ok(facts(&j))
+}
+/// What ffprobe has said, in our words.
+fn facts(j: &Value) -> Value {
+    let none = vec![]; let st = j["streams"].as_array().unwrap_or(&none); let mut t = std::collections::HashMap::<String, String>::new(); for m in std::iter::once(&j["format"]["tags"]).chain(st.iter().map(|s| &s["tags"])) { for (k, v) in m.as_object().into_iter().flatten() { t.entry(k.to_lowercase()).or_insert_with(|| v.as_str().map_or(v.to_string(), Into::into)); } }
+    let g = |l: &[&str]| l.iter().find_map(|k| t.get(*k)).cloned().unwrap_or_default(); let v = st.iter().find(|s| s["codec_type"] == "video"); let year: String = g(&["date", "year"]).chars().take(4).collect();
+    json!({ "len": j["format"]["duration"].as_str().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0), "w": v.and_then(|v| v["width"].as_u64()).unwrap_or(0), "h": v.and_then(|v| v["height"].as_u64()).unwrap_or(0), "title": g(&["title"]), "artist": g(&["artist", "album_artist"]), "album": g(&["album"]), "no": g(&["track"]).split('/').next().and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0), "year": year, "picture": v.is_some() })
+}
 /// Of a sound file as pw-record writes them: 16 bits, one channel.
 fn body(p: &std::path::Path) -> Option<(std::fs::File, u64, u64)> { use std::io::Read; let mut f = std::fs::File::open(p).ok()?; let mut h = [0u8; 4096]; let n = f.read(&mut h).ok()?; if n < 44 || &h[..4] != b"RIFF" { return None; } let i = h[..n].windows(4).position(|w| w == b"data")? as u64 + 8; let l = f.metadata().ok()?.len(); Some((f, i, l.saturating_sub(i) & !1)) }
 fn level(p: &std::path::Path) -> f64 { use std::io::{Read, Seek, SeekFrom}; let Some((mut f, at, l)) = body(p) else { return 0.0 }; let n = l.min(6400); if n == 0 || f.seek(SeekFrom::Start(at + l - n)).is_err() { return 0.0; } let mut b = vec![0u8; n as usize]; if f.read_exact(&mut b).is_err() { return 0.0; } let s = b.chunks_exact(2).map(|c| (i16::from_le_bytes([c[0], c[1]]) as f64 / 32768.0).powi(2)).sum::<f64>() / (n / 2) as f64; (s.sqrt() * 5.0).min(1.0) }
@@ -33,6 +46,10 @@ fn peaks(p: &std::path::Path, n: usize) -> Vec<Value> { use std::io::{Read, Seek
 fn record(_: &std::path::Path) -> Res { Err("This computer cannot record".into()) }
 #[cfg(not(unix))]
 fn engine(_: &mut Vm, _: &mut A) -> Res { Err("The player is not installed".into()) }
+#[cfg(unix)]
+pub use here::asked;
+#[cfg(not(unix))]
+pub fn asked(_: &Vm, _: &mut Vec<Value>) -> Result<(), Stop> { Ok(()) }
 #[cfg(unix)]
 use here::{engine, record};
 #[cfg(unix)]
@@ -45,12 +62,12 @@ impl Thing for Rec { fn kind(&self) -> &'static str { "recording" } fn call(&sel
 impl Drop for Rec { fn drop(&mut self) { if let Ok(None) = self.0.get_mut().try_wait() { unsafe { libc::kill(self.0.get_mut().id() as i32, libc::SIGCONT); } self.end(); } } }
 
 /// What an app may ask of the player: nothing that starts programs or reads elsewhere.
-fn asked(vm: &Vm, c: &mut Vec<Value>) -> Result<(), Stop> {
+pub fn asked(vm: &Vm, c: &mut Vec<Value>) -> Result<(), Stop> {
     let t = |i: usize| c.get(i).and_then(|v| v.as_str()).unwrap_or("").to_string(); let no = || Err(Stop::from(format!("the player does not know “{} {}”", t(0), t(1)))); let cam = vm.host.may("camera");
     match t(0).as_str() {
-        "observe_property" | "stop" | "seek" | "frame-step" | "frame-back-step" => Ok(()), "loadfile" => { let p = t(1); if p.starts_with("av://v4l2:/dev/video") { if !cam { return Err("this app may not see (allow: \"camera\")".into()); } } else if p.starts_with("https://") || p.starts_with("http://") { if !vm.host.may("network") { return Err("this app may not use the network (allow: \"network\")".into()); } } else { if !p.starts_with('/') { return no(); } path(vm, &p)?; } c.truncate(3); Ok(()) }
+        "observe_property" | "stop" | "seek" | "frame-step" | "frame-back-step" => Ok(()), "loadfile" => { let p = t(1); if p.starts_with("av://v4l2:/dev/video") || p.starts_with("camera:") && crate::bridge::there() { if !cam { return Err("this app may not see (allow: \"camera\")".into()); } } else if p.starts_with("https://") || p.starts_with("http://") { if !vm.host.may("network") { return Err("this app may not use the network (allow: \"network\")".into()); } } else { if !p.starts_with('/') { return no(); } path(vm, &p)?; } c.truncate(3); Ok(()) }
         "screenshot-to-file" => { path(vm, &t(1))?; Ok(()) } "sub-add" if t(1).starts_with('/') => { path(vm, &t(1))?; c.truncate(3); Ok(()) }
-        "set_property" => match t(1).as_str() { "pause" | "volume" | "mute" | "speed" | "sid" | "aid" | "vid" | "start" | "loop-file" | "video-rotate" | "sub-delay" | "audio-delay" | "sub-scale" | "video-zoom" | "brightness" | "contrast" | "saturation" | "gamma" => Ok(()), "vf" if matches!(t(2).as_str(), "" | "hflip") => Ok(()), "stream-record" if cam => { if !t(2).is_empty() { path(vm, &t(2))?; } Ok(()) } _ => no() }, _ => no(),
+        "set_property" => match t(1).as_str() { "pause" | "volume" | "mute" | "speed" | "sid" | "aid" | "vid" | "start" | "loop-file" | "video-rotate" | "sub-delay" | "audio-delay" | "sub-scale" | "video-zoom" | "brightness" | "contrast" | "saturation" | "gamma" => Ok(()), "vf" if matches!(t(2).as_str(), "" | "hflip") => Ok(()), "stream-record" if cam => { if !t(2).is_empty() { path(vm, &t(2))?; } Ok(()) } "lamp" if cam => Ok(()), _ => no() }, _ => no(),
     }
 }
 struct Mpv { s: RefCell<std::os::unix::net::UnixStream>, c: RefCell<std::process::Child>, line: V, rest: RefCell<Vec<u8>> }

@@ -11,6 +11,10 @@ pub fn language() -> (String, bool, bool) {
 pub fn whole(p: &str) -> String { use lyra::kit::Says; std::path::absolute(p).map_or(p.into(), |p| p.says()) }
 
 pub fn trash(p: &str) -> Result<(), String> { ::trash::delete(p).map_err(|e| e.to_string()) }
+/// (A phone has its own way to do these three; here the stage itself answers.)
+pub fn ask(_: u32, _: &str, _: &serde_json::Value) -> bool { false }
+pub fn launch(_: &str, _: &[String]) -> bool { false }
+pub fn live(_: Option<wire::Live>) {}
 /// Whether the system shows what an app has to say. (Here the window does.)
 pub fn note(_: &wire::Note) -> bool { false }
 

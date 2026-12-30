@@ -16,6 +16,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -40,28 +41,32 @@ import org.json.JSONArray
 /** The app runs as long as its process: the activity may go and come back meanwhile. */
 object Run : Choreographer.FrameCallback {
     private val thread = HandlerThread("app", Process.THREAD_PRIORITY_DISPLAY); lateinit var board: Handler; private val main = Handler(Looper.getMainLooper())
+    /** It has only its own folder. */
+    var small = false
     @Volatile var seen: Main? = null; private var begun = false; private var going = false; private var last = 0L; private var state = 0
     fun begin(c: Context) {
-        if (begun) return; begun = true; thread.start(); board = Handler(thread.looper); val app = c.applicationContext
+        if (begun) return; begun = true; small = !Environment.isExternalStorageManager(); Hands.app = c.applicationContext; thread.start(); board = Handler(thread.looper); val app = c.applicationContext
         board.post {
-            val at = System.nanoTime(); val l = app.resources.configuration.locales[0]; val way = (if (android.text.format.DateFormat.is24HourFormat(app)) "24" else "12") + if (l.country == "US") "us" else ""; val dir = lay(app)
-            val name = Engine.begin("$dir/astra", "$dir/app", app.filesDir.path, if (l.country.isEmpty() || l.language != "zh" && l.language != "pt") l.language else "${l.language}-${l.country}", way, dark(app)); Log.i("Lyra", "$name, begun after ${(System.nanoTime() - at) / 1000000} ms")
+            val at = System.nanoTime(); val l = app.resources.configuration.locales[0]; val way = (if (android.text.format.DateFormat.is24HourFormat(app)) "24" else "12") + if (l.country == "US") "us" else ""; val (dir, there) = lay(app); val own = app.filesDir.path; val all = if (Environment.isExternalStorageManager()) Environment.getExternalStorageDirectory().path else (app.getExternalFilesDir(null)?.path ?: own)
+            val name = Engine.begin(there, "$dir/app", own, all, if (l.country.isEmpty() || l.language != "zh" && l.language != "pt") l.language else "${l.language}-${l.country}", way, dark(app)); Log.i("Lyra", "$name, begun after ${(System.nanoTime() - at) / 1000000} ms")
             Thread({ while (true) { Engine.listen(); board.post { kick() } } }, "listens").start(); kick()
         }
     }
     fun dark(c: Context) = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     /** The files of the app and of the player, where a program finds them: once for every version. */
-    private fun lay(c: Context): String {
+    private fun lay(c: Context): Pair<String, String> {
         val dir = File(c.noBackupFilesDir, "lyra"); val mark = File(dir, "of"); val of = "${c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime}"
         fun put(p: String) { val l = c.assets.list(p) ?: return; if (l.isEmpty()) { val f = File(dir, p); f.parentFile?.mkdirs(); c.assets.open(p).use { i -> f.outputStream().use { i.copyTo(it) } } } else l.forEach { put("$p/$it") } }
-        if (runCatching { mark.readText() }.getOrNull() != of) { dir.deleteRecursively(); put("astra"); put("app"); mark.writeText(of) }; return dir.path
+        if (runCatching { mark.readText() }.getOrNull() != of) { dir.deleteRecursively(); put("astra"); put("app"); mark.writeText(of) }; return dir.path to (if (File(dir, "astra/symbols.txt").exists()) "$dir/astra" else SYSTEM)
     }
+    /** Letters, symbols and words, where the system has them for all apps. */
+    private const val SYSTEM = "/system_ext/etc/astra"
     fun does(f: () -> Unit) { board.post { f(); kick() } }
     private fun kick() { if (going) return; going = true; last = 0; board.removeCallbacks(again); Choreographer.getInstance().postFrameCallback(this) }
     private val again = Runnable { kick() }; private var slept = 0L
     override fun doFrame(t: Long) {
         val dt = if (last == 0L) { if (slept == 0L) 1f / 120 else ((t - slept) / 1e9f).coerceIn(0.001f, 3600f) } else (t - last) / 1e9f; last = t; slept = t; val s = Engine.frame(dt)
-        while (true) { val a = JSONArray(Engine.next() ?: break); main.post { val m = seen; for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { m?.act(p.getString(0), p.getString(1)) }.onFailure { Log.w("Lyra", "${p.getString(0)}: $it") } } } }
+        while (true) { val a = JSONArray(Engine.next() ?: break); main.post { val m = seen; for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { if (!Hands.act(p.getString(0), p.getString(1))) m?.act(p.getString(0), p.getString(1)) }.onFailure { Log.w("Lyra", "${p.getString(0)}: $it") } } } }
         if (s and 6 != state and 6) { val f = if (s and 4 != 0) Engine.fault() ?: "" else null; main.post { seen?.now(s and 2 != 0, f) } }; state = s
         if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else { going = false; val w = s shr 3; if (w in 1..3_000_000) board.postDelayed(again, w.toLong()) }
     }
@@ -72,10 +77,17 @@ class Main : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Run.begin(this); Run.seen = this; pane = Pane(this); setContentView(pane); window.setDecorFitsSystemWindows(false); window.statusBarColor = 0; window.navigationBarColor = 0; if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; bars()
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
-        ask()
+        ask(); take(intent)
     }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); take(i) }
+    /** Files, or a word (an alarm that rings), that the app was opened with. */
+    private fun take(i: Intent?) { if (i == null) return; i.action?.let { if (it.startsWith("due:")) Due.hush(this, it.substringAfter(':')) }; if (i.action?.startsWith("due:") == true) { setShowWhenLocked(true); setTurnScreenOn(true) }; val l = Door.taken(this, i); if (l.isNotEmpty()) Run.does { Engine.tell("files", l.joinToString("\n")) } }
     /** What the app may use has been said when it was made; the person is asked once, when it is opened first. */
-    private fun ask() { val l = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.filter { it in setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO) && checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ?: return; val p = getPreferences(0); if (l.isNotEmpty() && !p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); requestPermissions(l.toTypedArray(), 1) } }
+    private fun ask() { val l = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.filter { it in ASKED && checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ?: return; val p = getPreferences(0); if (l.isNotEmpty() && !p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); requestPermissions(l.toTypedArray(), 1) } else room() }
+    override fun onRequestPermissionsResult(n: Int, p: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(n, p, r); room() }
+    /** All files are a question of their own in Android, on a page of the settings: asked once too. What was begun without them begins again with them. */
+    private fun room() { if (Run.small && packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(Manifest.permission.MANAGE_EXTERNAL_STORAGE) == true) { val p = getPreferences(0); if (!p.getBoolean("room", false)) { p.edit().putBoolean("room", true).apply(); runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) } } } }
+    override fun onResume() { super.onResume(); if (Run.small && Environment.isExternalStorageManager()) { startActivity(Intent.makeRestartActivityTask(componentName)); Process.killProcess(Process.myPid()) } }
     private fun bars() { val on = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; window.insetsController?.setSystemBarsAppearance(if (Run.dark(this)) 0 else on, on) }
     private fun back() = Run.board.post { if (!Engine.back()) runOnUiThread { moveTaskToBack(true) } else Run.does {} }
     @Deprecated("before Android 13") override fun onBackPressed() { back() }
@@ -91,9 +103,10 @@ class Main : Activity() {
         if (words != writes) { writes = words; keys(words) }
         if (end != null) { val go = { finishAndRemoveTask(); Process.killProcess(Process.myPid()) }; if (end.isEmpty()) go() else AlertDialog.Builder(this).setTitle(applicationInfo.loadLabel(packageManager)).setMessage(end).setPositiveButton(android.R.string.ok) { _, _ -> go() }.setOnCancelListener { go() }.show() }
     }
+    private val ASKED = setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE, Manifest.permission.POST_NOTIFICATIONS)
     /** What the app wants of Android. */
     fun act(what: String, with: String) { when (what) {
-        "open" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(with)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        "open" -> Hands.open(with)
         "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", with))
         "note" -> { val a = JSONArray(with); val m = getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel("app", applicationInfo.loadLabel(packageManager), NotificationManager.IMPORTANCE_DEFAULT)); m.notify(a.getInt(0), Notification.Builder(this, "app").setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(a.getString(1)).setContentText(a.getString(2)).setStyle(Notification.BigTextStyle().bigText(a.getString(2))).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Main::class.java), PendingIntent.FLAG_IMMUTABLE)).build()) }
     } }

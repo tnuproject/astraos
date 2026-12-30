@@ -2,8 +2,9 @@ package it.astraos.player
 
 /** What is written in Rust (mobile/player). All of it is called on the one thread that draws, but `listen`. */
 object Engine {
-    init { System.loadLibrary("player") }
-    external fun begin(assets: String, app: String, home: String, lang: String, way: String, dark: Boolean): String?
+    /** In the system of astraOS the engine is there once for all apps (`<uses-native-library>`); elsewhere every app has its own. */
+    init { runCatching { System.loadLibrary("player.astra") }.onFailure { System.loadLibrary("player") } }
+    external fun begin(assets: String, app: String, home: String, files: String, lang: String, way: String, dark: Boolean): String?
     /** Waits until the app has something to say. */
     external fun listen()
     external fun surface(s: android.view.Surface?)
@@ -17,4 +18,12 @@ object Engine {
     external fun frame(seconds: Float): Int
     external fun next(): String?
     external fun fault(): String?
+    /** What was asked, or what has happened: JSON (Hands.kt). From any thread. */
+    external fun answer(v: String)
+    /** A texture for a film of this name, or its end; and that there is a new picture in it. */
+    external fun film(name: String, on: Boolean): Int
+    external fun shown(name: String, w: Int, h: Int, m: FloatArray)
+    external fun word(s: String): String
+    /** One of the small sounds, written to a file. Works also when no app runs. */
+    external fun bell(name: String, to: String)
 }

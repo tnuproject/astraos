@@ -258,6 +258,8 @@ pub(crate) fn fetch(i: &Image) -> bool {
 pub fn present(src: &Image, at: i32, w: i32, h: i32) -> bool {
     with(|g| { let Some(t) = g.pics.get_mut(&src.id) else { return false }; if !g.a.target(t) { return false; } g.a.bind_fbo(0x8CA8, t.fbo); g.a.bind_fbo(0x8CA9, 0); g.a.disable(SCISSOR); g.a.blit(0, at, w.min(t.w), at + h, 0, h, w.min(t.w), 0, 0x4000, 0x2600); g.a.bind_fbo(FBO, 0); true }).unwrap_or(false)
 }
+/// Somebody else draws on a picture of the card. (He lets go again of what he binds.)
+pub fn onto(i: &Image, f: impl FnOnce()) -> bool { with(|g| { if !g.aim(i) { return false; } g.a.disable(BLEND); g.a.disable(SCISSOR); g.a.active(0x84C0); f(); g.a.bind_vao(0); g.a.bind_fbo(FBO, 0); true }).unwrap_or(false) }
 /// Draw a list just so, everything of it within `r`; what was there stays below.
 pub fn paint(dst: &Image, l: &List, r: &Region) -> bool {
     with(|g| { g.begin(); if !g.aim(dst) { return false; } let r = r.clip(&dst.rect()); g.items(&l.items, &r, &HashMap::new()); g.flush(); g.a.bind_fbo(FBO, 0); true }).unwrap_or(false)

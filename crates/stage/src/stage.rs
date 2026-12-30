@@ -54,16 +54,18 @@ impl Stage {
             ToBoard::Focus { win, key } => { if let Some(f) = self.at(win) { f.ui.focus_key(key); f.dirty = true; } }
             ToBoard::Type { win, text } => { if let Some(f) = self.at(win) { f.ui.paste(&text); f.dirty = true; } }
             ToBoard::Menus(m) => { for f in &mut self.frames { f.menus = !m.is_empty(); f.dirty = true; } self.menus = m; self.want.push(Want::Bar); }
-            ToBoard::Copy(s) => self.want.push(Want::Copy(s)), ToBoard::Badge(_) | ToBoard::Live(_) | ToBoard::Bye => {}
+            ToBoard::Copy(s) => self.want.push(Want::Copy(s)), ToBoard::Live(l) => crate::near::live(l), ToBoard::Badge(_) | ToBoard::Bye => {}
             ToBoard::Notify(n) => { if crate::near::note(&n) { return; } let icon = self.icon.clone(); if let Some(f) = self.front() { f.toast(Toast::new(n, icon, f.theme)); } }
             // (other apps of astraOS are not here: files and addresses are for the system)
             // (what goes to the market is sent from the page for developers)
+            ToBoard::Launch { app, files } if crate::near::launch(&app, &files) => {}
             ToBoard::Launch { app, files } if app == "market" => { for f in files.iter().filter_map(|f| f.strip_prefix("send:")) { if let Some(d) = std::path::Path::new(f).parent() { let _ = crate::near::open(&d.display().to_string()); } } let _ = crate::near::open(&home::sub("developer")); }
             ToBoard::Launch { app, files } => { if app.is_empty() { for f in files { if let Err(e) = crate::near::open(&f) { eprintln!("{f}: {e}"); } } } }
             ToBoard::Ask { id, what, with } => self.ask(id, &what, with),
         }
     }
     fn ask(&mut self, id: u32, what: &str, w: Value) {
+        if crate::near::ask(id, what, &w) { return; }
         let s = |v: &Value| v.as_str().unwrap_or("").to_string(); let r = match what {
             "confirm" => { let front = self.front().map(|f| f.n); match front.and_then(|n| self.at(n)) { Some(f) => { f.ask(Sheet::new(id, &w, f.theme)); return; } None => Ok(json!(false)) } }
             "trash" => { let p = s(&w); let tell = &self.tell; tell(Said::Answer(id, crate::near::trash(&p).map(|_| json!(true)))); return; }

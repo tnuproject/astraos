@@ -9,12 +9,17 @@ mod zip;
 /// What is told of the app. `code` counts up from version to version (`code("1.4.2")`).
 #[derive(Default)]
 pub struct App { pub id: String, pub name: String, pub version: String, /// "network", "camera", "microphone"
-    pub allow: Vec<String>, /// a PNG
+    pub allow: Vec<String>, /// endings of files, "mailto", "url"
+    pub opens: Vec<String>, /// a PNG
     pub icon: Option<Vec<u8>>, pub files: Vec<(String, Vec<u8>)> }
 
 /// What the player calls itself where an app is to have its own name (`mobile/android/player`).
 const ID: &str = "it.astraos.player.id"; const LABEL: &str = "LYRA-LABEL"; const VERSION: &str = "LYRA-VERSION";
-const RIGHTS: [(&str, &str); 3] = [("network", "android.permission.INTERNET"), ("camera", "android.permission.CAMERA"), ("microphone", "android.permission.RECORD_AUDIO")];
+const RIGHTS: &[(&str, &str)] = &[("network", "android.permission.INTERNET"), ("camera", "android.permission.CAMERA"), ("microphone", "android.permission.RECORD_AUDIO"), ("files", "android.permission.MANAGE_EXTERNAL_STORAGE"), ("people", "android.permission.READ_CONTACTS"), ("people", "android.permission.WRITE_CONTACTS"),
+    ("days", "android.permission.READ_CALENDAR"), ("days", "android.permission.WRITE_CALENDAR"), ("calls", "android.permission.READ_CALL_LOG"), ("calls", "android.permission.WRITE_CALL_LOG"), ("calls", "android.permission.CALL_PHONE"), ("place", "android.permission.ACCESS_COARSE_LOCATION")];
+/// The doors of the player for files and addresses of others, and which endings (the "opens" of an app) each stands for.
+const DOORS: &[(&str, &[&str])] = &[("it.astraos.player.Sound", &["mp3", "flac", "ogg", "wav"]), ("it.astraos.player.Films", &["mp4", "mkv", "webm"]), ("it.astraos.player.Pictures", &["png", "jpg"]), ("it.astraos.player.Papers", &["pdf"]), ("it.astraos.player.Words", &["txt", "md"]), ("it.astraos.player.Dates", &["ics"]),
+    ("it.astraos.player.Cards", &["vcf"]), ("it.astraos.player.Letters", &["mailto", "eml"]), ("it.astraos.player.Web", &["html", "url"])];
 
 /// 1.4.2 → 1004002
 pub fn code(v: &str) -> u32 { let mut p = v.split(['.', '-']).map(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse::<u32>().unwrap_or(0).min(999)); let mut n = || p.next().unwrap_or(0); (n() * 1_000_000 + n() * 1000 + n()).max(1) }
@@ -26,8 +31,8 @@ pub fn make(player: &[u8], app: &App, seed: &[u8; 32]) -> Result<Vec<u8>, String
 fn of(player: &[u8], app: &App, seed: &[u8; 32], says: [&str; 3]) -> Result<Vec<u8>, String> {
     if !fits(&app.id) { return Err(format!("“{}” is not a name for phones: it looks like app.name, and every part begins with a letter", app.id)); }
     let mut z = zip::read(player)?; let m = z.iter_mut().find(|e| e.name == "AndroidManifest.xml").ok_or("the player has no manifest")?;
-    let gone: Vec<&str> = RIGHTS.iter().filter(|r| !app.allow.iter().any(|a| a == r.0)).map(|r| r.1).collect();
-    let x = axml::dress(&m.whole()?, &[(says[0], &app.id), (says[1], &app.name), (says[2], &app.version)], code(&app.version), &gone)?; *m = zip::Entry::new("AndroidManifest.xml", &x, true);
+    let gone: Vec<&str> = RIGHTS.iter().filter(|r| !app.allow.iter().any(|a| a == r.0)).map(|r| r.1).chain(DOORS.iter().filter(|d| !d.1.iter().any(|x| app.opens.iter().any(|o| o == x))).map(|d| d.0)).collect();
+    let door = |i: &str| format!("{i}.door"); let x = axml::dress(&m.whole()?, &[(says[0], &app.id), (&door(says[0]), &door(&app.id)), (says[1], &app.name), (says[2], &app.version)], code(&app.version), &gone)?; *m = zip::Entry::new("AndroidManifest.xml", &x, true);
     if let Some(i) = &app.icon { let mut had = false; for e in &mut z { if e.name.starts_with("res/") && e.name.ends_with(".png") { let n = e.name.clone(); *e = zip::Entry::new(&n, i, false); had = true; } } if !had { return Err("the player has no picture".into()); } }
     z.retain(|e| !e.name.starts_with("META-INF/") && !e.name.starts_with("assets/app/")); for (n, b) in &app.files { if n.starts_with('/') || n.split('/').any(|p| p == ".." || p.is_empty()) { return Err(format!("{n}: this name cannot be in an app")); } z.push(zip::Entry::new(&format!("assets/app/{n}"), b, true)); }
     let (body, dir, end) = zip::write(&z); sign::sign(body, dir, end, seed)
@@ -37,7 +42,7 @@ mod tests { use super::*;
     #[test] fn names_and_numbers() { assert_eq!(code("1.4.2"), 1_004_002); assert_eq!(code("27.0"), 27_000_000); assert_eq!(code(""), 1); assert!(fits("app.todo") && fits("it.my_app.x2")); assert!(!fits("todo") && !fits("app.2048") && !fits("app..x") && !fits("app.più")); }
     /// With a player at hand (APK_PLAYER; or another app, and what that one says: APK_SAYS=id|label|version) the whole way is gone; `apksigner verify` says the rest.
     #[test] fn a_whole_app() {
-        let Ok(p) = std::env::var("APK_PLAYER") else { return }; let b = std::fs::read(p).unwrap(); let a = App { id: "app.prova_mia".into(), name: "La mia 🚀 prova".into(), version: "1.4.2".into(), allow: vec!["network".into()], icon: None, files: vec![("app.json".into(), b"{}".to_vec()), ("src/main.lyra".into(), b"app \"X\"\n".repeat(400))] };
+        let Ok(p) = std::env::var("APK_PLAYER") else { return }; let b = std::fs::read(p).unwrap(); let a = App { id: "app.prova_mia".into(), name: "La mia 🚀 prova".into(), version: "1.4.2".into(), allow: vec!["network".into()], opens: vec!["mp3".into()], icon: None, files: vec![("app.json".into(), b"{}".to_vec()), ("src/main.lyra".into(), b"app \"X\"\n".repeat(400))] };
         let w = std::env::var("APK_SAYS").unwrap_or(format!("{ID}|{LABEL}|{VERSION}")); let w: Vec<&str> = w.split('|').collect(); let o = of(&b, &a, &[7; 32], [w[0], w[1], w[2]]).unwrap(); assert_eq!(o, of(&b, &a, &[7; 32], [w[0], w[1], w[2]]).unwrap()); let z = zip::read(&o).unwrap(); assert_eq!(z.iter().find(|e| e.name == "assets/app/src/main.lyra").unwrap().whole().unwrap().len(), 3200); if let Ok(t) = std::env::var("APK_OUT") { std::fs::write(t, o).unwrap(); }
     }
 }

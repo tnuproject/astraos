@@ -14,7 +14,7 @@ fn table(w: &[String]) -> Vec<u8> {
     let (mut at, mut data) = (vec![], vec![]); for s in w { at.extend((data.len() as u32).to_le_bytes()); let v: Vec<u16> = s.encode_utf16().take(0x7ffe).collect(); data.extend((v.len() as u16).to_le_bytes()); for c in v { data.extend(c.to_le_bytes()); } data.extend([0, 0]); } while data.len() % 4 != 0 { data.push(0); }
     let from = 28 + at.len(); let mut o = vec![1, 0, 28, 0]; for v in [from + data.len(), w.len(), 0, 0, from, 0] { o.extend((v as u32).to_le_bytes()); } o.extend(at); o.extend(data); o
 }
-/// Changes words, the number of the version, and leaves out the permissions in `gone`.
+/// Changes words, the number of the version, and leaves out the permissions and the doors in `gone`.
 pub fn dress(b: &[u8], change: &[(&str, &str)], code: u32, gone: &[&str]) -> Result<Vec<u8>, String> { let wrong = "the manifest of the player cannot be read"; walk(b, change, code, gone).ok_or(wrong)? }
 fn walk(b: &[u8], change: &[(&str, &str)], code: u32, gone: &[&str]) -> Option<Result<Vec<u8>, String>> {
     if u16_(b, 0)? != 3 { return None; } let (mut w, size) = words(b.get(8..)?)?; let mut at = 8 + size; let mut rest = vec![]; let (mut skip, mut coded) = (0, false);
@@ -24,11 +24,11 @@ fn walk(b: &[u8], change: &[(&str, &str)], code: u32, gone: &[&str]) -> Option<R
         if kind == 0x102 {
             let name = w.get(u32_(&c, head + 4)?)?.clone(); let (from, each, n) = (head + u16_(&c, head + 8)?, u16_(&c, head + 10)?, u16_(&c, head + 12)?); let attr = |c: &[u8], k: &str| (0..n).map(|i| from + i * each).find(|p| u32_(c, p + 4).and_then(|i| w.get(i)).is_some_and(|s| s == k));
             if name == "manifest" { if let Some(p) = attr(&c, "versionCode") { c[p + 15] = 0x10; c[p + 16..p + 20].copy_from_slice(&code.to_le_bytes()); c[p + 8..p + 12].copy_from_slice(&[255; 4]); coded = true; } }
-            if name == "uses-permission" { if let Some(p) = attr(&c, "name") { if u32_(&c, p + 16).and_then(|i| w.get(i)).is_some_and(|s| gone.contains(&s.as_str())) { skip = 1; continue; } } }
+            if name == "uses-permission" || name == "activity-alias" { if let Some(p) = attr(&c, "name") { if u32_(&c, p + 16).and_then(|i| w.get(i)).is_some_and(|s| gone.contains(&s.as_str())) { skip = 1; continue; } } }
         } rest.extend(c);
     }
     if !coded { return Some(Err("the player has no version".into())); }
-    for (a, z) in change { let mut n = 0; for s in w.iter_mut().filter(|s| s == a) { *s = z.to_string(); n += 1; } if n == 0 { return Some(Err(format!("the player does not say {a}"))); } }
+    for (a, z) in change { let mut n = 0; for s in w.iter_mut().filter(|s| s == a) { *s = z.to_string(); n += 1; } if n == 0 && !a.ends_with(".door") { return Some(Err(format!("the player does not say {a}"))); } }
     let t = table(&w); let mut o = vec![3, 0, 8, 0]; o.extend(((8 + t.len() + rest.len()) as u32).to_le_bytes()); o.extend(t); o.extend(rest); Some(Ok(o))
 }
 #[test] fn words_there_and_back() { let l: Vec<String> = ["", "ciao", "però 🚀", "a.b.c"].map(String::from).into(); let t = table(&l); assert_eq!(words(&t).unwrap(), (l, t.len())); assert_eq!(t.len() % 4, 0); }

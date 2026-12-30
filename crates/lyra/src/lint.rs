@@ -6,7 +6,7 @@ use crate::vm::{Lib, V};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-const WAIT: &[&str] = &["sleep", "alert", "confirm", "files.read", "files.write", "files.append", "files.list", "files.make", "files.move", "files.copy", "files.delete", "files.trash", "files.size", "files.find", "files.open", "files.pick", "files.ask", "files.save", "http.get", "http.post", "http.json", "http.save", "process.run", "clip.get", "emoji.pick", "emoji.type", "board.ask", "board.root", "board.due", "pictures.about", "pictures.edit", "sound.peaks", "system.procs", "system.load", "code.check", "code.words", "code.pack", "code.maker", "code.versions", "code.keep", "code.changes", "code.back", "chess.think"];
+const WAIT: &[&str] = &["sleep", "alert", "confirm", "files.read", "files.write", "files.append", "files.list", "files.make", "files.move", "files.copy", "files.delete", "files.trash", "files.size", "files.find", "files.open", "files.pick", "files.ask", "files.save", "http.get", "http.post", "http.json", "http.save", "process.run", "clip.get", "emoji.pick", "emoji.type", "board.ask", "board.root", "board.due", "pictures.about", "pictures.edit", "sound.peaks", "media.about", "media.picture", "system.procs", "system.load", "code.check", "code.words", "code.pack", "code.maker", "code.versions", "code.keep", "code.changes", "code.back", "chess.think"];
 /// What lists and maps do at once with a function.
 const NOW: &[&str] = &["map", "filter", "find", "sorted", "sum", "any", "all", "each", "group", "count", "min", "max", "reduce", "flat", "index", "where", "first", "last"];
 

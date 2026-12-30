@@ -1,0 +1,106 @@
+package it.astraos.player
+
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Log
+import java.io.File
+import java.util.TimeZone
+import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** What an app asks of the phone itself: to play, to see, to write down what it hears, to ring. (crates/lyra/src/bridge.rs) */
+@SuppressLint("StaticFieldLeak")
+object Hands {
+    lateinit var app: Context; val main = Handler(Looper.getMainLooper()); val slow = Executors.newCachedThreadPool()
+    private val films = HashMap<Int, Film>(); private val ears = HashMap<Int, Ear>()
+
+    fun say(id: Int, v: JSONObject) = Engine.answer(JSONArray().put(id).put(v).toString())
+    fun prop(id: Int, name: String, data: Any?) = say(id, JSONObject().put("event", "property-change").put("name", name).put("data", data ?: JSONObject.NULL))
+    private fun reply(id: Int, f: () -> Any?) { val a = JSONArray().put(id); try { val v = f() ?: JSONObject.NULL; a.put(true).put(v) } catch (e: Exception) { Log.w("Lyra", "asked: $e"); a.put(false).put(e.message ?: "$e") }; Engine.answer(a.toString()) }
+
+    /** On the main thread. true: it was for here. */
+    fun act(what: String, with: String): Boolean {
+        when (what) {
+            "player" -> { val j = JSONObject(with); val id = j.getInt("id"); val c = j.optJSONArray("do"); if (c == null) films[id] = Film(id, j.optString("picture")) else { films[id]?.does(c); if (c.optString(0) == "quit") films.remove(id) } }
+            "recording" -> { val j = JSONObject(with); val id = j.getInt("id"); val c = j.optJSONArray("do"); if (c == null) ears[id] = Ear(j.getString("path")).also { it.start() } else if (c.optString(0) == "pause") ears[id]?.still = c.optBoolean(1, true) else ears.remove(id)?.end() }
+            "ask" -> { val a = JSONArray(with); val (id, name) = a.getInt(0) to a.getString(1); val w = a.opt(2); if (name == "recorded") { val e = ears.remove(w as Int); slow.execute { reply(id) { e?.end(); e?.join(3000); true } } } else slow.execute { reply(id) { asked(name, w) } } }
+            "due" -> { val s = with; slow.execute { runCatching { Due.keep(app, s) }.onFailure { Log.w("Lyra", "due: $it") } } }
+            "live" -> Live.show(if (with == "null") null else JSONObject(with))
+            "gone" -> MediaScannerConnection.scanFile(app, arrayOf(with), null, null)
+            "bell" -> bell(with)
+            "launch" -> { val a = JSONArray(with); launch(a.getString(0), a.getJSONArray(1).let { l -> List(l.length()) { l.getString(it) } }) }
+            else -> return false
+        }; return true
+    }
+    private fun asked(what: String, w: Any?): Any? = when (what) {
+        "about" -> about(w as String)
+        "picture" -> { val j = w as JSONObject; picture(j.getString("path"), j.getString("to"), j.optDouble("at", 0.0), j.optInt("wide", 600)) }
+        "cameras" -> Eye.all(app)
+        "offset" -> TimeZone.getTimeZone((w as? String)?.ifEmpty { null } ?: TimeZone.getDefault().id).getOffset(System.currentTimeMillis()) / 60000
+        "share" -> { val l = (w as? JSONArray)?.let { l -> List(l.length()) { l.getString(it) } } ?: listOf("$w"); main.post { share(l) }; true }
+        "open" -> { val p = (w as? JSONObject)?.optString("path") ?: "$w"; main.post { open(p) }; true }
+        "set" -> { val j = w as? JSONObject; if (j?.optString("k") == "wallpaper") { val p = j.getString("v"); main.post { wallpaper(p) } }; true }
+        "refresh" -> true
+        "people" -> People.all(app)
+        "people.keep" -> { People.keep(app, w as JSONArray); true }
+        "days" -> Days.all(app)
+        "days.keep" -> { Days.keep(app, w as JSONArray); true }
+        "place" -> Place.now(app)
+        "me" -> Me.look(app)
+        "calls" -> Calls.all(app)
+        "conf" -> JSONObject()
+        else -> throw Exception("This is only on astraOS for computers")
+    }
+
+    /** What a song or a film says of itself. */
+    private fun about(p: String): JSONObject {
+        val r = MediaMetadataRetriever(); try {
+            r.setDataSource(p); fun s(k: Int) = r.extractMetadata(k) ?: ""; fun n(k: Int) = s(k).toIntOrNull() ?: 0; val turned = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0; val (w, h) = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) to n(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            return JSONObject().put("len", (s(MediaMetadataRetriever.METADATA_KEY_DURATION).toLongOrNull() ?: 0) / 1000.0).put("w", if (turned) h else w).put("h", if (turned) w else h).put("title", s(MediaMetadataRetriever.METADATA_KEY_TITLE)).put("artist", s(MediaMetadataRetriever.METADATA_KEY_ARTIST).ifEmpty { s(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST) }).put("album", s(MediaMetadataRetriever.METADATA_KEY_ALBUM)).put("no", s(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER).substringBefore('/').trim().toIntOrNull() ?: 0)
+                .put("year", s(MediaMetadataRetriever.METADATA_KEY_YEAR).ifEmpty { s(MediaMetadataRetriever.METADATA_KEY_DATE) }.take(4)).put("picture", s(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes" || r.embeddedPicture != null)
+        } finally { r.release() }
+    }
+    private fun picture(p: String, to: String, at: Double, wide: Int): Boolean {
+        val r = MediaMetadataRetriever(); try {
+            r.setDataSource(p); val b = r.embeddedPicture?.takeIf { at <= 0 }?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } ?: r.getFrameAtTime((at * 1e6).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return false
+            val k = minOf(1f, wide.toFloat() / b.width); val s = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(b, wide, maxOf(1, (b.height * k).toInt()), true) else b; val t = File("$to.part"); t.outputStream().use { s.compress(if (to.endsWith(".png")) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }; return t.renameTo(File(to))
+        } finally { r.release() }
+    }
+
+    /** The small sounds: the same as on the computer (sysboard/src/sound.rs). */
+    private fun bell(p: String) { val m = MediaPlayer(); runCatching { m.setAudioAttributes(AudioAttributes.Builder().setUsage(if (p.endsWith("alarm.wav")) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); m.setDataSource(p); m.setOnCompletionListener { it.release() }; m.setOnErrorListener { x, _, _ -> x.release(); true }; m.prepare(); m.start() }.onFailure { m.release() } }
+
+    private fun go(i: Intent) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); val a = Run.seen; if (a != null) a.startActivity(i) else app.startActivity(i) }
+    fun open(p: String) { if (!p.startsWith("/")) return go(Intent(Intent.ACTION_VIEW, Uri.parse(p))); val u = Door.of(app, p); go(Intent(Intent.ACTION_VIEW).setDataAndType(u, Door.kind(p)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+    fun share(l: List<String>) {
+        val u = ArrayList(l.filter { it.startsWith("/") }.map { Door.of(app, it) }); val i = if (u.isEmpty()) Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, l.joinToString("\n")) else { val k = l.map(Door::kind).distinct(); val t = k.singleOrNull() ?: if (k.all { it.startsWith("image/") }) "image/*" else "*/*"; if (u.size == 1) Intent(Intent.ACTION_SEND).setType(t).putExtra(Intent.EXTRA_STREAM, u[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).setType(t).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u) }
+        if (u.isNotEmpty()) { i.clipData = ClipData.newRawUri("", u[0]).also { c -> u.drop(1).forEach { c.addItem(ClipData.Item(it)) } }; i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }; go(Intent.createChooser(i, null))
+    }
+    private fun wallpaper(p: String) { val u = Door.of(app, p); val i = Intent("it.astraos.action.WALLPAPER").setPackage(BOARD).setDataAndType(u, Door.kind(p)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); if (i.resolveActivity(app.packageManager) != null) go(i) else go(Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(u, Door.kind(p)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+    const val BOARD = "it.astraos.sysboard"
+    /** Another app of the system, by the name it has on the computer. */
+    private fun launch(what: String, files: List<String>) {
+        val f = files.firstOrNull() ?: ""; val pm = app.packageManager
+        when (what) {
+            "petal" -> { val i = Intent("it.astraos.action.PETAL").setPackage(BOARD).putStringArrayListExtra("files", ArrayList(files)); if (i.resolveActivity(pm) != null) go(i) else if (files.isNotEmpty()) share(files) }
+            "browser" -> go(if (f.isEmpty()) Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER) else Intent(Intent.ACTION_VIEW, Uri.parse(f)))
+            "calls" -> go(Intent(Intent.ACTION_DIAL, if (f.isEmpty()) null else Uri.parse(f))); "messages" -> go(Intent(Intent.ACTION_SENDTO, Uri.parse(f.ifEmpty { "smsto:" })))
+            "settings" -> go(Intent(Settings.ACTION_SETTINGS)); "market" -> go(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=${Uri.encode(f.substringAfter(':'))}")))
+            else -> {
+                val i = pm.getLaunchIntentForPackage(if (what.contains('.')) what else "it.astraos.$what")
+                if (i != null) go(i.putExtra("files", JSONArray(files).toString())) else if (what == "mail" && f.isNotEmpty()) go(Intent(Intent.ACTION_SENDTO, Uri.parse(f))) else if (f.startsWith("/")) open(f)
+            }
+        }
+    }
+}

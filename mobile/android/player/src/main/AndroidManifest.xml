@@ -1,15 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What is written in capitals here is filled in by Astra Code, and it leaves out the permissions that an app does not ask for. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- What is written in capitals here is filled in by Astra Code, and it leaves out the permissions that an app does not ask for
+     and the doors (activity-alias) for what it does not open: crates/apk/src/lib.rs has both lists. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- every app may remind, ring and go on playing: that needs no question, or only the one for notices -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <queries>
+        <package android:name="it.astraos.sysboard" />
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+    </queries>
     <application android:label="LYRA-LABEL" android:icon="@mipmap/icon" android:theme="@style/Plain" android:hasCode="true" android:allowBackup="true" android:extractNativeLibs="false" android:usesCleartextTraffic="true">
         <activity android:name="it.astraos.player.Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|locale|layoutDirection|fontScale">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
+        <service android:name="it.astraos.player.Stay" android:exported="false" android:foregroundServiceType="mediaPlayback|microphone" />
+        <receiver android:name="it.astraos.player.Bell" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /><action android:name="android.intent.action.TIME_SET" /><action android:name="android.intent.action.TIMEZONE_CHANGED" /></intent-filter>
+        </receiver>
+        <provider android:name="it.astraos.player.Door" android:authorities="it.astraos.player.id.door" android:exported="false" android:grantUriPermissions="true" />
+
+        <activity-alias android:name="it.astraos.player.Sound" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="audio/*" /><data android:mimeType="application/ogg" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="it.astraos.player.Films" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="video/*" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="it.astraos.player.Pictures" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="image/*" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="image/*" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="it.astraos.player.Papers" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="application/pdf" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="application/pdf" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="it.astraos.player.Words" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="text/plain" /><data android:mimeType="text/markdown" /><data android:mimeType="application/json" /><data android:mimeType="text/xml" /><data android:mimeType="text/csv" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="it.astraos.player.Dates" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="text/calendar" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="it.astraos.player.Cards" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="text/x-vcard" /><data android:mimeType="text/vcard" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="it.astraos.player.Letters" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="message/rfc822" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="message/rfc822" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SENDTO" /><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="mailto" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_EMAIL" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="it.astraos.player.Web" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="text/html" /><data android:mimeType="application/xhtml+xml" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="http" /><data android:scheme="https" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_BROWSER" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity-alias>
     </application>
 </manifest>
