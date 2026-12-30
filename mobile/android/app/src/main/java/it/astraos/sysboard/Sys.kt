@@ -146,9 +146,12 @@ class Sys(private val sh: Shell) {
     private fun code(c: String) { Thread {
         // (yes or no in older ones; since Android 17 QPR2 an answer that also knows how long the next one has to wait)
         val pin = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c); val r = Hidden.call(locks, "checkCredential", pin, 0, null); val ok = r as? Boolean ?: (r != null && Hidden.call(r, "isMatched") == true); val wait = if (ok || r == null || r is Boolean || Hidden.call(r, "hasTimeout") != true) 0L else (Hidden.call(r, "getTimeout") as? java.time.Duration)?.seconds ?: 0L
-        if (ok) { Hidden.call(locks, "reportSuccessfulPasswordAttempt", 0); Trust.now?.let { sh.main.post { it.yes() } } } else Hidden.call(locks, "reportFailedPasswordAttempt", 0); sh.tell("answer", ok.toString())
+        if (ok) trusted() else Hidden.call(locks, "reportFailedPasswordAttempt", 0); sh.tell("answer", ok.toString())
         for (s in wait downTo 1L) { say("hold" to s); Thread.sleep(1000) }; if (wait > 0) say("hold" to 0)
     }.start() }
+    /** The code was right: Android has to know that the phone is open, else it stops every app at once. The trust comes first, since it
+     *  counts only if it is there when the right code is told; then it is waited for, for the keyguard goes away only after it. */
+    private fun trusted() { val k = get(KeyguardManager::class.java)!!; for (n in 0..2) { Trust.now?.let { t -> sh.main.post { t.yes() } }; Thread.sleep(40L + 80 * n); Hidden.call(locks, "reportSuccessfulPasswordAttempt", 0); for (i in 0..15) { if (!k.isDeviceLocked) return; Thread.sleep(20) } }; Log.w(Shell.TAG, "the code is right, and Android keeps the phone locked") }
     private fun open() { Hidden.call(Hidden.static("android.view.WindowManagerGlobal", "getWindowManagerService"), "dismissKeyguard", null, null) }
 
     private fun find(words: String) { if (get(UserManager::class.java)?.isUserUnlocked != true) return; Thread { safe("find") {

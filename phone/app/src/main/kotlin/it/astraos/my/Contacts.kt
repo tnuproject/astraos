@@ -127,7 +127,7 @@ object Contacts {
 class Owner : Service() {
     private val it_ by lazy { object : AbstractAccountAuthenticator(this) {
         override fun editProperties(r: AccountAuthenticatorResponse?, t: String?): Bundle? = null
-        override fun addAccount(r: AccountAuthenticatorResponse?, t: String?, a: String?, f: Array<out String>?, o: Bundle?) = Bundle().apply { putParcelable(AccountManager.KEY_INTENT, Intent(this@Owner, Main::class.java)) }
+        override fun addAccount(r: AccountAuthenticatorResponse?, t: String?, a: String?, f: Array<out String>?, o: Bundle?) = Bundle().apply { putParcelable(AccountManager.KEY_INTENT, Hub.face()) }
         override fun confirmCredentials(r: AccountAuthenticatorResponse?, a: Account?, o: Bundle?): Bundle? = null
         override fun getAuthToken(r: AccountAuthenticatorResponse?, a: Account?, t: String?, o: Bundle?): Bundle? = null
         override fun getAuthTokenLabel(t: String?): String? = null

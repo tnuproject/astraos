@@ -10,15 +10,17 @@ page() { for i in $(seq 60); do [ "$(a logcat -d -s SysBoard:D | tr -d '\r' | se
 keys() { for i in $(seq 40); do a shell dumpsys input_method | grep -q 'mInputShown=true' && { sleep 2; return; }; sleep 0.5; done; echo "walk: no keyboard"; }
 a shell settings put secure show_ime_with_hard_keyboard 1; a shell setprop log.tag.SysBoard DEBUG
 # the first meeting, page after page: the button is always at the same place
-sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00a-lang; next; page Region; n 00b-region; next; page Zone; n 00c-zone; next; page Sim; n 00d-sim; next; page Wifi; sleep 6; n 00e-wifi; next; page Id; n 00f-id
+sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00a-lang; next; page Region; n 00b-region; next; page Zone; n 00c-zone; next; page Sim; n 00d-sim; next; page Wifi; sleep 6; n 00e-wifi; tap 192 328 9; n 00e-joined; next; page Id; n 00f-id
 tap 192 338; keys; n 00g-keys; a shell input text anna; sleep 2; n 00g-typed; a shell input keyevent 4; sleep 3; skip
 page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; digits 280419 434; page Finger; n 00j-finger; skip; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
 # dark and lit again: now the code is asked for
 a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 317; n 02b-wrong; digits 280419 317; sleep 3; n 03-home; a shell dumpsys trust | head -12
+# (Android has to know it too, else it stops every app that is opened)
+a shell dumpsys trust | grep -q "deviceLocked=0" || echo "walk: Android keeps the phone locked"; a shell dumpsys activity activities | grep -m1 ResumedActivity
 drag 300 10 300 600 250; n 04-control; drag 192 820 192 400 150; drag 80 10 80 600 250; n 05-notes; drag 192 820 192 400 150
-drag 192 300 192 650 200; n 06-search; a shell input text set; sleep 2; n 07-found; a shell input keyevent 4; sleep 1
+drag 192 300 192 650 200; n 06-search; a shell input text set; sleep 2; n 07-found; a shell input keyevent 4; sleep 2; a shell input keyevent 4; sleep 2
 drag 330 400 40 400 120; n 08-page2; drag 330 400 40 400 120; n 09-gallery; drag 40 400 330 400 120; drag 40 400 330 400 120; drag 40 400 330 400 120; n 10-left; drag 330 400 40 400 120
-a shell am start -a android.settings.SETTINGS >/dev/null; sleep 14; n 11-settings; drag 192 826 192 500 700; n 12-switcher; a shell input keyevent 3; sleep 2; n 13-home
+a shell am start -a android.settings.SETTINGS >/dev/null; sleep 14; n 11-settings; a shell dumpsys activity activities | grep -m1 ResumedActivity; drag 192 826 192 500 700; n 12-switcher; a shell input keyevent 3; sleep 2; n 13-home
 a shell cmd battery unplug >/dev/null; sleep 2; a shell cmd battery set ac 1 >/dev/null; sleep 1; n 14-charge; sleep 1; n 15-charge
 # an app of astraOS is opened, put there and started
 if [ -s "$B/orbita.apkg" ]; then a push "$B/orbita.apkg" /data/local/tmp/orbita.apkg >/dev/null; a shell chmod 644 /data/local/tmp/orbita.apkg; a shell am start -n it.astraos.sysboard/.Unpack -d file:///data/local/tmp/orbita.apkg >/dev/null; sleep 4; n 16-pack; tap 192 691 6; n 17-packed; tap 192 691 4; n 18-opened; a shell pm list packages it.astraos; a shell input keyevent 3; sleep 2; fi

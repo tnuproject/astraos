@@ -25,7 +25,7 @@ class Mine(private val sh: Shell) {
     private val dir get() = File(sh.createDeviceProtectedStorageContext().filesDir, "me")
     private val eyes = ArrayList<FileObserver>()
 
-    fun begin() { val d = File(dir, "device").apply { mkdirs() }; for ((f, n) in listOf(dir to "astraid.json", d to "state.json")) eyes += object : FileObserver(f, CLOSE_WRITE or MOVED_TO or DELETE) { override fun onEvent(e: Int, p: String?) { if (p == n) runCatching { sh.contentResolver.notifyChange(HERE, null) } } }.apply { startWatching() } }
+    fun begin() { val d = File(dir, "device").apply { mkdirs() }; for ((f, n) in listOf(dir to "astraid.json", d to "state.json")) eyes += object : FileObserver(f, CLOSE_WRITE or MOVED_TO or DELETE) { override fun onEvent(e: Int, p: String?) { if (p == n) runCatching { sh.contentResolver.notifyChange(HERE, null) } } }.apply { startWatching() }; act("push") }
     /** What is wanted of the part that keeps the lines: "send ID", "yes X", "want notes 1"… (Before the phone is opened for the first time it is not there.) */
     fun act(with: String) { back.post { runCatching { sh.contentResolver.call(THERE, with.substringBefore(' '), with.substringAfter(' ', ""), null) }.onFailure { Log.w(Shell.TAG, "beside, ${with.substringBefore(' ')}: $it") } } }
 
