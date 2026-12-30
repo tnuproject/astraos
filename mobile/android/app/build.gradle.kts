@@ -17,12 +17,17 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { buildConfig = true }
     lint { checkReleaseBuilds = false; abortOnError = false }
+    packaging { resources.excludes += listOf("META-INF/{AL2.0,LGPL2.1,LICENSE*,NOTICE*,DEPENDENCIES,*.version}", "**/*.proto", "DebugProbesKt.bin") }
     androidResources { noCompress += listOf("ttf", "png", "txt") }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("astra"))
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
-dependencies { compileOnly(project(":stubs")); implementation(project(":finger")) }
+dependencies {
+    compileOnly(project(":stubs")); implementation(project(":finger"))
+    // Google Play without Google on the phone: the library of the Aurora project, GPL-3.0-or-later like astraOS (Play.kt)
+    implementation("com.auroraoss:gplayapi:4.0.1"); implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+}
 
 // the pictures, letters and words of astraOS, as many of them as a phone needs
 val astra by tasks.registering(Sync::class) {
