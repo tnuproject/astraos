@@ -27,7 +27,11 @@ jobs:
           sudo debugfs -R "rdump / oem" rom/drivers-e3q.img; sudo chown -R $USER oem; find oem -type f | sort; pigz -n -9 -k -c out/system.img > "out/astraOS-mobile-$V.img.gz"; ls -l out
       - run: sh mobile/oneos/get.sh "$RUNNER_TEMP/oneos" && python3 -I mobile/oneos/port.py vold "$RUNNER_TEMP/oneos" out/system.img
       - name: OneOS's own patches, on our system
-        run: APKTOOL="$PWD/tools-astra/apktool.jar" sh scripts/make-overlays.sh "$GITHUB_WORKSPACE/out/system.img" out/overlays_astraos 2>&1 | tee "$GITHUB_WORKSPACE/out/overlays.txt"; [ "${PIPESTATUS[0]}" = 0 ]; ls -l out/overlays_astraos
+        run: |
+          make() { APKTOOL="$PWD/tools-astra/apktool.jar" sh scripts/make-overlays.sh "$GITHUB_WORKSPACE/out/system.img" "$1" 2>&1 | tee "$GITHUB_WORKSPACE/out/$2.txt"; return "${PIPESTATUS[0]}"; }
+          if make out/overlays_astraos overlays; then ls -l out/overlays_astraos; exit 0; fi
+          # one patch does not fit: which others do not either? (once more, with a python3 that never says no; what it makes is thrown away)
+          mkdir ../soft; printf '#!/bin/sh\n/usr/bin/python3 "$@" || { echo "::error::does not fit: $(basename "$2") ($?)" >&2; exit 0; }\n' > ../soft/python3; chmod +x ../soft/python3; echo "---- once more, all of them"; PATH="$PWD/../soft:$PATH" make out/soft all || true; exit 1
         shell: bash
         working-directory: ${{ runner.temp }}/oneos
       - run: python3 -I mobile/oneos/port.py sets "$RUNNER_TEMP/oneos" out/system.img "out/astraOS-mobile-$V.img.gz" out/rom.json oem "$RUNNER_TEMP/oneos/out/overlays_astraos"; rm out/system.img

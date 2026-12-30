@@ -7,7 +7,7 @@ its image, the set of patched files that OneOS's own scripts make from that imag
 Parts of its session scripts come from OneLineage, whose author allowed OneOS alone to publish them: what is built with
 this is for trying on one's own phone, and is not handed on (README.md).
 
-  port.py vold  ONEOS SYSTEM.IMG            before scripts/make-overlays.sh: our build of vold
+  port.py vold  ONEOS SYSTEM.IMG            before scripts/make-overlays.sh: our build of vold, and what this Android has different
   port.py sets  ONEOS SYSTEM.IMG GZ ROM.JSON OEM_DIR OVERLAYS     after it: everything else
 """
 import hashlib, json, os, re, subprocess, sys, tarfile
@@ -57,6 +57,18 @@ def vold(top, img):
     if None in (a, b, c) or not crash: print("::warning::vold is not as expected: the way back to One UI needs a restart"); return
     h = lambda d: hashlib.sha256(d).hexdigest(); t = Text(top, "scripts/make-overlays.sh")
     t.sub("BUILDS = [\n", f'BUILDS = [\n    ("astraOS Mobile", {{ "vold": "{h(v)}", "service.incremental.so": "{h(s)}", "{crash[0]}": "{crash[1]}" }}, [("vold", {a:#x}, NAME), ("vold", {b:#x}, TRY_START), ("service.incremental.so", {c:#x}, NAME)]),\n').save()
+
+def newer(top):
+    """What changed in Android 17's second quarter (QPR2), which OneOS's patches do not know yet."""
+    P = "switcher/patches/"
+    # setLockCredentialInternal(credential, old, user, tied) has flags at the end; the hooks use the first three only
+    Text(top, P + "guest_no_gatekeeper.py").sub('LockscreenCredential;IZ(?:ZI)?\\)Z$")', 'LockscreenCredential;IZ(?:Z?I)?\\)Z$")').save()
+    Text(top, P + "guest_local_lock.py").sub("""    except Skip:
+        s_i, s_end, s_locals = method(lines, "setLockCredentialInternal", f"({CRED}{CRED}IZZI)Z", rel)
+""", """    except Skip:
+        try: s_i, s_end, s_locals = method(lines, "setLockCredentialInternal", f"({CRED}{CRED}IZI)Z", rel)
+        except Skip: s_i, s_end, s_locals = method(lines, "setLockCredentialInternal", f"({CRED}{CRED}IZZI)Z", rel)
+""").save()
 
 def sets(top, img, gz, rom, oem, over):
     rom = json.load(open(rom)); ver = rom["version"]; ID, SET = "astraos27", "astraos"
@@ -109,6 +121,6 @@ def sets(top, img, gz, rom, oem, over):
 
 if __name__ == "__main__":
     c, a = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
-    if c == "vold" and len(a) == 2: vold(*a)
+    if c == "vold" and len(a) == 2: (newer(a[0]), vold(*a))
     elif c == "sets" and len(a) == 6: sets(*a)
     else: sys.exit(__doc__)
