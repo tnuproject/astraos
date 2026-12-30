@@ -53,6 +53,8 @@ impl All {
         "place" => if let Some(p) = crate::me::Place::read(&v) { if a.place.is_none() { p.begin(); } { let s = a.host.real().sys_mut(); if let Some(m) = p.me() { s.who = m.name; s.mail = m.mail; } s.active = p.active(); } a.p.at_home = Some(p.clone()); if let Some(s) = &mut a.p.setup { s.door.at = Some(p.clone()); } a.place = Some(p); }
         "leave" => { if let Some(p) = a.place.clone() { std::thread::spawn(move || { let _ = p.leave(); }); } let s = a.host.real().sys_mut(); s.who.clear(); s.mail.clear(); }
         "heard" => a.p.heard(v.as_str().unwrap_or("")), "looked" => a.p.looked(v.as_str().unwrap_or("").to_string()), "says" => a.p.says(v[0].as_str().unwrap_or(""), v[1].as_str().unwrap_or("")), "mic" => a.p.does(crate::acts::Msg::Go("miria".into(), "hear".into())),
+        // the Market: what the server said, what is installed, how far something is; or a page of it that somebody opened
+        "shop" => { a.p.shop.tell(v[0].as_str().unwrap_or(""), &v[1]); a.p.renew(); } "market" => a.p.market(v.as_str().unwrap_or("home")),
         "guest" => a.p.guest(v[0].as_str().unwrap_or(""), v[1].as_str().unwrap_or("")),
         "first" => a.p.begin(&tongue::which(), a.place.clone()),
         _ => { let was = a.host.sys().online; if a.host.real().tell(&what, v).is_none() { log(&format!("not understood: {what}")); } if !was && a.host.sys().online && a.p.setup.is_none() { if let Some(p) = &a.place { p.catch_up(); } } } } });
@@ -60,7 +62,7 @@ impl All {
 /// A picture under a name: "wall", "face:APP", or an icon. The dots as Android has them (ARGB, not multiplied).
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_picture<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, px: JIntArray<'a>, w: jint, h: jint) {
     let name = text(&mut e, &name); let n = e.get_array_length(&px).unwrap_or(0); if w < 1 || h < 1 || n != w * h { return; } let mut v = vec![0i32; n as usize]; if e.get_int_array_region(&px, 0, &mut v).is_err() { return; }
-    let v = v.into_iter().map(|p| { let p = p as u32; let a = p >> 24; if a == 255 { return p; } let m = |s: u32| ((p >> s & 255) * a + 127) / 255; a << 24 | m(16) << 16 | m(8) << 8 | m(0) }).collect(); let i = Image::from(w, h, v); with(|a| { if name == "wall" { a.p.wall = Some(i); } else if let Some(id) = name.strip_prefix("face:") { a.p.faces.insert(id.into(), i); } else { gfx::assets::put(&name, i); } a.dirty = true; });
+    let v = v.into_iter().map(|p| { let p = p as u32; let a = p >> 24; if a == 255 { return p; } let m = |s: u32| ((p >> s & 255) * a + 127) / 255; a << 24 | m(16) << 16 | m(8) << 8 | m(0) }).collect(); let i = Image::from(w, h, v); with(|a| { if name == "wall" { a.p.wall = Some(i); } else if let Some(id) = name.strip_prefix("face:") { a.p.faces.insert(id.into(), i); } else { gfx::assets::put(&name, i); if name.starts_with("shop") { a.p.shop.drawn(&name); a.p.renew(); } } a.dirty = true; });
 }
 /// Memory of the card as a picture, without a copy.
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_buffer<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, b: JObject<'a>) {

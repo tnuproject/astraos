@@ -1,0 +1,43 @@
+unlock
+wait 1.5
+open market
+wait 1
+market http://astra.localhost:8791
+wait 1
+market http://astra.localhost:8791
+wait 0.6
+shot 1-home
+drag 192 700 192 150 0.3
+wait 1.2
+market http://astra.localhost:8791
+shot 2-home
+drag 192 700 192 100 0.3
+wait 1.4
+market http://astra.localhost:8791
+shot 3-kinds
+go shop to cat games
+wait 0.6
+market http://astra.localhost:8791
+wait 0.4
+shot 4-games
+go shop back
+go shop to app droid app.organicmaps
+wait 0.6
+market http://astra.localhost:8791
+wait 0.6
+market http://astra.localhost:8791
+shot 5-app
+drag 192 700 192 200 0.3
+wait 1.2
+shot 6-app
+drag 192 700 192 60 0.3
+wait 1.2
+shot 7-app
+go shop back
+go shop to find
+wait 0.6
+type mappe
+wait 0.6
+market http://astra.localhost:8791
+wait 0.4
+shot 8-find

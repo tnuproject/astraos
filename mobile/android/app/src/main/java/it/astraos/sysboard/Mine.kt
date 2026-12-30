@@ -29,10 +29,13 @@ class Mine(private val sh: Shell) {
     /** What is wanted of the part that keeps the lines: "send ID", "yes X", "want notes 1"… (Before the phone is opened for the first time it is not there.) */
     fun act(with: String) { back.post { runCatching { sh.contentResolver.call(THERE, with.substringBefore(' '), with.substringAfter(' ', ""), null) }.onFailure { Log.w(Shell.TAG, "beside, ${with.substringBefore(' ')}: $it") } } }
 
+    fun signed() = File(dir, "astraid.json").length() > 2
+    /** Our server: the one where the account is. (A system for trying things out can be told another.) */
+    fun base(me: String? = runCatching { File(dir, "astraid.json").readText() }.getOrNull()) = (if (sh.testing) android.provider.Settings.Global.getString(sh.contentResolver, "astra_server").orEmpty() else "").ifEmpty { runCatching { JSONObject(me.orEmpty()).optString("base") }.getOrNull().orEmpty() }.ifEmpty { "https://astraos.it" }
     /** The account as signing in has left it, and the pass of this phone: who asks has them for as long as they are ours. */
     fun lend() = Bundle().apply {
         val me = runCatching { File(dir, "astraid.json").readText() }.getOrNull().orEmpty(); putString("me", me); putString("pass", runCatching { JSONObject(File(dir, "device/state.json").readText()).optString("pass") }.getOrNull().orEmpty())
-        putString("base", runCatching { JSONObject(me).optString("base") }.getOrNull().orEmpty().ifEmpty { "https://astraos.it" }); putString("name", sh.first.name()); putBoolean("test", sh.testing)
+        putString("base", base(me)); putString("name", sh.first.name()); putBoolean("test", sh.testing)
     }
     /** How it is there, for the pages and the control centre. */
     fun heard(v: JSONObject) { val pcs = v.optString("computer"); v.remove("computer"); sh.sys.say("beside" to v, "computer" to pcs) }

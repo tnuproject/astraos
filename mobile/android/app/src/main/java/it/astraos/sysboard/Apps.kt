@@ -27,8 +27,8 @@ class Apps(private val sh: Shell) {
     private val stand = mapOf(
         "phone" to listOf("com.android.dialer", "com.google.android.dialer"), "mechat" to listOf("it.astraos.mechat", "com.android.messaging"), "contacts" to listOf("com.android.contacts"), "camera" to listOf("com.android.camera2"), "photos" to listOf("com.android.gallery3d", "com.android.photopicker"),
         "music" to listOf("com.android.music"), "calendar" to listOf("com.android.calendar", "org.lineageos.etar"), "files" to listOf("com.android.documentsui"), "clock" to listOf("com.android.deskclock"), "calculator" to listOf("com.android.calculator2"), "settings" to listOf("com.android.settings"),
-        "browser" to listOf("it.astraos.planet", "org.chromium.webview_shell", "com.android.browser"), "email" to listOf("com.android.email"), "market" to listOf("it.astraos.market"), "myastra" to listOf("it.astraos.phone"))
-    private val names = mapOf("phone" to Triple("Phone", "phone", "talk"), "mechat" to Triple("MeChat", "mechat", "talk"), "contacts" to Triple("Contacts", "contacts", "talk"), "camera" to Triple("Camera", "camera", "pictures"), "photos" to Triple("Photos", "photos", "pictures"), "music" to Triple("Music", "music", "pictures"), "calendar" to Triple("Calendar", "calendar", "work"), "files" to Triple("Files", "filemanager", "work"), "clock" to Triple("Clock", "clock", "tools"), "calculator" to Triple("Calculator", "calculator", "tools"), "settings" to Triple("Settings", "settings", "system"), "browser" to Triple("Planet", "browser", "tools"), "email" to Triple("Mail", "email", "talk"), "market" to Triple("Market", "market", "system"), "myastra" to Triple("MyAstra", "myastra", "system"))
+        "browser" to listOf("it.astraos.planet", "org.chromium.webview_shell", "com.android.browser"), "email" to listOf("com.android.email"), "myastra" to listOf("it.astraos.phone"))
+    private val names = mapOf("phone" to Triple("Phone", "phone", "talk"), "mechat" to Triple("MeChat", "mechat", "talk"), "contacts" to Triple("Contacts", "contacts", "talk"), "camera" to Triple("Camera", "camera", "pictures"), "photos" to Triple("Photos", "photos", "pictures"), "music" to Triple("Music", "music", "pictures"), "calendar" to Triple("Calendar", "calendar", "work"), "files" to Triple("Files", "filemanager", "work"), "clock" to Triple("Clock", "clock", "tools"), "calculator" to Triple("Calculator", "calculator", "tools"), "settings" to Triple("Settings", "settings", "system"), "browser" to Triple("Planet", "browser", "tools"), "email" to Triple("Mail", "email", "talk"), "myastra" to Triple("MyAstra", "myastra", "system"))
     /** What only a SIM card has to say. */
     private val not = setOf("com.android.stk")
     private val at = HashMap<String, ComponentName>()
@@ -44,7 +44,9 @@ class Apps(private val sh: Shell) {
         for (i in v) { val p = i.activityInfo.packageName; if (p in had) continue; val id = "$p/${i.activityInfo.name}"; synchronized(at) { at[id] = ComponentName(p, i.activityInfo.name) }
             runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }
             a.put(JSONObject().put("id", id).put("name", i.loadLabel(pm).toString()).put("icon", "plate:app.$p").put("kind", "android").put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
-        sh.tell("apps", a.toString())
+        // (the Market is no app of Android: it is a part of SysBoard)
+        a.put(JSONObject().put("id", "market").put("name", "Market").put("icon", "market").put("kind", "system").put("system", true).put("ours", true))
+        sh.tell("apps", a.toString()); sh.shop.have()
     }
     /** The picture of an app up to its edges: the shape is SysBoard's. */
     fun face(d: android.graphics.drawable.Drawable): Bitmap { val z = 192; val b = Bitmap.createBitmap(z, z, Bitmap.Config.ARGB_8888); val c = Canvas(b); if (d is android.graphics.drawable.AdaptiveIconDrawable) { val o = z / 4; for (l in listOf(d.background, d.foreground)) { l?.setBounds(-o, -o, z + o, z + o); l?.draw(c) } } else { d.setBounds(0, 0, z, z); d.draw(c) }; return b }
@@ -55,7 +57,7 @@ class Apps(private val sh: Shell) {
 
     fun act(what: String, with: String) { when (what) {
         "open" -> { val c = synchronized(at) { at[with] } ?: return; sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), still()); wait(with, c.packageName) }
-        "home" -> { look(); sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(sh.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still()) }
+        "home" -> { look(); sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(sh.packageName).putExtra(Home.OURS, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still()) }
         "close" -> { val p = (if (with.startsWith("?")) with.drop(1) else synchronized(at) { at[with] }?.packageName) ?: return; tasks().filter { it.baseActivity?.packageName == p }.forEach { Hidden.call(atm, "removeTask", it.taskId) } }
         "note" -> Notices.now?.open(with.toInt()); "faces" -> look()
         "web" -> start(Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(with)))); "file" -> start(Intent(Intent.ACTION_VIEW, Uri.parse(with)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))

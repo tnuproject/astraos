@@ -4,7 +4,7 @@ use ui::Val;
 #[derive(Clone, PartialEq, Debug)]
 pub enum Msg {
     Launch(String), Flip(&'static str), Num(&'static str, f64), Media(&'static str), Find(String), Enter, Go(String, String),
-    OpenNote(u32), DropNote(u32), ClearNotes, Digit(char), Erase, Cancel, PowerOff, Restart, Lock, Torch, Page(u8), Miria(String), Setup(crate::setup::S),
+    OpenNote(u32), DropNote(u32), ClearNotes, Digit(char), Erase, Cancel, PowerOff, Restart, Lock, Torch, Page(u8), Miria(String), Shop(String), Setup(crate::setup::S),
 }
 pub enum H { M(Msg), N(&'static str), S(fn(String) -> Msg) }
 #[derive(Default)]

@@ -20,6 +20,7 @@ pub mod phone;
 pub mod places;
 pub mod pic;
 pub mod setup;
+pub mod shop;
 #[cfg(feature = "tls")]
 #[path = "../../../phone/engine/src/tls.rs"]
 mod tls;

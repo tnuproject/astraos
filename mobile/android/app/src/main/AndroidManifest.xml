@@ -72,7 +72,7 @@
     <uses-permission android:name="it.astraos.permission.OURS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
-    <application android:name=".Shell" android:label="SysBoard" android:persistent="true" android:directBootAware="true" android:hardwareAccelerated="true" android:allowBackup="false" android:theme="@style/Nothing" android:extractNativeLibs="false" tools:ignore="MissingApplicationIcon">
+    <application android:name=".Shell" android:label="SysBoard" android:persistent="true" android:directBootAware="true" android:hardwareAccelerated="true" android:allowBackup="false" android:theme="@style/Nothing" android:extractNativeLibs="false" android:networkSecurityConfig="@xml/net" tools:ignore="MissingApplicationIcon">
         <!-- Android wants a home screen that is an app: this one is empty, what is seen is the window above it -->
         <activity android:name=".Home" android:exported="true" android:launchMode="singleTask" android:stateNotNeeded="true" android:clearTaskOnLaunch="true" android:excludeFromRecents="true" android:resumeWhilePausing="true" android:taskAffinity="" android:windowSoftInputMode="adjustNothing" android:configChanges="keyboard|keyboardHidden|mcc|mnc|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|locale|layoutDirection|fontScale">
             <intent-filter android:priority="1000">
@@ -109,6 +109,9 @@
         </activity>
         <provider android:name=".MineDoor" android:authorities="it.astraos.sysboard.me" android:exported="true" android:permission="it.astraos.permission.OURS" android:directBootAware="true" />
         <receiver android:name=".Packed" android:exported="false" />
+        <!-- the Market: what Android says of an app, and the way in from a notice -->
+        <receiver android:name=".Shopped" android:exported="false" />
+        <activity android:name=".Goods" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true" />
         <service android:name=".Notices" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>

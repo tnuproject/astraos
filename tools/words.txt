@@ -863,3 +863,19 @@ Listening
 Understands what you say, without the internet.
 Use
 A text
+Made for astraOS
+Free Android apps
+Recently updated
+Rating
+Nothing found
+Show more
+The Market cannot be reached. Check the connection.
+The apps for Android come from F-Droid: free programs whose source everybody can read.
+It shows advertising.
+It reports what you do in it, without being asked.
+It needs a service on the internet that is not free software.
+It has a known security problem.
+It uses or recommends parts that are not free software.
+The download stopped. Check the connection and try again.
+There is not enough free space.
+{} apps can be updated

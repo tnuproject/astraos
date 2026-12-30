@@ -93,6 +93,8 @@ pub trait Host {
     fn find(&self, words: &str) -> Vec<[String; 4]>;
     /// Did the app in front take the step back itself? (Otherwise it leads home.)
     fn keeps(&self) -> bool { false }
+    /// What was wanted since the last time (only without a phone).
+    fn log(&mut self) -> Vec<String> { vec![] }
     /// Has anything changed since the last time?
     fn poll(&mut self) -> bool { false }
 }
@@ -112,6 +114,7 @@ impl Host for Demo {
     fn sys_mut(&mut self) -> &mut Sys { &mut self.sys }
     fn apps(&self) -> Vec<App> { crate::apps::ours() }
     fn notes(&self) -> Vec<Note> { self.notes.clone() }
+    fn log(&mut self) -> Vec<String> { std::mem::take(&mut self.said) }
     fn set(&mut self, what: &str, v: f64) { self.said.push(format!("{what} {v}")); }
     fn go(&mut self, what: &str, with: &str) { self.said.push(format!("{what} {with}")); match what { "note" | "drop" => self.notes.retain(|n| n.id.to_string() != with), "clear" => self.notes.clear(), "me" => { self.sys.who.clear(); self.sys.mail.clear(); } "beside" => { let (a, x) = with.split_once(' ').unwrap_or((with, "")); let l = &mut self.sys.beside.drops; match a { "no" | "stop" => l.retain(|d| d.x != x), "yes" => for d in l.iter_mut().filter(|d| d.x == x) { d.go = "moving".into(); }, _ => {} } } "media" => if let Some(m) = &mut self.sys.music { if with == "play" { m.2 = !m.2; } }, _ => {} } }
     fn code(&mut self, c: &str) -> Option<bool> { Some(c == "123456") }

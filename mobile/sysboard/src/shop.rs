@@ -1,0 +1,165 @@
+//! The Market of the phone: the apps that are made for astraOS (.apkg) and the free ones for Android (F-Droid, through our server).
+//! What is shown is here; fetching, looking at the sums and handing it to Android is done by the system (Shop.kt).
+use crate::acts::{Acts, Msg};
+use crate::host::Sys;
+use crate::pages::{page, plate, rows};
+use crate::panel::{Pan, ASKS};
+use gfx::{hex, white};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use tongue::{t, tf};
+use ui::*;
+
+const PINK: u32 = 0xff0084;
+/// The same kinds as on the computer.
+pub const CATS: [(&str, &str, &str, u32); 9] = [("games", "Games", "game-controller.fill", 0xff375f), ("create", "Create", "paint-brush.fill", 0xff9f0a), ("work", "Work", "briefcase.fill", 0x0a84ff), ("media", "Music & Film", "film-strip.fill", 0xbf5af2), ("internet", "Internet", "globe.fill", 0x32ade6), ("learn", "Learn", "graduation-cap.fill", 0x30d158), ("tools", "Tools", "wrench.fill", 0x8e8e93), ("system", "System", "gear-six.fill", 0x6b7a90), ("develop", "Develop", "brackets-curly.bold", 0x5e5ce6)];
+/// An app in the Market. `kind`: "ours" or "droid".
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Card { pub kind: &'static str, pub id: String, pub name: String, pub about: String, pub by: String, pub icon: String, pub version: String, pub code: i64, pub size: u64, pub file: String, pub sum: String, pub key: String }
+impl Card {
+    pub fn read(v: &Value, kind: &'static str) -> Option<Card> { let s = |k: &str| v[k].as_str().unwrap_or("").to_string(); let lang = tongue::which(); let named = v["names"][lang.split('-').next().unwrap_or("en")].as_str().map(String::from); let c = Card { kind, id: s("id"), name: named.unwrap_or_else(|| s("name")), about: s("about"), by: if s("by").is_empty() { s("author") } else { s("by") }, icon: s("icon"), version: s("version"), code: v["code"].as_i64().unwrap_or(0), size: v["size"].as_u64().unwrap_or(0), file: s("file"), sum: s("sum"), key: s("key") }; (!c.id.is_empty() && !c.name.is_empty()).then_some(c) }
+    pub fn at(&self) -> String { format!("{}:{}", self.kind, self.id) }
+}
+fn cards(v: &Value, kind: &'static str) -> Vec<Card> { v.as_array().into_iter().flatten().filter_map(|x| Card::read(x, kind)).collect() }
+fn kind(s: &str) -> &'static str { if s == "ours" { "ours" } else { "droid" } }
+/// What is on the phone from here: its version, the number of it, and under which name the home screen has it.
+#[derive(Clone, Default, Debug, PartialEq, serde::Deserialize)] #[serde(default)]
+pub struct Have { pub version: String, pub code: i64, pub home: String }
+/// What comes now: how far, and "comes", "lays" or what went wrong.
+#[derive(Clone, Default, Debug, PartialEq, serde::Deserialize)] #[serde(default)]
+pub struct Job { pub far: f32, pub state: String }
+
+pub struct Shop { /// where one is, from the first page on, each with its own place in it
+    pub way: Vec<String>, pub pans: RefCell<Vec<Pan>>, said: HashMap<String, Value>, wrong: HashSet<String>, asked: RefCell<HashSet<String>>, want: RefCell<Vec<String>>, pics: HashSet<String>, pub find: String, typed: f64, pub have: HashMap<String, Have>, pub jobs: HashMap<String, Job>, sure: bool, /// wanted, but the server has yet to say where they are
+    late: Vec<String>, /// all of the description is wanted
+    whole: bool, theme: Theme }
+/// Newer than that? "1.10" is newer than "1.9".
+fn newer(a: &str, b: &str) -> bool { let n = |s: &str| s.split(|c: char| !c.is_ascii_digit()).filter_map(|x| x.parse::<u64>().ok()).collect::<Vec<_>>(); n(a) > n(b) }
+fn esc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
+impl Shop {
+    pub fn new(theme: Theme) -> Shop { Shop { way: vec!["home".into()], pans: RefCell::new(vec![Pan::new(theme)]), said: HashMap::new(), wrong: HashSet::new(), asked: Default::default(), want: Default::default(), pics: HashSet::new(), find: String::new(), typed: 0.0, have: HashMap::new(), jobs: HashMap::new(), sure: false, late: vec![], whole: false, theme } }
+    fn cpu() -> &'static str { if cfg!(target_arch = "x86_64") { "x86_64" } else { "arm64-v8a" } }
+    fn path(&self, p: &str) -> String { format!("{p}{}lang={}&cpu={}&on=phone", if p.contains('?') { '&' } else { '?' }, tongue::which(), Shop::cpu()) }
+    /// What our server says of it, if it has said so; else it is asked.
+    fn get(&self, p: &str) -> Option<&Value> { let k = self.path(p); if self.asked.borrow_mut().insert(k.clone()) { self.want.borrow_mut().push(format!("ask {k}")); } self.said.get(&k) }
+    fn failed(&self, p: &str) -> bool { self.wrong.contains(&self.path(p)) }
+    /// A picture, once it is here.
+    fn pic(&self, u: &str, big: bool) -> Option<String> { if u.is_empty() { return None; } let n = format!("{}{u}", if big { "shopbig:" } else { "shop:" }); if self.pics.contains(&n) { return Some(n); } if self.asked.borrow_mut().insert(n.clone()) { self.want.borrow_mut().push(format!("pic {n}")); } None }
+    /// What is wanted of the system since the last time.
+    pub fn wants(&self) -> Vec<String> { std::mem::take(&mut *self.want.borrow_mut()) }
+    pub fn drawn(&mut self, name: &str) { self.pics.insert(name.into()); }
+    /// "said": [path, answer or nothing], "have": what is installed, "job": [app, far, state].
+    pub fn tell(&mut self, what: &str, v: &Value) { match what {
+        "said" => { let k = v[0].as_str().unwrap_or("").to_string(); if v[1].is_null() { self.wrong.insert(k); } else { self.wrong.remove(&k); self.said.insert(k, v[1].clone()); } }
+        "have" => self.have = serde_json::from_value(v.clone()).unwrap_or_default(),
+        "job" => { let k = v[0].as_str().unwrap_or("").to_string(); let s = v[2].as_str().unwrap_or(""); if s.is_empty() { self.jobs.remove(&k); } else { self.jobs.insert(k, Job { far: v[1].as_f64().unwrap_or(0.0) as f32, state: s.into() }); } }
+        _ => {}
+    } }
+    /// The server has answered for one that waits: now it can be fetched, or it cannot.
+    pub fn due(&mut self) -> Option<String> { let i = self.late.iter().position(|at| self.card(at).is_some() || at.split_once(':').is_none_or(|(k, id)| self.failed(&page_of(k, id)) || self.said.contains_key(&self.path(&page_of(k, id)))))?; let at = self.late.remove(i); if self.card(&at).is_some() { Some(at) } else { self.jobs.insert(at, Job { far: 0.0, state: "The Market cannot be reached. Check the connection.".into() }); None } }
+    fn mine(&self, kind: &str) -> String { let mut l: Vec<String> = self.have.iter().filter_map(|(k, h)| k.strip_prefix(kind)?.strip_prefix(':').map(|i| format!("{i}:{}", if kind == "ours" { h.version.clone() } else { h.code.to_string() }))).collect(); l.sort(); l.join(",") }
+    /// Those for which there is something newer.
+    pub fn news(&self) -> Vec<(Card, String)> { let mut o = vec![]; for (k, p) in [("ours", "/api/market/updates"), ("droid", "/api/droid/updates")] { let have = self.mine(k); if have.is_empty() { continue; } if let Some(v) = self.get(&format!("{p}?have={}", esc(&have))) { for x in v.as_array().into_iter().flatten() { if let Some(c) = Card::read(x, kind(k)) { let old = self.have.get(&c.at()).cloned().unwrap_or_default(); if self.fresh(&c, &old) { o.push((c, x["notes"].as_str().unwrap_or("").trim().to_string())); } } } } } o }
+    fn fresh(&self, c: &Card, h: &Have) -> bool { if c.kind == "ours" { newer(&c.version, &h.version) } else { c.code > h.code } }
+    /// true: deeper, false: back; nothing: it is the same page.
+    pub fn go(&mut self, w: &str, a: &mut Vec<Msg>) -> Option<bool> {
+        let (what, with) = w.split_once(' ').unwrap_or((w, "")); let send = |s: String, a: &mut Vec<Msg>| a.push(Msg::Go("shop out".into(), s));
+        match what {
+            "to" => { self.sure = false; self.whole = false; if self.way.last().is_some_and(|x| x == with) { return None; } self.way.push(with.into()); self.pans.get_mut().push(Pan::new(self.theme)); return Some(true); }
+            "back" => return self.back().then_some(false),
+            "get" => { self.late.retain(|x| x != with); if let Some((k, id)) = with.split_once(':').filter(|_| self.card(with).is_none()) { let p = page_of(k, id); if self.failed(&p) { let p = self.path(&p); self.wrong.remove(&p); self.asked.borrow_mut().remove(&p); } let _ = self.get(&p); self.jobs.insert(with.into(), Job { far: 0.0, state: "comes".into() }); self.late.push(with.into()); } if let Some(c) = self.card(with) { self.jobs.insert(c.at(), Job { far: 0.0, state: "comes".into() }); send(format!("get {}", json!({ "at": c.at(), "kind": c.kind, "id": c.id, "name": c.name, "file": c.file, "sum": c.sum, "key": c.key, "version": c.version, "code": c.code, "size": c.size })), a); } }
+            "all" => for (c, _) in self.news() { if !self.jobs.get(&c.at()).is_some_and(|j| j.state == "comes" || j.state == "lays") { self.go(&format!("get {}", c.at()), a); } },
+            "whole" => self.whole = true, "stop" => { if self.late.iter().any(|x| x == with) { self.late.retain(|x| x != with); self.jobs.remove(with); } else { send(format!("stop {with}"), a); } }, "drop" => if self.sure { self.sure = false; send(format!("drop {with}"), a); } else { self.sure = true; },
+            // (what did not come is asked for again)
+            "again" => { let w = std::mem::take(&mut self.wrong); let mut k = self.asked.borrow_mut(); for x in w { k.remove(&x); } }
+            _ => {}
+        } None
+    }
+    pub fn back(&mut self) -> bool { self.sure = false; self.whole = false; if self.way.len() < 2 { return false; } let w = self.way.pop().unwrap_or_default(); self.pans.get_mut().pop(); if w.starts_with("app ") { self.pics.retain(|p| !p.starts_with("shopbig:")); self.asked.borrow_mut().retain(|p| !p.starts_with("shopbig:")); gfx::assets::leave("shopbig:"); } if w == "find" { self.find.clear(); } true }
+    /// It is opened anew: from the first page, and updates are asked for again.
+    pub fn open(&mut self) { while self.back() {} self.anew(); }
+    pub fn anew(&mut self) { self.go("again", &mut vec![]); self.said.retain(|k, _| !k.contains("/updates?")); self.asked.borrow_mut().retain(|k| !k.contains("/updates?")); }
+    /// The app with everything that is needed to fetch it: from its page, or from the list of updates.
+    fn card(&self, at: &str) -> Option<Card> { let (k, id) = at.split_once(':')?; self.news().into_iter().map(|x| x.0).find(|c| c.at() == at).or_else(|| self.get(&page_of(k, id)).and_then(|v| Card::read(v, kind(k)))).filter(|c| !c.file.is_empty()) }
+    pub fn write(&mut self, s: String, now: f64) { self.find = s; self.typed = now; }
+    /// The search asks when nothing was typed for a moment.
+    pub fn rests(&self, now: f64) -> bool { now - self.typed > 0.35 }
+
+    // ---- the pages
+    pub fn view(&self, s: &Sys, now: f64, w: f32, h: f32, a: &mut Acts) -> View { let p = self.way.last().map_or("home", |p| p.as_str()); let (what, with) = p.split_once(' ').unwrap_or((p, "")); match what { "cat" => self.cat(with, s, h, a), "app" => self.app(with, s, w, h, a), "updates" => self.updates(s, h, a), "find" => self.found(s, now, h, a), _ => self.home(s, w, h, a) } }
+    fn before(&self) -> String { let p = self.way.iter().rev().nth(1).map_or("home", |p| p.as_str()); match p.split_once(' ').unwrap_or((p, "")) { ("cat", c) => CATS.iter().find(|x| x.0 == c).map_or(c, |x| x.1).into(), ("updates", _) => "Updates".into(), ("find", _) => "Search apps".into(), ("app", _) => "Back".into(), _ => "Market".into() } }
+    /// The icon as every app has it here: on a plate, as long as it is not one of ours.
+    fn icon(&self, c: &Card, z: f32) -> View { let p = pile().size(z, z).round(z * 0.24).bg(Tone::Field); if let Some(n) = c.icon.strip_prefix("/common/icons/").and_then(|n| n.strip_suffix(".png")) { return image(format!("plate:{n}")).size(z, z); } match self.pic(&c.icon, false) { Some(n) => image(format!("plate:{n}")).size(z, z), None => if c.icon.is_empty() { p.add(symbol("squares-four.fill", z * 0.5).col(Tone::Text3)) } else { p } } }
+    /// Get, how far it is, open.
+    fn knob(&self, c: &Card, big: bool, a: &mut Acts) -> View {
+        let go = |a: &mut Acts, s: String| a.on(Msg::Go("shop".into(), s)); let (hh, z) = if big { (38.0, 15.5) } else { (31.0, 14.0) };
+        if let Some(j) = self.jobs.get(&c.at()).filter(|j| j.state == "comes" || j.state == "lays") { let lays = j.state == "lays"; let stop = go(a, format!("stop {}", c.at())); return pile().size(hh, hh).key(("ring", c.at())).press(0.9).tap(if lays { 0 } else { stop }).add(ring(if lays || j.far <= 0.0 { None } else { Some(j.far) }, hh - 4.0)).add_if(!lays, || pile().size(8.0, 8.0).round(2.0).bg(hex(PINK))); }
+        let (words, act, full) = match self.have.get(&c.at()) { Some(h) if self.fresh(c, h) => ("Update", go(a, format!("get {}", c.at())), true), Some(h) => ("Open", if h.home.is_empty() { 0 } else { a.on(Msg::Launch(h.home.clone())) }, false), None => (if self.jobs.contains_key(&c.at()) { "Try again" } else { "Get" }, go(a, format!("get {}", c.at())), big) };
+        pile().hug().h(hh).min_w(68.0).pad2(16.0, 0.0).round(hh / 2.0).bg(if full { Col::from(hex(PINK)) } else { Tone::Field.into() }).press(0.94).light().tap(act).key((words, c.at())).add(text(t(words), z).weight(650).lines(1).col(if full { white(1.0) } else { hex(PINK) }).center())
+    }
+    fn line(&self, c: &Card, a: &mut Acts) -> View { let to = a.on(Msg::Go("shop".into(), format!("to app {} {}", c.kind, c.id))); row().gap(12.0).fill_w().h(68.0).key(("app", c.at())).add(row().gap(12.0).fill_w().fill_h().press(0.985).light().tap(to).add(self.icon(c, 54.0)).add(column().gap(1.0).fill_w().add(text(&c.name, 15.5).weight(550).lines(1).col(Tone::Text).fill_w()).add(text(if c.about.is_empty() { &c.by } else { &c.about }, 12.5).lead(1.25).lines(2).col(Tone::Text2).fill_w()))).add(self.knob(c, false, a)) }
+    /// Three below each other, then the next three beside them.
+    fn shelf(&self, l: &[Card], w: f32, a: &mut Acts) -> View { let one = l.len() <= 3; let wide = if one { w - 40.0 } else { (w - 40.0) * 0.9 }; let v: Vec<View> = l.chunks(3).map(|c| column().gap(2.0).align(Side::Fill).w(wide).kids(c.iter().map(|c| self.line(c, a)).collect::<Vec<_>>())).collect(); let r = row().gap(16.0).align(Side::Start).pad4(0.0, 0.0, 4.0, 0.0).kids(v); if one { r.fill_w() } else { scroll_x(r).fill_w().hug_h() } }
+    fn part(&self, name: &str, l: &[Card], w: f32, a: &mut Acts) -> View { column().gap(6.0).align(Side::Fill).fill_w().key(("part", name)).add(text(t(name), 20.0).weight(700).col(Tone::Text)).add(self.shelf(l, w, a)) }
+    fn waits(&self, p: &str, a: &mut Acts) -> View { if self.failed(p) { let again = a.on(Msg::Go("shop".into(), "again".into())); column().gap(14.0).fill_w().align(Side::Center).pad4(0.0, 60.0, 0.0, 40.0).key("none").add(symbol("cloud-slash.bold", 44.0).col(Tone::Text3)).add(text(t("The Market cannot be reached. Check the connection."), 15.0).lead(1.35).col(Tone::Text2).center()).add(pile().hug().h(42.0).pad2(22.0, 0.0).round(21.0).bg(Tone::Field).press(0.95).tap(again).add(text(t("Try again"), 15.0).weight(600).col(Tone::Text))) } else { pile().fill_w().h(220.0).key("waits").add(ring(None, 30.0)) } }
+    fn home(&self, s: &Sys, w: f32, h: f32, a: &mut Acts) -> View {
+        let (d, o, n) = (s.dark, self.get("/api/market/home"), self.get("/api/droid/home")); let mut c = column().gap(24.0).align(Side::Fill).fill_w(); let find = a.on(Msg::Go("shop".into(), "to find".into()));
+        c = c.add(row().gap(10.0).fill_w().h(44.0).pad2(15.0, 0.0).round(22.0).bg(plate(d)).press(0.985).tap(find).key("find").add(symbol("magnifying-glass.bold", 17.0).col(Tone::Text2)).add(text(t("Search apps"), 16.0).col(Tone::Text2).fill_w()));
+        let up = self.news().len(); if up > 0 { let to = a.on(Msg::Go("shop".into(), "to updates".into())); c = c.add(row().gap(13.0).fill_w().h(58.0).pad2(15.0, 0.0).round(24.0).bg(plate(d)).press(0.985).light().tap(to).key("up").add(crate::pages::mark("arrow-clockwise.bold", hex(PINK), 32.0)).add(text(t("Updates"), 16.0).weight(500).col(Tone::Text).fill_w()).add(text(up.to_string(), 15.0).weight(600).col(Tone::Text2)).add(symbol("caret-right.bold", 13.0).col(Tone::Text3))); }
+        if o.is_none() && n.is_none() { return page("Market", None, h, c.add(self.waits(if self.failed("/api/market/home") { "/api/market/home" } else { "/api/droid/home" }, a))); }
+        // (an app stands once on this page)
+        let mut seen = HashSet::new(); let mut fresh = |l: Vec<Card>, most: usize| -> Vec<Card> { l.into_iter().filter(|c| seen.insert(c.at())).take(most).collect() };
+        if let Some(o) = o { let l = fresh(["first", "new", "top", "ours"].iter().flat_map(|k| cards(&o[*k], "ours")).collect(), 18); if !l.is_empty() { c = c.add(self.part("Made for astraOS", &l, w, a)); } }
+        if let Some(n) = n { for (k, name) in [("first", "Free Android apps"), ("new", "New"), ("fresh", "Recently updated")] { let l = fresh(cards(&n[k], "droid"), 18); if !l.is_empty() { c = c.add(self.part(name, &l, w, a)); } } }
+        let g: Vec<View> = CATS.iter().map(|(id, name, sym, col)| { let to = a.on(Msg::Go("shop".into(), format!("to cat {id}"))); row().gap(10.0).fill_w().h(54.0).pad4(12.0, 0.0, 8.0, 0.0).round(18.0).bg(plate(d)).press(0.96).light().tap(to).key(*id).add(crate::pages::mark(sym, hex(*col), 30.0)).add(text(t(name), 15.0).weight(550).lines(1).fits().col(Tone::Text).fill_w()) }).collect();
+        c = c.add(column().gap(10.0).align(Side::Fill).fill_w().add(text(t("Categories"), 20.0).weight(700).col(Tone::Text)).add(columns(2).fill_w().kids(g))).add(small(t("The apps for Android come from F-Droid: free programs whose source everybody can read.")));
+        page("Market", None, h, c)
+    }
+    fn list(&self, l: &[Card], a: &mut Acts) -> View { column().gap(2.0).align(Side::Fill).fill_w().kids(l.iter().map(|c| self.line(c, a)).collect::<Vec<_>>()) }
+    fn cat(&self, id: &str, _: &Sys, h: f32, a: &mut Acts) -> View {
+        let name = CATS.iter().find(|c| c.0 == id).map_or(id, |c| c.1); let back = a.on(Msg::Go("shop".into(), "back".into())); let (po, pd) = (format!("/api/market/apps?cat={id}"), format!("/api/droid/list/{id}")); let mut l = self.get(&po).map(|v| cards(v, "ours")).unwrap_or_default(); let n = self.get(&pd); l.extend(n.map(|n| cards(&n["apps"], "droid")).unwrap_or_default());
+        page(name, Some((&self.before(), back)), h, if l.is_empty() && n.is_none() { self.waits(&pd, a) } else { self.list(&l, a) })
+    }
+    fn found(&self, s: &Sys, now: f64, h: f32, a: &mut Acts) -> View {
+        let back = a.on(Msg::Go("shop".into(), "back".into())); let mut f = field(&self.find, t("Search apps"), a.text(Msg::Shop)).fill_w().focus().key("words"); if let Kind::Field { bare, size, .. } = &mut f.kind { *bare = true; *size = 16.0; }
+        let mut c = column().gap(14.0).align(Side::Fill).fill_w().add(row().gap(10.0).fill_w().h(46.0).pad2(15.0, 0.0).round(23.0).bg(plate(s.dark)).key("find").add(symbol("magnifying-glass.bold", 17.0).col(Tone::Text2)).add(f)); let w = self.find.trim(); if w.chars().count() < 2 { return page("Search apps", Some((&self.before(), back)), h, c); }
+        let (po, pd) = (format!("/api/market/apps?q={}", esc(w)), format!("/api/droid/find?q={}", esc(w))); if !self.rests(now) && !self.said.contains_key(&self.path(&pd)) { return page("Search apps", Some((&self.before(), back)), h, c.add(self.waits("", a))); }
+        let mut l = self.get(&po).map(|v| cards(v, "ours")).unwrap_or_default(); let n = self.get(&pd); l.extend(n.map(|n| cards(&n["apps"], "droid")).unwrap_or_default()); c = c.add(if !l.is_empty() { self.list(&l, a) } else if n.is_none() { self.waits(&pd, a) } else { text(t("Nothing found"), 16.0).col(Tone::Text2).center().fill_w().pad4(0.0, 50.0, 0.0, 0.0).key("none") }); page("Search apps", Some((&self.before(), back)), h, c)
+    }
+    fn updates(&self, _: &Sys, h: f32, a: &mut Acts) -> View {
+        let back = a.on(Msg::Go("shop".into(), "back".into())); let l = self.news(); let mut c = column().gap(16.0).align(Side::Fill).fill_w(); if l.is_empty() { return page("Updates", Some((&self.before(), back)), h, c.add(text(t("Everything is up to date"), 16.0).col(Tone::Text2).center().fill_w().pad4(0.0, 60.0, 0.0, 0.0))); }
+        let all = a.on(Msg::Go("shop".into(), "all".into())); if l.len() > 1 { c = c.add(pile().fill_w().h(50.0).round(25.0).bg(hex(PINK)).press(0.97).light().tap(all).add(text(t("Update All"), 16.0).weight(600).col(white(1.0)).center())); }
+        for (x, notes) in &l { c = c.add(column().gap(4.0).align(Side::Fill).fill_w().key(("up", x.at())).add(self.line(x, a)).add_if(!notes.is_empty(), || text(notes, 13.0).lead(1.4).lines(5).col(Tone::Text2).fill_w().pad4(66.0, 0.0, 0.0, 4.0))); } page("Updates", Some((&self.before(), back)), h, c)
+    }
+    fn app(&self, with: &str, s: &Sys, w: f32, h: f32, a: &mut Acts) -> View {
+        let (k, id) = with.split_once(' ').unwrap_or(("droid", with)); let p = page_of(k, id); let back = a.on(Msg::Go("shop".into(), "back".into())); let d = s.dark; let Some(v) = self.get(&p) else { return page("", Some((&self.before(), back)), h, self.waits(&p, a)) }; let Some(x) = Card::read(v, kind(k)) else { return page("", Some((&self.before(), back)), h, self.waits(&p, a)) };
+        let head = row().gap(16.0).fill_w().align(Side::Start).add(self.icon(&x, 96.0)).add(column().gap(3.0).fill_w().min_h(96.0).add(text(&x.name, 21.0).weight(700).lead(1.15).lines(2).col(Tone::Text).fill_w()).add(text(if x.by.is_empty() { if k == "ours" { "astraOS".to_string() } else { "F-Droid".into() } } else { x.by.clone() }, 13.5).lines(1).col(Tone::Text2).fill_w()).add(space(5.0)).add(self.knob(&x, true, a)));
+        let fact = |n: &str, v: String| column().gap(3.0).fill_w().align(Side::Center).add(text(t(n), 11.5).weight(500).lines(1).col(Tone::Text3)).add(text(v, 15.0).weight(600).lines(1).fits().col(Tone::Text2)); let mut f = row().gap(4.0).fill_w().pad2(0.0, 2.0).add(fact("Version", x.version.clone())).add(fact("Storage", crate::mine::size(x.size))); let rated = v["rated"].as_u64().unwrap_or(0); f = if rated > 0 { f.add(fact("Rating", format!("★ {}", tongue::dec(&format!("{:.1}", v["stars"].as_f64().unwrap_or(0.0)))))) } else { let l = v["licence"].as_str().unwrap_or(""); f.add_if(!l.is_empty(), || fact("Licence", l.replace("-or-later", "+").replace("-only", ""))) };
+        let mut c = column().gap(20.0).align(Side::Fill).fill_w().add(head); if let Some(j) = self.jobs.get(&x.at()).filter(|j| j.state != "comes" && j.state != "lays") { c = c.add(row().gap(11.0).fill_w().key("wrong").add(symbol("warning.fill", 20.0).col(hex(0xffc93c))).add(text(t(&j.state), 14.5).lead(1.3).col(Tone::Text).fill_w())); } c = c.add(f);
+        let l: Vec<String> = v["shots"].as_array().into_iter().flatten().filter_map(|x| x.as_str().or(x["src"].as_str()).map(String::from)).collect(); if !l.is_empty() { let ratio = |n: &String| gfx::assets::picture(n).map_or(0.48, |i| { let (w, h) = i.size(); (w / h.max(1.0)).clamp(0.4, 2.4) }); let lies = l.first().and_then(|u| self.pic(u, true)).is_some_and(|n| ratio(&n) > 1.0); let sh = if lies { 196.0 } else { 372.0 }; c = c.add(scroll_x(row().gap(12.0).kids(l.iter().enumerate().map(|(i, u)| { let n = self.pic(u, true); let sw = sh * n.as_ref().map_or(0.48, ratio); let p = pile().size(sw, sh).round(22.0).bg(plate(d)).clip().key(("shot", i)); match n { Some(n) => p.add(image(n).size(sw, sh)), None => p } }).collect::<Vec<_>>())).w(w - 40.0).hug_h()); }
+        let long = words(v["long"].as_str().unwrap_or("")); if !x.about.is_empty() { c = c.add(text(&x.about, 16.0).weight(550).lead(1.35).col(Tone::Text).fill_w()); } if !long.is_empty() && long != x.about { let more = !self.whole && (long.chars().count() > 260 || long.lines().count() > 5); let act = a.on(Msg::Go("shop".into(), "whole".into())); c = c.add(column().gap(6.0).align(Side::Fill).fill_w().add(text(long, 14.5).lead(1.5).lines(if more { 5 } else { 60 }).col(Tone::Text2).fill_w()).add_if(more, || row().hug().key("more").press(0.94).tap(act).pad4(0.0, 4.0, 12.0, 4.0).add(text(t("Show more"), 14.5).weight(600).col(hex(PINK))))); }
+        let notes = words(v["notes"].as_str().or(v["versions"][0]["notes"].as_str()).unwrap_or("")); if !notes.is_empty() { c = c.add(column().gap(6.0).align(Side::Fill).fill_w().add(text(t("What's New"), 18.0).weight(700).col(Tone::Text)).add(text(notes, 14.5).lead(1.45).lines(14).col(Tone::Text2).fill_w())); }
+        let may: Vec<&str> = v["may"].as_array().or(v["allow"].as_array()).into_iter().flatten().filter_map(|x| x.as_str()).map(asks).collect(); let asks: Vec<View> = ASKS.iter().filter(|k| may.contains(&k.0)).map(|k| row().gap(13.0).fill_w().min_h(46.0).pad2(16.0, 0.0).key(k.0).add(symbol(k.1, 20.0).col(Tone::Text2).size(24.0, 24.0)).add(text(t(k.2), 15.0).lines(1).col(Tone::Text).fill_w())).collect(); if !asks.is_empty() { c = c.add(column().gap(8.0).align(Side::Fill).fill_w().add(text(t("It can ask to use"), 18.0).weight(700).col(Tone::Text)).add(rows(d, 53.0, asks))); }
+        for b in v["but"].as_array().into_iter().flatten().filter_map(|b| b.as_str()) { let w = match b { "Ads" => t("It shows advertising."), "Tracking" => t("It reports what you do in it, without being asked."), "NonFreeNet" => t("It needs a service on the internet that is not free software."), "KnownVuln" => t("It has a known security problem."), "NonFreeAdd" | "NonFreeDep" | "NonFreeAssets" => t("It uses or recommends parts that are not free software."), _ => continue }; c = c.add(row().gap(11.0).fill_w().key(("but", b.to_string())).add(symbol("info.fill", 19.0).col(Tone::Text3)).add(text(w, 13.5).lead(1.35).col(Tone::Text2).fill_w())); }
+        let site = v["site"].as_str().unwrap_or(""); let mut end = vec![]; if site.starts_with("https://") { end.push(crate::pages::line("globe.fill", hex(0x32ade6), "Website", "", a.on(Msg::Go("file".into(), site.into())))); } if self.have.contains_key(&x.at()) { let act = a.on(Msg::Go("shop".into(), format!("drop {}", x.at()))); end.push(row().gap(13.0).fill_w().min_h(52.0).pad4(15.0, 0.0, 14.0, 0.0).press(0.985).tap(act).key("drop").add(crate::pages::mark("trash.fill", hex(0xff3b30), 32.0)).add(text(if self.sure { tf("Remove “{}”?", &x.name) } else { t("Remove") }, 16.0).weight(500).lines(1).col(hex(0xff453a)).fill_w())); } if !end.is_empty() { c = c.add(rows(d, 60.0, end)); }
+        page("", Some((&self.before(), back)), h, c)
+    }
+}
+fn small(s: String) -> View { text(s, 13.0).lead(1.4).col(Tone::Text2).fill_w() }
+fn page_of(kind: &str, id: &str) -> String { if kind == "ours" { format!("/api/market/app/{}", esc(id)) } else { format!("/api/droid/app/{}", esc(id)) } }
+/// The names of Android in ours (panel::ASKS); those of our packages for phones are of Android too.
+fn asks(p: &str) -> &str { match p.rsplit('.').next().unwrap_or(p) { "INTERNET" => "network", "READ_MEDIA_IMAGES" | "READ_MEDIA_VIDEO" => "photos", "READ_EXTERNAL_STORAGE" | "MANAGE_EXTERNAL_STORAGE" | "WRITE_EXTERNAL_STORAGE" => "files", "RECORD_AUDIO" => "microphone", "CAMERA" => "camera", "ACCESS_FINE_LOCATION" | "ACCESS_COARSE_LOCATION" => "place", "READ_CONTACTS" => "people", "READ_CALENDAR" => "days", "READ_SMS" | "SEND_SMS" | "RECEIVE_SMS" => "words", "CALL_PHONE" | "READ_CALL_LOG" => "calls", "BLUETOOTH_CONNECT" | "BLUETOOTH_SCAN" => "near", "POST_NOTIFICATIONS" => "notes", _ => p } }
+/// Descriptions come with marks of web pages in them: the words, with their paragraphs.
+fn words(s: &str) -> String {
+    let mut o = String::new(); let mut tag = None::<String>; for c in s.chars() { match &mut tag { Some(g) => if c == '>' { let g = tag.take().unwrap_or_default().to_lowercase(); let n = g.trim_start_matches('/').split([' ', '/']).next().unwrap_or(""); if matches!(n, "p" | "br" | "ul" | "ol" | "h1" | "h2" | "h3" | "div") { o.push('\n'); } else if g == "li" { o.push_str("\n• "); } } else if g.len() < 300 { g.push(c); }, None => if c == '<' { tag = Some(String::new()); } else { o.push(c); } } }
+    let o = o.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "’").replace("&nbsp;", " ").replace("\n* ", "\n• ").replace("\n- ", "\n• "); let mut l: Vec<&str> = vec![]; for x in o.lines().map(|x| x.trim()) { if x == "•" || x.is_empty() && l.last().is_none_or(|p| p.is_empty()) { continue; } l.push(x); } l.join("\n").trim().to_string()
+}
+#[cfg(test)]
+mod tests { use super::*; use crate::host::Host;
+    fn shop() -> Shop { let mut s = Shop::new(Theme::default()); let k = s.path("/api/droid/app/org.a.b"); s.tell("said", &json!([k, { "id": "org.a.b", "name": "Bee", "version": "1.2", "code": 12, "size": 5, "file": "https://f-droid.org/repo/a.apk", "sum": "aa", "may": ["INTERNET", "CAMERA"], "long": "x" }])); s }
+    #[test] fn it_asks_once_and_goes_deeper_and_back() { let mut s = shop(); s.view(&crate::host::Demo::new().sys().clone(), 0.0, 384.0, 832.0, &mut Acts::default()); let w = s.wants(); assert!(w.iter().any(|x| x.starts_with("ask /api/market/home?lang=")) && w.iter().any(|x| x.starts_with("ask /api/droid/home?lang="))); s.view(&crate::host::Demo::new().sys().clone(), 0.0, 384.0, 832.0, &mut Acts::default()); assert!(s.wants().is_empty()); let mut a = vec![]; assert_eq!(s.go("to app droid org.a.b", &mut a), Some(true)); assert_eq!(s.go("to app droid org.a.b", &mut a), None); assert_eq!(s.pans.borrow().len(), 2); assert!(s.back() && !s.back()); assert_eq!(s.pans.borrow().len(), 1); }
+    #[test] fn an_app_is_fetched_with_its_sum() { let mut s = shop(); let mut a = vec![]; s.go("get droid:org.a.b", &mut a); let Msg::Go(w, v) = &a[0] else { panic!() }; assert_eq!(w, "shop out"); let v: Value = serde_json::from_str(v.strip_prefix("get ").unwrap()).unwrap(); assert_eq!((v["sum"].as_str(), v["code"].as_i64()), (Some("aa"), Some(12))); assert_eq!(s.jobs["droid:org.a.b"].state, "comes"); s.tell("job", &json!(["droid:org.a.b", 1, ""])); assert!(s.jobs.is_empty()); a.clear(); s.go("get droid:no.such", &mut a); assert!(a.is_empty() && s.jobs["droid:no.such"].state == "comes" && s.due().is_none()); let k = s.path("/api/droid/app/no.such"); s.tell("said", &json!([k, { "id": "no.such", "name": "N", "file": "f", "sum": "s" }])); assert_eq!(s.due().as_deref(), Some("droid:no.such")); s.go("get droid:no.such", &mut a); assert_eq!(a.len(), 1); a.clear(); s.go("get droid:none", &mut a); let k = s.path("/api/droid/app/none"); s.tell("said", &json!([k, null])); assert!(s.due().is_none() && s.jobs["droid:none"].state.starts_with("The Market")); s.go("drop droid:org.a.b", &mut a); assert!(a.is_empty()); s.go("drop droid:org.a.b", &mut a); assert_eq!(a.len(), 1); }
+    #[test] fn what_is_newer() { let mut s = shop(); s.tell("have", &json!({ "droid:org.a.b": { "version": "1.1", "code": 11, "home": "app.org.a.b" }, "ours:orbita": { "version": "1.9" } })); assert!(s.news().is_empty()); let w = s.wants(); assert!(w.iter().any(|x| x.contains("have=org.a.b%3A11"))); for x in w { let p = x.strip_prefix("ask ").unwrap(); s.tell("said", &json!([p, if p.contains("droid") { json!([{ "id": "org.a.b", "name": "Bee", "version": "1.2", "code": 12, "file": "f", "sum": "s" }]) } else { json!([{ "id": "orbita", "name": "Orbita", "version": "1.10", "file": "/f", "sum": "s", "key": "k" }]) }])); } assert_eq!(s.news().len(), 2); let mut a = vec![]; s.go("all", &mut a); assert_eq!(a.len(), 2); }
+    #[test] fn words_without_marks() { assert_eq!(words("<p>One &amp; two</p>\n<ul><li>a</li><li>b</li></ul><br><b>End</b>"), "One & two\n\n• a\n• b\n\nEnd"); assert_eq!(words("a\n* b\n\n\n\nc"), "a\n• b\n\nc"); }
+}

@@ -9,6 +9,9 @@
     <dimen name="status_bar_height_default">40dp</dimen>
     <dimen name="status_bar_height">40dp</dimen>
     <bool name="config_showNavigationBar">false</bool>
+    <!-- pulls from the edges are SysBoard's: Android would hand the finger over to its own (empty) bar in the middle of them -->
+    <dimen name="system_gestures_start_threshold">0dp</dimen>
+    <dimen name="system_gestures_distance_threshold">4000dp</dimen>
     <!-- light and dark, the screen that lights up when the cable comes -->
     <bool name="config_unplugTurnsOnScreen">true</bool>
     <integer name="config_defaultNightMode">2</integer>
