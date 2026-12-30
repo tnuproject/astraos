@@ -32,7 +32,7 @@ class Rom:
         s.w.mkdir(parents=True, exist_ok=True); raw = s.w / "super.raw"
         run(s.t / "simg2img", s.base / "img/super.img", raw)
         run(s.t / "lpunpack", "-p", "system_a", "-p", "system_ext_a", "-p", "product_a", raw, s.w)
-        (s.w / "super.txt").write_text(run(s.t / "lpdump", raw)); raw.unlink()
+        raw.unlink()
         for n in ("system", "system_ext", "product"):
             i = s.w / f"{n}_a.img"; d = s.w / n; d.mkdir(exist_ok=True); kind = run("blkid", "-o", "value", "-s", "TYPE", i).strip(); print(n, kind, i.stat().st_size >> 20, "MB")
             run("mount", "-t", kind, "-o", "loop,ro", i, d)

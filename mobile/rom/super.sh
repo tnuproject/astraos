@@ -2,7 +2,7 @@
 # Puts the system into the pretended phone (Cuttlefish): super.sh BASE OUT. Its own drivers stay as they are.
 set -e
 B=$(cd "$1" && pwd); O=$(cd "$2" && pwd); T=$B/tools/bin; W=$O/super; mkdir -p "$W"; cd "$W"
-"$T/simg2img" "$B/img/super.img" raw.img; "$T/lpunpack" raw.img . ; "$T/lpdump" -j raw.img > lp.json 2>/dev/null || true; S=$(stat -c %s raw.img); rm raw.img; ls -l
+"$T/simg2img" "$B/img/super.img" raw.img; "$T/lpunpack" raw.img . ; S=$(stat -c %s raw.img); rm raw.img; ls -l
 set --; G=$((S - 8388608))
 for p in system_a vendor_a odm_a vendor_dlkm_a system_dlkm_a odm_dlkm_a; do
   f=$p.img; [ $p = system_a ] && f=$O/system.img; [ -s "$f" ] || continue
