@@ -91,11 +91,13 @@ class Shell : Application(), Choreographer.FrameCallback {
     /** Draw from now on, until nothing moves any more. Only on the thread of the board. */
     fun kick() { if (running) return; running = true; last = 0; Choreographer.getInstance().postFrameCallback(this) }
     override fun doFrame(t: Long) {
-        val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val s = Engine.frame(dt)
+        val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
         while (true) { val o = Engine.next() ?: break; val a = JSONArray(o); main.post { for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { act(p.getString(0), p.getString(1)) }.onFailure { Log.w(TAG, "${p.getString(0)}: $it") } } } }
         if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s
         if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else running = false
+        if (frames >= 300 || !running) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "%d frames, %.1f ms each, %.1f at most".format(frames, spent / frames, longest)); frames = 0; spent = 0f; longest = 0f }
     }
+    private var frames = 0; private var spent = 0f; private var longest = 0f
     private var away = false
     /** Words are written on the board: the keyboard belongs to it. */
     private var writing = false

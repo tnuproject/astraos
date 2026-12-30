@@ -34,7 +34,7 @@ class Apps(private val sh: Shell) {
     private var began = false
     @Volatile var home = true
 
-    fun begin() { if (!began) { began = true; sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { back.post(::list) } }, IntentFilter().apply { listOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED).forEach(::addAction); addDataScheme("package") }) }; back.post(::list) }
+    fun begin() { if (!began) { began = true; sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (!(i.action == Intent.ACTION_PACKAGE_REMOVED && i.getBooleanExtra(Intent.EXTRA_REPLACING, false))) back.post(::list) } }, IntentFilter().apply { listOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED).forEach(::addAction); addDataScheme("package") }) }; back.post(::list) }
     private fun list() {
         val pm = sh.packageManager; val v = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of(0)).filter { it.activityInfo.packageName != sh.packageName }; val a = JSONArray(); val had = HashSet<String>()
         synchronized(at) { at.clear() }

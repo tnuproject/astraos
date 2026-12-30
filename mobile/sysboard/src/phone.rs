@@ -233,7 +233,7 @@ impl Phone {
     pub fn fresh(&mut self) { let n = self.host.notes(); self.notes.set(n, &self.home.apps); self.stale = true; }
 
     pub fn tick(&mut self, dt: f32) -> bool {
-        let _l = gfx::Letters::round(true); self.now += dt; let mut m = false; if self.host.poll() { self.home.apps = self.host.apps(); self.fresh(); }
+        let _l = gfx::Letters::round(true); self.now += dt; let mut m = false; if self.host.poll() { if self.home.news(self.host.apps()) { self.keep(); } self.fresh(); }
         // buttons that are held
         if let Some(s) = self.held[Button::Power as usize] { if self.now - s >= 3.0 { self.held[0] = None; if self.awake.goal() > 0.5 { self.hold(self.held[Button::Down as usize].is_some()); } } m = true; }
         if self.grab == Grab::Wait { m = true; if self.now - self.begun > 0.45 && !self.locked && self.front.is_none() && self.cards.goal() < 0.5 && self.top().is_none() && self.from[1] > EDGE { let p = self.home.now(); if p > 0 && p + 1 < self.home.count() { if let Some(a) = self.press { self.lift_up(a); } else { self.home.edit = true; self.grab = Grab::None; self.host.go("tick", "heavy"); } } } }

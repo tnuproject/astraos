@@ -52,3 +52,22 @@ pub fn means(p: &str) -> Option<&'static str> {
     Some(match p.strip_prefix("android.permission.")? { "INTERNET" => "network", "READ_MEDIA_IMAGES" | "READ_MEDIA_VIDEO" => "photos", "READ_EXTERNAL_STORAGE" | "MANAGE_EXTERNAL_STORAGE" => "files", "RECORD_AUDIO" => "microphone", "CAMERA" => "camera", "ACCESS_FINE_LOCATION" | "ACCESS_COARSE_LOCATION" => "place", "READ_CONTACTS" => "people", "READ_CALENDAR" => "days", "READ_SMS" | "SEND_SMS" | "RECEIVE_SMS" => "words", "CALL_PHONE" | "READ_CALL_LOG" => "calls", "BLUETOOTH_CONNECT" | "BLUETOOTH_SCAN" => "near", "POST_NOTIFICATIONS" => "notes", _ => return None })
 }
 impl Android { pub fn asks(&self) -> Vec<String> { let mut l: Vec<String> = vec![]; for x in self.wants.iter().filter_map(|p| means(p)) { if !l.iter().any(|y| y == x) { l.push(x.into()); } } l } }
+/// An .apk with nothing in it but a manifest, for trying out.
+#[doc(hidden)]
+pub fn toy(package: &str, wants: &[&str]) -> Vec<u8> {
+    let half = |v: &mut Vec<u8>, n: usize| v.extend((n as u16).to_le_bytes()); let long = |v: &mut Vec<u8>, n: usize| v.extend((n as u32).to_le_bytes()); let mut w = vec!["name", "manifest", "package", "uses-permission", package]; w.extend(wants);
+    let (mut at, mut text) = (vec![], vec![]); for x in &w { long(&mut at, text.len()); let u: Vec<u16> = x.encode_utf16().collect(); half(&mut text, u.len()); for c in u { half(&mut text, c as usize); } half(&mut text, 0); } while text.len() % 4 != 0 { text.push(0); }
+    let mut m = vec![]; half(&mut m, 3); half(&mut m, 8); long(&mut m, 0); half(&mut m, 1); half(&mut m, 28); long(&mut m, 28 + at.len() + text.len()); for n in [w.len(), 0, 0, 28 + at.len(), 0] { long(&mut m, n); } m.extend(at); m.extend(text); half(&mut m, 0x180); half(&mut m, 8); long(&mut m, 12); long(&mut m, 0x0101_0003);
+    for (tag, name, v) in [(1, 2, 4)].into_iter().chain((0..wants.len()).map(|i| (3, 0, 5 + i))) { half(&mut m, 0x102); half(&mut m, 16); long(&mut m, 56); long(&mut m, 1); long(&mut m, u32::MAX as usize); long(&mut m, u32::MAX as usize); long(&mut m, tag); for n in [20, 20, 1, 0, 0, 0] { half(&mut m, n); } long(&mut m, u32::MAX as usize); long(&mut m, name); long(&mut m, v); half(&mut m, 8); m.extend([0, 3]); long(&mut m, v); }
+    let l = m.len(); m[4..8].copy_from_slice(&(l as u32).to_le_bytes()); let n = b"AndroidManifest.xml"; let mut z = b"PK\x03\x04".to_vec(); z.extend([0; 14]); long(&mut z, l); long(&mut z, l); half(&mut z, n.len()); half(&mut z, 0); z.extend(n); z.extend(m); let c = z.len();
+    z.extend(b"PK\x01\x02"); z.extend([0; 16]); long(&mut z, l); long(&mut z, l); half(&mut z, n.len()); z.extend([0; 16]); z.extend(n); let e = z.len(); z.extend(b"PK\x05\x06"); half(&mut z, 0); half(&mut z, 0); half(&mut z, 1); half(&mut z, 1); long(&mut z, e - c); long(&mut z, c); half(&mut z, 0); z
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn what_an_app_wants() {
+        let z = toy("it.dora.onda", &["android.permission.CAMERA", "android.permission.INTERNET", "it.dora.ELSE"]); let a = look(&z).unwrap(); assert_eq!((a.package.as_str(), a.wants.len(), a.asks()), ("it.dora.onda", 3, vec!["camera".to_string(), "network".into()]));
+        // whatever is broken is refused, and nothing falls over it
+        assert!(look(b"").is_err() && look(b"PK\x05\x06").is_err()); for i in 0..z.len() { let mut y = z.clone(); y[i] ^= 0xff; let _ = look(&y); let _ = look(&z[..i]); }
+    }
+}
