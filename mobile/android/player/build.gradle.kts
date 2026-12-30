@@ -17,6 +17,9 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
+// (private tabs of a browser: a place of their own for what pages keep; the kit itself has no word for it)
+dependencies { implementation("androidx.webkit:webkit:1.12.1") { isTransitive = false }; compileOnly("androidx.annotation:annotation-jvm:1.9.1") }
+
 val astra by tasks.registering(Sync::class) {
     from("../../../assets") { include("fonts/Inter.ttf", "fonts/Inter-Italic.ttf", "fonts/JetBrainsMono.ttf", "fonts/NotoSans.ttf", "fonts/NotoColorEmoji.ttf", "icons/png/*.png", "lang/*.txt", "symbols.txt", "signs.txt") }
     into(layout.buildDirectory.dir("astra/astra"))

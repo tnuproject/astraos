@@ -32,6 +32,8 @@
     "tel"
   ],
   "allow": [
-    "files"
+    "files",
+    "calls",
+    "people"
   ]
 }

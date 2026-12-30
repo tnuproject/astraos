@@ -1,0 +1,152 @@
+app "Browser"
+
+/// Planet for phones. The pages are drawn by the phone's own engine (mobile/android/player, Web.kt), which lies over the window
+/// between the clock and the bar; whatever is to be seen over a page covers it first with its picture.
+save kept = []              // the tabs, for the next time: id, url, title, icon
+save front = ""
+save marks = []             // url, title, icon
+save past = []              // url, title, icon, at
+save engine = "https://www.google.com/search?q="
+state web = [tabs: [], asks: [], loads: []]
+state over = ""             // what lies over the page: "type", "tabs", "library", "page", "find", "settings", "ask"
+state still = ""            // the picture of the page beneath it
+state words = ""; state page = "marks"; state private_ = false; state looked = ""; state shots = 0; state done = []; state size = 100; state sure = false
+let BAR = 106
+let ENGINES = [["Google", "https://www.google.com/search?q="], ["DuckDuckGo", "https://duckduckgo.com/?q="], ["Bing", "https://www.bing.com/search?q="], ["Ecosia", "https://www.ecosia.org/search?q="]]
+
+on start { files.make(files.path("app:tabs")); if web.tabs.empty { for k in kept { tell([do: "new", id: k.id, url: k.url, title: k.title, later: true, behind: true]) }; if kept.empty { blank() } else { tell([do: "front", id: kept.any({ it.id == front }) ? front : kept.last.id]) } }; room() }
+on open(l) { for f in l { let s = str(f); if s.starts("http") or s.starts("/") { hide(); add(s.starts("/") ? "file://" + s : s) } } }
+on news(what) { if what == "web" { look() } }
+
+func tell(w) { try { web = board.ask("web", w); sync() } catch e { } }
+func look() { tell([do: "look"]) }
+func room() { tell([do: "room", on: over == "" or over == "find", top: 0, bottom: over == "find" ? 60 : BAR]) }
+func now_() { return web.tabs.find({ it.id == web.front }) }
+func open_() { return web.tabs.filter({ not it.quiet }) }
+func add(url = "", quiet = false) { let id = uuid(); tell([do: "new", id: id, url: url, quiet: quiet]) }
+func blank(quiet = false) { add("", quiet) }
+/// What has changed: the list for the next time, and where one has been.
+func sync() {
+    front = web.front; kept = open_().map({ t_ in [id: t_.id, url: t_.url, title: t_.title, icon: t_.icon] })
+    let t_ = now_(); if t_ != none and not t_.quiet and t_.busy == 0 and t_.wrong == "" and t_.url.starts("http") {
+        let l = past.first; if l != none and l.url == t_.url { l.title = t_.title; if t_.icon != "" { l.icon = t_.icon } } else if t_.title != "" { past = ([[url: t_.url, title: t_.title, icon: t_.icon, at: now()]] + past.filter({ not (it.url == t_.url and now() - it.at < 86400) })).slice(0, 3000) }
+        for m in marks { if m.url == t_.url and t_.icon != "" { m.icon = t_.icon } }
+    }
+    for x in web.loads { if x.state == "done" and not (x.id in done) { done.add(x.id); fresh = x; spawn { sleep(6); if fresh?.id == x.id { fresh = none } } } }
+    if not web.asks.empty and over == "" { show("ask") } else if web.asks.empty and over == "ask" { hide() }
+}
+state fresh = none          // what has just been fetched
+/// Covers the page with its picture, and then with what is wanted.
+func show(what) { if over == "" { let p = files.path("app:tabs/" + web.front + ".jpg"); let t_ = now_(); if t_ != none and t_.url != "" and t_.wrong == "" and (try board.ask("web.shot", p) ?? false) { shots += 1; still = p + "?" + shots } else { still = "" } }; over = what; room() }
+func hide() { over = ""; sure = false; room() }
+/// What is written in the bar is an address, or something to look for.
+func address(s) { let q = s.trim(); if q.lower().starts("http://") or q.lower().starts("https://") { return q }; let h = q.split("/")[0].split(":")[0]; let l = h.split("."); if not q.has(" ") and l.count > 1 and not l.any({ it.empty }) and (l.last.count > 1 or l.count == 4) { return "https://" + q }; return engine + q.url() }
+func go(s) { if s.trim().empty { return }; let u = address(s); hide(); if web.tabs.empty { add(u) } else { tell([do: "go", url: u]) } }
+func megas(n) { return n > 1e9 ? (n / 1e9).round(1) + " GB" : n > 1e6 ? (n / 1e6).round(1) + " MB" : max(1, (n / 1e3).round()) + " KB" }
+func engineName() { for x in ENGINES { if x[1] == engine { return x[0] } }; return "" }
+func host(u) { let h = u.after("://"); return (h == "" ? u : h).split("/")[0].replace("www.", "") }
+func marked(u) { return marks.any({ it.url == u }) }
+func mark(t_) { if marked(t_.url) { marks = marks.filter({ it.url != t_.url }) } else { marks.add([url: t_.url, title: t_.title == "" ? host(t_.url) : t_.title, icon: t_.icon]) } }
+func found() { let q = words.trim(); if q.empty { return [] }; let had = [:]; let o = []; for x in marks + past { if o.count > 7 { break }; if had[x.url] == none and (x.title.like(q) or host(x.url).like(q)) { had[x.url] = true; o.add(x) } }; return o }
+func answer(a, yes, text = "") { tell([do: "answer", ask: a.id, yes: yes, text: text]); words = "" }
+func shut(t_) { try files.delete(files.path("app:tabs/" + t_.id + ".jpg")); tell([do: "close", id: t_.id]); if web.tabs.empty { private_ = false; blank(); hide() } }
+func pick_(t_) { tell([do: "front", id: t_.id]); hide() }
+
+component sign(x, w = 30) { let i = x.icon ?? ""; if i != "" { photo(i).size(w, w).round(w * 0.24).clip() } else { stack { text(host(x.url).slice(0, 1).upper(), w * 0.5).weight(700).color(.text2) }.size(w, w).round(w * 0.24).background(.field) } }
+component line_(x, act) { row(gap: 13) { sign(x, 34); column(gap: 1) { text(x.title == "" ? host(x.url) : x.title, 16).lines(1); text(host(x.url), 13).lines(1).color(.text2) }.fillWidth() }.padding(14, 9).round(14).press(0.98).onTap(act) }
+component knob(s, tip, can, act) { stack { symbol(s, 25).color(can ? .accent : .text3) }.height(46).fillWidth().press(can ? 0.86 : 1).tip(tip).onTap { if can { act() } } }
+
+window "Browser" { let t_ = now_()
+    if over != "" and over != "find" { app.back { hide() } } else if over == "find" { app.back { endFind() } } else if t_ != none and t_.back { app.back { tell([do: "back"]) } }
+    stack {
+        column(gap: 0, align: .fill) {
+            stack { if t_ == none or t_.url == "" { start_(t_) } else if t_.wrong != "" { wrong_(t_) } else if over != "" and still != "" { photo(still).fill() } }.fill().clip()
+            if over == "find" { finder(t_) } else { bar(t_) }
+        }.fill()
+        if over == "type" { writing() } else if over == "tabs" { overview() } else if over == "library" { library() } else if over == "settings" { settings_() } else if over == "page" and t_ != none { about(t_) } else if over == "ask" and not web.asks.empty { asking(web.asks[0]) }
+        if fresh != none and (over == "" and (t_ == none or t_.url == "")) { stack { came(fresh) }.at(0.5, 1).padding(bottom: BAR + 10) }
+    }.fill().bare()
+}
+component came(x) { column(align: .fill) { row(gap: 12) { symbol("check-circle.fill", 22).color(.accent); text(x.name, 14.5).weight(600).lines(1).fillWidth(); text("Open", 15).weight(600).color(.accent) }.padding(16, 12).round(20).background(.window).border().shadow(20, 6).press(0.98).onTap { files.open(x.path); fresh = none } }.width(win.width - 28).enter(.up).exit(.fade) }
+
+/// The bar below: where one is, and the way to everything else.
+component bar(t_) { let here = t_ != none and t_.url != ""; let n = web.tabs.filter({ it.quiet == (t_?.quiet ?? false) }).count; let goes = web.loads.find({ it.state == "goes" })
+    column(gap: 0, align: .fill) {
+        stack { stack { gap() }.height(2).fillWidth(); if here and t_.busy > 0 { stack { gap() }.size(win.width * t_.busy, 2).background(.accent).at(0, 0) } }.height(2).fillWidth()
+        column(align: .fill) { row(gap: 0) {
+            stack { symbol("sliders-horizontal.bold", 19).color(here ? .text : .text3) }.size(46, 44).press(0.86).tip("Page").onTap { if here { show("page") } }
+            row(gap: 6) { gap(); if here and t_.quiet { symbol("eye-slash.fill", 14).color(.text2) } else if here and not t_.safe { symbol("lock-open.fill", 14).color(.orange) } else if here { symbol("lock.fill", 13).color(.text2) }; text(here ? host(t_.url) : t_?.quiet == true ? "Search privately" : "Search or enter an address", 16.5).lines(1).color(here ? .text : .text2); gap() }.height(44).fillWidth().onTap { words = here ? t_.url : ""; show("type") }
+            stack { symbol(here and t_.busy > 0 ? "x.bold" : "arrow-clockwise.bold", 18).color(here ? .text : .text3) }.size(46, 44).press(0.86).tip("Reload").onTap { if here { tell([do: t_.busy > 0 ? "stop" : "reload"]) } }
+        }.round(15).background(.field) }.padding(14, 4).padding(top: 6)
+        row(gap: 0) {
+            knob("caret-left.bold", "Back", t_ != none and t_.back, { tell([do: "back"]) }); knob("caret-right.bold", "Forward", t_ != none and t_.forward, { tell([do: "forward"]) }); knob("export.bold", "Share", here, { board.ask("share", [t_.url]) })
+            stack { if goes != none { ring(goes.part, 27) } else { symbol("book-open.bold", 25).color(.accent) } }.height(46).fillWidth().press(0.86).tip("Library").onTap { if goes != none { page = "loads" }; show("library") }
+            stack { stack { text(n > 99 ? "∞" : str(n), 13).weight(700).digits().color(.accent) }.size(25, 25).round(7).border(.accent, 2) }.height(46).fillWidth().press(0.86).tip("Tabs").onTap { private_ = t_?.quiet ?? false; show("tabs") }
+        }.padding(8, 3)
+    }.height(BAR).fillWidth().background(.window)
+}
+/// A tab with nothing in it yet.
+component start_(t_) { if t_ != none and t_.quiet { column { gap(); nothing("eye-slash", "Private Tab", web.apart == true ? "Planet keeps no history, cookies or data of the pages you open here once the last private tab is closed." : "Planet keeps no history of the pages you open here. Cookies are shared with the other tabs on this phone."); gap() }.fill() } else {
+    scroll { column(gap: 26, align: .fill) { row(gap: 15) { gap(); appIcon(size: 62); column(gap: 0) { text("Planet Browser", 26).weight(600); text("Powered by astraOS", 13).color(.text2) }; gap() }.padding(top: 54, bottom: 6)
+        if not marks.empty { column(gap: 12, align: .fill) { text("Favourites", 20).weight(700); grid(columns: 4, gap: 16) { for m in marks.slice(0, 12) { column(gap: 7, align: .center) { sign(m, 58); text(m.title, 12).lines(1).color(.text2) }.press(0.92).id(m.url).onTap { go(m.url) } } } } }
+        if not past.empty { let had = [:]; column(gap: 4, align: .fill) { text("Recent", 20).weight(700).padding(bottom: 4); for x in past.slice(0, 40) { if had.count < 5 and had[host(x.url)] == none { had[host(x.url)] = true; line_(x, { go(x.url) }) } } } }
+        if web.engine != none { row { gap(); small(t("Based on Chromium {}", web.engine)).color(.text3); gap() } }
+    }.padding(20, 10) }.fill() } }
+component wrong_(t_) { column { gap(); nothing(t_.wrong == "safe" ? "shield-warning" : t_.wrong == "gone" ? "smiley-sad" : "cloud-slash", t_.wrong == "safe" ? "This connection is not private" : t_.wrong == "gone" ? "The page stopped unexpectedly" : "The page cannot be opened",
+        t_.wrong == "safe" ? t("The certificate of “{}” is not valid. Someone could read or change what you send, so Planet has not opened the page.", host(t_.url)) : t_.wrong == "name" ? t("There is no site called “{}”. Check the address.", host(t_.url)) : t_.wrong == "time" ? t("“{}” takes too long to answer.", host(t_.url)) : t_.wrong == "gone" ? "Open it again to continue." : "Check your internet connection and try again.") { button("Try Again", style: .main) { tell([do: "reload"]) } }; gap() }.fill() }
+
+component writing() { let q = words.trim(); let l = found(); let u = q.empty ? "" : address(q)
+    column(gap: 0, align: .fill) {
+        scroll { column(gap: 2, align: .fill) {
+            if q.empty { for x in (marks + past).slice(0, 8) { line_(x, { go(x.url) }) } } else {
+                row(gap: 13) { stack { symbol(u.starts(engine) ? "magnifying-glass.bold" : "globe", 19).color(.text2) }.size(34, 34); text(u.starts(engine) ? t("Search {} for “{}”", engineName(), q) : t("Go to {}", host(u)), 16).weight(600).lines(1).fillWidth() }.padding(14, 9).round(14).press(0.98).onTap { go(q) }
+                for x in l { line_(x, { go(x.url) }) } }
+        }.padding(8, 12) }.fill()
+        row(gap: 12) { row(gap: 8) { symbol("magnifying-glass", 17).color(.text2); field($words, hint: "Search or enter an address", bare: true, size: 16.5, onEnter: { go(words) }).focus().fillWidth(); if words != "" { stack { symbol("x-circle.fill", 19).color(.text3) }.size(30, 40).onTap { words = "" } } }.padding(14, 0).height(46).round(15).background(.field).fillWidth(); text("Cancel", 16.5).color(.accent).press(0.92).onTap { hide() } }.padding(14, 8)
+    }.fill().background(.window).enter(.fade)
+}
+component overview() { let l = web.tabs.filter({ it.quiet == private_ }); let w = (win.width - 48) / 2
+    column(gap: 0, align: .fill) { row { gap(); segment([no: t("{} Tabs", open_().count), yes: "Private"], private_ ? "yes" : "no", { x in private_ = x == "yes" }).width(260); gap() }.padding(16, 10)
+        if l.empty { column { gap(); nothing("eye-slash", "No private tabs", "What you open in a private tab is not added to the history."); gap() }.fill() } else { scroll { grid(columns: 2, gap: 16) { for x in l { let p = files.path("app:tabs/" + x.id + ".jpg"); column(gap: 8, align: .center) {
+            stack { if x.url == "" { appIcon(size: 54) } else if files.exists(p) { photo(p + "?" + shots).fill() } else { sign(x, 54) }; stack { symbol("x.bold", 13).color(#ffffff) }.size(28, 28).round(14).background(#00000090).at(1, 0).padding(7).press(0.85).onTap { shut(x) } }.size(w, w * 1.35).round(18).clip().background(.card).border(x.id == web.front ? .accent : .line, x.id == web.front ? 3 : 1)
+            row(gap: 6) { gap(); if x.icon != "" { photo(x.icon).size(16, 16).round(4).clip() }; text(x.url == "" ? "New Tab" : x.title == "" ? host(x.url) : x.title, 13).weight(500).lines(1); gap() }.width(w) }.press(0.96).id(x.id).enter(.zoom).exit(.zoom).onTap { pick_(x) } } }.padding(16, 8) }.fill() }
+        row { iconButton("plus.bold", tip: "New Tab") { blank(private_); hide() }.scale(1.5).color(.accent).padding(10, 0); gap(); if l.count > 1 { text(sure ? "Close all?" : "Close All", 16).color(.red).press(0.92).onTap { if sure { for x in l { try files.delete(files.path("app:tabs/" + x.id + ".jpg")); tell([do: "close", id: x.id]) }; sure = false; if web.tabs.empty { blank(); hide() } } else { sure = true } }; gap() }; text("Done", 17).weight(600).color(.accent).press(0.92).onTap { if now_() == none { blank() }; hide() }.padding(10, 0) }.height(56).padding(12, 0)
+    }.fill().background(.window).enter(.fade) }
+
+component head(name) { row { text(name, 28).weight(700); gap(); text("Done", 17).weight(600).color(.accent).press(0.92).onTap { hide() } }.padding(20, 10) }
+component library() { column(gap: 0, align: .fill) { head("Library"); segment([marks: "Favourites", past: "History", loads: "Downloads"], $page).fillWidth().padding(16, 4)
+    if page == "marks" { if marks.empty { column { gap(); nothing("star", "No favourites yet", "Open a page and choose “Add to Favourites”."); gap() }.fill() } else { scroll { column(gap: 2, align: .fill) { for x in marks { row { line_(x, { go(x.url) }).fillWidth(); iconButton("trash", tip: "Remove") { marks.remove(x) } }.padding(right: 12).id(x.url).exit(.fade) } }.padding(8, 8) }.fill() } }
+    else if page == "past" { if past.empty { column { gap(); nothing("clock-counter-clockwise", "No history yet", ""); gap() }.fill() } else { var day = ""; column(align: .fill) { scroll { column(gap: 2, align: .fill) { for x in past.slice(0, 300) { let d = when(x.at, as: "EEEE d MMMM"); if d != day { day = d; small(d.cap()).padding(14, 0).padding(top: 14, bottom: 4) }; line_(x, { go(x.url) }) } }.padding(8, 4) }.fill(); row { gap(); text(sure ? "Delete the whole history?" : "Delete History", 16).color(.red).press(0.94).onTap { if sure { past = []; sure = false } else { sure = true } }; gap() }.height(50) }.fill() } }
+    else { if web.loads.empty { column { gap(); nothing("download-simple", "No downloads yet", "What you download is in the Downloads folder."); gap() }.fill() } else { scroll { column(gap: 2, align: .fill) { for x in web.loads { row(gap: 13) { symbol(x.state == "wrong" ? "warning-circle.fill" : "file.fill", 28).color(x.state == "wrong" ? .red : .accent); column(gap: 4, align: .fill) { text(x.name, 16).lines(1); if x.state == "goes" { progress(x.part) } else { text(x.state == "wrong" ? t("It could not be downloaded") : x.size > 0 ? megas(x.size) : "", 13).color(.text2) } }.fillWidth() }.padding(14, 9).round(14).press(0.98).id(x.id).onTap { if x.state == "done" { files.open(x.path) } } } }.padding(8, 8) }.fill() } }
+}.fill().background(.window).enter(.up).exit(.fade) }
+
+func endFind() { tell([do: "find", text: ""]); words = ""; hide() }
+component finder(t_) { row(gap: 10) { row(gap: 8) { symbol("magnifying-glass", 17).color(.text2); field($words, hint: "Find on this page", bare: true, size: 16.5, onChange: { x in tell([do: "find", text: words]) }, onEnter: { tell([do: "find", text: words, next: true]) }).focus().fillWidth(); if words != "" { text(str(t_?.at ?? 0) + "/" + str(t_?.found ?? 0), 13).digits().color(.text2) } }.padding(14, 0).height(44).round(14).background(.field).fillWidth(); iconButton("caret-up.bold", tip: "Previous") { tell([do: "find", text: words, next: false]) }; iconButton("caret-down.bold", tip: "Next") { tell([do: "find", text: words, next: true]) }; text("Done", 16.5).weight(600).color(.accent).press(0.92).onTap { endFind() } }.height(60).padding(14, 0).background(.window) }
+
+/// A sheet at the lower edge.
+component low(inside, close = none) { stack { stack { gap() }.fill().background(#00000080).onTap { if close != none { close() } else { hide() } }.enter(.fade); column(gap: 0, align: .fill) { gap(); column(gap: 12, align: .fill) { inside() }.padding(18, 20).padding(bottom: 6).round(28).background(.window).border().enter(.up) }.fill() }.fill() }
+component act_(s, name, act, red = false) { row(gap: 14) { text(name, 16.5).color(red ? .red : .text).fillWidth(); symbol(s, 21).color(red ? .red : .text2) }.height(50).padding(16, 0).press(0.98).onTap(act) }
+component about(x) { low({
+    row(gap: 13) { sign(x, 42); column(gap: 1) { text(x.title == "" ? host(x.url) : x.title, 16.5).weight(600).lines(1); text(host(x.url), 13).color(.text2).lines(1) }.fillWidth() }
+    if x.kept > 0 { row(gap: 10) { symbol("shield-check.fill", 20).color(.green); text(x.kept == 1 ? t("1 tracker blocked on this page") : t("{} trackers blocked on this page", x.kept), 14).color(.text2) } }
+    column(gap: 0, align: .fill) { act_(marked(x.url) ? "star.fill" : "star", marked(x.url) ? "Remove from Favourites" : "Add to Favourites", { mark(x); hide() }); divider(); act_("magnifying-glass", "Find on Page…", { words = ""; still = ""; over = "find"; room() }); divider(); act_(x.wide ? "device-mobile" : "monitor", x.wide ? "Mobile Site" : "Desktop Site", { tell([do: "wide", on: not x.wide]); hide() })
+        divider(); row(gap: 4) { text("Text size", 16.5).lines(1).fillWidth(); iconButton("minus.bold", tip: "Smaller") { size = max(50, size - 10); tell([do: "zoom", to: size]) }; text(str(size) + "%", 15).digits().center().width(52); iconButton("plus.bold", tip: "Larger") { size = min(300, size + 10); tell([do: "zoom", to: size]) } }.height(50).padding(16, 0) }.round(16).background(.field)
+    column(gap: 0, align: .fill) { act_("copy", "Copy Address", { clip.set(x.url); hide() }); divider(); act_("eye-slash", "New Private Tab", { hide(); blank(true) }); divider(); act_("gear", "Settings", { over = "settings" }) }.round(16).background(.field)
+}) }
+component settings_() { column(gap: 0, align: .fill) { head("Settings"); scroll { column(gap: 20, align: .fill) {
+    column(gap: 8, align: .fill) { small("Search with").padding(6, 0); column(gap: 0, align: .fill) { for i, x in ENGINES { if i > 0 { divider() }; row { text(x[0], 16.5).fillWidth(); if engine == x[1] { symbol("check.bold", 19).color(.accent) } }.height(50).padding(16, 0).press(0.98).onTap { engine = x[1] } } }.round(16).background(.card) }
+    column(gap: 8, align: .fill) { small("Privacy").padding(6, 0); column(gap: 0, align: .fill) { act_("trash", sure ? "Delete everything?" : "Delete Website Data", { if sure { sure = false; tell([do: "clear"]); past = []; looked = "yes" } else { sure = true } }, true) }.round(16).background(.card); small(looked == "yes" ? "History, cookies and stored data were deleted." : "Deletes the history, cookies and what websites have stored. You will be signed out of websites.").padding(6, 0) }
+    small("Planet blocks known trackers and cookies of other sites on every page.").padding(6, 0)
+}.padding(18, 8) }.fill() }.fill().background(.window).enter(.up).exit(.fade) }
+
+component asking(a) {
+    if a.kind == "link" { low({
+        text(a.text == "" ? host(a.had) : a.text, 14).color(.text2).lines(2)
+        column(gap: 0, align: .fill) { if a.text != "" { act_("plus-square", "Open in New Tab", { answer(a, false); tell([do: "new", id: uuid(), url: a.text, behind: true, quiet: now_()?.quiet ?? false]); hide() }); divider(); act_("eye-slash", "Open in Private Tab", { answer(a, false); hide(); add(a.text, true) }); divider(); act_("copy", "Copy Link", { clip.set(a.text); answer(a, false) }); divider(); act_("export", "Share…", { board.ask("share", [a.text]); answer(a, false) }) }
+            if a.had != "" { if a.text != "" { divider() }; act_("download-simple", "Save Picture", { tell([do: "fetch", url: a.had]); answer(a, false) }) } }.round(16).background(.field)
+    }, { answer(a, false) }) } else { let may = a.kind in ["place", "camera", "microphone", "both"]; stack { stack { gap() }.fill().background(#00000080).enter(.fade)
+        column(gap: 16, align: .fill) { text(a.kind == "place" ? t("“{}” wants to know where you are", a.host) : a.kind == "camera" ? t("“{}” wants to use the camera", a.host) : a.kind == "microphone" ? t("“{}” wants to use the microphone", a.host) : a.kind == "both" ? t("“{}” wants to use the camera and the microphone", a.host) : a.kind == "away" ? t("Open “{}”?", a.text) : a.kind == "leave" ? t("Leave this page?") : a.host, 17).weight(600).center()
+            if a.kind == "leave" { text("What you have entered may not be saved.", 14.5).center().color(.text2) } else if a.kind == "away" { text(t("“{}” wants to open another app.", a.host), 14.5).center().color(.text2) } else if not may and a.text != "" { text(a.text, 15).center().color(.text2).lines(12) }
+            if a.kind == "prompt" { field($words, hint: a.had, size: 16, onEnter: { answer(a, true, words == "" ? a.had : words) }).focus() }
+            row(gap: 10) { if a.kind != "alert" { button(may ? "Don't Allow" : a.kind == "leave" ? "Stay" : "Cancel", style: .soft) { answer(a, false) }.fillWidth() }; button(may ? "Allow" : a.kind == "leave" ? "Leave" : a.kind == "away" ? "Open" : "OK", style: .main) { answer(a, true, words == "" ? a.had : words) }.fillWidth() }
+        }.width(min(win.width - 56, 360)).padding(22).round(26).background(.window).border().shadow(40, 12).enter(.zoom).exit(.fade) }.fill() } }

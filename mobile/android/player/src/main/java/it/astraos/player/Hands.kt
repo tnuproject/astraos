@@ -58,7 +58,11 @@ object Hands {
         "days.keep" -> { Days.keep(app, w as JSONArray); true }
         "place" -> Place.now(app)
         "me" -> Me.look(app)
+        "web" -> Web.ask(w as JSONObject)
+        "web.shot" -> Web.shot(w as String)
         "calls" -> Calls.all(app)
+        // (the app for calls asks the same on a computer, of the phone that is near: crates/near)
+        "near" -> { val j = w as JSONObject; when (j.optString("do")) { "look" -> Talk.look(app); "calls" -> JSONObject().put("list", Calls.all(app)); "say" -> { val d = j.getJSONObject("with"); main.post { runCatching { Talk.say(app, d.getString("do"), d.optJSONObject("with") ?: JSONObject()) }.onFailure { Log.w("Lyra", "call: $it") } }; true }; else -> throw Exception("This is only on astraOS for computers") } }
         "pdf" -> Paper.about(w as String)
         "pdf.page" -> { val j = w as JSONObject; Paper.page(j.getString("path"), j.getInt("at"), j.getString("to"), j.optInt("wide", 1400)) }
         "zip" -> { val j = w as JSONObject; Paper.pack(j.getJSONArray("of").let { l -> List(l.length()) { File(l.getString(it)) } }, File(j.getString("to"))); true }
@@ -70,7 +74,10 @@ object Hands {
     /** What a song or a film says of itself. */
     private fun about(p: String): JSONObject {
         val r = MediaMetadataRetriever(); try {
-            r.setDataSource(p); fun s(k: Int) = r.extractMetadata(k) ?: ""; fun n(k: Int) = s(k).toIntOrNull() ?: 0; val turned = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0; val (w, h) = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) to n(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            r.setDataSource(p); 
+            fun s(k: Int): String { return r.extractMetadata(k) ?: "" }
+            fun n(k: Int): Int { return s(k).toIntOrNull() ?: 0 }
+            val turned = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0; val (w, h) = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) to n(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
             return JSONObject().put("len", (s(MediaMetadataRetriever.METADATA_KEY_DURATION).toLongOrNull() ?: 0) / 1000.0).put("w", if (turned) h else w).put("h", if (turned) w else h).put("title", s(MediaMetadataRetriever.METADATA_KEY_TITLE)).put("artist", s(MediaMetadataRetriever.METADATA_KEY_ARTIST).ifEmpty { s(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST) }).put("album", s(MediaMetadataRetriever.METADATA_KEY_ALBUM)).put("no", s(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER).substringBefore('/').trim().toIntOrNull() ?: 0)
                 .put("year", s(MediaMetadataRetriever.METADATA_KEY_YEAR).ifEmpty { s(MediaMetadataRetriever.METADATA_KEY_DATE) }.take(4)).put("picture", s(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes" || r.embeddedPicture != null)
         } finally { r.release() }

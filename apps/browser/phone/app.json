@@ -1,0 +1,41 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "names": {
+    "es": "Navegador",
+    "fr": "Navigateur",
+    "pt": "Navegador",
+    "ru": "Браузер",
+    "uk": "Браузер",
+    "ja": "ブラウザ",
+    "ko": "브라우저",
+    "zh": "浏览器"
+  },
+  "version": "27.3",
+  "author": "astraOS",
+  "about": "Fast, private web browsing.",
+  "icon": "browser",
+  "category": "internet",
+  "words": [
+    "web",
+    "internet",
+    "firefox",
+    "planet",
+    "navigare",
+    "sito"
+  ],
+  "opens": [
+    "html",
+    "htm",
+    "xhtml",
+    "url"
+  ],
+  "allow": [
+    "network",
+    "files",
+    "camera",
+    "microphone",
+    "place"
+  ],
+  "device": "phone"
+}

@@ -24,7 +24,7 @@ fn walk(b: &[u8], change: &[(&str, &str)], code: u32, gone: &[&str]) -> Option<R
         if kind == 0x102 {
             let name = w.get(u32_(&c, head + 4)?)?.clone(); let (from, each, n) = (head + u16_(&c, head + 8)?, u16_(&c, head + 10)?, u16_(&c, head + 12)?); let attr = |c: &[u8], k: &str| (0..n).map(|i| from + i * each).find(|p| u32_(c, p + 4).and_then(|i| w.get(i)).is_some_and(|s| s == k));
             if name == "manifest" { if let Some(p) = attr(&c, "versionCode") { c[p + 15] = 0x10; c[p + 16..p + 20].copy_from_slice(&code.to_le_bytes()); c[p + 8..p + 12].copy_from_slice(&[255; 4]); coded = true; } }
-            if name == "uses-permission" || name == "activity-alias" { if let Some(p) = attr(&c, "name") { if u32_(&c, p + 16).and_then(|i| w.get(i)).is_some_and(|s| gone.contains(&s.as_str())) { skip = 1; continue; } } }
+            if name == "uses-permission" || name == "activity-alias" || name == "service" { if let Some(p) = attr(&c, "name") { if u32_(&c, p + 16).and_then(|i| w.get(i)).is_some_and(|s| gone.contains(&s.as_str())) { skip = 1; continue; } } }
         } rest.extend(c);
     }
     if !coded { return Some(Err("the player has no version".into())); }

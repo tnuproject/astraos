@@ -1,0 +1,191 @@
+package it.astraos.player
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.content.MutableContextWrapper
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Environment
+import android.os.Message
+import android.util.Log
+import android.view.PixelCopy
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The pages of a browser. What is around them (addresses, tabs, questions) is written in Lyra, which asks "web" for everything
+ * and is told by "news" that something has changed; the page itself lies over it, as high as there is room between its bars.
+ */
+@SuppressLint("SetJavaScriptEnabled", "StaticFieldLeak")
+object Web {
+    private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var found = 0; var at = 0; var bad = false; var kept = 0 }
+    /** Something the page wants to know: answered once. */
+    private class Ask(val id: Int, val tab: String, val kind: String, val host: String, val text: String, val had: String, val answer: (Boolean, String) -> Unit)
+    private val tabs = LinkedHashMap<String, Tab>(); private var front = ""; private val asks = ArrayList<Ask>(); private var count = 0
+    private var here: Activity? = null; private var ground: FrameLayout? = null; private var over: View? = null; private var gone: WebChromeClient.CustomViewCallback? = null
+    private var on = false; private var top = 0; private var bottom = 0; private var edge = IntArray(4); private var pick: ValueCallback<Array<Uri>>? = null; private var may: (() -> Unit)? = null
+
+    fun seen(a: Activity, g: FrameLayout) { here = a; ground = g; tabs.values.forEach { it.ctx?.baseContext = a; (it.v?.parent as? ViewGroup)?.removeView(it.v) }; lay() }
+    fun left(a: Activity) { if (here != a) return; tabs.values.forEach { t -> (t.v?.parent as? ViewGroup)?.removeView(t.v); t.ctx?.baseContext = Hands.app }; here = null; ground = null }
+    /** What of the screen is covered: the clock, the keyboard. */
+    fun edges(e: IntArray) { edge = e; if (ground != null) lay() }
+    private var said = false
+    private fun news() { if (said) return; said = true; Hands.main.postDelayed({ said = false; Run.does { Engine.tell("news", "web") } }, 40) }
+    private fun lay() {
+        val g = ground ?: return; val k = g.resources.displayMetrics.density; for ((id, t) in tabs) { val v = t.v ?: continue; val show = on && id == front && over == null && t.url.isNotEmpty() && t.wrong.isEmpty()
+            if (id == front && v.parent == null) g.addView(v); if (v.parent != null) { v.layoutParams = FrameLayout.LayoutParams(-1, -1).apply { topMargin = edge[1] + (top * k).toInt(); bottomMargin = edge[3] + (bottom * k).toInt(); leftMargin = edge[0]; rightMargin = edge[2] }; v.visibility = if (show) View.VISIBLE else View.INVISIBLE; if (show) v.onResume() else if (id != front) { g.removeView(v); v.onPause() } } }
+    }
+
+    /** From any thread but the main one. */
+    fun ask(w: JSONObject): Any? { val f = FutureTask { does(w) }; Hands.main.post(f); return f.get(8, TimeUnit.SECONDS) }
+    private fun does(w: JSONObject): Any? {
+        val t = tabs[w.optString("id", front)]; when (w.optString("do")) {
+            "look" -> {}
+            "new" -> { val n = Tab(w.getString("id"), w.optBoolean("quiet")); tabs[n.id] = n; if (!w.optBoolean("behind")) front = n.id; if (w.optBoolean("later")) { n.url = w.optString("url"); n.title = w.optString("title"); if (front == n.id && n.url.isNotEmpty()) go(n, n.url) else lay() } else if (w.optString("url").isNotEmpty()) go(n, w.getString("url")) else lay() }
+            "go" -> t?.let { go(it, w.getString("url")) }
+            "back" -> t?.let { if (it.wrong.isNotEmpty() && it.v?.canGoBack() != true) it.wrong = "" else it.v?.goBack() }; "forward" -> t?.v?.goForward()
+            "reload" -> t?.let { x -> if (x.v == null || x.wrong.isNotEmpty()) go(x, x.url) else x.v?.reload() }; "stop" -> t?.v?.stopLoading()
+            "front" -> { front = w.getString("id"); tabs[front]?.let { if (it.v == null && it.url.isNotEmpty()) go(it, it.url) }; lay() }
+            "close" -> { t?.let(::end); tabs.remove(t?.id); if (front == t?.id) front = tabs.keys.lastOrNull() ?: ""; lay() }
+            "room" -> { top = w.optInt("top", top); bottom = w.optInt("bottom", bottom); if (w.has("on")) on = w.getBoolean("on"); lay(); if (on && w.optBoolean("focus")) tabs[front]?.v?.requestFocus() }
+            "find" -> t?.v?.let { v -> val s = w.optString("text"); if (s.isEmpty()) { v.clearMatches(); t.found = 0 } else if (w.has("next")) v.findNext(w.getBoolean("next")) else v.findAllAsync(s) }
+            "wide" -> t?.let { it.wide = w.optBoolean("on"); it.v?.let { v -> way(v, it); v.reload() } }
+            "zoom" -> t?.v?.settings?.textZoom = w.optInt("to", 100)
+            "full" -> { gone?.onCustomViewHidden(); shut() }
+            "answer" -> { val a = asks.find { it.id == w.getInt("ask") }; if (a != null) { asks.remove(a); a.answer(w.optBoolean("yes"), w.optString("text")) } }
+            "clear" -> { val c = CookieManager.getInstance(); if (w.optBoolean("cookies", true)) { c.removeAllCookies(null); c.flush(); WebStorage.getInstance().deleteAllData(); GeolocationPermissions.getInstance().clearAll() }; tabs.values.forEach { it.v?.clearCache(true); it.v?.clearFormData() } }
+            "fetch" -> fetch(w.getString("url"), "", w.optString("name"), t)
+        }; news(); return look()
+    }
+    private fun look(): JSONObject {
+        val l = JSONArray(); for (t in tabs.values) l.put(JSONObject().put("id", t.id).put("url", t.url).put("title", t.title).put("busy", t.busy / 100.0).put("back", t.v?.canGoBack() == true).put("forward", t.v?.canGoForward() == true).put("quiet", t.quiet).put("wide", t.wide).put("icon", t.icon).put("wrong", t.wrong).put("safe", t.url.startsWith("https:") && !t.bad).put("found", t.found).put("at", t.at).put("kept", t.kept))
+        val q = JSONArray(); for (a in asks) q.put(JSONObject().put("id", a.id).put("tab", a.tab).put("kind", a.kind).put("host", a.host).put("text", a.text).put("had", a.had)); return JSONObject().put("tabs", l).put("front", front).put("asks", q).put("apart", apart()).put("engine", engine().substringBefore('.')).put("full", over != null).put("loads", loads())
+    }
+    private fun end(t: Tab) { t.v?.let { (it.parent as? ViewGroup)?.removeView(it); it.stopLoading(); it.destroy() }; t.v = null; asks.removeAll { it.tab == t.id }; if (t.quiet && tabs.values.none { it.quiet && it != t }) Hands.main.postDelayed({ forget() }, 400) }
+    /** Private tabs live in a place of their own, and with the last of them it is thrown away. */
+    private fun apart() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+    private fun forget() { if (apart() && tabs.values.none { it.quiet && it.v != null }) runCatching { ProfileStore.getInstance().deleteProfile("quiet") }.onFailure { runCatching { val p = ProfileStore.getInstance().getProfile("quiet") ?: return; p.cookieManager.removeAllCookies(null); p.webStorage.deleteAllData() } } }
+
+    private fun go(t: Tab, url: String) { t.url = url; t.wrong = ""; t.bad = false; t.busy = 5; val v = t.v ?: make(t).also { t.v = it }; v.loadUrl(url); lay() }
+    private fun ask(t: Tab, kind: String, host: String, text: String, had: String = "", answer: (Boolean, String) -> Unit) { asks.add(Ask(++count, t.id, kind, host, text, had, answer)); news() }
+    private fun host(u: String?) = Uri.parse(u ?: "").host?.removePrefix("www.") ?: ""
+    private fun way(v: WebView, t: Tab) { v.settings.userAgentString = if (t.wide) "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${engine()} Safari/537.36 Planet/$VERSION" else "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${engine()} Mobile Safari/537.36 Planet/$VERSION" }
+    private const val VERSION = "27"
+    private fun engine() = (WebView.getCurrentWebViewPackage()?.versionName ?: "140").substringBefore('.') + ".0.0.0"
+
+    private fun make(t: Tab): WebView {
+        val c = MutableContextWrapper(here ?: Hands.app); t.ctx = c; val v = WebView(c); val s = v.settings; s.javaScriptEnabled = true; s.domStorageEnabled = true; s.useWideViewPort = true; s.loadWithOverviewMode = true; s.builtInZoomControls = true; s.displayZoomControls = false; s.setSupportMultipleWindows(true); s.javaScriptCanOpenWindowsAutomatically = false
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; s.allowFileAccess = false; s.allowContentAccess = false; s.mediaPlaybackRequiresUserGesture = true; s.setGeolocationEnabled(true); s.safeBrowsingEnabled = false; way(v, t); if (t.quiet) { s.cacheMode = WebSettings.LOAD_NO_CACHE }
+        val own = if (t.quiet && apart()) { WebViewCompat.setProfile(v, "quiet"); WebViewCompat.getProfile(v).cookieManager } else CookieManager.getInstance(); own.setAcceptThirdPartyCookies(v, false); v.isNestedScrollingEnabled = true; v.setBackgroundColor(if (Run.dark(c)) 0xff1c1c1e.toInt() else -1)
+        v.setFindListener { at, n, over -> if (over) { t.found = n; t.at = if (n > 0) at + 1 else 0; news() } }
+        v.setDownloadListener { u, agent, how, kind, _ -> fetch(u, agent, URLUtil.guessFileName(u, how, kind), t) }
+        v.setOnLongClickListener { val h = v.hitTestResult; val m = Hands.main; when (h.type) {
+            WebView.HitTestResult.SRC_ANCHOR_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE, WebView.HitTestResult.IMAGE_TYPE -> { val r = Message.obtain(android.os.Handler(m.looper) { x -> val a = x.data.getString("url") ?: ""; val p = x.data.getString("src") ?: ""; if (a.isNotEmpty() || p.isNotEmpty()) ask(t, "link", host(a.ifEmpty { p }), a, p) { _, _ -> }; true }); v.requestFocusNodeHref(r); true }
+            else -> false } }
+        v.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val u = r.url; if (u.scheme == "http" || u.scheme == "https" || u.scheme == "about" || u.scheme == "blob" || u.scheme == "data" || u.scheme == "javascript") return false; if (r.isForMainFrame && r.hasGesture()) away(t, "$u"); return true }
+            override fun onPageStarted(v: WebView, u: String, i: Bitmap?) { t.url = u; t.wrong = ""; t.bad = false; t.icon = ""; t.busy = 10; t.kept = 0; t.found = 0; lay(); news() }
+            override fun onPageFinished(v: WebView, u: String) { t.busy = 0; t.url = v.url ?: u; t.title = v.title ?: ""; if (!t.quiet) CookieManager.getInstance().flush(); news() }
+            override fun doUpdateVisitedHistory(v: WebView, u: String, again: Boolean) { t.url = u; news() }
+            override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (!r.isForMainFrame) return; t.url = "${r.url}"; t.busy = 0; t.wrong = when (e.errorCode) { ERROR_HOST_LOOKUP -> "name"; ERROR_CONNECT, ERROR_IO -> "connect"; ERROR_TIMEOUT -> "time"; ERROR_FAILED_SSL_HANDSHAKE -> "safe"; else -> "other" }; lay(); news() }
+            override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) { h.cancel(); if (e.url == t.url || host(e.url) == host(t.url)) { t.wrong = "safe"; t.bad = true; t.busy = 0; lay(); news() } }
+            override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { Log.w("Lyra", "a page has ended (${d.didCrash()})"); (v.parent as? ViewGroup)?.removeView(v); v.destroy(); t.v = null; t.busy = 0; t.wrong = "gone"; news(); return true }
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? { if (r.isForMainFrame) return null; val h = r.url.host ?: return null; if (!spies(h) || h.endsWith(".${host(t.url)}")) return null; t.kept++; return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) }
+        }
+        v.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(v: WebView, n: Int) { t.busy = if (n >= 100) 0 else maxOf(n, 10); news() }
+            override fun onReceivedTitle(v: WebView, s: String?) { t.title = s ?: ""; news() }
+            override fun onReceivedIcon(v: WebView, i: Bitmap?) { if (i == null || i.width < 16) return; val f = File(Hands.app.filesDir, "icons/${host(t.url).ifEmpty { return }}.png"); val b = i.copy(Bitmap.Config.ARGB_8888, false) ?: return; Hands.slow.execute { runCatching { f.parentFile?.mkdirs(); f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; Hands.main.post { t.icon = f.path; news() } } } }
+            override fun onCreateWindow(v: WebView, small: Boolean, touched: Boolean, m: Message): Boolean { if (!touched) return false; val n = Tab("w${System.nanoTime()}", t.quiet); n.v = make(n); tabs[n.id] = n; front = n.id; (m.obj as WebView.WebViewTransport).webView = n.v; m.sendToTarget(); n.url = "about:blank"; lay(); news(); return true }
+            override fun onCloseWindow(v: WebView) { does(JSONObject().put("do", "close").put("id", t.id)) }
+            override fun onShowCustomView(v: View, c: CustomViewCallback) { if (over != null) { c.onCustomViewHidden(); return }; over = v; gone = c; ground?.addView(v, FrameLayout.LayoutParams(-1, -1)); v.setBackgroundColor(0xff000000.toInt()); here?.window?.insetsController?.hide(android.view.WindowInsets.Type.systemBars()); lay(); news() }
+            override fun onHideCustomView() = shut()
+            override fun onJsAlert(v: WebView, u: String, s: String, r: JsResult): Boolean { ask(t, "alert", host(u), s) { _, _ -> r.confirm() }; return true }
+            override fun onJsConfirm(v: WebView, u: String, s: String, r: JsResult): Boolean { ask(t, "confirm", host(u), s) { y, _ -> if (y) r.confirm() else r.cancel() }; return true }
+            override fun onJsBeforeUnload(v: WebView, u: String, s: String, r: JsResult): Boolean { ask(t, "leave", host(u), s) { y, _ -> if (y) r.confirm() else r.cancel() }; return true }
+            override fun onJsPrompt(v: WebView, u: String, s: String, had: String?, r: JsPromptResult): Boolean { ask(t, "prompt", host(u), s, had ?: "") { y, x -> if (y) r.confirm(x) else r.cancel() }; return true }
+            override fun onGeolocationPermissionsShowPrompt(o: String, c: GeolocationPermissions.Callback) { ask(t, "place", host(o), "") { y, _ -> if (!y) c.invoke(o, false, false) else allowed(listOf(Manifest.permission.ACCESS_COARSE_LOCATION)) { g -> c.invoke(o, g, false) } } }
+            override fun onPermissionRequest(r: PermissionRequest) {
+                val l = r.resources.toList(); val cam = PermissionRequest.RESOURCE_VIDEO_CAPTURE in l; val mic = PermissionRequest.RESOURCE_AUDIO_CAPTURE in l; if (!cam && !mic) { if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID in l) r.grant(arrayOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) else r.deny(); return }
+                ask(t, if (cam && mic) "both" else if (cam) "camera" else "microphone", r.origin.host ?: "", "") { y, _ -> if (!y) r.deny() else allowed(listOfNotNull(if (cam) Manifest.permission.CAMERA else null, if (mic) Manifest.permission.RECORD_AUDIO else null)) { g -> if (g) r.grant(l.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray()) else r.deny() } }
+            }
+            override fun onShowFileChooser(v: WebView, c: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean { pick?.onReceiveValue(null); pick = c; val a = here ?: return false; return runCatching { a.startActivityForResult(p.createIntent().putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.mode == FileChooserParams.MODE_OPEN_MULTIPLE), PICK) }.onFailure { pick = null }.isSuccess }
+        }; return v
+    }
+    const val PICK = 41; const val MAY = 42
+    fun picked(r: Int, d: Intent?) { val c = pick ?: return; pick = null; val l = d?.clipData?.let { x -> List(x.itemCount) { x.getItemAt(it).uri } } ?: listOfNotNull(d?.data); c.onReceiveValue(if (r == Activity.RESULT_OK && l.isNotEmpty()) l.toTypedArray() else null) }
+    /** The app itself has to be allowed first what a page wants. */
+    private fun allowed(l: List<String>, then: (Boolean) -> Unit) { val a = here ?: return then(false); val all = { l.all { a.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } }; if (all()) return then(true); may = { then(all()) }; a.requestPermissions(l.toTypedArray(), MAY) }
+    fun may() { may?.invoke(); may = null }
+    private fun shut() { val v = over ?: return; ground?.removeView(v); over = null; gone = null; here?.window?.insetsController?.show(android.view.WindowInsets.Type.systemBars()); lay(); news() }
+    /** While a film fills the screen, going back leaves it. */
+    fun back(): Boolean { if (over == null) return false; gone?.onCustomViewHidden(); shut(); return true }
+
+    /** An address for another app (mail, a call, the Market): only when the person has touched something, and never one that names a part of an app. */
+    private fun away(t: Tab, u: String) {
+        val i = runCatching { if (u.startsWith("intent:")) Intent.parseUri(u, Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, Uri.parse(u)) }.getOrNull() ?: return; i.addCategory(Intent.CATEGORY_BROWSABLE); i.component = null; i.selector = null; i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); i.flags = i.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION).inv()
+        val name = Hands.app.packageManager.resolveActivity(i, 0)?.loadLabel(Hands.app.packageManager)?.toString(); if (name == null) { i.getStringExtra("browser_fallback_url")?.let { if (it.startsWith("https:")) go(t, it) }; return }
+        ask(t, "away", host(t.url), name) { y, _ -> if (y) runCatching { here?.startActivity(i) } }
+    }
+
+    // ---- what is fetched
+    private val names = HashMap<Long, String>()
+    private fun fetch(u: String, agent: String, name: String, t: Tab?) {
+        if (u.startsWith("data:")) { Hands.slow.execute { runCatching { val k = u.substringAfter("data:").substringBefore(','); val b = u.substringAfter(','); val f = free(name.ifEmpty { "file" }); f.writeBytes(if (k.endsWith(";base64")) android.util.Base64.decode(b, 0) else Uri.decode(b).toByteArray()); Hands.main.post { ask(t ?: return@post, "came", "", f.name, f.path) { _, _ -> } } }.onFailure { Log.w("Lyra", "fetch: $it") } }; return }
+        if (!u.startsWith("http")) return; val n = name.ifEmpty { URLUtil.guessFileName(u, null, null) }; val f = free(n); val r = DownloadManager.Request(Uri.parse(u)).setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN).setTitle(f.name).setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, f.name); (if (t?.quiet == true && t.v != null && apart()) WebViewCompat.getProfile(t.v!!).cookieManager else CookieManager.getInstance()).getCookie(u)?.let { r.addRequestHeader("Cookie", it) }; r.addRequestHeader("User-Agent", agent.ifEmpty { t?.v?.settings?.userAgentString ?: "Planet" }); t?.url?.let { if (it.startsWith("http")) r.addRequestHeader("Referer", it) }
+        runCatching { names[Hands.app.getSystemService(DownloadManager::class.java).enqueue(r)] = f.name; tick() }.onFailure { Log.w("Lyra", "fetch: $it") }
+    }
+    private fun free(n: String): File { val d = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS); d.mkdirs(); var f = File(d, n); var i = 2; while (f.exists()) f = File(d, "${n.substringBeforeLast('.')} ${i++}${if ('.' in n) "." + n.substringAfterLast('.') else ""}"); return f }
+    private var ticks = false
+    private fun tick() { if (ticks) return; ticks = true; Hands.main.postDelayed({ ticks = false; news(); if (names.isNotEmpty() && (0 until loads().length()).any { loads().getJSONObject(it).getString("state") == "goes" }) tick() }, 600) }
+    private fun loads(): JSONArray {
+        val o = JSONArray(); if (names.isEmpty()) return o; Hands.app.getSystemService(DownloadManager::class.java).query(DownloadManager.Query().setFilterById(*names.keys.toLongArray()))?.use { q -> while (q.moveToNext()) { val id = q.getLong(q.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)); val s = q.getInt(q.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)); val had = q.getLong(q.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)); val of = q.getLong(q.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            o.put(JSONObject().put("id", "$id").put("name", names[id]).put("state", when (s) { DownloadManager.STATUS_SUCCESSFUL -> "done"; DownloadManager.STATUS_FAILED -> "wrong"; else -> "goes" }).put("part", if (of > 0) had.toDouble() / of else 0.0).put("size", of).put("path", File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), names[id] ?: "").path)) } }; return o
+    }
+    /** The page as it is seen now, for the overview of the tabs. */
+    fun shot(to: String): Boolean {
+        val l = CountDownLatch(1); var ok = false; Hands.main.post { val v = tabs[front]?.v; val a = here; if (v == null || a == null || v.visibility != View.VISIBLE || v.width < 2) { l.countDown(); return@post }; val at = IntArray(2); v.getLocationInWindow(at); val k = 420f / v.width; val b = Bitmap.createBitmap(420, maxOf(2, (v.height * k).toInt()), Bitmap.Config.ARGB_8888)
+            runCatching { PixelCopy.request(a.window, Rect(at[0], at[1], at[0] + v.width, at[1] + v.height), b, { r -> if (r == PixelCopy.SUCCESS) Hands.slow.execute { runCatching { File(to).parentFile?.mkdirs(); val t = File("$to.part"); t.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 80, it) }; ok = t.renameTo(File(to)) }; l.countDown() } else l.countDown() }, Hands.main) }.onFailure { l.countDown() } }
+        l.await(2, TimeUnit.SECONDS); return ok
+    }
+
+    /** Whoever counts people over many sites is not asked anything. Their own pages open as all others. */
+    private fun spies(h: String): Boolean { var x = h; while (true) { if (x in SPIES) return true; val i = x.indexOf('.'); if (i < 0) return false; x = x.substring(i + 1) } }
+    private val SPIES = ("doubleclick.net googlesyndication.com googleadservices.com google-analytics.com googletagmanager.com googletagservices.com adservice.google.com app-measurement.com connect.facebook.net facebook.net amazon-adsystem.com adnxs.com adsrvr.org criteo.com criteo.net taboola.com outbrain.com pubmatic.com rubiconproject.com openx.net casalemedia.com indexww.com smartadserver.com adform.net teads.tv sharethrough.com 33across.com yieldmo.com triplelift.com 3lift.com bidswitch.net contextweb.com sovrn.com lijit.com gumgum.com media.net mgid.com revcontent.com zemanta.com quantserve.com quantcount.com scorecardresearch.com comscore.com chartbeat.com chartbeat.net parsely.com hotjar.com hotjar.io mouseflow.com fullstory.com crazyegg.com clarity.ms bat.bing.com mixpanel.com amplitude.com segment.io segment.com heapanalytics.com kissmetrics.com optimizely.com branch.io adjust.com appsflyer.com kochava.com " +
+        "demdex.net omtrdc.net everesttech.net bluekai.com krxd.net exelator.com agkn.com rlcdn.com tapad.com crwdcntrl.net eyeota.net mathtag.com turn.com simpli.fi adroll.com perfectaudience.com ads-twitter.com analytics.twitter.com static.ads-twitter.com ads.linkedin.com px.ads.linkedin.com snap.licdn.com analytics.tiktok.com ct.pinterest.com tr.snapchat.com sc-static.net mc.yandex.ru an.yandex.ru top-fwz1.mail.ru moatads.com doubleverify.com adsafeprotected.com integralads.com flashtalking.com serving-sys.com innovid.com spotxchange.com spotx.tv springserve.com freewheel.tv fwmrm.net adcolony.com applovin.com unityads.unity3d.com inmobi.com vungle.com popads.net popcash.net propellerads.com exoclick.com juicyads.com trafficjunky.net id5-sync.com liadm.com permutive.com newrelic.com nr-data.net").split(' ').toHashSet()
+}

@@ -30,7 +30,7 @@ def sources():
     def put(s, w):
         s = s.strip()
         if s not in SAME and letters(s) and not machine(s): o.setdefault(s, w)
-    for a in sorted(glob.glob(ROOT + "/apps/*")):
+    for a in sorted(glob.glob(ROOT + "/apps/*") + glob.glob(ROOT + "/apps/*/phone")):
         for s in lyra(a): put(s, os.path.basename(a))
         if os.path.exists(a + "/app.json"): o.setdefault(json.load(open(a + "/app.json")).get("about", ""), os.path.basename(a))
     for p in sorted(glob.glob(ROOT + "/sysboard/src/**/*.rs", recursive=True) + glob.glob(ROOT + "/crates/*/src/**/*.rs", recursive=True) + glob.glob(ROOT + "/astrad/src/*.rs")):
@@ -61,7 +61,7 @@ def write(l, d): os.makedirs(ROOT + "/assets/lang", exist_ok=True); open(f"{ROOT
 def main():
     a = sys.argv[1:]
     if a and a[0] == "loose":
-        for p in sorted(glob.glob(ROOT + "/apps/*")):
+        for p in sorted(glob.glob(ROOT + "/apps/*") + glob.glob(ROOT + "/apps/*/phone")):
             l = lyra(p, "--all"); k = l.index("----"); on = set(l[:k]); v = [s for s in l[k + 1:] if s not in on and re.match(r"[A-Z][a-z]", s)]
             if v: print(f"## {os.path.basename(p)}: " + " | ".join(v))
         return

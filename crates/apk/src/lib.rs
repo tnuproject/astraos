@@ -16,10 +16,10 @@ pub struct App { pub id: String, pub name: String, pub version: String, /// "net
 /// What the player calls itself where an app is to have its own name (`mobile/android/player`).
 const ID: &str = "it.astraos.player.id"; const LABEL: &str = "LYRA-LABEL"; const VERSION: &str = "LYRA-VERSION";
 const RIGHTS: &[(&str, &str)] = &[("network", "android.permission.INTERNET"), ("camera", "android.permission.CAMERA"), ("microphone", "android.permission.RECORD_AUDIO"), ("files", "android.permission.MANAGE_EXTERNAL_STORAGE"), ("people", "android.permission.READ_CONTACTS"), ("people", "android.permission.WRITE_CONTACTS"),
-    ("days", "android.permission.READ_CALENDAR"), ("days", "android.permission.WRITE_CALENDAR"), ("calls", "android.permission.READ_CALL_LOG"), ("calls", "android.permission.WRITE_CALL_LOG"), ("calls", "android.permission.CALL_PHONE"), ("place", "android.permission.ACCESS_COARSE_LOCATION")];
+    ("days", "android.permission.READ_CALENDAR"), ("days", "android.permission.WRITE_CALENDAR"), ("calls", "android.permission.READ_CALL_LOG"), ("calls", "android.permission.WRITE_CALL_LOG"), ("calls", "android.permission.CALL_PHONE"), ("calls", "android.permission.READ_PHONE_STATE"), ("place", "android.permission.ACCESS_COARSE_LOCATION")];
 /// The doors of the player for files and addresses of others, and which endings (the "opens" of an app) each stands for.
 const DOORS: &[(&str, &[&str])] = &[("it.astraos.player.Sound", &["mp3", "flac", "ogg", "wav"]), ("it.astraos.player.Films", &["mp4", "mkv", "webm"]), ("it.astraos.player.Pictures", &["png", "jpg"]), ("it.astraos.player.Papers", &["pdf"]), ("it.astraos.player.Words", &["txt", "md"]), ("it.astraos.player.Dates", &["ics"]),
-    ("it.astraos.player.Cards", &["vcf"]), ("it.astraos.player.Letters", &["mailto", "eml"]), ("it.astraos.player.Web", &["html", "url"])];
+    ("it.astraos.player.Cards", &["vcf"]), ("it.astraos.player.Letters", &["mailto", "eml"]), ("it.astraos.player.Web", &["html", "url"]), ("it.astraos.player.Numbers", &["tel"]), ("it.astraos.player.Talk", &["tel"])];
 
 /// 1.4.2 → 1004002
 pub fn code(v: &str) -> u32 { let mut p = v.split(['.', '-']).map(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse::<u32>().unwrap_or(0).min(999)); let mut n = || p.next().unwrap_or(0); (n() * 1_000_000 + n() * 1000 + n()).max(1) }

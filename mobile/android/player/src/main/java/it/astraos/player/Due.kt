@@ -44,5 +44,5 @@ object Due {
     private fun tone(c: Context): Uri { val f = File(c.filesDir, "alarm.wav"); if (!f.exists()) Engine.bell("alarm", f.path); return Door.of(c, f.path).also { u -> for (p in listOf("com.android.systemui", "android")) runCatching { c.grantUriPermission(p, u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } } }
 }
 class Bell : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) { val (k, id) = (i.action ?: "").let { it.substringBefore(':') to it.substringAfter(':', "") }; when (k) { "due" -> Due.say(c, id); "stop" -> Due.hush(c, id); "later" -> Due.later(c, id); else -> Due.plan(c) } }
+    override fun onReceive(c: Context, i: Intent) { val (k, id) = (i.action ?: "").let { it.substringBefore(':') to it.substringAfter(':', "") }; when (k) { "due" -> Due.say(c, id); "stop" -> Due.hush(c, id); "later" -> Due.later(c, id); "talk" -> Talk.say(c, id, JSONObject()); else -> Due.plan(c) } }
 }

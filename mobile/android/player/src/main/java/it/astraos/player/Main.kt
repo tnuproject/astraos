@@ -77,27 +77,30 @@ object Run : Choreographer.FrameCallback {
 class Main : Activity() {
     private lateinit var pane: Pane; private var writes = false
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); Run.begin(this); Run.seen = this; pane = Pane(this); setContentView(pane); window.setDecorFitsSystemWindows(false); window.statusBarColor = 0; window.navigationBarColor = 0; if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; bars()
+        super.onCreate(b); Run.begin(this); Run.seen = this; pane = Pane(this); val g = android.widget.FrameLayout(this); g.addView(pane); setContentView(g); Web.seen(this, g); window.setDecorFitsSystemWindows(false); window.statusBarColor = 0; window.navigationBarColor = 0; if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; bars()
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         ask(); take(intent)
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); take(i) }
     /** Files, or a word (an alarm that rings), that the app was opened with. */
-    private fun take(i: Intent?) { if (i == null) return; i.action?.let { if (it.startsWith("due:")) Due.hush(this, it.substringAfter(':')) }; if (i.action?.startsWith("due:") == true) { setShowWhenLocked(true); setTurnScreenOn(true) }; val l = Door.taken(this, i); if (l.isNotEmpty()) Run.does { Engine.tell("files", l.joinToString("\n")) } }
+    private fun take(i: Intent?) { if (i == null) return; i.action?.let { if (it.startsWith("due:")) Due.hush(this, it.substringAfter(':')) }; if (i.action?.startsWith("due:") == true || i.action == "talk") { setShowWhenLocked(true); setTurnScreenOn(true) }; val l = Door.taken(this, i); if (l.isNotEmpty()) Run.does { Engine.tell("files", l.joinToString("\n")) } }
     /** What the app may use has been said when it was made; the person is asked once, when it is opened first. */
     private fun ask() { val l = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.filter { it in ASKED && checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ?: return; val p = getPreferences(0); if (l.isNotEmpty() && !p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); requestPermissions(l.toTypedArray(), 1) } else room() }
-    override fun onRequestPermissionsResult(n: Int, p: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(n, p, r); room() }
+    override fun onRequestPermissionsResult(n: Int, p: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(n, p, r); if (n == Web.MAY) Web.may() else room() }
+    @Deprecated("the new way needs a library") override fun onActivityResult(n: Int, r: Int, d: Intent?) { super.onActivityResult(n, r, d); if (n == Web.PICK) Web.picked(r, d) }
     /** All files are a question of their own in Android, on a page of the settings: asked once too. What was begun without them begins again with them. */
     private fun room() { if (Run.small && packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(Manifest.permission.MANAGE_EXTERNAL_STORAGE) == true) { val p = getPreferences(0); if (!p.getBoolean("room", false)) { p.edit().putBoolean("room", true).apply(); runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) } } } }
     override fun onResume() { super.onResume(); if (Run.small && Environment.isExternalStorageManager()) { startActivity(Intent.makeRestartActivityTask(componentName)); Process.killProcess(Process.myPid()) } }
     private fun bars() { val on = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; window.insetsController?.setSystemBarsAppearance(if (Run.ground == "dark" || Run.ground != "light" && Run.dark(this)) 0 else on, on) }
-    private fun back() = Run.board.post { if (!Engine.back()) runOnUiThread { moveTaskToBack(true) } else Run.does {} }
+    private fun back() = if (Web.back()) true else Run.board.post { if (!Engine.back()) runOnUiThread { moveTaskToBack(true) } else Run.does {} }
     @Deprecated("before Android 13") override fun onBackPressed() { back() }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val d = Run.dark(this); bars(); Run.does { Engine.tell("dark", if (d) "yes" else "no") } }
     override fun onStart() { super.onStart(); Run.does { Engine.tell("aside", "no") } }
+    /** (a call that has ended while the phone was locked leaves nothing of the app over the lock) */
+    fun over() { setShowWhenLocked(false); setTurnScreenOn(false); if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) moveTaskToBack(true) }
     override fun onStop() { super.onStop(); Run.does { Engine.tell("aside", "yes") } }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (!has) return; val s = getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() ?: ""; Run.does { Engine.tell("clip", s) }; if (writes) keys(true) }
-    override fun onDestroy() { super.onDestroy(); if (Run.seen == this) Run.seen = null }
+    override fun onDestroy() { super.onDestroy(); Web.left(this); if (Run.seen == this) Run.seen = null }
 
     private fun keys(on: Boolean) { val k = getSystemService(InputMethodManager::class.java); if (on) { pane.requestFocus(); pane.post { k.showSoftInput(pane, 0) } } else k.hideSoftInputFromWindow(pane.windowToken, 0) }
     /** Whether words are written now; and that the app has come to its end, with what was wrong. */
@@ -105,7 +108,7 @@ class Main : Activity() {
         if (words != writes) { writes = words; keys(words) }
         if (end != null) { val go = { finishAndRemoveTask(); Process.killProcess(Process.myPid()) }; if (end.isEmpty()) go() else AlertDialog.Builder(this).setTitle(applicationInfo.loadLabel(packageManager)).setMessage(end).setPositiveButton(android.R.string.ok) { _, _ -> go() }.setOnCancelListener { go() }.show() }
     }
-    private val ASKED = setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE, Manifest.permission.POST_NOTIFICATIONS)
+    private val ASKED = setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS)
     /** What the app wants of Android. */
     fun act(what: String, with: String) { when (what) {
         "open" -> Hands.open(with)
@@ -120,7 +123,7 @@ class Pane(private val m: Main) : SurfaceView(m), SurfaceHolder.Callback {
     private var edge = IntArray(4)
     init {
         holder.setFormat(android.graphics.PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = true; isFocusableInTouchMode = true
-        setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); edge = intArrayOf(s.left, s.top, s.right, s.bottom); size(); i }
+        setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); edge = intArrayOf(s.left, s.top, s.right, s.bottom); Web.edges(edge); size(); i }
     }
     private fun size() { val (w, h) = width to height; if (w == 0) return; val e = edge; val k = resources.displayMetrics.density; Run.does { Engine.size(w, h, k, e[0], e[1], e[2], e[3]) } }
     override fun surfaceCreated(h: SurfaceHolder) { Run.does { Engine.surface(h.surface) } }

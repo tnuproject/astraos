@@ -12,17 +12,18 @@ state num_ = ""             // on the keypad
 state only = false          // only those missed
 state minute = now()
 state asked = 0             // when a call was asked for
+state pad = false; state toned = ""     // the keypad during a call
 
 on start { bring(); look(); recent() }
 on active { bring(); look(); recent() }
 on reopen { open("main") }
-on news(what) { if what == "phone" or what == "calls" { let had = near.call != none; look(); if had and near.call == none { spawn { sleep(1.5); recent() } } } else { bring() } }
-on open(l) { for f in l { let s = str(f); if s.starts("tel:") { num_ = tidy(s.slice(4).unurl()); page = "keys"; look(); if phone() != none and near.call == none { let who = person(num_); if confirm(t("Call {}?", who == none ? num_ : full(who)), t("With {}.", phone().name), yes: "Call") { call(num_) } } } } }
+on news(what) { if what == "phone" or what == "calls" { let had = near.call != none; look(); if near.call == none { pad = false; toned = "" }; if had and near.call == none { spawn { sleep(1.5); recent() } } } else { bring() } }
+on open(l) { for f in l { let s = str(f); if s.starts("tel:") { num_ = tidy(s.slice(4).unurl()); page = "keys"; look(); if phone() != none and near.call == none { let who = person(num_); if not app.phone and confirm(t("Call {}?", who == none ? num_ : full(who)), t("With {}.", phone().name), yes: "Call") { call(num_) } } } } }
 every 1 { if near.call != none { minute = now() } else if phone() == none { look(); if phone() != none { recent() } } }
 
 func look() { near = try board.ask("near", [do: "look"]) ?? near }
 func say(do_, with = [:]) { try { board.ask("near", [do: "say", with: [do: do_, with: with]]) } catch e { alert("Something went wrong", str(e).t()) } }
-func bring() { try { people = files.read("~/.local/share/astra/contacts.json").json().filter({ (it.phones ?? []).count > 0 }) } catch e { people = [] } }
+func bring() { if app.phone { let l = try board.ask("people") ?? none; if l != none { people = l.filter({ (it.phones ?? []).count > 0 }); return } }; try { people = files.read("~/.local/share/astra/contacts.json").json().filter({ (it.phones ?? []).count > 0 }) } catch e { people = [] } }
 func recent() { if phone() == none { return }; try { list = board.ask("near", [do: "calls"]).list; why = "" } catch e { if list == none { why = str(e) } } }
 func phone() { return (near.phones ?? []).first }
 func full(c) { let n = ((c.first ?? "") + " " + (c.last ?? "")).trim(); return n != "" ? n : (c.company ?? "") != "" ? c.company : c.phones[0].v }
@@ -41,34 +42,55 @@ component face(c, n, w) { if c != none and (c.face ?? "") != "" { photo(c.face).
 component round_(symbol_, tip_, on, k, act, w = 62) { column(gap: 6, align: .center) { stack { symbol(symbol_, w * 0.42).color(on ? #1a1a1a : #ffffff) }.size(w, w).round(w / 2).background(on ? #ffffff : k).light().press(0.88).onTap { act() }; text(tip_, 11.5).color(#ffffff.fade(0.8)) } }
 
 window main "Phone", width: 400, height: 640, minWidth: 360, minHeight: 540 { let c = near.call; let p = phone()
-    if c != none { let who = person(c.number ?? ""); let rings = c.state == "ring" and c.out != true
+    if c != none and app.phone { talking(c) }
+    else if c != none { let who = person(c.number ?? ""); let rings = c.state == "ring" and c.out != true
         column(gap: 10, align: .center) { gap(54); text(rings ? t("Incoming call") : c.state == "ring" ? t("Calling…") : (c.since ?? 0) > 0 ? clockText(max(0, minute - c.since / 1000)) : t("On the phone now"), 14).digits().color(#ffffff.fade(0.75)); text(name_(c), 28).weight(600).color(#ffffff).lines(2).center(); if name_(c) != c.number { text(c.number ?? "", 13.5).color(#ffffff.fade(0.7)) }; gap(18); stack { face(who, name_(c), 132).shadow(34, 12) }.enter(.zoom); gap()
             if rings { row(gap: 70) { round_("phone-x.fill", "Decline", false, #ff3b30, { say("decline") }); round_("phone.fill", "Answer", false, #30c85a, { say("answer") }) } }
             else { row(gap: 70) { round_(near.mute == true ? "microphone-slash.fill" : "microphone.fill", near.mute == true ? "Unmute" : "Mute", near.mute == true, #ffffff.fade(0.22), { say("mute", [on: near.mute != true]); look() }); round_("phone-x.fill", "Hang Up", false, #ff3b30, { say("hangup") }) } }
             text(t("Audio plays on {} or its headset.", p == none ? t("the phone") : p.name), 11.5).color(#ffffff.fade(0.6)).center().padding(24, 8); gap(6) }.fill().background(gradient(#4b3a78, #16121f)).enter(.fade) }
     else { column(gap: 0, align: .fill) {
-        row { gap(76); gap(); if p != none { row(gap: 6) { stack { }.size(7, 7).round(4).background(#30c85a); small(p.name).lines(1) }.padding(right: 14) } }.height(52)
+        if app.phone { if page != "keys" { row { text(page == "people" ? "Contacts" : "Recents", 28).weight(700).lines(1); gap() }.height(46).padding(18, 0).fillWidth() }; if page == "keys" { keypad() } else if page == "people" { persons() } else { recents() }; tabs() } else { row { gap(76); gap(); if p != none { row(gap: 6) { stack { }.size(7, 7).round(4).background(#30c85a); small(p.name).lines(1) }.padding(right: 14) } }.height(52)
         row { segment([recent: "Recents", people: "Contacts", keys: "Keypad"], $page).fillWidth() }.padding(14, 0).padding(bottom: 8)
-        if page == "keys" { keypad() } else if page == "people" { persons() } else { recents() }
+        if page == "keys" { keypad() } else if page == "people" { persons() } else { recents() } }
     }.fill() }
 }
+/// The three pages of a phone, at hand below.
+component tabs() { row(gap: 0) { for x in [["recent", "clock.fill", "Recents"], ["people", "user-circle.fill", "Contacts"], ["keys", "dots-nine.bold", "Keypad"]] { let on = page == x[0]; column(gap: 4, align: .center) { symbol(x[1], 25).color(on ? .accent : .text3); text(x[2], 11).weight(600).lines(1).color(on ? .accent : .text2) }.padding(0, 8).fillWidth().press(0.92).id(x[0]).onTap { page = x[0] } } }.padding(10, 2).fillWidth() }
+/// A call, as it fills the screen of the phone it is on.
+component talking(c) { let who = person(c.number ?? ""); let rings = c.state == "ring" and c.out != true; let k = min(1, win.height / 820); let glass_ = #ffffff.fade(0.2)
+    column(gap: 8, align: .center) { gap(46 * k); text(rings ? t("Incoming call") : near.held == true ? t("On hold") : c.state == "ring" ? t("Calling…") : (c.since ?? 0) > 0 ? clockText(max(0, minute - c.since / 1000)) : t("On the phone now"), 17).digits().color(#ffffff.fade(0.75)); text(name_(c), 34).weight(600).color(#ffffff).lines(2).center().padding(24, 0); if name_(c) != c.number { text(c.number ?? "", 16).color(#ffffff.fade(0.7)) }
+        if pad and not rings { gap(); text(toned == "" ? " " : toned, 30).weight(500).digits().lines(1).color(#ffffff); grid(columns: 3, gap: 16 * k) { for x in KEYS { column(gap: 0, align: .center) { gap(); text(x[0], 31).weight(500).color(#ffffff); if x[1] != "" { text(x[1], 10).weight(600).lines(1).color(#ffffff.fade(0.7)) }; gap() }.size(78 * k, 78 * k).round(39 * k).background(glass_).light().press(0.88).id(x[0]).onTap { toned += x[0]; say("tone", [key: x[0]]) } } }.width(266 * k + 8) }
+        else { gap(26 * k); stack { face(who, name_(c), 150 * k) }.enter(.zoom); gap()
+            if not rings { grid(columns: 3, gap: 22 * k) {
+                round_(near.mute == true ? "microphone-slash.fill" : "microphone.fill", "Mute", near.mute == true, glass_, { say("mute", [on: near.mute != true]) }, 74 * k)
+                round_("dots-nine.bold", "Keypad", false, glass_, { pad = true }, 74 * k)
+                round_("speaker-high.fill", "Speaker", near.loud == true, glass_, { say("loud", [on: near.loud != true]) }, 74 * k)
+                round_("pause.fill", "Hold", near.held == true, glass_, { say("hold", [on: near.held != true]) }, 74 * k)
+                if (near.others ?? 0) > 0 and near.joins == true { round_("arrows-merge.bold", "Merge", false, glass_, { say("join") }, 74 * k) } else if (near.others ?? 0) > 0 { round_("swap.bold", "Swap", false, glass_, { say("swap") }, 74 * k) } else { round_("plus.bold", "Add Call", false, glass_, { say("hold", [on: true]); board.launch("contacts") }, 74 * k) }
+                if near.ears == true { round_("bluetooth.bold", "Bluetooth", near.bluetooth == true, glass_, { say("bluetooth", [on: near.bluetooth != true]) }, 74 * k) } else { round_("user-circle.fill", "Contacts", false, glass_, { board.launch("contacts") }, 74 * k) }
+            }.width(290 * k) } }
+        gap()
+        if rings { row { gap(); round_("phone-x.fill", "Decline", false, #ff3b30, { say("decline") }, 78 * k); gap(); gap(); round_("phone.fill", "Answer", false, #30c85a, { say("answer") }, 78 * k); gap() }.fillWidth() }
+        else { row(gap: 0) { stack { }.width(110); round_("phone-x.fill", "Hang Up", false, #ff3b30, { say("hangup") }, 78 * k); column(align: .center) { if pad { text("Hide", 16).weight(600).color(#ffffff).press(0.92).onTap { pad = false } } }.width(110) } }
+    }.fill().padding(top: app.top, bottom: app.bottom + 30 * k).background(gradient(#4b3a78, #16121f)).bare(edges: true).enter(.fade) }
 component recents() { let l = groups()
     if phone() == none and list == none { column { gap(); nothing("device-mobile", near.id == none ? "Connect Your Phone" : "The phone is not available", near.id == none ? "Sign in to the same astraID on this computer and in MyAstra on your phone." : "Open MyAstra on the phone and check its connection.") { button("Open MyAstra", style: .main) { board.launch("phone") } }; gap() }.fill() }
     else if list == none { column { gap(); if why == "" { ring(none, 26) } else { nothing("phone-x", "The calls cannot be read", why.t()) { button("Try Again") { why = ""; recent() } } }; gap() }.fill() }
     else { column(gap: 0, align: .fill) { row(gap: 8) { chip("All", not only) { only = false }; chip("Missed", only) { only = true }; gap() }.padding(16, 2)
-        if l.empty { column { gap(); nothing("phone", only ? "No missed calls" : "No calls yet", ""); gap() }.fill() } else { scroll { column(gap: 0, align: .fill) { for g in l { let who = person(g.number); row(gap: 12) { face(who, "", 40); column(gap: 1) { text(name_(g) + (g.n > 1 ? " (" + str(g.n) + ")" : ""), 14).weight(600).lines(1).color(g.how == "missed" ? #ff453a : .text); row(gap: 4) { symbol(g.how == "out" ? "phone-outgoing" : g.how == "missed" ? "phone-x" : "phone-incoming", 12).color(.text2); small(t(how(g)) + (g.secs > 0 ? " · " + clockText(g.secs) : "")).lines(1) } }.fillWidth(); small(day(g.at)); if g.number != "" { iconButton("phone.fill", tip: "Call") { call(g.number) } } }.padding(10, 7).round(8).hover().id(g.id).onDouble { call(g.number) }.context { command("Call", symbol: "phone", disabled: g.number == "") { call(g.number) }; command("Copy Number", symbol: "copy", disabled: g.number == "") { clip.set(g.number) }; command("On the keypad", symbol: "dots-nine", disabled: g.number == "") { num_ = tidy(g.number); page = "keys" } } } }.padding(8, 4) }.fill() }
+        if l.empty { column { gap(); nothing("phone", only ? "No missed calls" : "No calls yet", ""); gap() }.fill() } else { scroll { column(gap: 0, align: .fill) { for g in l { let who = person(g.number); row(gap: 12) { face(who, "", app.phone ? 46 : 40); column(gap: app.phone ? 2 : 1) { text(name_(g) + (g.n > 1 ? " (" + str(g.n) + ")" : ""), app.phone ? 16.5 : 14).weight(600).lines(1).color(g.how == "missed" ? #ff453a : .text); row(gap: 4) { symbol(g.how == "out" ? "phone-outgoing" : g.how == "missed" ? "phone-x" : "phone-incoming", 12).color(.text2); small(t(how(g)) + (g.secs > 0 ? " · " + clockText(g.secs) : "")).lines(1) } }.fillWidth(); small(day(g.at)); if g.number != "" { iconButton("phone.fill", tip: "Call") { call(g.number) } } }.padding(10, 7).round(8).hover().id(g.id).onTap { if app.phone { call(g.number) } }.onDouble { if not app.phone { call(g.number) } }.context { command("Call", symbol: "phone", disabled: g.number == "") { call(g.number) }; command("Copy Number", symbol: "copy", disabled: g.number == "") { clip.set(g.number) }; command("On the keypad", symbol: "dots-nine", disabled: g.number == "") { num_ = tidy(g.number); page = "keys" } } } }.padding(8, 4) }.fill() }
     }.fill() }
 }
 component chip(name, on, act = none) { text(name, 12.5).weight(600).color(on ? .onAccent : .text2).padding(13, 5).round(13).background(on ? .accent : .field).press(0.94).onTap { act() } }
 component persons() { let q = find.trim(); let l = people.filter({ c in q.empty or full(c).like(q) or c.phones.some({ tidy(it.v).has(tidy(q)) and tidy(q) != "" }) }).sortBy({ full(it).lower() })
     column(gap: 0, align: .fill) { column(align: .fill) { search($find) }.padding(14, 2)
         if l.empty { column { gap(); nothing("address-book", people.empty ? "No contacts yet" : "No Results", people.empty ? "Contacts from your phone sync automatically with your astraID." : ""); gap() }.fill() }
-        else { scroll { column(gap: 0, align: .fill) { for c in l { row(gap: 12) { face(c, "", 36); column(gap: 0) { text(full(c), 14).weight(600).lines(1); small(c.phones[0].v).lines(1) }.fillWidth(); iconButton("phone.fill", tip: "Call") { call(tidy(c.phones[0].v)) } }.padding(10, 6).round(8).hover().id(c.id).onDouble { call(tidy(c.phones[0].v)) }.context { for n in c.phones { command(t("Call {}", n.v), symbol: "phone") { call(tidy(n.v)) } }; command("Copy Number", symbol: "copy") { clip.set(c.phones[0].v) } } } }.padding(8, 6) }.fill() } }.fill()
+        else { scroll { column(gap: 0, align: .fill) { for c in l { row(gap: 12) { face(c, "", app.phone ? 42 : 36); column(gap: app.phone ? 2 : 0) { text(full(c), app.phone ? 16.5 : 14).weight(600).lines(1); small(c.phones[0].v).lines(1) }.fillWidth(); iconButton("phone.fill", tip: "Call") { call(tidy(c.phones[0].v)) } }.padding(10, 6).round(8).hover().id(c.id).onTap { if app.phone { call(tidy(c.phones[0].v)) } }.onDouble { if not app.phone { call(tidy(c.phones[0].v)) } }.context { for n in c.phones { command(t("Call {}", n.v), symbol: "phone") { call(tidy(n.v)) } }; command("Copy Number", symbol: "copy") { clip.set(c.phones[0].v) } } } }.padding(8, 6) }.fill() } }.fill()
 }
+func big() { return app.phone ? 82 : 74 }
 component keypad() { let who = person(num_)
     column(gap: 6, align: .center) { gap(); stack { text(num_ == "" ? " " : num_, num_.count > 14 ? 24 : 32).weight(500).digits().lines(1) }.height(44); small(who == none ? " " : full(who)).lines(1); gap(4)
-        grid(columns: 3, gap: 14) { for k in KEYS { column(gap: 0, align: .center) { gap(); text(k[0], 27).weight(500); if k[1] != "" { text(k[1], 9.5).weight(600).lines(1).color(.text2) }; gap() }.size(74, 74).round(37).background(.field).light().press(0.88).id(k[0]).onTap { num_ += k[0] } } }.width(250)
-        gap(6); row(gap: 14) { gap(74); stack { symbol("phone.fill", 30).color(#ffffff) }.size(74, 74).round(37).background(#30c85a).light().press(0.88).opacity(num_ == "" ? 0.45 : 1).onTap { call(num_) }; stack { if num_ != "" { symbol("backspace.fill", 25).color(.text2) } }.size(74, 74).press(0.88).onTap { num_ = num_.slice(0, max(0, num_.count - 1)) } }; gap()
+        grid(columns: 3, gap: 14) { for k in KEYS { column(gap: 0, align: .center) { gap(); text(k[0], 27).weight(500); if k[1] != "" { text(k[1], 9.5).weight(600).lines(1).color(.text2) }; gap() }.size(big(), big()).round(big() / 2).background(.field).light().press(0.88).id(k[0]).onTap { num_ += k[0]; if app.phone { board.ask("sound", "key") } } } }.width(big() * 3 + 30)
+        gap(6); row(gap: 14) { gap(big()); stack { symbol("phone.fill", 30).color(#ffffff) }.size(big(), big()).round(big() / 2).background(#30c85a).light().press(0.88).opacity(num_ == "" ? 0.45 : 1).onTap { call(num_) }; stack { if num_ != "" { symbol("backspace.fill", 25).color(.text2) } }.size(big(), big()).press(0.88).onTap { num_ = num_.slice(0, max(0, num_.count - 1)) } }; gap()
     }.fill().focus().onKey("any") { k in if k in "0123456789+*#" { num_ += k } else if k == "backspace" { num_ = num_.slice(0, max(0, num_.count - 1)) } else if k == "enter" { call(num_) } else if k == "escape" { num_ = "" } }.onKey("cmd+v") { spawn { num_ = tidy(try clip.get() ?? "") } }
 }
-menu "View" { command("Recents", keys: "cmd+1") { page = "recent" }; command("Contacts", keys: "cmd+2") { page = "people" }; command("Keypad", keys: "cmd+3") { page = "keys" } }
+menu "View" { if not app.phone { command("Recents", keys: "cmd+1") { page = "recent" }; command("Contacts", keys: "cmd+2") { page = "people" }; command("Keypad", keys: "cmd+3") { page = "keys" } } }

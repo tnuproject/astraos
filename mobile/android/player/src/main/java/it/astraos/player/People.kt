@@ -90,7 +90,7 @@ object Days {
 object Place {
     /** Where the phone was last, only roughly: [north, east], or nothing. */
     @SuppressLint("MissingPermission")
-    fun now(c: Context): JSONArray? { may(c, Manifest.permission.ACCESS_COARSE_LOCATION); val m = c.getSystemService(LocationManager::class.java); val l: Location = m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return null; fun r(v: Double) = Math.round(v * 20) / 20.0; return JSONArray().put(r(l.latitude)).put(r(l.longitude)) }
+    fun now(c: Context): JSONArray? { may(c, Manifest.permission.ACCESS_COARSE_LOCATION); val m = c.getSystemService(LocationManager::class.java); val l: Location = m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return null; fun r(v: Double): Double { return Math.round(v * 20) / 20.0 }; return JSONArray().put(r(l.latitude)).put(r(l.longitude)) }
 }
 
 object Calls {
