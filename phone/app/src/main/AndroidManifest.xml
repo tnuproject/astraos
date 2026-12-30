@@ -29,6 +29,8 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
+    <!-- (MeChat, with the messages of the number: it is asked for the computer) -->
+    <queries><package android:name="it.astraos.mechat" /><package android:name="it.astraos.mechat.trial" /></queries>
     <application android:name=".App" android:label="MyAstra" android:icon="@mipmap/icon" android:theme="@style/Astra" android:allowBackup="false" android:dataExtractionRules="@xml/keep" android:supportsRtl="true" android:localeConfig="@xml/languages" tools:targetApi="35">
         <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>

@@ -51,8 +51,8 @@ jobs:
         with: { path: phone/mechat/src/main/jniLibs, key: "mechat-both-${{ hashFiles('phone/engine/**', 'phone/engine.sh', 'crates/link/**', 'crates/post/**', 'crates/hardware/**', 'crates/chess/**') }}" }
       - if: steps.chat.outputs.cache-hit != 'true'
         run: rustup target add aarch64-linux-android x86_64-linux-android && sh phone/engine.sh aarch64 && sh phone/engine.sh x86_64
-      - run: python3 phone/pick.py && python3 phone/mechat/words.py && python3 phone/mechat/pick.py && cd phone && gradle --no-daemon -q :app:assembleSystemRelease :mechat:assembleRelease
-      - run: mkdir out; cp $(find phone/app/build/outputs/apk/system/release -name '*.apk' | head -1) out/beside.apk; cp $(find phone/mechat/build/outputs/apk/release -name '*.apk' | head -1) out/mechat.apk
+      - run: python3 phone/pick.py && python3 phone/mechat/words.py && python3 phone/mechat/pick.py && cd phone && gradle --no-daemon -q :app:assembleSystemRelease :mechat:assembleFullRelease
+      - run: mkdir out; cp $(find phone/app/build/outputs/apk/system/release -name '*.apk' | head -1) out/beside.apk; cp $(find phone/mechat/build/outputs/apk/full/release -name '*.apk' | head -1) out/mechat.apk
       - run: for m in app look keys; do n=$(echo $m | tr / -); cp $(find mobile/android/$m/build/outputs/apk/release -name '*.apk' | head -1) out/$n.apk; done; ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, retention-days: 5 }

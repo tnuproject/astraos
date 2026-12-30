@@ -20,6 +20,7 @@ Let MeChat stay connected when the phone rests. Your messages go through no othe
 Look for this address = 이 주소 찾기
 Look for this code = 이 코드 찾기
 Looking for where you are… = 현재 위치를 찾는 중…
+MeChat is not the app for the messages of this phone = MeChat이 이 휴대폰의 메시지 앱이 아닙니다
 MeChat may not see where you are. You can allow it in the settings of the phone. = MeChat이 위치를 볼 수 없습니다. 휴대폰 설정에서 허용할 수 있습니다.
 MeChat may not use the microphone. You can allow it in the settings of the phone. = MeChat이 마이크를 사용할 수 없습니다. 휴대폰 설정에서 허용할 수 있습니다.
 MeChat may not write to the messages of this phone = MeChat이 이 전화기의 메시지에 쓸 수 없습니다

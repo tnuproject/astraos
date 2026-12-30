@@ -15,7 +15,7 @@ def main():
     apk, out = sys.argv[1:]; t = newest(HOME + "/Library/Android/sdk/build-tools/*"); env = {**os.environ, "JAVA_HOME": os.environ.get("JAVA_HOME") or newest(HOME + "/Library/Java/JavaVirtualMachines/jdk-17*") + "/Contents/Home"}
     b = subprocess.run([t + "/aapt2", "dump", "badging", apk], check=True, capture_output=True, text=True).stdout; chat = "name='it.astraos.mechat'" in b.split("\n")[0]
     if "application-debuggable" in b: sys.exit("this one is only for trying out")
-    v = open(ROOT + ("/phone/mechat" if chat else "/phone") + "/version.txt").read().strip(); os.makedirs(out, exist_ok=True); web = chat or "-web-" in os.path.basename(apk)
+    v = open(ROOT + ("/phone/mechat" if chat else "/phone") + "/version.txt").read().strip(); os.makedirs(out, exist_ok=True); web = "-web-" in os.path.basename(apk)
     if f"versionName='{v}'" not in b: sys.exit("this is not version " + v)
     if not web and "-full-" not in os.path.basename(apk): sys.exit("which of the two is it?")
     x = subprocess.run([t + "/aapt2", "dump", "xmltree", "--file", "AndroidManifest.xml", apk], check=True, capture_output=True, text=True).stdout; bad = sorted(set(re.findall(r"BIND_NOTIFICATION_LISTENER_SERVICE|BIND_ACCESSIBILITY_SERVICE|(?:READ|RECEIVE)_SMS", x)))
@@ -23,7 +23,7 @@ def main():
     if chat and b"MIT OR Apache-2.0" not in zipfile.ZipFile(apk).read("assets/licences.txt"): sys.exit("the licences of the engine are missing")
     if web and bad: sys.exit("Play Protect would block it: " + ", ".join(bad))
     if not web and len(bad) != 2: sys.exit("the full one is not full")
-    to = f"{out}/MeChat-{v}.apk" if chat else f"{out}/MyAstra-{'' if web else 'full-'}{v}.apk"; mid = to + ".aligned"
+    to = f"{out}/MeChat-{'' if web else 'full-'}{v}.apk" if chat else f"{out}/MyAstra-{'' if web else 'full-'}{v}.apk"; mid = to + ".aligned"
     subprocess.run([t + "/zipalign", "-f", "-P", "16", "4", apk, mid], check=True)
     subprocess.run([t + "/apksigner", "sign", "--ks", KEYS + "/astraos-android.jks", "--ks-key-alias", "myastra", "--ks-pass", "file:" + KEYS + "/astraos-android-pass.key", "--out", to, mid], check=True, env=env); os.remove(mid)
     r = subprocess.run([t + "/apksigner", "verify", "--verbose", "--print-certs", to], check=True, env=env, capture_output=True, text=True).stdout

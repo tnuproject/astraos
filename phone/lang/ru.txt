@@ -81,6 +81,7 @@ Photos = Фото
 Play or pause = Пуск или пауза
 Previous = Предыдущий
 Quieter = Тише
+Read and write the SMS of this phone in MeChat on the computer. = Читайте и пишите SMS этого телефона в MeChat на компьютере.
 Read, dismiss and answer them on the computer. = Читайте, убирайте их и отвечайте на них с компьютера.
 Remote control = Удалённое управление
 Remove = Убрать
@@ -109,6 +110,8 @@ Tap to click, with two fingers for the right button. Two fingers scroll. Tap and
 Tap to continue. = Нажмите, чтобы продолжить.
 Terms and licences = Условия и лицензии
 Text = Текст
+Text messages = SMS-сообщения
+Text messages are turned off in MyAstra on the phone. = SMS отключены в MyAstra на телефоне.
 The address or the password is not right = Неверный адрес или пароль
 The computer is locked. Unlock it first. = Компьютер заблокирован. Сначала разблокируйте его.
 The connection to the computer was lost. = Связь с компьютером потеряна.

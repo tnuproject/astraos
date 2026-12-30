@@ -81,6 +81,7 @@ Photos = 照片
 Play or pause = 播放或暂停
 Previous = 上一首
 Quieter = 调低音量
+Read and write the SMS of this phone in MeChat on the computer. = 在电脑的 MeChat 中读写这部手机的短信。
 Read, dismiss and answer them on the computer. = 在电脑上阅读、清除和回复。
 Remote control = 远程控制
 Remove = 移除
@@ -109,6 +110,8 @@ Tap to click, with two fingers for the right button. Two fingers scroll. Tap and
 Tap to continue. = 点按以继续。
 Terms and licences = 条款和许可
 Text = 文本
+Text messages = 短信
+Text messages are turned off in MyAstra on the phone. = 手机上的 MyAstra 已关闭短信功能。
 The address or the password is not right = 地址或密码不正确
 The computer is locked. Unlock it first. = 电脑已锁定。请先解锁。
 The connection to the computer was lost. = 与电脑的连接已断开。

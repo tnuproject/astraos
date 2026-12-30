@@ -81,6 +81,7 @@ Photos = 사진
 Play or pause = 재생 또는 일시 정지
 Previous = 이전
 Quieter = 소리 작게
+Read and write the SMS of this phone in MeChat on the computer. = 컴퓨터의 MeChat에서 이 휴대폰의 SMS를 읽고 쓸 수 있습니다.
 Read, dismiss and answer them on the computer. = 컴퓨터에서 읽고, 지우고, 답장하세요.
 Remote control = 원격 제어
 Remove = 제거
@@ -109,6 +110,8 @@ Tap to click, with two fingers for the right button. Two fingers scroll. Tap and
 Tap to continue. = 탭하여 계속하세요.
 Terms and licences = 약관 및 라이선스
 Text = 텍스트
+Text messages = SMS 메시지
+Text messages are turned off in MyAstra on the phone. = 휴대폰의 MyAstra에서 SMS가 꺼져 있습니다.
 The address or the password is not right = 주소 또는 암호가 올바르지 않습니다
 The computer is locked. Unlock it first. = 컴퓨터가 잠겨 있습니다. 먼저 잠금을 해제하세요.
 The connection to the computer was lost. = 컴퓨터와의 연결이 끊어졌습니다.

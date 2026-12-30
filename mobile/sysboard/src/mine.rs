@@ -29,12 +29,14 @@ pub fn myastra(s: &Sys, h: f32, a: &mut Acts) -> View {
     c = c.add(row().gap(15.0).fill_w().pad(16.0).round(26.0).bg(plate(d)).add(pile().size(54.0, 54.0).round(16.0).bg(Tone::Field).add(symbol("laptop.fill", 31.0).col(if there { Tone::Text } else { Tone::Text2 }))).add(column().gap(2.0).fill_w().add(text(one, 17.0).weight(600).lines(3).col(Tone::Text)).add(row().gap(6.0).fill_w().add_if(there && b.on, || pile().size(7.0, 7.0).round(3.5).bg(hex(0x32c75a))).add(text(two, 13.5).lead(1.3).col(Tone::Text2).fill_w()))));
     if s.who.is_empty() { let act = a.on(Msg::Go("page".into(), "astraid".into())); return page("MyAstra", Some(("Settings", back)), h, c.add(knob(d, "user-circle.fill", "Sign in with astraID", true, act))); }
     if there { let send = a.on(Msg::Go("page".into(), "petal".into())); c = c.add(column().gap(10.0).align(Side::Fill).fill_w().add(knob(d, "paper-plane-tilt.fill", "Send files", true, send)).add(knob(d, "cursor-click.fill", "Control the computer", false, go(a, "hand")))); }
-    let v = vec![
+    let mut v = vec![
         thing(b, "notes", "bell.fill", 0xff3b30, "Notifications", "Read, dismiss and answer them on the computer.", a), thing(b, "calls", "phone.fill", 0x32c75a, "Calls", "See who is calling, answer or decline from the computer.", a),
         thing(b, "contacts", "address-book.fill", 0xef9330, "Contacts", "The same contacts on phone and computer.", a), thing(b, "photos", "images-square.fill", PLUM, "Photos", "Your photos and videos appear in Photos on the computer. They are not stored on our servers.", a),
         thing(b, "screen", "screencast.fill", 0x3b82ec, "Phone screen", "View this screen in a window. The phone asks every time.", a), thing(b, "sound", "speaker-high.fill", 0xe0457b, "Sound of the phone", "Hear on the computer what this phone plays. The microphone is not used.", a),
         thing(b, "touch", "cursor-click.fill", 0x22a9a6, "Remote control", "Use the computer’s mouse and keyboard on this screen.", a),
     ];
+    // (only while MeChat is the app for them: it has them, and MyAstra asks there)
+    if b.may.iter().any(|x| x == "sms") { v.insert(3, thing(b, "sms", "chat-circle.fill", 0x2f97ff, "Text messages", "Read and write the SMS of this phone in MeChat on the computer.", a)); }
     page("MyAstra", Some(("Settings", back)), h, c.add(column().gap(8.0).align(Side::Fill).fill_w().add(head("On your computer")).add(group(d, v))))
 }
 

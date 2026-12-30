@@ -20,6 +20,7 @@ Let MeChat stay connected when the phone rests. Your messages go through no othe
 Look for this address = Cerca questo indirizzo
 Look for this code = Cerca questo codice
 Looking for where you are… = Cerco dove sei…
+MeChat is not the app for the messages of this phone = MeChat non è l’app per i messaggi di questo telefono
 MeChat may not see where you are. You can allow it in the settings of the phone. = MeChat non può vedere dove sei. Puoi permetterlo nelle impostazioni del telefono.
 MeChat may not use the microphone. You can allow it in the settings of the phone. = MeChat non può usare il microfono. Puoi permetterlo nelle impostazioni del telefono.
 MeChat may not write to the messages of this phone = MeChat non può scrivere tra i messaggi di questo telefono

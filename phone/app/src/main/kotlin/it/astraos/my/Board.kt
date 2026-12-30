@@ -65,8 +65,8 @@ object Board {
     fun push() { if (waits) return; waits = true; Hub.later(60) { waits = false; val v = state().toString(); one.execute { tell("beside", v) } } }
     private fun state(): JSONObject {
         val own = Hub.own; val pcs = own.filter { it.kind == "computer" }; val near = own + Hub.near.filter { n -> own.none { it.name == n.name && it.kind == n.kind } }; for (x in Hub.drops.keys) if (x !in order) order += x; while (order.size > 8 && Hub.drops[order[0]]?.go?.over != false) Hub.drops.remove(order.removeAt(0)); order.removeAll { it !in Hub.drops }
-        val may = ArrayList<String>(); val want = ArrayList<String>(); if (Ears.may()) may += "notes"; if (Calls.may()) may += "calls"; if (Contacts.may()) may += "contacts"; if (Photos.may()) may += "photos"; may += "screen"; if (may(Manifest.permission.RECORD_AUDIO)) may += "sound"; may += "touch"
-        for (k in listOf("notes", "calls", "contacts", "photos", "screen", "sound")) if (Hub.flag(k)) want += k; if (touches()) want += "touch"
+        val may = ArrayList<String>(); val want = ArrayList<String>(); if (Ears.may()) may += "notes"; if (Calls.may()) may += "calls"; if (Contacts.may()) may += "contacts"; if (Photos.may()) may += "photos"; if (Texts.can()) may += "sms"; may += "screen"; if (may(Manifest.permission.RECORD_AUDIO)) may += "sound"; may += "touch"
+        for (k in listOf("notes", "calls", "contacts", "photos", "sms", "screen", "sound")) if (Hub.flag(k)) want += k; if (touches()) want += "touch"
         return JSONObject().put("on", Hub.on).put("computer", pcs.joinToString(", ") { it.name }).put("name", name).put("may", JSONArray(may)).put("want", JSONArray(want)).put("held", if (held.isEmpty()) words.take(80) else if (held.size == 1) held[0].name else t("{} files", held.size) + ", " + bytes(held.sumOf { it.size }))
             .put("near", JSONArray(near.map { JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind).put("own", it.own) }))
             .put("drops", JSONArray(order.reversed().mapNotNull { Hub.drops[it] }.filter { it.mine || it.go != Go.RING }.map { s -> val text = s.things.isEmpty()

@@ -81,6 +81,7 @@ Photos = 写真
 Play or pause = 再生／一時停止
 Previous = 前へ
 Quieter = 音量を下げる
+Read and write the SMS of this phone in MeChat on the computer. = このスマートフォンのSMSをコンピューターのMeChatで読み書きできます。
 Read, dismiss and answer them on the computer. = コンピュータで読んだり、消したり、返信したりできます。
 Remote control = リモート操作
 Remove = 取り除く
@@ -109,6 +110,8 @@ Tap to click, with two fingers for the right button. Two fingers scroll. Tap and
 Tap to continue. = タップして続けます。
 Terms and licences = 利用規約とライセンス
 Text = テキスト
+Text messages = SMS
+Text messages are turned off in MyAstra on the phone. = スマートフォンのMyAstraでSMSがオフになっています。
 The address or the password is not right = メールアドレスまたはパスワードが違います
 The computer is locked. Unlock it first. = コンピュータがロックされています。先にロックを解除してください。
 The connection to the computer was lost. = コンピュータとの接続が切れました。

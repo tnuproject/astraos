@@ -66,6 +66,8 @@ object Phone {
         "ring" -> ring(true); "quiet" -> ring(false)
         "photos" -> if (!Photos.may()) no(from, v, t("Allow photos in MyAstra on the phone.")) else say(from, "photos", Photos.list(v.optLong("since"), v.optLong("after")).put("re", v.optInt("re")))
         "photo" -> if (!Photos.may()) no(from, v, t("Allow photos in MyAstra on the phone.")) else Photos.open(v.optLong("id"), v.optBoolean("small"))?.let { (s, n) -> give(from, v, "photo", n, JSONObject()) { o -> s.use { copy(it, o) } } } ?: no(from, v, t("This photo is no longer available."))
+        "sms" -> if (!Hub.flag("sms") || !Texts.can()) no(from, v, t("Text messages are turned off in MyAstra on the phone.")) else say(from, "sms", Texts.ask(v.optString("what"), v.optJSONObject("with") ?: JSONObject()).put("re", v.optInt("re")))
+        "smsfile" -> if (!Hub.flag("sms") || !Texts.can()) no(from, v, t("Text messages are turned off in MyAstra on the phone.")) else Texts.file(v.optString("id"), v.optInt("i"))?.let { (s, n) -> give(from, v, "smsfile", n, JSONObject()) { o -> s.use { copy(it, o) } } } ?: no(from, v, t("This photo is no longer available."))
         "screen" -> if (!Hub.flag("screen")) no(from, v, t("Screen sharing is turned off in MyAstra on the phone.")) else Screen.want(from, v)
         "sound" -> if (!Tape.can || !Hub.flag("sound")) no(from, v, t("Sound of the phone is turned off in MyAstra on the phone.")) else Screen.want(from, v)
         "hand" -> if (!v.has("re")) Hand.heard(from, v) else if (!Hand.open(from, v)) no(from, v, "")
@@ -77,7 +79,7 @@ object Phone {
 
     // ---- how the phone is
     private fun about(): JSONObject { val c = Hub.app; val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)); val n = c.getSystemService(ConnectivityManager::class.java).run { getNetworkCapabilities(activeNetwork) }; val a = c.getSystemService(AudioManager::class.java)
-        val can = JSONArray(); if (Ears.here != null && Hub.flag("notes")) can.put("notes"); if (Calls.may() && Hub.flag("calls")) can.put("calls"); if (Photos.may() && Hub.flag("photos")) can.put("photos"); if (Hub.flag("screen")) can.put("screen"); if (Tape.can && Hub.flag("sound")) can.put("sound"); can.put("hand"); if (Touch.here != null) can.put("touch"); if (Contacts.may() && Hub.flag("contacts")) can.put("contacts")
+        val can = JSONArray(); if (Ears.here != null && Hub.flag("notes")) can.put("notes"); if (Calls.may() && Hub.flag("calls")) can.put("calls"); if (Photos.may() && Hub.flag("photos")) can.put("photos"); if (Hub.flag("screen")) can.put("screen"); if (Tape.can && Hub.flag("sound")) can.put("sound"); can.put("hand"); if (Touch.here != null) can.put("touch"); if (Contacts.may() && Hub.flag("contacts")) can.put("contacts"); if (Hub.flag("sms") && Texts.can()) can.put("sms")
         return JSONObject().put("name", Hub.name()).put("model", Net.model()).put("battery", i?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100) } ?: 0).put("charging", i != null && i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
             .put("net", when { n == null -> "none"; n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"; n.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"; else -> "other" }).put("silent", a.ringerMode != AudioManager.RINGER_MODE_NORMAL).put("can", can).put("version", BuildConfig.VERSION_NAME) }
     /** To all computers, if something is different (or if it is wanted). */

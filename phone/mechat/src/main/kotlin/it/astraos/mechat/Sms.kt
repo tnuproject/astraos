@@ -36,11 +36,12 @@ object Sms {
     private val r get() = Hub.app.contentResolver
     /** MeChat is the app for the messages of this phone: only then Android gives them to it. */
     var on by mutableStateOf(false); private set
-    val can by lazy { Hub.app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) }
+    val can by lazy { BuildConfig.FULL && Hub.app.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) }
     private var watch: ContentObserver? = null
-    fun look() { val n = can && runCatching { Telephony.Sms.getDefaultSmsPackage(Hub.app) == Hub.app.packageName }.getOrDefault(false); val new = n != on
-        synchronized(this) { if (n && watch == null) { watch = object : ContentObserver(null) { override fun onChange(self: Boolean) = Hub.refresh() }.also { r.registerContentObserver(Uri.parse("content://mms-sms/"), true, it) } } else if (!n) { watch?.let { r.unregisterContentObserver(it) }; watch = null } }
-        if (new) Hub.ui { on = n; if (!n && Hub.talk?.let { its(it.id) } == true) Hub.shut(); Hub.refresh() } }
+    fun now() = can && runCatching { Telephony.Sms.getDefaultSmsPackage(Hub.app) == Hub.app.packageName }.getOrDefault(false)
+    fun look() { val n = now(); val new = n != on
+        synchronized(this) { if (n && watch == null) { watch = object : ContentObserver(null) { override fun onChange(self: Boolean) { Hub.refresh(); Door.knock() } }.also { r.registerContentObserver(Uri.parse("content://mms-sms/"), true, it) } } else if (!n) { watch?.let { r.unregisterContentObserver(it) }; watch = null } }
+        if (new) Door.knock(); if (new) Hub.ui { on = n; if (!n && Hub.talk?.let { its(it.id) } == true) Hub.shut(); Hub.refresh() } }
 
     // ---- asking Android
     private inline fun each(u: Uri, cols: Array<String>, where: String? = null, with: Array<String>? = null, sort: String? = null, f: (Cursor) -> Boolean) { r.query(u, cols, where, with, sort)?.use { c -> while (c.moveToNext()) if (!f(c)) break } }
@@ -56,7 +57,7 @@ object Sms {
         return obj("id" to HEAD + x.id, "group" to (x.to.size > 1), "state" to if (o.optBoolean("no")) "no" else "in", "made" to x.date / 1000, "own" to o, "unread" to (unread[x.id] ?: 0), "people" to x.to.map { obj("id" to TEL + it) }, "last" to if (x.count < 1) null else obj("id" to "last", "t" to if (x.said.isEmpty()) "pic" else "text", "text" to x.said, "who" to TEL + x.to.firstOrNull().orEmpty(), "time" to x.date / 1000, "seq" to x.date)) }
     private fun unread(): Map<Long, Int> { val n = HashMap<Long, Int>(); each(Telephony.Sms.CONTENT_URI, arrayOf("thread_id"), "read=0 AND type=1") { val t = it.getLong(0); n[t] = (n[t] ?: 0) + 1; true }; each(MMS, arrayOf("thread_id"), "read=0 AND msg_box=1") { val t = it.getLong(0); n[t] = (n[t] ?: 0) + 1; true }; return n }
     /** Everything for the list: the conversations, and who is in them. */
-    fun list(): Pair<List<JSONObject>, Map<String, Person>> { if (!on) return emptyList<JSONObject>() to emptyMap(); return runCatching { val o = own(); val n = unread(); val l = rows().filter { it.to.isNotEmpty() && (it.count > 0 || it.id in fresh) }; l.map { room(it, o, n) } to l.flatMap { it.to }.distinct().associate { TEL + it to who(it) } }.onFailure { Hub.warn("sms", it) }.getOrDefault(emptyList<JSONObject>() to emptyMap()) }
+    fun list(): Pair<List<JSONObject>, Map<String, Person>> { if (!now()) return emptyList<JSONObject>() to emptyMap(); return runCatching { val o = own(); val n = unread(); val l = rows().filter { it.to.isNotEmpty() && (it.count > 0 || it.id in fresh) }; l.map { room(it, o, n) } to l.flatMap { it.to }.distinct().associate { TEL + it to who(it) } }.onFailure { Hub.warn("sms", it) }.getOrDefault(emptyList<JSONObject>() to emptyMap()) }
     private fun thread(c: String) = c.removePrefix(HEAD).toLongOrNull() ?: throw Oops("This conversation is not here")
     private fun row(t: Long) = rows(t).firstOrNull() ?: throw Oops("This conversation is not here")
 
@@ -90,9 +91,9 @@ object Sms {
                 if (kind.startsWith("image/")) { val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, b); if (b.outWidth > 0) x.put("w", b.outWidth).put("h", b.outHeight) } else if (kind.startsWith("video/") && f.exists()) { val v = look(f, kind); x.put("secs", v.secs); if (v.still.isNotEmpty()) { x.put("thumb", v.still); val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(v.still, b); x.put("w", b.outWidth).put("h", b.outHeight) } }
                 files.add(x) }; true }
         return o.put("t", if (files.isEmpty()) "text" else if (files.all { it.s("kind").let { k -> k.startsWith("image/") || k.startsWith("video/") } }) "pic" else "file").put("text", text.joinToString("\n")).apply { if (files.isNotEmpty()) put("files", JSONArray(files)) } }
-    private fun one(id: String): JSONObject? { var o: JSONObject? = null; val n = id.drop(1).toLongOrNull() ?: return null; if (id[0] == 's') each(Telephony.Sms.CONTENT_URI, COLS, "_id=$n") { o = sms(it); false } else each(MMS, MCOLS, "_id=$n") { o = mms(it); false }; return o }
+    fun one(id: String): JSONObject? { var o: JSONObject? = null; val n = id.drop(1).toLongOrNull() ?: return null; if (id[0] == 's') each(Telephony.Sms.CONTENT_URI, COLS, "_id=$n") { o = sms(it); false } else each(MMS, MCOLS, "_id=$n") { o = mms(it); false }; return o }
     /** It is said to the page as the first engine would say it. */
-    private fun tell(id: String) { val m = one(id) ?: return; Hub.hear(obj("ev" to "chat", "do" to "word", "chat" to m.s("chat"), "msg" to m)) }
+    private fun tell(id: String) { Door.knock(id); val m = one(id) ?: return; Hub.hear(obj("ev" to "chat", "do" to "word", "chat" to m.s("chat"), "msg" to m)) }
 
     // ---- questions and answers
     fun takes(what: String, w: JSONObject) = its(w.s("chat")) || what == "chat.new" && w.strings("with").any { it.startsWith(TEL) }
@@ -110,7 +111,7 @@ object Sms {
     private fun at(id: String): Uri = ContentUris.withAppendedId(if (id.startsWith("s")) Telephony.Sms.CONTENT_URI else MMS, id.drop(1).toLong())
     @Synchronized private fun set(t: Long, w: JSONObject?) { val o = own(); if (w == null) o.remove("$t") else { val x = o.optJSONObject("$t") ?: JSONObject(); for (k in w.keys()) x.put(k, w.get(k)); o.put("$t", x) }; Hub.prefs.edit().putString("sms own", o.toString()).apply() }
     fun begin(l: List<String>): String { val t = Telephony.Threads.getOrCreateThreadId(Hub.app, l.map { n -> if (n.any { it.isLetter() }) n else PhoneNumberUtils.stripSeparators(n) }.toSet()); synchronized(fresh) { fresh.add(t) }; return HEAD + t }
-    fun search(q: String, only: Long = 0): JSONArray { val o = JSONArray(); if (!on || q.isBlank()) return o; each(Telephony.Sms.CONTENT_URI, COLS, "body LIKE ? ESCAPE '\\'" + if (only > 0) " AND thread_id=$only" else "", arrayOf("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"), "date DESC") { o.put(sms(it)); o.length() < 60 }; return o }
+    fun search(q: String, only: Long = 0): JSONArray { val o = JSONArray(); if (!now() || q.isBlank()) return o; each(Telephony.Sms.CONTENT_URI, COLS, "body LIKE ? ESCAPE '\\'" + if (only > 0) " AND thread_id=$only" else "", arrayOf("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"), "date DESC") { o.put(sms(it)); o.length() < 60 }; return o }
     /** So many messages before another one (or the last ones), the oldest first. */
     private fun open(t: Long, w: JSONObject): JSONObject { val most = w.optInt("most", 80); var till = Long.MAX_VALUE; var from = 0L; val when_ = { id: String -> one(id)?.let { if (id[0] == 's') it.optLong("time") * 1000 + 999 else it.optLong("time") * 1000 } ?: Long.MAX_VALUE }
         val b = w.s("before"); if (b.isNotEmpty()) till = when_(b); val near = w.s("to"); if (near.isNotEmpty()) { val d = when_(near); if (d < Long.MAX_VALUE) { var n = 0; from = d; each(Telephony.Sms.CONTENT_URI, arrayOf("date"), "thread_id=$t AND date<$d", null, "date DESC") { from = it.getLong(0); ++n < 20 } } }

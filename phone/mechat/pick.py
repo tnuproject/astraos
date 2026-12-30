@@ -12,7 +12,8 @@ with open(put + "/symbols.txt", "w") as o:
     for l in open(ROOT + "/assets/symbols.txt"):
         n, w, p = l.rstrip("\n").split("\t"); full = n + {"r": "", "f": ".fill", "b": ".bold"}[w]
         if full in used: o.write(f"{full}\t{p}\n"); had.add(full)
-for m in set(re.findall(r'(?:Sym|Round|Pick|Line|Tile|Nothing|act|big)\((?:if \([^)]*\) )?"([a-z0-9.-]+)"', words.code)) - had: raise SystemExit(f"there is no symbol {m}")
+# (act("chat.seen", …) is a question to one of the engines, not a button)
+for m in set(re.findall(r'(?<![.\w])(?:Sym|Round|Pick|Line|Tile|Nothing|act|big)\((?:if \([^)]*\) )?"([a-z0-9.-]+)"', words.code)) - had - {"chat.seen"}: raise SystemExit(f"there is no symbol {m}")
 os.makedirs(put + "/lang")
 for l in words.L: open(f"{put}/lang/{l}.txt", "w").write("".join(f"{k} = {v}\n" for k, v in words.words(l).items()))
 # ---- the licences: ours, the letters, the symbols, what Android itself brings, and every crate of the engine

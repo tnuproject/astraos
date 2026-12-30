@@ -20,6 +20,7 @@ Let MeChat stay connected when the phone rests. Your messages go through no othe
 Look for this address = このアドレスを探す
 Look for this code = このコードを探す
 Looking for where you are… = 現在地を探しています…
+MeChat is not the app for the messages of this phone = MeChatはこのスマートフォンのメッセージアプリではありません
 MeChat may not see where you are. You can allow it in the settings of the phone. = MeChatは現在地を見ることができません。電話の設定で許可できます。
 MeChat may not use the microphone. You can allow it in the settings of the phone. = MeChatはマイクを使えません。電話の設定で許可できます。
 MeChat may not write to the messages of this phone = MeChat はこの電話のメッセージに書き込めません

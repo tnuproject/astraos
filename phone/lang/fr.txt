@@ -81,6 +81,7 @@ Photos = Photos
 Play or pause = Lecture ou pause
 Previous = Précédent
 Quieter = Moins fort
+Read and write the SMS of this phone in MeChat on the computer. = Lisez et écrivez les SMS de ce téléphone dans MeChat sur l’ordinateur.
 Read, dismiss and answer them on the computer. = Lis-les, ferme-les et réponds-y depuis l’ordinateur.
 Remote control = Contrôle à distance
 Remove = Retirer
@@ -109,6 +110,8 @@ Tap to click, with two fingers for the right button. Two fingers scroll. Tap and
 Tap to continue. = Touche pour continuer.
 Terms and licences = Conditions et licences
 Text = Texte
+Text messages = Messages SMS
+Text messages are turned off in MyAstra on the phone. = Les SMS sont désactivés dans MyAstra sur le téléphone.
 The address or the password is not right = L'adresse ou le mot de passe n'est pas bon
 The computer is locked. Unlock it first. = L’ordinateur est verrouillé. Déverrouillez-le d’abord.
 The connection to the computer was lost. = La connexion à l’ordinateur a été perdue.

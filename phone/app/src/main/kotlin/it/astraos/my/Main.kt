@@ -85,7 +85,7 @@ private val TABS = listOf(Triple("home", "house", "Home"), Triple("drop", "flowe
 /** What is said with a button under it. */
 @Composable private fun Ask(title: String, text: String, yes: String, main: Boolean = true, act: () -> Unit) = Card { Txt(title, 16f, 600); Spacer(Modifier.height(3.dp)); Txt(text, 13.5f, color = tones.dim); Spacer(Modifier.height(13.dp)); Btn(yes, main = main, act = act) }
 
-@SuppressLint("BatteryLife") @Composable private fun HomePage(go: (String) -> Unit) { val c = LocalContext.current; var look by remember { mutableIntStateOf(0) }; val pcs = Hub.own.filter { it.kind == "computer" }
+@SuppressLint("BatteryLife") @Composable private fun HomePage(go: (String) -> Unit) { val c = LocalContext.current; var look by remember { mutableIntStateOf(0) }; var sms by remember { mutableStateOf(false) }; LaunchedEffect(look) { sms = withContext(kotlinx.coroutines.Dispatchers.IO) { Texts.can() } }; val pcs = Hub.own.filter { it.kind == "computer" }
     // (what was allowed is only known when one is back)
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current; DisposableEffect(owner) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) look++ }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> look++; Calls.start(); Photos.start(); Contacts.sync(); Phone.hi(true); if (r.isNotEmpty() && r.values.none { it }) runCatching { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) } }
@@ -103,6 +103,7 @@ private val TABS = listOf(Triple("home", "house", "Home"), Triple("drop", "flowe
             if (BuildConfig.FULL) { Thing_("bell.fill", RED, t("Notifications"), t("Read, dismiss and answer them on the computer."), Ears.may(), "notes") { help = true; runCatching { c.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }; Rule() }
             Thing_("phone.fill", GREEN, t("Calls"), t("See who is calling, answer or decline from the computer."), Calls.may(), "calls") { ask.launch(Calls.NEEDS + Contacts.NEEDS) }; Rule()
             Thing_("address-book.fill", Color(0xffef9330), t("Contacts"), t("The same contacts on phone and computer."), Contacts.may(), "contacts") { ask.launch(Contacts.NEEDS) }; Rule()
+            if (sms) { Thing_("chat-circle.fill", Color(0xff2f97ff), t("Text messages"), t("Read and write the SMS of this phone in MeChat on the computer."), true, "sms") {}; Rule() }
             Thing_("images-square.fill", Color(0xff7f63e8), t("Photos"), t("Your photos and videos appear in Photos on the computer. They are not stored on our servers."), Photos.may(), "photos") { ask.launch(Photos.NEEDS) }; Rule()
             Thing_("screencast.fill", Color(0xff3b82ec), t("Phone screen"), t("View this screen in a window. Android asks every time."), true, "screen") {}
             if (Tape.can) { Rule(); Thing_("speaker-high.fill", Color(0xffe0457b), t("Sound of the phone"), t("Hear on the computer what this phone plays. Android asks every time; the microphone is not used."), may(Manifest.permission.RECORD_AUDIO), "sound") { ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) } }

@@ -19,6 +19,10 @@ android {
         versionName = version
         buildConfigField("String", "BASE", "\"https://astraos.it\"")
     }
+    // web: from the site. full: also the messages of the phone's number (SMS), which Play Protect does not let an app from a
+    // browser have; it is a part of astraOS for phones, and is put on others with a cable
+    flavorDimensions += "way"
+    productFlavors { create("web") { dimension = "way"; buildConfigField("boolean", "FULL", "false") }; create("full") { dimension = "way"; buildConfigField("boolean", "FULL", "true") } }
     buildTypes {
         debug {
             applicationIdSuffix = ".trial"
