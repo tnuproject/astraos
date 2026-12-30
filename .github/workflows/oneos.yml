@@ -47,9 +47,6 @@ jobs:
       - run: python3 -I mobile/oneos/port.py only "$RUNNER_TEMP/oneos" e3q
       - run: cd app-android && ./gradlew -q :app:assembleFullDebug -Poneos.series=astraos -Poneos.packSets=true && ls -l app/build/outputs/apk/full/debug
         working-directory: ${{ runner.temp }}/oneos
-      # setting it up and starting it on a pretended phone, with the lists that have just gone into the app
-      - run: sudo apt-get install -y -qq busybox mksh >/dev/null; export ASTRA_ASSETS="$PWD/app-android/app/build/generated/oneos/assets"; ls "$ASTRA_ASSETS/oneos"; cd app-android && ./gradlew -q :core:root:test --tests '*AstraTest' || { python3 -c "import glob,re;[print(m[:3000]) for f in glob.glob('core/root/build/test-results/**/*AstraTest*.xml',recursive=True) for m in re.findall(r'<failure message=.(.*?)type=',open(f).read(),re.S)]"; exit 1; }
-        working-directory: ${{ runner.temp }}/oneos
       - name: one file with all of it
         run: |
           B=$(ls -d $ANDROID_HOME/build-tools/37* | tail -1); N="astraOS-Mobile-$V-s24-ultra.apk"; mkdir -p keep around box/assets; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk t.apk; mv out/*.img.gz box/assets/astraos.img.gz
@@ -61,6 +58,9 @@ jobs:
         with: { name: oneos-try, path: keep, retention-days: 7, compression-level: 0 }
       - uses: actions/upload-artifact@v4
         with: { name: oneos-around, path: around, retention-days: 7, compression-level: 0 }
+      # setting it up and starting it on a pretended phone, with the lists that have just gone into the app (after the files, so that one can look at them when this fails)
+      - run: sudo apt-get install -y -qq busybox mksh >/dev/null; export ASTRA_ASSETS="$PWD/app-android/app/build/generated/oneos/assets"; ls "$ASTRA_ASSETS/oneos"; cd app-android && ./gradlew -q :core:root:testDebugUnitTest --tests '*AstraTest' || { python3 -c "import glob,re;[print(m[:3000]) for f in glob.glob('core/root/build/test-results/**/*AstraTest*.xml',recursive=True) for m in re.findall(r'<failure message=.(.*?)type=',open(f).read(),re.S)]"; exit 1; }
+        working-directory: ${{ runner.temp }}/oneos
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: oneos-log, path: "out/*.txt", retention-days: 7 }
