@@ -1,6 +1,6 @@
 //! SysBoard inside Android: one thread of the shell (Kotlin, `mobile/android`) owns the card and calls in here; the windows are
 //! its surfaces: the large one over everything, and the two strips that stay while an app is in front.
-use crate::{phone::STRIP, real::Shared, Button, Phone, Touch};
+use crate::{host::Host, phone::STRIP, real::Shared, Button, Phone, Touch};
 use gfx::{Image, Rec, Renderer};
 use jni::objects::{JByteArray, JClass, JIntArray, JObject, JString, JValue};
 use jni::sys::{jboolean, jfloat, jint, jstring};

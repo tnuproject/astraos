@@ -16,7 +16,7 @@ import android.os.LocaleList
 import android.os.Process
 import android.telephony.TelephonyManager
 import android.util.Log
-import it.astraos.finger.Learns
+import it.astraos.finger.Finger
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -53,7 +53,7 @@ class First(private val sh: Shell) {
         "zone" -> clock(x)
         "nets" -> { seeks = true; @Suppress("DEPRECATION") if (wifi?.isWifiEnabled == false) wifi.isWifiEnabled = true; nets(); seek() }
         "join" -> { val j = JSONObject(x); join(j.getString("name"), j.getString("word")) }
-        "sim" -> Thread { safe("sim") { @Suppress("DEPRECATION") tel?.supplyIccLockPin(x)?.let { sh.sys.say("sim_left" to it.attemptsRemaining.coerceAtLeast(0)) }; sim() } }.start()
+        "sim" -> Thread { safe("sim") { val r = Hidden.call(tel, "supplyIccLockPin", x); (Hidden.call(r, "getAttemptsRemaining") as? Int)?.let { sh.sys.say("sim_left" to it.coerceAtLeast(0)) }; sim() } }.start()
         "code" -> code(x); "finger" -> learn(); "still" -> { seeks = false; stop?.cancel(); stop = null }
         "place" -> Hidden.call(get(LocationManager::class.java), "setLocationEnabledForUser", x == "1", Process.myUserHandle())
         "done" -> { sh.store().edit().putBoolean("met", true).apply(); seeks = false; word = null; sh.sys.act("unlocked", "") }
@@ -112,7 +112,7 @@ class First(private val sh: Shell) {
     } }.start() }
     private fun enroll(m: FingerprintManager, handle: Long, number: Long) {
         val r = Hidden.call(locks, "verifyGatekeeperPasswordHandle", handle, number, 0); val hat = Hidden.call(r, "getGatekeeperHAT") as? ByteArray ?: return say("wrong", 0f); var all = 0
-        val l = Learns(object : Learns.Say { override fun left(n: Int) { all = maxOf(all, n + 1); if (n == 0) { say("done", 1f); sh.sys.look(); sh.sys.lock() } else say("goes", (all - n).toFloat() / all) }; override fun help(code: Int) {}; override fun wrong(code: Int) { Log.i(Shell.TAG, "the finger was not learnt: $code"); if (stop != null) say("wrong", 0f) } })
+        val l = Finger.learns(object : Finger.Say { override fun left(n: Int) { all = maxOf(all, n + 1); if (n == 0) { say("done", 1f); sh.sys.look(); sh.sys.lock() } else say("goes", (all - n).toFloat() / all) }; override fun help(code: Int) {}; override fun wrong(code: Int) { Log.i(Shell.TAG, "the finger was not learnt: $code"); if (stop != null) say("wrong", 0f) } })
         val s = CancellationSignal(); stop = s; val e = m.javaClass.declaredMethods.firstOrNull { it.name == "enroll" && it.parameterTypes.firstOrNull() == ByteArray::class.java } ?: return say("wrong", 0f)
         // (its arguments grew over the versions: what is new at the end may be absent)
         val a = arrayOfNulls<Any?>(e.parameterCount); a[0] = hat; a[1] = s; for (i in 2 until a.size) a[i] = when { e.parameterTypes[i] == Int::class.javaPrimitiveType -> if (i == 2) 0 else 2; e.parameterTypes[i].isInstance(l) -> l; else -> runCatching { val b = Hidden.cls(e.parameterTypes[i].name + "\$Builder")!!.getConstructor().newInstance(); Hidden.call(b, "build") }.getOrNull() }
