@@ -1,0 +1,77 @@
+# Astraify for macOS, Windows and Linux, and what of it goes into the app for astraOS: made, and started once with a pretended
+# phone and nobody there. Nothing is published here.
+name: astraify
+on:
+  push: { branches: [mobile], paths: ["mobile/astraify/**", "mobile/drivers/**", "crates/bridge/**", "crates/comet/**", "crates/stage/**", "tools/code.py", ".github/workflows/astraify.yml"] }
+  workflow_dispatch:
+concurrency: { group: "astraify-${{ github.ref }}", cancel-in-progress: true }
+permissions: { contents: read }
+env: { RUSTUP_TOOLCHAIN: "1.100.1", STAGE_APP: astraify }
+jobs:
+  drivers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: base/tools, key: "aosp-keys-${{ hashFiles('mobile/rom/base.json') }}" }
+      - run: '[ -s base/tools/build/make/target/product/security/testkey.pk8 ] || mobile/rom/get.sh arm64 base keys'
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "astra-drivers-${{ hashFiles('Cargo.lock') }}" }
+      - run: rustup toolchain install 1.100.1 --profile minimal; python3 mobile/drivers/comets.py base comets; cp -r mobile/drivers/devices comets/ 2>/dev/null; mkdir out; cargo run -q --release --locked -p bridge -- pack comets out/drivers.tar; ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: drivers, path: out, retention-days: 7 }
+  make:
+    needs: drivers
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: ubuntu-22.04, a: x86_64-unknown-linux-gnu, as: linux-x64, b: aarch64-unknown-linux-gnu, bs: linux-arm64, exe: "" }
+          - { on: windows-2022, a: x86_64-pc-windows-msvc, as: windows-x64, b: aarch64-pc-windows-msvc, bs: windows-arm64, exe: ".exe" }
+          - { on: macos-15, a: aarch64-apple-darwin, as: macos-arm64, b: "", bs: "", exe: "" }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 50
+    defaults: { run: { shell: bash } }
+    env: { A: "${{ matrix.a }}", B: "${{ matrix.b }}", EXE: "${{ matrix.exe }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "astraify-${{ matrix.as }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "astraify-${{ matrix.as }}-" }
+      - uses: actions/download-artifact@v4
+        with: { name: drivers, path: got }
+      - run: rustup toolchain install 1.100.1 --profile minimal; rustup target add --toolchain 1.100.1 $A $B
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq gcc-aarch64-linux-gnu >/dev/null
+      - if: runner.os == 'Windows'
+        run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> $GITHUB_ENV
+      - run: cargo test --release --locked -p bridge
+      - run: cargo build --release --locked -p stage -p bridge --target $A ${B:+--target $B}
+        env: { CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc, CARGO_PROFILE_RELEASE_STRIP: "true", CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc }
+      - run: |
+          P=$(command -v python3 || command -v python); t() { $P tools/code.py "target/$1/release/astra-code$EXE" "$2" out "target/$1/release/astra$EXE" got/drivers.tar; }; t $A ${{ matrix.as }}; [ -z "$B" ] || t $B ${{ matrix.bs }}; ls -l out
+          mkdir -p engine; for x in $A $B; do cp "target/$x/release/astra$EXE" "engine/astra-$x$EXE"; done
+      - name: with a pretended phone and nobody there
+        run: ASTRA_CODE=$PWD/mobile/astraify ASTRA_ASSETS=$PWD/assets ASTRA_ENGINE="$PWD/target/$A/release/astra$EXE" ASTRA_DRIVERS=$PWD/got/drivers.tar ASTRA_PRETEND=$PWD/crates/comet/s24-ultra.txt ASTRA_LANG=en ASTRA_SCRIPT=$PWD/mobile/astraify/try.s ASTRA_OUT=$PWD/pictures sh -c 'mkdir -p pictures; "target/$A/release/astra-code$EXE"' && ls -l pictures && [ $(ls pictures | wc -l) = 2 ]
+      - uses: actions/upload-artifact@v4
+        with: { name: "astraify-${{ runner.os }}", path: out, retention-days: 14, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "pictures-${{ runner.os }}", path: pictures, retention-days: 5 }
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with: { name: engine-Linux, path: engine, retention-days: 7 }
+  # the app for astraOS itself: not signed, so it is for looking at
+  app:
+    needs: make
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine-Linux, path: engine }
+      - uses: actions/download-artifact@v4
+        with: { name: drivers, path: got }
+      - run: |
+          mkdir -p out; cp -r mobile/astraify out/astraify; cd out/astraify; rm -f icon.ico icon.svg try.s; for c in x86_64 aarch64; do mkdir -p bin/linux-$c; cp ../../engine/astra-$c-unknown-linux-gnu bin/linux-$c/astra; chmod 755 bin/linux-$c/astra; done; cp ../../got/drivers.tar bin/; find . -type f | sort
+      - uses: actions/upload-artifact@v4
+        with: { name: astraify-app, path: out, retention-days: 14 }

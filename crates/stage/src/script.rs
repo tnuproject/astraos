@@ -36,5 +36,5 @@ pub fn run(file: &str, path: PathBuf, files: Vec<String>, ours: bool, name: Stri
         }
     } match d.over { Some(Some(e)) => Err(e), _ => Ok(()) }
 }
-/// The icon of Astra Code as a picture, with room around it: every system has its own measure.
-pub fn icon(to: &str, size: i32, room: f32) { let Some(p) = gfx::assets::picture("code") else { return }; let i = gfx::Image::new(size, size); let mut c = gfx::Rec::new(size, size, 1.0); let b = room * size as f32; c.image(&p, None, gfx::rect(b, b, size as f32 - 2.0 * b, size as f32 - 2.0 * b), 0.0, None); gfx::Renderer::fast().draw(&c.list, &i, &[], true); if let Err(e) = std::fs::write(to, i.png()) { eprintln!("{to}: {e}"); } }
+/// The icon of the app that is brought along as a picture, with room around it: every system has its own measure.
+pub fn icon(to: &str, size: i32, room: f32) { let Some(p) = crate::picture() else { return }; let i = gfx::Image::new(size, size); let mut c = gfx::Rec::new(size, size, 1.0); let b = room * size as f32; c.image(&p, None, gfx::rect(b, b, size as f32 - 2.0 * b, size as f32 - 2.0 * b), 0.0, None); gfx::Renderer::fast().draw(&c.list, &i, &[], true); if let Err(e) = std::fs::write(to, i.png()) { eprintln!("{to}: {e}"); } }
