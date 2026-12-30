@@ -131,7 +131,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     /** What SysBoard wants done. */
     private fun act(what: String, with: String) { when {
         what.startsWith("set ") -> sys.set(what.substring(4), with.toDouble())
-        what == "pack" -> packs.act(with); what == "first" -> first.act(with); what == "beside" -> mine.act(with); what == "me" -> tell("leave", "null")
+        what == "pack" -> packs.act(with); what == "offer" -> Offers.did(this, with); what == "first" -> first.act(with); what == "beside" -> mine.act(with); what == "me" -> tell("leave", "null")
         what == "shop" -> shop.act(with); what == "deep" -> deep.act(with); what == "other" -> sys.leave()
         what == "layout" -> store().edit().putString("layout", with).apply()
         what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)

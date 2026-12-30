@@ -96,17 +96,17 @@ object Hands {
 
     private fun go(i: Intent) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); val a = Run.seen; if (a != null) a.startActivity(i) else app.startActivity(i) }
     fun open(p: String) { if (!p.startsWith("/")) return go(Intent(Intent.ACTION_VIEW, Uri.parse(p))); val u = Door.of(app, p); go(Intent(Intent.ACTION_VIEW).setDataAndType(u, Door.kind(p)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-    fun share(l: List<String>) {
+    fun share(l: List<String>, to: String? = null) {
         val u = ArrayList(l.filter { it.startsWith("/") }.map { Door.of(app, it) }); val i = if (u.isEmpty()) Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, l.joinToString("\n")) else { val k = l.map(Door::kind).distinct(); val t = k.singleOrNull() ?: if (k.all { it.startsWith("image/") }) "image/*" else "*/*"; if (u.size == 1) Intent(Intent.ACTION_SEND).setType(t).putExtra(Intent.EXTRA_STREAM, u[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).setType(t).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u) }
-        if (u.isNotEmpty()) { i.clipData = ClipData.newRawUri("", u[0]).also { c -> u.drop(1).forEach { c.addItem(ClipData.Item(it)) } }; i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }; go(Intent.createChooser(i, null))
+        if (u.isNotEmpty()) { i.clipData = ClipData.newRawUri("", u[0]).also { c -> u.drop(1).forEach { c.addItem(ClipData.Item(it)) } }; i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }; if (to != null && Intent(i).setPackage(to).resolveActivity(app.packageManager) != null) go(i.setPackage(to)) else go(Intent.createChooser(i, null))
     }
     private fun wallpaper(p: String) { val u = Door.of(app, p); val i = Intent("it.astraos.action.WALLPAPER").setPackage(BOARD).setDataAndType(u, Door.kind(p)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); if (i.resolveActivity(app.packageManager) != null) go(i) else go(Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(u, Door.kind(p)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-    const val BOARD = "it.astraos.sysboard"
+    const val BOARD = "it.astraos.sysboard"; private const val PETAL = "it.astraos.beside"
     /** Another app of the system, by the name it has on the computer. */
     private fun launch(what: String, files: List<String>) {
         val f = files.firstOrNull() ?: ""; val pm = app.packageManager
         when (what) {
-            "petal" -> { val i = Intent("it.astraos.action.PETAL").setPackage(BOARD).putStringArrayListExtra("files", ArrayList(files)); if (i.resolveActivity(pm) != null) go(i) else if (files.isNotEmpty()) share(files) }
+            "petal" -> if (files.isNotEmpty()) share(files, PETAL)
             "browser" -> go(if (f.isEmpty()) Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER) else Intent(Intent.ACTION_VIEW, Uri.parse(f)))
             "calls" -> go(Intent(Intent.ACTION_DIAL, if (f.isEmpty()) null else Uri.parse(f))); "messages" -> go(Intent(Intent.ACTION_SENDTO, Uri.parse(f.ifEmpty { "smsto:" })))
             "settings" -> go(Intent(Settings.ACTION_SETTINGS)); "market" -> go(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=${Uri.encode(f.substringAfter(':'))}")))

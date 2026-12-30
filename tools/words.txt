@@ -1262,3 +1262,15 @@ Tracking
 Save to Files
 Open with
 Another app
+Always use the app I choose
+No app on this phone opens this.
+Search in Market
+The usual one
+For the home screen and the lock screen.
+Use as wallpaper
+Choose another folder
+Other Apps
+No Contacts
+{} items
+One file
+Stickies

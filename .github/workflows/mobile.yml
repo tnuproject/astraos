@@ -5,7 +5,7 @@ on:
     branches: [mobile]
     tags: ["v*"]
     paths: ["mobile/**", "!mobile/oneos/**", "!mobile/astraify/**", "crates/gfx/**", "crates/ui/**", "crates/sysanim/**", "crates/tongue/**", "crates/drivers/**", "crates/rom/**", "crates/wits/**", "tools/miria.sh", "phone/app/**", "phone/mechat/**", "phone/engine/**", ".github/workflows/mobile.yml"]
-  workflow_dispatch: { inputs: { rom: { description: "build the system too", type: boolean, default: true }, live: { description: "ask Google Play whether the Market can still read it", type: boolean, default: false } } }
+  workflow_dispatch: { inputs: { rom: { description: "build the system too", type: boolean, default: true }, market: { description: "the apps of the system from the Market, as people get them", type: boolean, default: false }, live: { description: "ask Google Play whether the Market can still read it", type: boolean, default: false } } }
 concurrency: { group: "mobile-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read, actions: read }
 env: { RUSTUP_TOOLCHAIN: stable }
@@ -60,6 +60,24 @@ jobs:
       - run: for m in app look keys; do cp $(find mobile/android/$m/build/outputs/apk/release -name '*.apk' | head -1) out/$m.apk; done; for k in whole thin; do cp $(find mobile/android/player/build/outputs/apk/$k/release -name '*.apk' | head -1) out/player-$k.apk; done; mv out/player-whole.apk out/player.apk; ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, retention-days: 5 }
+  # the apps of the system: made here with a key that is thrown away, to try them out; or those that people get from the Market,
+  # with the signature that a newer one from there has, too
+  apps:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - id: had
+        uses: actions/cache@v4
+        with: { path: target/release/apkg, key: "apkg-${{ hashFiles('crates/**', 'Cargo.lock') }}" }
+      - if: steps.had.outputs.cache-hit != 'true'
+        run: cargo build --release --locked -q -p lyra --bin apkg
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: apk }
+      - run: python3 mobile/apps.py out ${{ inputs.market && 'market' || '"$RUNNER_TEMP/try.key"' }} apk/player-thin.apk && rm -f out/*.apkg && ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: apps, path: out, retention-days: 5 }
   # what Miria thinks and hears with: built only when it changes
   miria:
     runs-on: ubuntu-24.04
@@ -79,7 +97,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "miria-${{ matrix.cpu }}", path: "build/miria/[va][0-9]*", retention-days: 3 }
   rom:
-    needs: [apk, miria]
+    needs: [apk, apps, miria]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy: { fail-fast: false, matrix: { cpu: [x86_64, arm64] } }
@@ -92,6 +110,8 @@ jobs:
       - run: mobile/rom/get.sh ${{ matrix.cpu }} base
       - uses: actions/download-artifact@v4
         with: { name: apk, path: apk }
+      - uses: actions/download-artifact@v4
+        with: { name: apps, path: apk/apps }
       - uses: actions/download-artifact@v4
         with: { name: "miria-${{ matrix.cpu }}", path: apk/miria }
       # the drivers: of the phone that they are tried with, and for the pretended one those of the S24 Ultra

@@ -10,5 +10,5 @@
   "words": [],
   "device": "phone",
   "opens": ["choose"],
-  "allow": ["files"]
+  "allow": ["files", "people"]
 }

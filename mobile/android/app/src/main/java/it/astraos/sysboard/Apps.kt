@@ -23,14 +23,24 @@ import org.json.JSONObject
 
 /** The apps that can be opened, and the one that is in front. */
 class Apps(private val sh: Shell) {
-    /** Which app of Android stands for one of ours: the first that is there. Ours come first. */
-    private val stand = mapOf(
-        "phone" to listOf("com.android.dialer", "com.google.android.dialer"), "mechat" to listOf("it.astraos.mechat", "com.android.messaging"), "contacts" to listOf("com.android.contacts"), "camera" to listOf("com.android.camera2"), "photos" to listOf("com.android.gallery3d", "com.android.photopicker"),
-        "music" to listOf("com.android.music"), "calendar" to listOf("com.android.calendar", "org.lineageos.etar"), "files" to listOf("com.android.documentsui"), "clock" to listOf("com.android.deskclock"), "calculator" to listOf("com.android.calculator2"), "settings" to listOf("com.android.settings"),
-        "browser" to listOf("it.astraos.planet", "org.chromium.webview_shell", "com.android.browser"), "email" to listOf("com.android.email"), "myastra" to listOf("it.astraos.phone"))
-    private val names = mapOf("phone" to Triple("Phone", "phone", "talk"), "mechat" to Triple("MeChat", "mechat", "talk"), "contacts" to Triple("Contacts", "contacts", "talk"), "camera" to Triple("Camera", "camera", "pictures"), "photos" to Triple("Photos", "photos", "pictures"), "music" to Triple("Music", "music", "pictures"), "calendar" to Triple("Calendar", "calendar", "work"), "files" to Triple("Files", "filemanager", "work"), "clock" to Triple("Clock", "clock", "tools"), "calculator" to Triple("Calculator", "calculator", "tools"), "settings" to Triple("Settings", "settings", "system"), "browser" to Triple("Planet", "browser", "tools"), "email" to Triple("Mail", "email", "talk"), "myastra" to Triple("MyAstra", "myastra", "system"))
-    /** What only a SIM card has to say. */
-    private val not = setOf("com.android.stk")
+    /** The apps of the system: their package, their name, their picture and the part of the App Gallery they stand in. */
+    private val ours = listOf(
+        listOf("phone", "it.astraos.calls", "Phone", "phone", "talk"), listOf("mechat", "it.astraos.mechat", "MeChat", "mechat", "talk"), listOf("contacts", "it.astraos.contacts", "Contacts", "contacts", "talk"), listOf("email", "it.astraos.mail", "Mail", "email", "talk"),
+        listOf("browser", "it.astraos.browser", "Planet", "browser", "tools"), listOf("camera", "it.astraos.camera", "Camera", "camera", "pictures"), listOf("photos", "it.astraos.photos", "Photos", "photos", "pictures"), listOf("music", "it.astraos.music", "Music", "music", "pictures"),
+        listOf("videos", "it.astraos.videos", "Videos", "videos", "pictures"), listOf("calendar", "it.astraos.calendar", "Calendar", "calendar", "work"), listOf("notes", "it.astraos.notes", "Notes", "notes", "work"), listOf("reminders", "it.astraos.reminders", "Reminders", "reminders", "work"),
+        listOf("files", "it.astraos.files", "Files", "filemanager", "work"), listOf("preview", "it.astraos.preview", "Preview", "preview", "work"), listOf("editor", "it.astraos.editor", "Text Editor", "editor", "work"), listOf("stickies", "it.astraos.stickies", "Stickies", "stickies", "work"),
+        listOf("weather", "it.astraos.weather", "Weather", "weather", "tools"), listOf("clock", "it.astraos.clock", "Clock", "clock", "tools"), listOf("calculator", "it.astraos.calculator", "Calculator", "calculator", "tools"), listOf("voice", "it.astraos.voice", "Voice Memos", "voice", "tools"), listOf("chess", "it.astraos.chess", "Chess", "chess", "play"))
+    private val names = ours.associate { it[0] to Triple(it[2], it[3], it[4]) }
+    /** The name and the picture of an app of the system, by its package. */
+    fun known(p: String): Pair<String, String>? = ours.firstOrNull { it[1] == p }?.let { it[2] to it[3] }
+    companion object {
+        /** What an app is called here: that it is for astraOS goes without saying. */
+        fun plain(n: String) = n.replace(Regex("\\s*\\(for astraOS\\)$", RegexOption.IGNORE_CASE), "")
+        /** The part of the App Gallery that an app belongs to, as far as it says so. */
+        fun part(a: ApplicationInfo) = when (a.category) { ApplicationInfo.CATEGORY_GAME -> "play"; ApplicationInfo.CATEGORY_SOCIAL -> "talk"; ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO, ApplicationInfo.CATEGORY_IMAGE -> "pictures"; ApplicationInfo.CATEGORY_PRODUCTIVITY -> "work"; ApplicationInfo.CATEGORY_MAPS, ApplicationInfo.CATEGORY_NEWS, ApplicationInfo.CATEGORY_ACCESSIBILITY -> "tools"; else -> "android" }
+    }
+    /** What only a SIM card has to say, and the page that shows files for other apps. */
+    private val not = setOf("com.android.stk", Choose.PAGE)
     private val at = HashMap<String, ComponentName>()
     private val back = HandlerThread("apps").apply { start() }.let { Handler(it.looper) }
     private var began = false
@@ -41,10 +51,10 @@ class Apps(private val sh: Shell) {
         // (all of them, before the code was typed after a start, too: what is missing here loses its place on the home screen)
         val pm = sh.packageManager; val v = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of((PackageManager.MATCH_DIRECT_BOOT_AWARE or PackageManager.MATCH_DIRECT_BOOT_UNAWARE).toLong())).filter { it.activityInfo.packageName != sh.packageName && it.activityInfo.packageName !in not }; val a = JSONArray(); val had = HashSet<String>()
         synchronized(at) { at.clear() }
-        for ((id, ps) in stand) { val i = ps.firstNotNullOfOrNull { p -> v.firstOrNull { it.activityInfo.packageName == p } } ?: continue; val n = names[id] ?: continue; synchronized(at) { at[id] = ComponentName(i.activityInfo.packageName, i.activityInfo.name) }; had += i.activityInfo.packageName; a.put(JSONObject().put("id", id).put("name", n.first).put("icon", n.second).put("kind", n.third).put("system", true).put("ours", true)) }
+        for ((id, p) in ours) { val i = v.firstOrNull { it.activityInfo.packageName == p } ?: continue; val n = names[id] ?: continue; synchronized(at) { at[id] = ComponentName(i.activityInfo.packageName, i.activityInfo.name) }; had += i.activityInfo.packageName; a.put(JSONObject().put("id", id).put("name", n.first).put("icon", n.second).put("kind", n.third).put("system", true).put("ours", true)) }
         for (i in v) { val p = i.activityInfo.packageName; if (p in had) continue; val id = "$p/${i.activityInfo.name}"; synchronized(at) { at[id] = ComponentName(p, i.activityInfo.name) }
             runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }
-            a.put(JSONObject().put("id", id).put("name", i.loadLabel(pm).toString()).put("icon", "plate:app.$p").put("kind", "android").put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
+            a.put(JSONObject().put("id", id).put("name", plain(i.loadLabel(pm).toString())).put("icon", "plate:app.$p").put("kind", part(i.activityInfo.applicationInfo)).put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
         // (the Market is no app of Android: it is a part of SysBoard)
         a.put(JSONObject().put("id", "market").put("name", "Market").put("icon", "market").put("kind", "system").put("system", true).put("ours", true))
         sh.tell("apps", a.toString()); sh.shop.have()
@@ -52,9 +62,9 @@ class Apps(private val sh: Shell) {
     /** The picture of an app up to its edges: the shape is SysBoard's. */
     fun face(d: android.graphics.drawable.Drawable): Bitmap { val z = 192; val b = Bitmap.createBitmap(z, z, Bitmap.Config.ARGB_8888); val c = Canvas(b); if (d is android.graphics.drawable.AdaptiveIconDrawable) { val o = z / 4; for (l in listOf(d.background, d.foreground)) { l?.setBounds(-o, -o, z + o, z + o); l?.draw(c) } } else { d.setBounds(0, 0, z, z); d.draw(c) }; return b }
     /** What has no icon (a picker, a question of Android's own) is in front: it gets a window like everything else. */
-    private fun guest(p: String) { val pm = sh.packageManager; val i = runCatching { pm.getApplicationInfo(p, 0) }.getOrNull() ?: return; runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }; sh.tell("guest", JSONArray(listOf("?$p", i.loadLabel(pm).toString())).toString()); sh.say("drawn", "?$p") }
+    private fun guest(p: String) { val pm = sh.packageManager; val i = runCatching { pm.getApplicationInfo(p, 0) }.getOrNull() ?: return; runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }; sh.tell("guest", JSONArray(listOf("?$p", plain(i.loadLabel(pm).toString()))).toString()); sh.say("drawn", "?$p") }
     /** What stands on the home screen: its name in here, what it is called, its picture and its package. */
-    fun shown(): List<List<String>> { val pm = sh.packageManager; return synchronized(at) { at.toList() }.mapNotNull { (id, c) -> val n = names[id]; if (n != null) listOf(id, n.first, n.second, c.packageName) else runCatching { listOf(id, pm.getApplicationInfo(c.packageName, 0).loadLabel(pm).toString(), "plate:app.${c.packageName}", c.packageName) }.getOrNull() } }
+    fun shown(): List<List<String>> { val pm = sh.packageManager; return synchronized(at) { at.toList() }.mapNotNull { (id, c) -> val n = names[id]; if (n != null) listOf(id, n.first, n.second, c.packageName) else runCatching { listOf(id, plain(pm.getApplicationInfo(c.packageName, 0).loadLabel(pm).toString()), "plate:app.${c.packageName}", c.packageName) }.getOrNull() } }
     fun idOf(p: String): String? = synchronized(at) { at.entries.firstOrNull { it.value.packageName == p }?.key }
     private fun still() = ActivityOptions.makeCustomAnimation(sh, 0, 0).toBundle()
 
@@ -73,13 +83,15 @@ class Apps(private val sh: Shell) {
     @Suppress("DEPRECATION") private fun tasks(): List<ActivityManager.RunningTaskInfo> = sh.getSystemService(ActivityManager::class.java).getRunningTasks(30)
     private val atm by lazy { Hidden.static("android.app.ActivityTaskManager", "getService") }
     fun front(): ActivityManager.RunningTaskInfo? = tasks().firstOrNull()
+    /** Whose window it is: a page of the system (a question, the choice of a file) that an app has opened belongs to that app. */
+    private fun whose(f: ActivityManager.RunningTaskInfo): String? { val a = f.topActivity?.packageName; val b = f.baseActivity?.packageName; return if (b != null && b != sh.packageName && a != b && (a == Choose.PAGE || a == sh.packageName || idOf(b) != null && a != null && idOf(a) == null)) b else a }
     /** Waits until the app is in front and has drawn, then its picture makes room for it. */
     private fun wait(id: String, p: String) { back.post { for (n in 0..80) { val f = front(); if (f?.topActivity?.packageName == p || f?.baseActivity?.packageName == p) { Thread.sleep(160); sh.say("drawn", id); return@post }; Thread.sleep(25) }; sh.tell("came", "\"\""); Log.w(Shell.TAG, "$p did not come") } }
     /** Whatever is in front, whoever opened it. */
-    fun came() { back.post { if (home) return@post; val p = front()?.topActivity?.packageName ?: return@post; if (p == sh.packageName) return@post; val id = idOf(p); if (id == null) { guest(p); return@post }; sh.say("came", id); sh.say("drawn", id) } }
+    fun came() { back.post { if (home) return@post; val p = front()?.let(::whose) ?: return@post; if (p == sh.packageName) return@post; val id = idOf(p); if (id == null) { guest(p); return@post }; sh.say("came", id); sh.say("drawn", id) } }
     /** The app in front as it looks now, for the moment in which it is lifted. The card gets it as it is, nothing is copied. */
     /** What an app looks like now. Since Android 17 pictures of apps have a place of their own. */
     private val snaps by lazy { Hidden.cls("android.window.TaskSnapshotManager")?.let { Hidden.static(it.name, "getInstance") } }
     private fun snap(id: Int): Any? = if (snaps != null) Hidden.call(snaps, "takeTaskSnapshot", id, true) else Hidden.call(atm, "takeTaskSnapshot", id, true) ?: Hidden.call(atm, "getTaskSnapshot", id, false)
-    fun look() { back.post { val f = front() ?: return@post; val id = f.topActivity?.packageName?.let { idOf(it) ?: "?$it" } ?: return@post; val s = snap(f.taskId) ?: return@post; val b = Hidden.call(s, "getHardwareBuffer") as? HardwareBuffer ?: return@post; sh.board.post { Engine.buffer("face:$id", b); b.close(); sh.kick() } } }
+    fun look() { back.post { val f = front() ?: return@post; val id = whose(f)?.let { idOf(it) ?: "?$it" } ?: return@post; val s = snap(f.taskId) ?: return@post; val b = Hidden.call(s, "getHardwareBuffer") as? HardwareBuffer ?: return@post; sh.board.post { Engine.buffer("face:$id", b); b.close(); sh.kick() } } }
 }

@@ -35,13 +35,16 @@ class Packs(private val sh: Shell) {
     }
     /** What Android says of the app in it. Nothing, or why it cannot be put on the phone. */
     private fun look(): String {
-        val pm = sh.packageManager; val i = pm.getPackageArchiveInfo(apk.path, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())) ?: return "This app is damaged."; app = i.packageName
+        val pm = sh.packageManager; val i = pm.getPackageArchiveInfo(apk.path, PackageManager.PackageInfoFlags.of((PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES).toLong())) ?: return "This app is damaged."; app = i.packageName
         i.applicationInfo?.let { a -> a.sourceDir = apk.path; a.publicSourceDir = apk.path; runCatching { sh.picture("pack", sh.apps.face(a.loadIcon(pm))) } }
         val there = runCatching { pm.getPackageInfo(app, PackageManager.PackageInfoFlags.of(0)) }.getOrNull(); val old = sh.store().getString("pack ${now.optString("id")}", null)?.split("\n")
-        if (app == sh.packageName || there != null && (there.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0) return "This app uses the name of a system app and will not be opened."
+        // (an app of the system takes a newer one of the same maker, as the Market brings it; SysBoard and what belongs to it come with the system only)
+        val same = app.startsWith("it.astraos.") && app != "it.astraos.beside" && there != null && pm.hasSigningCertificate(app, signer(i) ?: ByteArray(0), PackageManager.CERT_INPUT_SHA256)
+        if (app == sh.packageName || !same && there != null && (there.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0) return "This app uses the name of a system app and will not be opened."
         if (old != null && old[0] != key && installed(old.getOrElse(1) { "" })) return "An app with this name from another developer is already installed. Remove it first."
         if (there != null) now.put("had", there.versionName ?: ""); now.put("allow", JSONArray(i.requestedPermissions.orEmpty().mapNotNull { asks[it] }.distinct())); return ""
     }
+    private fun signer(i: android.content.pm.PackageInfo): ByteArray? = i.signingInfo?.apkContentsSigners?.singleOrNull()?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()) }
     private fun installed(p: String) = runCatching { sh.packageManager.getPackageInfo(p, PackageManager.PackageInfoFlags.of(0)) }.isSuccess
     private val asks = mapOf(May.INTERNET to "network", May.READ_MEDIA_IMAGES to "photos", May.READ_MEDIA_VIDEO to "photos", May.READ_EXTERNAL_STORAGE to "files", May.MANAGE_EXTERNAL_STORAGE to "files", May.RECORD_AUDIO to "microphone", May.CAMERA to "camera", May.ACCESS_FINE_LOCATION to "place", May.ACCESS_COARSE_LOCATION to "place",
         May.READ_CONTACTS to "people", May.READ_CALENDAR to "days", May.READ_SMS to "words", May.SEND_SMS to "words", May.RECEIVE_SMS to "words", May.CALL_PHONE to "calls", May.READ_CALL_LOG to "calls", May.BLUETOOTH_CONNECT to "near", May.BLUETOOTH_SCAN to "near", May.POST_NOTIFICATIONS to "notes")

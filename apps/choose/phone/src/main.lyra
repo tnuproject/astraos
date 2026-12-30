@@ -1,7 +1,28 @@
-// Another app asks for photos or files, or where to keep one: SysBoard starts this (Choose.kt) and hands on what is chosen.
+// Another app asks for photos or files, for a person, or where to keep something: SysBoard starts this (Choose.kt) and hands on
+// what is chosen.
 app "Files"
 
-on open(l) { for s in l { if s.starts("wants:") { ask(s.after(":").json()) } } }
-func ask(q) { let got = try files.ask(q) ?? [files: []]; board.ask("give", got.files) }
+state people = none; state kind_ = ""; state find = ""; state open_ = ""; state done_ = false
+let COLORS = [#b0606c, #b58749, #5c9172, #577fb8, #84689f, #57919b, #a96f5b, #7c7f8d]
 
-window main "Files" { column { gap() }.fill().background(.window).bare() }
+on open(l) { for s in l { if s.starts("wants:") { ask(s.after(":").json()) } } }
+func ask(q) {
+    if q.people != none { kind_ = q.people; let l = (try board.ask("people")) ?? []; people = l.filter({ kind_ == "" or not (it[kind_] ?? []).empty }).sorted({ a, b in key_(a) < key_(b) }); return }
+    let got = try files.ask(q) ?? [files: []]; board.ask("give", got.files)
+}
+func full(c) { let n = (c.first + " " + c.last).trim(); return n != "" ? n : c.company != "" ? c.company : c.phones.count > 0 ? c.phones[0].v : c.mails.count > 0 ? c.mails[0].v : t("No name") }
+func key_(c) { return (c.last != "" ? c.last + " " + c.first : full(c)).lower() }
+func give(c, v = "") { if done_ { return }; done_ = true; board.ask("give", ["person:" + c.id + "|" + v]) }
+func tap_(c) { let l = kind_ == "" ? [] : c[kind_]; if l.count < 2 { give(c, l.count == 1 ? l[0].v : "") } else { open_ = open_ == c.id ? "" : c.id } }
+component Face(c) { if c.face != "" { photo(c.face).size(44).round(22) } else { row { text(full(c).slice(0, 1).upper(), 18).weight(600).color(#ffffff) }.center().size(44).round(22).background(COLORS[full(c).count % 8]) } }
+
+window main "Files" { column(gap: 0, align: .fill) { if people == none { gap() } else {
+    row { row { text("Cancel", 16.5).color(.accent).onTap { board.ask("give", []) }.press(0.94) }.width(90); gap(); text("Contacts", 16.5).weight(600); gap(); row { gap() }.width(90) }.padding(16, 14)
+    search($find).padding(16, 4)
+    let q = find.trim(); let l = people.filter({ c in q.empty or full(c).like(q) or c.phones.some({ it.v.replace(" ", "").has(q.replace(" ", "")) }) })
+    if l.empty { nothing("users", "No Contacts", "") } else { scroll { column(gap: 0, align: .fill) { for c in l { column(gap: 0, align: .fill) {
+        row(gap: 13) { Face(c); column(gap: 2, align: .start) { text(full(c), 16.5).lines(1); let v = kind_ == "" ? (c.phones + c.mails) : c[kind_]; if not v.empty { text(v.count > 1 and kind_ != "" ? v.map({ it.v }).join(", ") : v[0].v, 13).color(.dim).lines(1) } }.fillWidth() }.padding(16, 9).onTap { tap_(c) }
+        if open_ == c.id { for v in c[kind_] { row { text(v.v, 16).color(.accent); gap(); text(["mobile": "Mobile", "home": "Home", "work": "Work"][v.k] ?? "", 13).color(.dim) }.padding(73, 10).onTap { give(c, v.v) } } }
+        column(align: .fill) { divider() }.padding(left: 73).height(1)
+    }.id(c.id) } }.padding(bottom: 30) } }
+} }.fill().background(.window).bare() }

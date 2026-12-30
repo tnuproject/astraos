@@ -3,7 +3,8 @@
 
     build.py ARCH BASE APKS OUT [--version 27.1.2] [--oem FOLDER]
 
-(--oem: drivers in the image itself, for trying them out in a pretended phone.) BASE is what get.sh fetched, APKS holds app.apk (SysBoard) look.apk (values for Android) and keys.apk (the dress of its keyboard). Into OUT go
+(--oem: drivers in the image itself, for trying them out in a pretended phone.) BASE is what get.sh fetched, APKS holds app.apk (SysBoard) look.apk (values for Android) keys.apk (the dress of its keyboard)
+and in apps/ those of the system (mobile/apps.py). Into OUT go
 system.img (all of the system in one ext4 image, as a generic system image has it: system_ext and product are folders in it)
 and rom.json (what it is). No drivers are in it: those of the phone come from its own vendor partition and from the packs
 of mobile/drivers, laid at /oem.
@@ -74,7 +75,11 @@ class Rom:
         run(*cmd, "sign", "--key", k / "platform.pk8", "--cert", k / "platform.x509.pem", "--out", o, s.w / "a.apk"); return o
 
     def ours(s):
-        s.drop("Launcher3QuickStep", "Launcher3", "Launcher3QuickStepGo", "QuickSearchBox", "ThreadNetworkDemoApp", "Provision", "SetupWizard", "messaging", "EasterEgg", "PhotoTable", "BasicDreams", "Traceur", "LiveWallpapersPicker", "EyeDropper")
+        s.drop("Launcher3QuickStep", "Launcher3", "Launcher3QuickStepGo", "QuickSearchBox", "ThreadNetworkDemoApp", "Provision", "SetupWizard", "messaging", "EasterEgg", "PhotoTable", "BasicDreams", "Traceur", "LiveWallpapersPicker", "EyeDropper",
+               # what the apps of astraOS are there for, or a page of the settings of ours
+               "Browser2", "Calendar", "Camera2", "Contacts", "DeskClock", "Dialer", "DocumentsUI", "DownloadProviderUi", "Gallery2", "Music", "MusicFX", "HTMLViewer", "SoundPicker", "ThemePicker", "WallpaperCropper", "AvatarPicker", "Tag", "IntentResolver",
+               # and what a phone with astraOS does not offer
+               "PrivateSpace", "DeviceAsWebcam", "DeviceDiagnostics", "DynamicSystemInstallationService")
         app, look, keys, beside, chat = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "keys", "beside", "mechat"))
         have = {"it.astraos.sysboard": s.manifest(app), "it.astraos.beside": s.manifest(beside), "it.astraos.mechat": s.manifest(chat)}; print({k: len(v) for k, v in have.items()}, "permissions")
         s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look); s.put("/system/product/overlay/AstraKeys/AstraKeys.apk", keys)
@@ -91,11 +96,13 @@ class Rom:
                 f = s.apks / "miria" / l / n
                 if f.exists(): s.put(f"/system/system_ext/bin/miria/{l}-{to}", f, 0o755)
                 else: print("without", f)
+        s.apps(have)
         s.put("/system/system_ext/etc/sysconfig/astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<!-- their lines stay open while the phone rests: no message goes through another company that could wake them -->\n<config>\n    <allow-in-power-save package="it.astraos.beside"/>\n    <allow-in-power-save package="it.astraos.mechat"/>\n</config>\n')
         line = lambda k, x="": f'        <permission name="{k}"{x}/>\n'
         s.put("/system/system_ext/etc/permissions/privapp-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n' + "".join(f'    <privapp-permissions package="{n}">\n' + "".join(map(line, have[n])) + "    </privapp-permissions>\n" for n in ("it.astraos.sysboard", "it.astraos.beside")) + "</permissions>\n")
         # What a part of the system may do without a question. (Not the microphone: that is asked for. "fixed": it cannot be taken away, since the board would be blind.)
         ask = {"it.astraos.sysboard": (r"LOCATION|NEARBY|BLUETOOTH|READ_PHONE|READ_CALENDAR|READ_CONTACTS|READ_MEDIA|POST_NOTIF", "true"), "it.astraos.beside": (r"CONTACTS|CALL_LOG|PHONE_CALLS|CALL_PHONE|READ_PHONE_STATE|READ_MEDIA|POST_NOTIF", "false"), "it.astraos.mechat": (r"POST_NOTIF|READ_CONTACTS|SMS|MMS|WAP_PUSH|READ_PHONE", "false")}
+        ask |= {f"it.astraos.{n}": (x + "|POST_NOTIF|READ_MEDIA_(IMAGES|VIDEO|AUDIO|VISUAL)", "false") for n, x in s.MAY.items() if f"it.astraos.{n}" in have}
         some = {n: [line(p, f' fixed="{x[1]}"') for p in have[n] if re.search(x[0], p)] for n, x in ask.items()}; some["com.android.inputmethod.latin"] = [line("android.permission.READ_CONTACTS", ' fixed="false"')]
         s.put("/system/system_ext/etc/default-permissions/default-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<exceptions>\n' + "".join(f'    <exception package="{n}">\n' + "".join(v) + "    </exception>\n" for n, v in some.items()) + "</exceptions>\n")
         for f in sorted((H / "files").rglob("*")):
@@ -109,6 +116,25 @@ class Rom:
         s.put("/system/product/media/astra/wallpaper.png", H.parents[1] / "assets/wallpapers/wallpaper_dark.png")
         b = s.apks / "bootanimation.zip"
         if b.exists(): s.put("/system/product/media/bootanimation.zip", b)
+
+    # what the apps of the system may do from the start: what they are for. (A third one asks, as every app does.)
+    MAY = {"calls": "CONTACTS|CALL_LOG|CALL_PHONE|READ_PHONE|RECORD_AUDIO", "contacts": "CONTACTS|CALL_LOG|CALL_PHONE|READ_PHONE", "choose": "READ_CONTACTS", "calendar": "CALENDAR", "camera": "CAMERA|RECORD_AUDIO", "voice": "RECORD_AUDIO",
+           "weather": "LOCATION", "clock": "ACCESS_COARSE_LOCATION|ACCESS_FINE_LOCATION", **{n: "NONE" for n in ("browser", "calculator", "chess", "editor", "files", "mail", "music", "notes", "photos", "preview", "reminders", "stickies", "videos")}}
+
+    def apps(s, have):
+        """The apps of the system, as they are in the Market: with the signature of their maker, so that a newer one from there
+        takes their place. What they run on, and the letters and pictures they share, is there once (mobile/android/player)."""
+        d = s.apks / "apps"; abi = {"arm64": "arm64-v8a", "x86_64": "x86_64"}[s.arch]
+        if not d.is_dir(): sys.exit("no apps: mobile/apps.py makes them")
+        with zipfile.ZipFile(s.apks / "player.apk") as z:
+            lib = "/system/system_ext/lib64/libplayer.astra.so"; s.put(lib, z.read(f"lib/{abi}/libplayer.so")); label(s.root / lib.lstrip("/"), "u:object_r:system_lib_file:s0")
+            for n in z.namelist():
+                if n.startswith("assets/astra/") and not n.endswith("/"): s.put("/system/system_ext/etc/" + n.removeprefix("assets/"), z.read(n))
+        s.put("/system/system_ext/etc/public.libraries-astra.txt", "libplayer.astra.so\n")
+        for f in sorted(d.glob("*.apk")):
+            id = "it.astraos." + f.stem; have[id] = s.manifest(f); s.put(f"/system/product/app/Astra{f.stem.capitalize()}/Astra{f.stem.capitalize()}.apk", f)
+        none = [n for n in s.MAY if f"it.astraos.{n}" not in have]
+        if none: sys.exit(f"apps of the system that are missing: {none}")
 
     def props(s):
         p = s.root / "system/build.prop"; t = p.read_text(); v = s.version; n = s.info

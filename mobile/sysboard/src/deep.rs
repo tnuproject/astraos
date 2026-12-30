@@ -29,7 +29,7 @@ fn title(k: &str) -> &'static str {
         "about" => "About", "store" => "Storage", "clock" => "Date & Time", "lang" => "Language", "region" => "Country or region", "zone" => "Time Zone", "defaults" => "Default apps", "tools" => "For developers", "off" => "Turn the screen off after", "tone ring" => "Ringtone", "tone note" => "Notification sound", "tone alarm" => "Alarm sound", "colours" => "Colour filters", "kind" => "Network type", _ => "" }
 }
 /// Into the language; what stands behind the marks is put into the places that the word has for it.
-fn t(s: &str) -> String { let mut v = s.split('\u{1f}'); let mut o = tongue::t(v.next().unwrap_or("")); for x in v { o = o.replacen("{}", x, 1); } o }
+pub fn t(s: &str) -> String { let mut v = s.split('\u{1f}'); let mut o = tongue::t(v.next().unwrap_or("")); for x in v { o = o.replacen("{}", x, 1); } o }
 fn say(i: &Item) -> String { if i.raw { i.name.clone() } else { t(&i.name) } }
 
 pub fn view(d: &Deep, p: &str, dark: bool, h: f32, wrote: &HashMap<String, String>, sure: &str, a: &mut Acts) -> View {

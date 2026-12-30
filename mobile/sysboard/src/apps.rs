@@ -11,4 +11,4 @@ const OURS: &[(&str, &str, &str, &str)] = &[
 /// Ours, with their names in the language of the phone.
 pub fn ours() -> Vec<App> { OURS.iter().map(|a| App { id: a.0.into(), name: tongue::t(a.1), icon: a.2.into(), kind: a.3, android: false, system: true }).collect() }
 /// The parts of the App Gallery, in the order in which they stand there.
-pub const KINDS: &[(&str, &str)] = &[("talk", "Social"), ("pictures", "Photos & Music"), ("work", "Productivity"), ("tools", "Utilities"), ("play", "Games"), ("android", "Android"), ("system", "System")];
+pub const KINDS: &[(&str, &str)] = &[("talk", "Social"), ("pictures", "Photos & Music"), ("work", "Productivity"), ("tools", "Utilities"), ("play", "Games"), ("android", "Other Apps"), ("system", "System")];
