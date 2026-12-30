@@ -50,13 +50,14 @@ class Shell : Application(), Choreographer.FrameCallback {
     lateinit var sys: Sys
     lateinit var apps: Apps
     lateinit var update: Update
+    lateinit var packs: Packs
 
     override fun onCreate() {
         super.onCreate(); if (getProcessName() != packageName) return; now = this
         wm = getSystemService(WindowManager::class.java); val b = wm.maximumWindowMetrics.bounds; w = b.width(); h = b.height()
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
-        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this)
+        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this)
         board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); update.begin(); kick() }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }
@@ -112,6 +113,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     /** What SysBoard wants done. */
     private fun act(what: String, with: String) { when {
         what.startsWith("set ") -> sys.set(what.substring(4), with.toDouble())
+        what == "pack" -> packs.act(with)
         what == "layout" -> store().edit().putString("layout", with).apply()
         what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
         else -> sys.act(what, with)

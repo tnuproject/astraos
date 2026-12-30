@@ -2631,6 +2631,7 @@ dependencies = [
 name = "sysboard-mobile"
 version = "27.1.2"
 dependencies = [
+ "apkg",
  "gfx",
  "jni 0.21.1",
  "libc",

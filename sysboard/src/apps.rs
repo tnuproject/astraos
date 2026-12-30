@@ -54,7 +54,7 @@ impl Apps {
 /// Firefox inside, the player has its films from mpv.
 fn engine(p: &Path) -> bool { p.starts_with("/usr/share/applications") && matches!(p.file_stem().and_then(|s| s.to_str()), Some("firefox-esr" | "mpv" | "umpv" | "org.freedesktop.Xwayland" | "xdg-desktop-portal-gtk" | "astra-open")) }
 fn ours(p: &Path, lang: &str, system: bool) -> Option<App> {
-    let a = apkg::Apkg::open(p).ok()?; let m = &a.manifest; let name = m.names.get(lang).or(m.names.get(lang.split('-').next().unwrap_or(lang))).or(m.names.get("en")).cloned().unwrap_or(m.name.clone());
+    let a = apkg::Apkg::open(p).ok()?; let m = &a.manifest; if m.phone() { return None; } let name = m.names.get(lang).or(m.names.get(lang.split('-').next().unwrap_or(lang))).or(m.names.get("en")).cloned().unwrap_or(m.name.clone());
     Some(App { id: m.id.clone(), name, icon: a.icon_file().map(|f| if system { f } else { format!("shape:{f}") }).unwrap_or_else(|| m.icon.clone()), path: p.into(), cat: apkg::kind(&m.category).into(), words: m.words.join(" "), exec: if system { m.run.clone() } else { String::new() }, hidden: m.hidden, system, developer: m.developer, opens: m.opens.clone(), version: m.version.clone(), ..Default::default() })
 }
 fn desktop(p: &Path, lang: &str) -> Option<App> {

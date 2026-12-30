@@ -1,0 +1,20 @@
+unlock
+wait 1.4
+pack web
+wait 1
+shot 70-pack
+pack wrong
+wait 1
+shot 71-wrong
+pack old
+wait 1
+shot 72-old
+pack goes
+wait 0.6
+shot 73-goes
+pack done
+wait 1
+shot 74-done
+tap 190 100
+wait 0.8
+shot 75-away

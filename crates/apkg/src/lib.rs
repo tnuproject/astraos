@@ -7,6 +7,11 @@
 //!
 //! The signature tells that nobody has changed the app since its maker packed
 //! it, and that an update comes from the same maker.
+//!
+//! An app for phones begins with "APKGP\n" and has `"device": "phone"`; what is
+//! in it is an Android app, `app.apk`. An app for computers begins as above:
+//! neither can be put on the other, not even on an astraOS from before there
+//! were phones. An app that has both has one id and one key for both files.
 pub use ed25519_dalek::SigningKey;
 use ed25519_dalek::{Signature, Signer, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -25,21 +30,26 @@ pub struct Manifest {
     pub allow: Vec<String>, pub hidden: bool, pub developer: bool, /// among the first that the Market shows (the system's own only)
     pub front: bool, /// the oldest astraOS it runs on ("27.2"), if that matters
     pub system: String, pub site: String, /// only for the system's own: a program to run instead of code
-    pub run: String,
+    pub run: String, /// "phone", or nothing for a computer
+    pub device: String,
 }
+impl Manifest { pub fn phone(&self) -> bool { self.device == PHONE } }
+/// What `device` says of an app for phones, and the file in it that is put on the phone.
+pub const PHONE: &str = "phone"; pub const ANDROID: &str = "app.apk";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Entry { name: String, at: u64, len: u64 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Head { manifest: Manifest, files: Vec<Entry> }
 pub struct Apkg { pub path: PathBuf, pub manifest: Manifest, files: Vec<Entry>, base: u64, end: u64 }
-const MAGIC: &[u8] = b"APKG1\n";
+const MAGIC: &[u8] = b"APKG1\n"; const MAGIC_PHONE: &[u8] = b"APKGP\n";
 fn bad(s: &str) -> std::io::Error { std::io::Error::new(std::io::ErrorKind::InvalidData, s.to_string()) }
 
 impl Apkg {
     pub fn open(p: &Path) -> std::io::Result<Apkg> {
-        let mut f = std::fs::File::open(p)?; let size = f.metadata()?.len(); let mut m = [0u8; 10]; f.read_exact(&mut m)?; if &m[..6] != MAGIC { return Err(bad("not an app")); }
+        let mut f = std::fs::File::open(p)?; let size = f.metadata()?.len(); let mut m = [0u8; 10]; f.read_exact(&mut m)?; let phone = &m[..6] == MAGIC_PHONE; if !phone && &m[..6] != MAGIC { return Err(bad("not an app")); }
         let n = u32::from_le_bytes(m[6..10].try_into().unwrap()) as u64; if n > 1 << 24 || 10 + n + 96 > size { return Err(bad("damaged app")); }
         let mut h = vec![0; n as usize]; f.read_exact(&mut h)?; let h: Head = serde_json::from_slice(&h).map_err(|_| bad("damaged app"))?; let base = 10 + n; let end = size - 96;
+        if h.manifest.phone() != phone || phone && !h.files.iter().any(|e| e.name == ANDROID) { return Err(bad("damaged app")); }
         if h.files.iter().any(|e| e.name.starts_with('/') || e.name.split('/').any(|p| p == "..") || e.at.checked_add(e.len).is_none_or(|x| x > end - base)) || h.files.iter().map(|e| e.len as u128).sum::<u128>() > (end - base) as u128 { return Err(bad("damaged app")); }
         Ok(Apkg { path: p.into(), manifest: h.manifest, files: h.files, base, end })
     }
@@ -78,13 +88,19 @@ pub fn key(p: &Path) -> std::io::Result<SigningKey> {
 }
 pub fn pack(m: &Manifest, files: &[(String, Vec<u8>)], k: &SigningKey, to: &Path) -> std::io::Result<()> {
     let (mut v, mut at) = (vec![], 0u64); for (n, b) in files { v.push(Entry { name: n.clone(), at, len: b.len() as u64 }); at += b.len() as u64; }
-    let h = serde_json::to_vec(&Head { manifest: m.clone(), files: v })?; let mut o = Vec::with_capacity(at as usize + h.len() + 128); o.extend(MAGIC); o.extend((h.len() as u32).to_le_bytes()); o.extend(h); for (_, b) in files { o.extend(b); }
+    let h = serde_json::to_vec(&Head { manifest: m.clone(), files: v })?; let mut o = Vec::with_capacity(at as usize + h.len() + 128); o.extend(if m.phone() { MAGIC_PHONE } else { MAGIC }); o.extend((h.len() as u32).to_le_bytes()); o.extend(h); for (_, b) in files { o.extend(b); }
     let s = k.sign(&Sha256::digest(&o)); o.extend(k.verifying_key().to_bytes()); o.extend(s.to_bytes()); let t = to.with_extension("part"); std::fs::write(&t, o)?; std::fs::rename(t, to)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test] fn numbers_began_again() { assert_eq!((level("27.0"), level("27.0.0"), level("27.1.2"), level("27"), level("28.0"), level("")), ("27.6".into(), "27.6".into(), "27.7.2".into(), "27.6".into(), "28.0".into(), String::new())); assert_eq!((needs("27.6"), needs("27.7.2"), needs("27.5.1"), needs("28.1"), needs("")), ("27.0".into(), "27.1.2".into(), String::new(), "28.1".into(), String::new())); assert!(newer(&level("27.0"), "27.5.2") && newer("28.0", &level("27.90"))); assert!(fits("27.5.2") && fits("") && !fits("99")); }
+    #[test] fn a_phone_is_no_computer() {
+        let d = std::env::temp_dir().join(format!("apkg-p-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let p = d.join("a.apkg"); let k = SigningKey::from_bytes(&[7; 32]); let m = Manifest { id: "a.b".into(), name: "A".into(), device: PHONE.into(), ..Default::default() };
+        pack(&m, &[(ANDROID.into(), vec![1, 2, 3])], &k, &p).unwrap(); let a = Apkg::open(&p).unwrap(); assert!(a.manifest.phone() && a.check().is_some()); let b = std::fs::read(&p).unwrap(); assert_ne!(&b[..6], MAGIC);
+        // with the beginning of the other kind it is nothing, and without what a phone takes neither
+        let mut c = b.clone(); c[..6].copy_from_slice(MAGIC); std::fs::write(&p, c).unwrap(); assert!(Apkg::open(&p).is_err()); pack(&m, &[("main.lyc".into(), vec![1])], &k, &p).unwrap(); assert!(Apkg::open(&p).is_err()); std::fs::remove_dir_all(&d).unwrap();
+    }
     #[test]
     fn there_and_back() {
         let d = std::env::temp_dir().join(format!("apkg-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let p = d.join("a.apkg"); let k = SigningKey::from_bytes(&[7; 32]);

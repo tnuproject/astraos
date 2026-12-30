@@ -35,6 +35,8 @@ object Rom {
     /** That one is taken at the next start; what is wrong comes back, or nothing. */
     external fun back(at: String): String
     external fun word(s: String): String
+    /** What an app of astraOS (.apkg) says of itself; what Android takes of it is laid down at `to`. */
+    external fun pack(path: String, to: String): String
 }
 
 /** New versions of astraOS: the signed list is on GitHub, the system itself comes from Raynet or from GitHub. The drivers stay. */

@@ -1,9 +1,9 @@
 //! What lies over the home screen: control centre, search, all apps, the code, the power menu, Miria. All of it is
 //! made of views, as on the desktop.
 use crate::acts::{Acts, Msg};
-use crate::host::{App, Sys};
+use crate::host::{App, Pack, Sys};
 use gfx::{black, hex, white, Color, Rec, Rect};
-use tongue::t;
+use tongue::{t, tf};
 use ui::kit::pane::card;
 use ui::*;
 
@@ -63,6 +63,24 @@ pub fn search(words: &str, apps: &[App], files: &[[String; 4]], recent: &[String
 pub fn drawer(words: &str, apps: &[App], a: &mut Acts) -> View { let low = words.trim().to_lowercase(); let mut v: Vec<&App> = apps.iter().filter(|p| low.is_empty() || found(p, &low)).collect(); v.sort_by_key(|p| p.name.to_lowercase()); column().gap(14.0).align(Side::Fill).fill().pad4(20.0, 12.0, 20.0, 0.0).add(pile().fill_w().h(5.0).add(pile().size(40.0, 5.0).round(2.5).bg(white(0.4)))).add(bar(words, t("Search apps"), a)).add(scroll(columns(4).gap(18.0).fill_w().pad4(0.0, 8.0, 0.0, 50.0).kids(v.into_iter().map(|p| app_cell(p, 60.0, a)).collect::<Vec<_>>())).fill()) }
 /// The apps of a folder, or of a part of the gallery.
 pub fn folder(name: &str, apps: &[&App], w: f32, a: &mut Acts) -> View { let g = columns(3).gap(16.0).fill_w().pad2(16.0, 20.0).kids(apps.iter().map(|p| app_cell(p, 62.0, a)).collect::<Vec<_>>()); column().gap(18.0).align(Side::Fill).fill_w().add(text(name, 28.0).weight(600).col(white(1.0)).center()).add(pile().size(w, w).round(40.0).bg(white(0.14)).border(1.0, white(0.16)).clip().add(scroll(g).size(w, w))) }
+/// What an app may ask for, as people call it.
+const ASKS: [(&str, &str, &str); 12] = [("network", "globe.fill", "The internet"), ("files", "folder.fill", "Your files"), ("photos", "image.fill", "Your photos"), ("microphone", "microphone.fill", "The microphone"), ("camera", "camera.fill", "The camera"), ("place", "map-pin.fill", "Your location"), ("people", "user.fill", "Your contacts"), ("days", "calendar-blank.fill", "Your calendar"), ("words", "chat-circle.fill", "Messages"), ("calls", "phone.fill", "Phone calls"), ("near", "bluetooth.bold", "Nearby devices"), ("notes", "bell.fill", "Notifications")];
+/// An app is about to come: a sheet at the lower edge, as high as what it says.
+pub fn pack(p: &Pack, a: &mut Acts) -> View { let out = a.on(Msg::Cancel); column().gap(0.0).align(Side::Fill).fill().add(pile().fill().tap(out)).add(asked(p, a).bg(hex(0x15151a)).round4([34.0, 34.0, 0.0, 0.0])) }
+fn asked(p: &Pack, a: &mut Acts) -> View {
+    let knob = |words: &str, strong: bool, act: u32| pile().fill_w().h(54.0).round(27.0).bg(if strong { Col::from(Tone::Bright) } else { white(0.13).into() }).press(0.97).light().tap(act).key(("pack", words)).add(text(t(words), 17.0).weight(600).col(white(1.0)).center());
+    let head = row().gap(16.0).fill_w().add(app_icon("plate:pack", 76.0)).add(column().gap(3.0).fill_w().align(Side::Start).add(text(&p.name, 22.0).weight(700).lines(2).col(white(1.0))).add_if(!p.by.is_empty(), || text(&p.by, 14.5).lines(1).col(white(0.62))).add(text(if p.had.is_empty() || p.had == p.version { tf("Version {}", &p.version) } else { format!("{} → {}", p.had, p.version) }, 14.5).lines(1).col(white(0.62))));
+    let asks: Vec<View> = ASKS.iter().filter(|k| p.allow.iter().any(|x| x == k.0)).map(|k| row().gap(13.0).fill_w().h(42.0).add(symbol(k.1, 20.0).col(white(0.85)).size(24.0, 24.0)).add(text(t(k.2), 16.0).lines(1).col(white(0.92)).fill_w())).collect();
+    let mut c = column().gap(18.0).align(Side::Fill).fill_w().pad4(24.0, 26.0, 24.0, 40.0).add(head).add_if(!p.about.is_empty(), || text(&p.about, 15.5).lines(3).lead(1.35).col(white(0.8)));
+    if !p.wrong.is_empty() { return c.add(row().gap(12.0).fill_w().add(symbol("warning.fill", 22.0).col(hex(0xffc93c))).add(text(t(&p.wrong), 15.5).weight(500).lead(1.3).col(white(0.95)).fill_w())).add(knob("Close", false, a.on(Msg::Cancel))); }
+    if !asks.is_empty() && p.state != "done" { c = c.add(column().gap(4.0).align(Side::Fill).fill_w().add(text(t("It can ask to use"), 13.5).weight(600).col(white(0.55))).kids(asks)); }
+    if !p.market && p.state.is_empty() { c = c.add(text(t("This app is not from the Market and has not been reviewed."), 13.5).lead(1.3).col(white(0.55))); }
+    match p.state.as_str() {
+        "goes" => c.add(column().gap(12.0).align(Side::Fill).fill_w().h(54.0).spread(Spread::Center).add(progress(None).col(white(1.0)).fill_w())),
+        "done" => c.add(knob("Open", true, a.on(Msg::Launch(p.id.clone())))).add(knob("Done", false, a.on(Msg::Cancel))),
+        _ => c.add(knob(if p.had.is_empty() { "Install" } else { "Update" }, true, a.on(Msg::Go("pack".into(), "add".into())))).add(knob("Cancel", false, a.on(Msg::Cancel))),
+    }
+}
 /// The code: as many dots as there are digits, and the digits.
 pub fn code(n: usize, long: usize, word: &str, a: &mut Acts) -> View {
     let dots = row().gap(20.0).spread(Spread::Center).fill_w().h(16.0).kids((0..long).map(|i| pile().size(13.0, 13.0).round(6.5).border(1.4, white(1.0)).bg(if i < n { white(1.0) } else { white(0.0) }).key(("dot", i)))); let z = 76.0;

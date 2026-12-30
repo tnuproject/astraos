@@ -36,14 +36,16 @@ class Apps(private val sh: Shell) {
 
     fun begin() { if (!began) { began = true; sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { back.post(::list) } }, IntentFilter().apply { listOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED).forEach(::addAction); addDataScheme("package") }) }; back.post(::list) }
     private fun list() {
-        val pm = sh.packageManager; val v = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of(0)).filter { it.activityInfo.packageName != sh.packageName }; val a = JSONArray(); val had = HashSet<String>(); val z = 192
+        val pm = sh.packageManager; val v = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of(0)).filter { it.activityInfo.packageName != sh.packageName }; val a = JSONArray(); val had = HashSet<String>()
         synchronized(at) { at.clear() }
         for ((id, ps) in stand) { val i = ps.firstNotNullOfOrNull { p -> v.firstOrNull { it.activityInfo.packageName == p } } ?: continue; val n = names[id] ?: continue; synchronized(at) { at[id] = ComponentName(i.activityInfo.packageName, i.activityInfo.name) }; had += i.activityInfo.packageName; a.put(JSONObject().put("id", id).put("name", n.first).put("icon", n.second).put("kind", n.third).put("system", true).put("ours", true)) }
         for (i in v) { val p = i.activityInfo.packageName; if (p in had) continue; val id = "$p/${i.activityInfo.name}"; synchronized(at) { at[id] = ComponentName(p, i.activityInfo.name) }
-            runCatching { val d = i.loadIcon(pm); val b = Bitmap.createBitmap(z, z, Bitmap.Config.ARGB_8888); val c = Canvas(b); if (d is android.graphics.drawable.AdaptiveIconDrawable) { val o = z / 4; for (l in listOf(d.background, d.foreground)) { l?.setBounds(-o, -o, z + o, z + o); l?.draw(c) } } else { d.setBounds(0, 0, z, z); d.draw(c) }; sh.picture("app.$p", b) }
+            runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }
             a.put(JSONObject().put("id", id).put("name", i.loadLabel(pm).toString()).put("icon", "plate:app.$p").put("kind", "android").put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
         sh.tell("apps", a.toString())
     }
+    /** The picture of an app up to its edges: the shape is SysBoard's. */
+    fun face(d: android.graphics.drawable.Drawable): Bitmap { val z = 192; val b = Bitmap.createBitmap(z, z, Bitmap.Config.ARGB_8888); val c = Canvas(b); if (d is android.graphics.drawable.AdaptiveIconDrawable) { val o = z / 4; for (l in listOf(d.background, d.foreground)) { l?.setBounds(-o, -o, z + o, z + o); l?.draw(c) } } else { d.setBounds(0, 0, z, z); d.draw(c) }; return b }
     fun idOf(p: String): String? = synchronized(at) { at.entries.firstOrNull { it.value.packageName == p }?.key }
     private fun still() = ActivityOptions.makeCustomAnimation(sh, 0, 0).toBundle()
 

@@ -14,6 +14,7 @@ fn sound(m: &Manifest) -> bool { let w = |s: &str, n: usize| !s.is_empty() && s.
 fn fits(a: &Apkg, system: &Path, home: &Path) -> Result<Option<Apkg>, &'static str> {
     let Some(by) = a.check() else { return Err("This app was modified after it was signed and will not be opened.") };
     if !sound(&a.manifest) { return Err("This app is damaged.") }
+    if a.manifest.phone() { return Err("This app is for phones with astraOS.") }
     if !a.manifest.run.is_empty() || all(system).iter().any(|o| o.manifest.id == a.manifest.id) { return Err("This app uses the name of a system app and will not be opened.") }
     if !apkg::fits(&a.manifest.system) { return Err("This app needs a newer astraOS. Update the system first.") }
     let old = all(home).into_iter().find(|o| o.manifest.id == a.manifest.id); if old.as_ref().is_some_and(|o| o.check().is_some_and(|k| k != by)) { return Err("An app with this name from another developer is already installed. Remove it first.") }

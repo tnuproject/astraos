@@ -54,7 +54,8 @@ pub fn pack(dir: &Path, key: &Path, to: &Path) -> Result<(), String> { pack_for(
 /// An app of the system itself has the version of that system, and runs on no older one.
 pub fn pack_for(dir: &Path, key: &Path, to: &Path, system: Option<&str>) -> Result<(), String> {
     let (f, mut m) = crate::run::Files::open(dir)?; if let Some(s) = system { m.version = s.into(); m.system = s.into(); } m.system = apkg::level(&m.system); if m.id.is_empty() || m.name.is_empty() || m.version.is_empty() { return Err("app.json needs id, name and version".into()); }
-    let v = if m.run.is_empty() { crate::run::check(&f.code()) } else { vec![] }; if !v.is_empty() { return Err(v.iter().map(|f| format!("{}:{}:{}: {}", f.file, f.line, f.col, f.what)).collect::<Vec<_>>().join("\n")); }
+    if m.phone() && f.read(apkg::ANDROID).is_none() { return Err(format!("an app for phones needs {} beside app.json", apkg::ANDROID)); } if !matches!(m.device.as_str(), "" | "computer" | apkg::PHONE) { return Err("device is \"phone\", \"computer\" or nothing".into()); }
+    let v = if m.run.is_empty() && !m.phone() { crate::run::check(&f.code()) } else { vec![] }; if !v.is_empty() { return Err(v.iter().map(|f| format!("{}:{}:{}: {}", f.file, f.line, f.col, f.what)).collect::<Vec<_>>().join("\n")); }
     let files: Vec<(String, Vec<u8>)> = f.names().into_iter().filter(|n| n != "app.json").filter_map(|n| { let b = f.read(&n)?; Some((n, b)) }).collect(); if let Some(d) = key.parent() { let _ = std::fs::create_dir_all(d); } let k = apkg::key(key).map_err(|e| format!("{}: {e}", key.display()))?; if let Some(d) = to.parent() { let _ = std::fs::create_dir_all(d); } apkg::pack(&m, &files, &k, to).map_err(|e| e.to_string())
 }
 /// The key of whoever makes apps here: made the first time.
