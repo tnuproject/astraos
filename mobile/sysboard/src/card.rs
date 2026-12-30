@@ -4,7 +4,7 @@ use std::ffi::{c_char, c_void, CStr};
 
 pub type P = *mut c_void;
 #[link(name = "EGL")] extern "C" { pub fn eglGetDisplay(d: P) -> P; pub fn eglInitialize(d: P, a: *mut i32, b: *mut i32) -> u32; pub fn eglChooseConfig(d: P, a: *const i32, c: *mut P, n: i32, m: *mut i32) -> u32; pub fn eglCreateContext(d: P, c: P, s: P, a: *const i32) -> P; pub fn eglCreateWindowSurface(d: P, c: P, w: P, a: *const i32) -> P; pub fn eglCreatePbufferSurface(d: P, c: P, a: *const i32) -> P; pub fn eglDestroySurface(d: P, s: P) -> u32; pub fn eglMakeCurrent(d: P, a: P, b: P, c: P) -> u32; pub fn eglSwapBuffers(d: P, s: P) -> u32; pub fn eglGetProcAddress(n: *const c_char) -> P; pub fn eglGetError() -> i32; }
-#[link(name = "android")] extern "C" { pub fn ANativeWindow_fromSurface(e: P, s: P) -> P; pub fn ANativeWindow_release(w: P); }
+#[link(name = "android")] extern "C" { pub fn ANativeWindow_fromSurface(e: P, s: P) -> P; pub fn ANativeWindow_release(w: P); pub fn ANativeWindow_getHeight(w: P) -> i32; }
 #[link(name = "log")] extern "C" { fn __android_log_write(p: i32, t: *const c_char, s: *const c_char) -> i32; }
 /// For the log of Android, under this name.
 pub static NAME: std::sync::OnceLock<&CStr> = std::sync::OnceLock::new();

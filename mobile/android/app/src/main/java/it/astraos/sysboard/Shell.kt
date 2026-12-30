@@ -80,11 +80,11 @@ class Shell : Application(), Choreographer.FrameCallback {
     private fun params(wide: Int, high: Int, at: Int, name: String) = WindowManager.LayoutParams(wide, high, OVER, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED, PixelFormat.TRANSLUCENT).apply {
         gravity = at; title = "SysBoard $name"; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; fitInsetsTypes = 0; windowAnimations = 0; preferredRefreshRate = 120f
     }
-    private lateinit var bigAt: WindowManager.LayoutParams
+    private lateinit var bigAt: WindowManager.LayoutParams; private lateinit var topAt: WindowManager.LayoutParams
     private fun windows() {
         // (added in this order, so that the strips lie above the large one and get the first touch)
         bigAt = params(w, h, Gravity.TOP or Gravity.START, "board"); wm.addView(big, bigAt)
-        wm.addView(top, params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar")); wm.addView(low, params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"))
+        topAt = params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar"); wm.addView(top, topAt); wm.addView(low, params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"))
     }
 
     fun tell(what: String, json: String) { board.post { Engine.tell(what, json); kick() } }
@@ -101,11 +101,13 @@ class Shell : Application(), Choreographer.FrameCallback {
         val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
         while (true) { val o = Engine.next() ?: break; val a = JSONArray(o); main.post { for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { act(p.getString(0), p.getString(1)) }.onFailure { Log.w(TAG, "${p.getString(0)}: $it") } } } }
         if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s
+        // a notice that has just come needs more of the upper edge
+        val b = s ushr 8; if (b != brow && b > 0) { brow = b; main.post { if (topAt.height != b) { topAt.height = b; wm.updateViewLayout(top, topAt) } } }
         if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else running = false
         if (frames >= 300 || !running) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "%d frames, %.1f ms each, %.1f at most".format(frames, spent / frames, longest)); frames = 0; spent = 0f; longest = 0f }
     }
     private var frames = 0; private var spent = 0f; private var longest = 0f
-    private var away = false
+    private var away = false; private var brow = 0
     /** Words are written on the board: the keyboard belongs to it. */
     private var writing = false
     /** (Asked before the window has the focus, the keyboard does not come: so it is asked for again when it has.) */
@@ -134,7 +136,8 @@ class Shell : Application(), Choreographer.FrameCallback {
 class Pane(private val sh: Shell, private val which: Int) : SurfaceView(sh), SurfaceHolder.Callback {
     init { setZOrderOnTop(true); holder.setFormat(PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = which == 0; isFocusableInTouchMode = which == 0; if (which == 0) setOnApplyWindowInsetsListener { _, i -> sh.sys.say("keys" to i.getInsets(android.view.WindowInsets.Type.ime()).bottom / sh.scale); i } }
     override fun surfaceCreated(h: SurfaceHolder) = sh.surface(which, h)
-    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, x: Int) {}
+    private var tall = 0
+    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, x: Int) { if (which == 1 && tall != 0 && tall != x) sh.surface(which, h); tall = x }
     override fun surfaceDestroyed(h: SurfaceHolder) = sh.surface(which, null)
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {

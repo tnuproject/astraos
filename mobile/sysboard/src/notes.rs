@@ -52,18 +52,48 @@ impl Notes {
         let a = self.area; let sp = self.spread.val().clamp(0.0, 1.0); for (i, n) in self.cards.iter().enumerate().rev() { let (r, big) = self.seat(i, w); let deep = n.n.val(); let k = n.there.val() * mix(1.0 - ramp(deep, 2.2, 3.0), 1.0, sp); if k < 0.01 || r.bottom() < a.y - 30.0 || r.y > a.bottom() + 30.0 { continue; } c.with(|c| {
             // what goes over an end of the list fades away there
             let edge = if sp > 0.5 { ramp(r.bottom() - a.y, 6.0, H * 0.7) * ramp(a.bottom() + 6.0 - r.y, 6.0, H * 0.7) } else { 1.0 }; c.fade(k.clamp(0.0, 1.0) * edge * (1.0 - ramp(n.dx.val().abs(), w * 0.45, w * 1.0))); c.shift(n.dx.val(), 0.0); let z = big * (0.86 + 0.14 * n.there.val()) * (1.0 - 0.03 * n.press.val()) * mix(0.94, 1.0, edge); c.zoom(z, r.cx(), r.cy()); let g = n.gel.shape(r.w, r.h); let q = rect(r.x + g[0], r.y + g[1], g[2], g[3]);
-            glass(c, q, 28.0, dark); let words_in = mix(1.0 - ramp(deep, 0.1, 0.9), 1.0, ramp(sp, 0.15, 0.7)); if words_in < 0.01 { return; } c.fade(words_in); let (name, ic) = self.icons.iter().find(|a| a.0 == n.note.app).map_or(("", "app"), |a| (a.1.as_str(), a.2.as_str())); let up = if q.h > 100.0 { q.y + 18.0 } else { q.cy() - ICON / 2.0 }; icon(c, ic, name, rect(q.x + 14.0, up, ICON, ICON)); let x = q.x + LEFT; let wide = q.right() - RIGHT - x;
-            let one = words_h(&n.note.text, TEXT, wide, LINES); let y = q.y + (q.h - 25.0 - one) / 2.0; let end = word_w(&n.note.when, 13.5); word(c, &n.note.title, 17.0, 650, Align::Start, rect(x, y, wide - end - 10.0, 24.0), white(1.0)); word(c, &n.note.when, 13.5, 500, Align::End, rect(q.right() - RIGHT - end - 4.0, y + 3.0, end + 4.0, 20.0), white(0.62)); words(c, &n.note.text, TEXT, 400, Align::Start, rect(x, y + 25.0, wide, 80.0), LINES, white(0.9));
+            glass(c, q, 28.0, dark); let words_in = mix(1.0 - ramp(deep, 0.1, 0.9), 1.0, ramp(sp, 0.15, 0.7)); if words_in < 0.01 { return; } c.fade(words_in); face(c, q, &n.note, &self.icons);
         }); }
         if self.cards.is_empty() { word(c, &t("No notifications"), 16.5, 500, Align::Center, rect(0.0, a.y + 20.0, w, 24.0), white(0.55)); }
     }
 }
 
+/// What is written on a card.
+fn face(c: &mut Rec, q: Rect, n: &Note, icons: &[(String, String, String)]) {
+    let (name, ic) = icons.iter().find(|a| a.0 == n.app).map_or(("", "app"), |a| (a.1.as_str(), a.2.as_str())); let up = if q.h > 100.0 { q.y + 18.0 } else { q.cy() - ICON / 2.0 }; icon(c, ic, name, rect(q.x + 14.0, up, ICON, ICON)); let x = q.x + LEFT; let wide = q.right() - RIGHT - x;
+    let one = words_h(&n.text, TEXT, wide, LINES); let y = q.y + (q.h - 25.0 - one) / 2.0; let end = word_w(&n.when, 13.5); word(c, &n.title, 17.0, 650, Align::Start, rect(x, y, wide - end - 10.0, 24.0), white(1.0)); word(c, &n.when, 13.5, 500, Align::End, rect(q.right() - RIGHT - end - 4.0, y + 3.0, end + 4.0, 20.0), white(0.62)); words(c, &n.text, TEXT, 400, Align::Start, rect(x, y + 25.0, wide, 80.0), LINES, white(0.9));
+}
+
+/// A notice that has just come, at the upper edge over whatever is in front: for a few seconds, or until a finger decides.
+pub struct Pop { pub note: Option<Note>, y: Anim, pub dy: Anim, left: f32, seen: f64, h: f32, pub held: bool }
+impl Default for Pop { fn default() -> Self { Pop { note: None, y: Anim::at(0.0).with(Spring::new(0.5, 0.74)).eps(0.001), dy: Anim::at(0.0).with(Spring::new(0.36, 0.76)), left: 0.0, seen: 0.0, h: H, held: false } } }
+const TOP: f32 = 42.0;
+impl Pop {
+    /// The newest one that wants to be seen.
+    pub fn see(&mut self, v: &[Note], show: bool, w: f32) {
+        if self.note.as_ref().is_some_and(|n| !v.iter().any(|x| x.id == n.id)) { self.hide(); }
+        let Some(n) = v.iter().filter(|n| n.pop > self.seen).max_by(|a, b| a.pop.total_cmp(&b.pop)) else { return }; self.seen = n.pop; if !show { return; }
+        self.h = tall(n, w); if self.note.is_none() { self.y.snap(0.0); } self.note = Some(n.clone()); self.dy.set(0.0); self.y.set_with(1.0, Spring::new(0.5, 0.74)); self.left = 5.5;
+    }
+    pub fn hide(&mut self) { self.y.set_with(0.0, Spring::new(0.34, 1.0)); self.left = 0.0; self.held = false; }
+    pub fn on(&self) -> bool { self.note.is_some() }
+    pub fn rect(&self, w: f32) -> Rect { let t = self.y.val(); rect(SIDE, mix(-self.h - 10.0, TOP, t) + self.dy.val(), w - 2.0 * SIDE, self.h) }
+    pub fn hit(&self, x: f32, y: f32, w: f32) -> bool { self.on() && self.y.goal() > 0.5 && self.rect(w).has(x, y) }
+    /// How much of the upper edge it needs.
+    pub fn high(&self) -> f32 { if self.on() { TOP + self.h + 26.0 } else { 0.0 } }
+    pub fn tick(&mut self, dt: f32) -> bool { if self.note.is_none() { return false; } if !self.held && self.left > 0.0 { self.left -= dt; if self.left <= 0.0 { self.hide(); } } let m = self.y.tick(dt) | self.dy.tick(dt); if self.y.goal() < 0.5 && self.y.val() < 0.004 { self.note = None; self.dy.snap(0.0); } let _ = m; true }
+    pub fn draw(&self, c: &mut Rec, w: f32, dark: bool, icons: &[(String, String, String)]) { let Some(n) = &self.note else { return }; let r = self.rect(w); let t = self.y.val(); c.with(|c| { c.fade(ramp(t, 0.0, 0.35)); c.zoom(0.9 + 0.1 * t, r.cx(), r.y); c.shadow(r, 28.0, 18.0, 6.0, gfx::black(0.3), true); c.fill(r, 28.0, gfx::Paint::down(gfx::hex(if dark { 0x2b2a33 } else { 0x3a3944 }).with_a(1.0), gfx::hex(if dark { 0x212027 } else { 0x2f2e38 }).with_a(1.0))); c.ring(r, 28.0, 1.0, white(0.13)); face(c, r, n, icons); }); }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn some(n: u32) -> Notes { let mut a = Notes::default(); a.stand(rect(0.0, 300.0, 384.0, 400.0), true); a.set((0..n).map(|i| Note { id: i, app: "a".into(), title: "t".into(), text: "x".into(), when: "".into() }).collect(), &[]); for _ in 0..200 { a.tick(0.01); } a }
+    fn some(n: u32) -> Notes { let mut a = Notes::default(); a.stand(rect(0.0, 300.0, 384.0, 400.0), true); a.set((0..n).map(|i| Note { id: i, app: "a".into(), title: "t".into(), text: "x".into(), when: "".into(), pop: 0.0 }).collect(), &[]); for _ in 0..200 { a.tick(0.01); } a }
     #[test] fn a_pile_at_the_lower_end_until_it_is_touched() { let mut a = some(9); let y = a.rect(0, 384.0).bottom(); assert!(y > 660.0 && y <= 700.0, "{y}"); assert!(a.rect(8, 384.0).y - a.rect(0, 384.0).y < 40.0 && !a.glides()); a.part(true); for _ in 0..300 { a.tick(0.01); } assert_eq!(a.rect(0, 384.0).y.round(), 300.0); assert!(a.glides() && a.rect(8, 384.0).y > 900.0); }
     #[test] fn a_few_that_are_spread_out_still_stand_at_the_lower_end() { let mut a = some(2); a.part(true); for _ in 0..300 { a.tick(0.01); } assert_eq!(a.rect(1, 384.0).bottom().round(), 700.0); assert!(!a.glides()); }
+    #[test] fn what_has_just_come_is_shown_once_for_a_few_seconds() {
+        let n = |id: u32, pop: f64| Note { id, app: "a".into(), title: "t".into(), text: "x".into(), when: "".into(), pop }; let mut p = Pop::default(); p.see(&[n(1, 50.0)], false, 384.0); assert!(!p.on()); p.see(&[n(2, 60.0), n(1, 50.0)], true, 384.0); assert!(p.on()); for _ in 0..200 { p.tick(0.01); } assert!(p.hit(190.0, 80.0, 384.0));
+        for _ in 0..600 { p.tick(0.01); } assert!(!p.on()); p.see(&[n(2, 60.0)], true, 384.0); assert!(!p.on()); p.see(&[n(2, 61.0)], false, 384.0); assert!(!p.on()); p.see(&[n(2, 62.0)], true, 384.0); assert!(p.on()); p.see(&[], true, 384.0); for _ in 0..100 { p.tick(0.01); } assert!(!p.on());
+    }
     #[test] fn the_last_one_needs_no_pile() { let mut a = some(2); a.part(true); a.release(0, 9000.0, 384.0); assert!(!a.open()); assert_eq!(a.many(), 1); }
 }
