@@ -1,7 +1,7 @@
 # astraOS Mobile. The drivers of this phone are at /oem (mobile/drivers), an image of their own that an update of the
 # system leaves alone. What they have for places that Android only reads in the system is laid over those here; where
 # there is nothing, nothing happens.
-import /oem/etc/init/comets.rc
+import /oem/etc/init/drivers.rc
 
 on post-fs
     mount overlay overlay /system/product/overlay ro lowerdir=/oem/over/product/overlay:/system/product/overlay

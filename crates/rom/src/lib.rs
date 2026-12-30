@@ -4,7 +4,7 @@
 //!   astraOS-mobile-27.1.2.astrarom    the image of the system (ext4), packed with zstd
 //!
 //! It holds the system alone. The drivers of the phone are in an image of their own at /oem
-//! (crates/comet) and stay as they are; so do the people's things in /data.
+//! (crates/driver) and stay as they are; so do the people's things in /data.
 //!
 //! The new image is laid down beside the one that runs, looked at once more, and marked
 //! (`next`). What starts the system takes it at the next start, keeps the old one, and goes

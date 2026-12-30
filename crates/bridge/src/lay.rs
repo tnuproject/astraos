@@ -1,6 +1,6 @@
 //! Laying astraOS on a phone: what it is, whether it can be done, and then the steps, one after the other.
 use crate::{phone::Phone, shelf::{self, Build}, Res};
-use comet::{Chosen, Fit, Report, Source};
+use drivers::{Chosen, Fit, Report, Source};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -18,7 +18,7 @@ pub fn look(p: &mut Phone, all: &[Source], devices: &BTreeMap<String, Value>) ->
     Ok(make(report, all, devices, g("level:").parse().unwrap_or(0), ["AC powered:", "USB powered:", "Wireless powered:"].iter().any(|k| g(k) == "true"), free, root))
 }
 pub fn make(report: Report, all: &[Source], devices: &BTreeMap<String, Value>, battery: u32, plugged: bool, free: u64, root: bool) -> Looked {
-    let known = report.all("device").iter().find_map(|d| devices.get(d)).cloned().unwrap_or(Value::Null); let chosen = comet::choose(all, &report).unwrap_or(Chosen { lay: Default::default(), parts: vec![] }); Looked { report, chosen, battery, plugged, free, root, known }
+    let known = report.all("device").iter().find_map(|d| devices.get(d)).cloned().unwrap_or(Value::Null); let chosen = drivers::choose(all, &report).unwrap_or(Chosen { lay: Default::default(), parts: vec![] }); Looked { report, chosen, battery, plugged, free, root, known }
 }
 impl Looked {
     pub fn device(&self) -> &str { self.report.one("device") }
@@ -30,7 +30,7 @@ impl Looked {
     }
     pub fn json(&self, b: Option<&Build>) -> Value {
         json!({ "device": self.device(), "name": self.name(), "model": self.report.one("model"), "chip": self.known["chip"].as_str().unwrap_or(self.report.one("soc")), "sdk": self.report.one("sdk").parse::<u32>().unwrap_or(0), "known": !self.known.is_null(), "battery": self.battery, "plugged": self.plugged, "free": self.free, "root": self.root,
-            "parts": self.chosen.parts.iter().map(|(c, f)| json!({ "name": c.name, "part": c.part, "words": c.words, "version": c.version, "gives": c.gives, "is": match f { Fit::No => "none", Fit::Yes(_) => "yes", Fit::Lacks(_) if !c.missing.is_empty() => "soon", Fit::Lacks(_) => "lacks" }, "lacks": match f { Fit::Lacks(l) => l.clone(), _ => vec![] } })).collect::<Vec<_>>(),
+            "parts": self.chosen.parts.iter().map(|(c, f)| json!({ "name": c.name, "words": c.words, "version": c.version, "gives": c.gives, "is": match f { Fit::No => "none", Fit::Yes(_) => "yes", Fit::Lacks(_) if !c.missing.is_empty() => "soon", Fit::Lacks(_) => "lacks" }, "lacks": match f { Fit::Lacks(l) => l.clone(), _ => vec![] } })).collect::<Vec<_>>(),
             "against": b.map(|b| self.against(b).into_iter().map(|(w, can)| json!({ "what": w, "can": can })).collect::<Vec<_>>()).unwrap_or_default() })
     }
 }
@@ -62,7 +62,7 @@ struct Halt<'a> { f: std::fs::File, n: u64, all: u64, tell: &'a mut dyn FnMut(&s
 impl std::io::Read for Halt<'_> { fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> { if !(self.tell)("image", (self.n as f32 / self.all.max(1) as f32).min(1.0)) { return Err(std::io::Error::other("stopped")); } let k = self.f.read(b)?; self.n += k as u64; Ok(k) } }
 #[cfg(test)]
 mod tests { use super::*;
-    pub const S24: &str = include_str!("../../comet/s24-ultra.txt");
+    pub const S24: &str = include_str!("../../drivers/s24-ultra.txt");
     fn looked(bat: u32, root: bool) -> Looked { let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mobile/drivers"); make(Report::parse(S24), &crate::drivers(&d).unwrap().0, &crate::drivers(&d).unwrap().1, bat, false, 200 << 30, root) }
     #[test] fn what_is_in_the_way() { let d = shelf::tests::folder("b"); let b = shelf::here(&d).unwrap(); let l = looked(80, true); assert_eq!(l.name(), "Samsung Galaxy S24 Ultra"); assert!(l.against(&b).is_empty()); assert_eq!(looked(10, false).against(&b), [("root", false), ("battery", false)]); let mut c = b.clone(); c.phones = vec!["husky".into()]; c.sdk = Some(38); assert_eq!(l.against(&c), [("phone", false), ("old", false)]); let j = l.json(Some(&b)); assert_eq!(j["parts"].as_array().unwrap().len(), 15); assert!(j["parts"].as_array().unwrap().iter().any(|p| p["is"] == "soon")); std::fs::remove_dir_all(d).unwrap(); }
     #[test] fn the_drivers_as_one_file() { let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mobile/drivers"); let mut m = BTreeMap::new(); crate::gather(&d, &d, &mut m); let f = std::env::temp_dir().join(format!("astra-drivers-{}", std::process::id())); std::fs::write(&f, bundle(&m).unwrap()).unwrap(); let (a, b) = (crate::drivers(&d).unwrap(), crate::drivers(&f).unwrap()); assert_eq!(a.0.len(), 15); assert_eq!(a.1, b.1); for (x, y) in a.0.iter().zip(&b.0) { assert_eq!(x.files, y.files); } std::fs::remove_file(f).unwrap(); }

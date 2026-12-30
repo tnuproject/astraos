@@ -1,0 +1,39 @@
+{
+  "name": "display",
+  "version": "1.0.0",
+  "words": "Display",
+  "what": "The panel: where the camera is, how round its corners are, how bright it is in which light, 120 pictures a second.",
+  "use": [
+    {
+      "layer": "snapdragon",
+      "when": {
+        "driver": [
+          "sde-kms",
+          "msm_drm"
+        ]
+      }
+    },
+    {
+      "layer": "e3q",
+      "when": {
+        "device": [
+          "e3q"
+        ]
+      }
+    }
+  ],
+  "needs": {
+    "node": [
+      "/dev/dri/card0"
+    ],
+    "hal": [
+      "android.hardware.graphics.composer3.IComposer/default|vendor.qti.hardware.display.composer"
+    ]
+  },
+  "gives": [
+    "display",
+    "brightness",
+    "120hz",
+    "always-on"
+  ]
+}

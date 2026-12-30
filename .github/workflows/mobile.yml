@@ -4,7 +4,7 @@ on:
   push:
     branches: [mobile]
     tags: ["v*"]
-    paths: ["mobile/**", "!mobile/oneos/**", "!mobile/astraify/**", "crates/gfx/**", "crates/ui/**", "crates/sysanim/**", "crates/tongue/**", "crates/comet/**", "crates/rom/**", "crates/wits/**", "tools/miria.sh", "phone/app/**", "phone/mechat/**", "phone/engine/**", ".github/workflows/mobile.yml"]
+    paths: ["mobile/**", "!mobile/oneos/**", "!mobile/astraify/**", "crates/gfx/**", "crates/ui/**", "crates/sysanim/**", "crates/tongue/**", "crates/drivers/**", "crates/rom/**", "crates/wits/**", "tools/miria.sh", "phone/app/**", "phone/mechat/**", "phone/engine/**", ".github/workflows/mobile.yml"]
   workflow_dispatch: { inputs: { rom: { description: "build the system too", type: boolean, default: true }, live: { description: "ask Google Play whether the Market can still read it", type: boolean, default: false } } }
 concurrency: { group: "mobile-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read, actions: read }
@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --release --locked -p sysboard-mobile -p comet -p rom -p wits -p apk && cargo test --locked -p lyra --lib
+      - run: cargo test --release --locked -p sysboard-mobile -p drivers -p rom -p wits -p apk && cargo test --locked -p lyra --lib
   apk:
     needs: engine
     runs-on: ubuntu-24.04
@@ -96,7 +96,7 @@ jobs:
         with: { name: "miria-${{ matrix.cpu }}", path: apk/miria }
       # the drivers: of the phone that they are tried with, and for the pretended one those of the S24 Ultra
       - run: |
-          python3 mobile/drivers/comets.py base comets; cargo run -q -p comet -- lay comets crates/comet/s24-ultra.txt oem; find oem -type f | sort
+          python3 mobile/drivers/drivers.py base drivers; cargo run -q -p drivers -- lay drivers crates/drivers/s24-ultra.txt oem; find oem -type f | sort
           mkdir -p out; mke2fs -q -F -t ext4 -b 4096 -m 0 -O ^has_journal,^metadata_csum,^64bit,^orphan_file -L oem -d oem out/drivers-e3q.img 8M; ls -l out
       - run: sudo env "PATH=$PATH" "JAVA_HOME=$JAVA_HOME" python3 mobile/rom/build.py ${{ matrix.cpu }} base apk out ${{ matrix.cpu == 'x86_64' && '--oem oem' || '' }} && sudo chown -R $USER out && sudo rm -rf out/work && ls -l out
       - if: matrix.cpu == 'arm64'
@@ -114,7 +114,7 @@ jobs:
           mkdir -p base/cvd && tar xzf cvd.tgz -C base/cvd && rm cvd.tgz; mobile/rom/super.sh base out; rm out/system.img; df -h / | tail -1
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sudo usermod -aG kvm,cvdnetwork,render $USER; sudo modprobe -a vhost_vsock vhost_net || true; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; sudo chmod 666 /dev/vhost-vsock /dev/vhost-net || true; ls -l /dev/kvm /dev/vhost*
       - if: matrix.cpu == 'x86_64'
-        run: sh mobile/try/app.sh "$PWD/base/orbita.apkg"; sh mobile/try/lyra.sh apk/player.apk "$PWD/base/lista.apkg"; curl -fsSL --retry 5 -A "Mozilla/5.0 (compatible; build-script)" -o base/tiny.gguf https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf; echo "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d  base/tiny.gguf" | sha256sum -c || rm -f base/tiny.gguf; cargo build -q -p bridge && cp target/debug/astra base/astra; export ASTRA_DRIVERS="$PWD/comets"; sudo -E su $USER -c "PATH='$PATH' sh mobile/rom/try.sh base out"
+        run: sh mobile/try/app.sh "$PWD/base/orbita.apkg"; sh mobile/try/lyra.sh apk/player.apk "$PWD/base/lista.apkg"; curl -fsSL --retry 5 -A "Mozilla/5.0 (compatible; build-script)" -o base/tiny.gguf https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf; echo "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d  base/tiny.gguf" | sha256sum -c || rm -f base/tiny.gguf; cargo build -q -p bridge && cp target/debug/astra base/astra; export ASTRA_DRIVERS="$PWD/drivers"; sudo -E su $USER -c "PATH='$PATH' sh mobile/rom/try.sh base out"
       - if: matrix.cpu == 'x86_64' && always()
         uses: actions/upload-artifact@v4
         with: { name: tried, path: "out/shots\nout/*.txt\nout/*.log\nout/logs\nout/rom.json", retention-days: 5 }

@@ -1,0 +1,37 @@
+{
+  "name": "fingerprint",
+  "version": "1.0.0",
+  "words": "Fingerprint",
+  "what": "The reader under the glass: where it is, so that the light appears where the finger goes.",
+  "use": [
+    {
+      "layer": "under-glass",
+      "when": {
+        "device": [
+          "e3q",
+          "e2q",
+          "e1q"
+        ]
+      }
+    },
+    {
+      "layer": "e3q",
+      "when": {
+        "device": [
+          "e3q"
+        ]
+      }
+    }
+  ],
+  "needs": {
+    "node": [
+      "/dev/qbt2000_fd|/dev/esfp0|/dev/goodix_fp"
+    ],
+    "hal": [
+      "android.hardware.biometrics.fingerprint.IFingerprint/default|vendor.samsung.hardware.biometrics.fingerprint"
+    ]
+  },
+  "gives": [
+    "fingerprint"
+  ]
+}

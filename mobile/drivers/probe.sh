@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# What a phone is made of, for `comet`: one thing a line. Nothing of its owner: no numbers, no names, no apps.
+# What a phone is made of, for `driver`: one thing a line. Nothing of its owner: no numbers, no names, no apps.
 p() { v=$(getprop "$2"); [ -n "$v" ] && printf '%s\t%s\n' "$1" "$v"; }
 o() { while read -r x; do [ -n "$x" ] && printf '%s\t%s\n' "$1" "$x"; done; }
 p device ro.product.device; p device ro.product.vendor.device; p model ro.product.model; p soc ro.soc.model; p platform ro.board.platform; p maker ro.product.manufacturer; p sdk ro.build.version.sdk; p vndk ro.vndk.version; p api ro.vendor.api_level; p ui ro.build.version.oneui; p kernel ro.kernel.version

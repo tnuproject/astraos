@@ -14,7 +14,7 @@ name = "astra"
 path = "src/main.rs"
 
 [dependencies]
-comet = { path = "../comet" }
+drivers = { path = "../drivers" }
 apkg = { path = "../apkg" }
 rom = { path = "../rom" }
 serde = { version = "1", features = ["derive"] }

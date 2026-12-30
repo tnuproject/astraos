@@ -1,0 +1,37 @@
+{
+  "name": "nfc",
+  "version": "1.0.0",
+  "words": "NFC",
+  "what": "Paying, tags and cards: the NXP chip.",
+  "use": [
+    {
+      "layer": "nxp",
+      "when": {
+        "driver": [
+          "pn547",
+          "sec-nfc",
+          "nxp*"
+        ]
+      }
+    },
+    {
+      "layer": "mst-off",
+      "when": {
+        "device": [
+          "e3q"
+        ]
+      }
+    }
+  ],
+  "needs": {
+    "node": [
+      "/dev/pn547|/dev/sec-nfc"
+    ],
+    "hal": [
+      "android.hardware.nfc.INfc/default"
+    ]
+  },
+  "gives": [
+    "nfc"
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "name": "touch",
+  "version": "1.0.0",
+  "words": "Touch and pen",
+  "what": "Fingers and the S Pen: tap twice to wake, the pen as a pen.",
+  "use": [
+    {
+      "layer": "sec-touch",
+      "when": {
+        "driver": [
+          "sec_touchscreen"
+        ]
+      }
+    },
+    {
+      "layer": "sec-pen",
+      "when": {
+        "driver": [
+          "sec_e-pen"
+        ]
+      }
+    }
+  ],
+  "needs": {
+    "input": [
+      "sec_touchscreen"
+    ]
+  },
+  "gives": [
+    "touch",
+    "pen",
+    "double-tap"
+  ]
+}

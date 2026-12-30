@@ -84,8 +84,8 @@ let MARK = [yes: ["check-circle.fill", #30d158], soon: ["clock.fill", #ff9f0a], 
 component parts_() { let l = now_.is.parts.filter({ it.is != "none" }); let n = l.filter({ it.is == "yes" }).count; column(gap: 16, align: .fill) {
     head_(now_.is.known ? "Astraify knows this phone" : l.empty ? "Astraify does not know this phone yet" : "Most of this phone is known", l.empty ? t("There are no drivers for it. On astraos.it you can see which phones are being worked on.") : t("{} of {} parts have their driver. The others are left out: what does not work is not shown.", n, l.count))
     scroll { grid(columns: 3, gap: 9) { for p in l { let m = MARK[p.is]; column(gap: 8, align: .fill) {
-        row { symbol(SIGNS[p.part] ?? "sparkle", 20).color(p.is == "yes" ? .text : .text3); gap(); symbol(m[0], 16).color(m[1]) }
-        column(gap: 1, align: .start) { text((p.name), 14).weight(650).color(p.is == "yes" ? .text : .text2); text(t(p.words), 11.5).color(.text2).lines(1) }
+        row { symbol(SIGNS[p.name] ?? "sparkle", 20).color(p.is == "yes" ? .text : .text3); gap(); symbol(m[0], 16).color(m[1]) }
+        column(gap: 1, align: .start) { text(t(p.words), 14).weight(650).color(p.is == "yes" ? .text : .text2).lines(2) }
     }.padding(12, 11).round(15).background(.card).tip(p.is == "soon" ? t("Being written") : p.is == "lacks" ? t("Something it needs is not on this phone") : t("Ready")).id(p.name).enter(.pop) } } }.fill()
     feet_({ page = "plug"; now_ = none }, "Continue", n > 0, { page = "build" })
 }.fill() }

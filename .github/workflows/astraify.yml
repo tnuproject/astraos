@@ -2,7 +2,7 @@
 # phone and nobody there. Nothing is published here.
 name: astraify
 on:
-  push: { branches: [mobile], paths: ["mobile/astraify/**", "mobile/drivers/**", "crates/bridge/**", "crates/comet/**", "crates/stage/**", "tools/code.py", ".github/workflows/astraify.yml"] }
+  push: { branches: [mobile], paths: ["mobile/astraify/**", "mobile/drivers/**", "crates/bridge/**", "crates/drivers/**", "crates/stage/**", "tools/code.py", ".github/workflows/astraify.yml"] }
   workflow_dispatch:
 concurrency: { group: "astraify-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read }
@@ -18,7 +18,7 @@ jobs:
       - run: '[ -s base/tools/build/make/target/product/security/testkey.pk8 ] || mobile/rom/get.sh arm64 base keys'
       - uses: actions/cache@v4
         with: { path: "~/.cargo/registry\ntarget", key: "astra-drivers-${{ hashFiles('Cargo.lock') }}" }
-      - run: rustup toolchain install 1.100.1 --profile minimal; python3 mobile/drivers/comets.py base comets; cp -r mobile/drivers/devices comets/ 2>/dev/null; mkdir out; cargo run -q --release --locked -p bridge -- pack comets out/drivers.tar; ls -l out
+      - run: rustup toolchain install 1.100.1 --profile minimal; python3 mobile/drivers/drivers.py base drivers; cp -r mobile/drivers/devices drivers/ 2>/dev/null; mkdir out; cargo run -q --release --locked -p bridge -- pack drivers out/drivers.tar; ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: drivers, path: out, retention-days: 7 }
   make:
@@ -52,7 +52,7 @@ jobs:
           P=$(command -v python3 || command -v python); t() { $P tools/code.py "target/$1/release/astra-code$EXE" "$2" out "target/$1/release/astra$EXE" got/drivers.tar; }; t $A ${{ matrix.as }}; [ -z "$B" ] || t $B ${{ matrix.bs }}; ls -l out
           mkdir -p engine; for x in $A $B; do cp "target/$x/release/astra$EXE" "engine/astra-$x$EXE"; done
       - name: with a pretended phone and nobody there
-        run: ASTRA_CODE=$PWD/mobile/astraify ASTRA_ASSETS=$PWD/assets ASTRA_ENGINE="$PWD/target/$A/release/astra$EXE" ASTRA_DRIVERS=$PWD/got/drivers.tar ASTRA_PRETEND=$PWD/crates/comet/s24-ultra.txt ASTRA_LANG=en ASTRA_SCRIPT=$PWD/mobile/astraify/try.s ASTRA_OUT=$PWD/pictures sh -c 'mkdir -p pictures; "target/$A/release/astra-code$EXE"' && ls -l pictures && [ $(ls pictures | wc -l) = 2 ]
+        run: ASTRA_CODE=$PWD/mobile/astraify ASTRA_ASSETS=$PWD/assets ASTRA_ENGINE="$PWD/target/$A/release/astra$EXE" ASTRA_DRIVERS=$PWD/got/drivers.tar ASTRA_PRETEND=$PWD/crates/drivers/s24-ultra.txt ASTRA_LANG=en ASTRA_SCRIPT=$PWD/mobile/astraify/try.s ASTRA_OUT=$PWD/pictures sh -c 'mkdir -p pictures; "target/$A/release/astra-code$EXE"' && ls -l pictures && [ $(ls pictures | wc -l) = 2 ]
       - uses: actions/upload-artifact@v4
         with: { name: "astraify-${{ runner.os }}", path: out, retention-days: 14, compression-level: 0 }
       - uses: actions/upload-artifact@v4

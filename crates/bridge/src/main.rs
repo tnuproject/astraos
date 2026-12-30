@@ -1,6 +1,6 @@
 //! astra platform-tools: a phone with astraOS (or that is to have it) from a computer, over USB.
 use bridge::{lay, phone::{self, How, Phone}, serve, shelf, Res};
-use comet::Fit;
+use drivers::Fit;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 

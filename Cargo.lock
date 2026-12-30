@@ -231,7 +231,7 @@ version = "27.1.2"
 dependencies = [
  "apkg",
  "base64",
- "comet",
+ "drivers",
  "ed25519-dalek",
  "getrandom 0.3.4",
  "nusb",
@@ -388,15 +388,6 @@ checksum = "4975c25ba6a0c525b83d1595ce81a38c8fdfe494c9d54a16d4b5509c57f8dc22"
 dependencies = [
  "bytes",
  "memchr",
-]
-
-[[package]]
-name = "comet"
-version = "27.1.2"
-dependencies = [
- "apkg",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -655,6 +646,15 @@ name = "dpi"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
+
+[[package]]
+name = "drivers"
+version = "27.1.2"
+dependencies = [
+ "apkg",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "dtor"

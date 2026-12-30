@@ -103,7 +103,7 @@ class Update(private val sh: Shell) {
         val to = PendingIntent.getActivity(sh, 1, Intent(sh, Pages::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         m.notify(1, Notification.Builder(sh, "versions").setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("astraOS $v").setContentText(Rom.word(if (Rom.waits(at.path).isEmpty()) "Update Now" else "The update is ready")).setContentIntent(to).setAutoCancel(true).build())
     }
-    /** What was laid down for this phone when it was set up (`comet lay`). */
+    /** What was laid down for this phone when it was set up (`driver lay`). */
     private fun drivers() { val f = File("/oem/etc/astra/drivers.json"); if (!f.canRead()) return; runCatching { val a = JSONArray(f.readText()); val o = JSONArray(); for (i in 0 until a.length()) { val c = a.getJSONObject(i); val fit = c.opt("fit"); if (fit == "No") continue; o.put(JSONArray().put(c.getString("name")).put(fit is JSONObject && fit.has("Yes")).put(c.getString("words"))) }; sh.sys.say("parts" to o) }.onFailure { Log.w(Shell.TAG, "drivers: $it") } }
     private companion object { const val LIST = "https://github.com/tnuproject/astraos/releases/latest/download/mobile.manifest" }
 }

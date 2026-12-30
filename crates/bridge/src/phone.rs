@@ -63,7 +63,7 @@ impl Phone {
     /// An app, over the older one if there is one.
     pub fn install(&mut self, f: &mut dyn Read, far: &mut dyn FnMut(u64)) -> Res<()> { let p = "/data/local/tmp/astra-app.apk"; self.put(f, p, 0o644, far)?; let r = self.run(&format!("pm install -r -t {p}")); let _ = self.run(&format!("rm -f {p}")); let (s, c) = r?; if c == 0 && s.contains("Success") { Ok(()) } else { Err(s.trim().into()) } }
     /// What it is made of (mobile/drivers/probe.sh). The phone keeps nothing of it.
-    pub fn look(&mut self) -> Res<comet::Report> { let p = "/data/local/tmp/astra-look.sh"; self.put(&mut PROBE.as_bytes(), p, 0o755, &mut |_| {})?; let r = self.run(&format!("sh {p}")); let _ = self.run(&format!("rm -f {p}")); let t = r?.0; if t.trim().is_empty() { return Err("the phone says nothing of itself".into()); } Ok(comet::Report::parse(&t)) }
+    pub fn look(&mut self) -> Res<drivers::Report> { let p = "/data/local/tmp/astra-look.sh"; self.put(&mut PROBE.as_bytes(), p, 0o755, &mut |_| {})?; let r = self.run(&format!("sh {p}")); let _ = self.run(&format!("rm -f {p}")); let t = r?.0; if t.trim().is_empty() { return Err("the phone says nothing of itself".into()); } Ok(drivers::Report::parse(&t)) }
     /// What Android calls things: "ro.build.version.sdk".
     pub fn prop(&mut self, k: &str) -> String { self.say(&format!("getprop {k}")).unwrap_or_default() }
     /// Whether it lets root in, by the program that asks its owner.

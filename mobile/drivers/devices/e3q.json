@@ -36,66 +36,66 @@
     "build": "S928BXXU6EZIF",
     "when": "2026-11-19"
   },
-  "about": "What each part needs is written in its comet. \"tried\" says what astraOS itself did on a real phone, not what others did: nothing yet.",
+  "about": "What each part needs is written in its driver. \"tried\" says what astraOS itself did on a real phone, not what others did: nothing yet.",
   "parts": [
     {
-      "comet": "Aurora",
+      "driver": "gpu",
       "state": "untried"
     },
     {
-      "comet": "Prisma",
+      "driver": "display",
       "state": "untried"
     },
     {
-      "comet": "Echo",
+      "driver": "audio",
       "state": "untried"
     },
     {
-      "comet": "Feather",
+      "driver": "touch",
       "state": "untried"
     },
     {
-      "comet": "Whorl",
+      "driver": "fingerprint",
       "state": "untried"
     },
     {
-      "comet": "Iris",
+      "driver": "camera",
       "state": "untried"
     },
     {
-      "comet": "Halo",
+      "driver": "wifi",
       "state": "untried"
     },
     {
-      "comet": "Fang",
+      "driver": "bluetooth",
       "state": "untried"
     },
     {
-      "comet": "Relay",
+      "driver": "modem",
       "state": "untried"
     },
     {
-      "comet": "Tap",
+      "driver": "nfc",
       "state": "untried"
     },
     {
-      "comet": "Ember",
+      "driver": "battery",
       "state": "untried"
     },
     {
-      "comet": "Pulse",
+      "driver": "vibration",
       "state": "untried"
     },
     {
-      "comet": "Compass",
+      "driver": "sensors",
       "state": "untried"
     },
     {
-      "comet": "Vault",
+      "driver": "security",
       "state": "untried"
     },
     {
-      "comet": "Visage",
+      "driver": "face",
       "state": "missing"
     }
   ]

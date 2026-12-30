@@ -29,7 +29,7 @@ fn answer(d: &Desk, q: &Value) -> Res<Value> {
     match s("do").as_str() {
         "phones" => Ok(json!({ "phones": phones(d) })),
         "look" => { let _b = hold()?; let id = s("phone"); let (all, dev) = crate::drivers(&d.drivers)?;
-            let l = if let Some(t) = &d.pretend { std::thread::sleep(Duration::from_millis(900)); lay::make(comet::Report::parse(t), &all, &dev, 82, true, 214 << 30, true) } else { let mut p = Phone::open(&id, &mut || say(json!({ "id": q["id"], "asks": true })))?; lay::look(&mut p, &all, &dev)? };
+            let l = if let Some(t) = &d.pretend { std::thread::sleep(Duration::from_millis(900)); lay::make(drivers::Report::parse(t), &all, &dev, 82, true, 214 << 30, true) } else { let mut p = Phone::open(&id, &mut || say(json!({ "id": q["id"], "asks": true })))?; lay::look(&mut p, &all, &dev)? };
             let j = l.json(find(&s("version")).as_ref()); *d.looked.lock().unwrap() = Some((id, l)); Ok(json!({ "phone": j })) }
         "builds" => { let at = s("at"); if at.is_empty() { let v = shelf::net_list(shelf::LIST, rom::KEY)?; let mut b = d.builds.lock().unwrap(); b.retain(|x| !x.at.is_empty()); b.extend(v); } else { let n = shelf::here(&PathBuf::from(at))?; let mut b = d.builds.lock().unwrap(); b.retain(|x| x.version != n.version); b.insert(0, n); } Ok(json!({ "builds": *d.builds.lock().unwrap() })) }
         "lay" => { let _b = hold()?; d.stop.store(false, SeqCst); let id = s("phone"); let b = find(&s("version")).ok_or("this version is not there any more")?; let g = d.looked.lock().unwrap(); let (was, l) = g.as_ref().ok_or("look at the phone first")?; if *was != id { return Err("this is another phone".into()); }
