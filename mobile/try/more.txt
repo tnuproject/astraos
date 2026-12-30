@@ -12,6 +12,6 @@ wait 1
 shot 19-widgets
 drag 320 400 60 400 0.15
 wait 1
-hold 200 640 0.6
+hold 200 690 0.6
 wait 0.3
 shot 20-edit

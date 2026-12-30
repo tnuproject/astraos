@@ -1,5 +1,13 @@
 wait 0.5
 shot 01-lock
+tap 190 690
+wait 1
+shot 01b-spread
+drag 190 650 190 330 0.25
+wait 1
+shot 01c-scrolled
+drag 190 180 190 260 0.1
+wait 1
 drag 190 700 190 300 0.2
 wait 0.8
 shot 02-code

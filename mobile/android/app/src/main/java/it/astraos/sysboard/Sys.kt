@@ -1,0 +1,144 @@
+package it.astraos.sysboard
+
+import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.app.UiModeManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.nfc.NfcAdapter
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.os.SystemClock
+import android.os.UserManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.provider.Settings
+import android.telephony.ServiceState
+import android.telephony.SignalStrength
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyDisplayInfo
+import android.telephony.TelephonyManager
+import android.text.format.DateFormat
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+import java.util.Locale
+
+/** What stands in the status bar and in the control centre: it is told to the engine when it changes, and changed when the engine asks. */
+class Sys(private val sh: Shell) {
+    private fun <T> get(c: Class<T>): T? = sh.getSystemService(c)
+    private val audio = get(AudioManager::class.java); private val wifi = get(WifiManager::class.java); private val tel = get(TelephonyManager::class.java); private val cams = get(CameraManager::class.java)
+    private val bt: BluetoothAdapter? = get(BluetoothManager::class.java)?.adapter; private val nfc: NfcAdapter? = runCatching { NfcAdapter.getDefaultAdapter(sh) }.getOrNull(); private val power = get(PowerManager::class.java)!!
+    private var torch: String? = null; private var media: MediaController? = null
+    private val said = HashMap<String, Any?>()
+    /** Only what is different goes over. */
+    fun say(vararg v: Pair<String, Any?>) { val o = JSONObject(); synchronized(said) { for ((k, x) in v) { val s = x?.toString(); if (k !in said || said[k] != s) { said[k] = s; o.put(k, x ?: JSONObject.NULL) } } }; if (o.length() > 0) sh.tell("sys", o.toString()) }
+    private fun safe(what: String, f: () -> Unit) { try { f() } catch (e: Throwable) { Log.w(Shell.TAG, "$what: $e") } }
+
+    fun begin() = sh.main.post {
+        val f = IntentFilter(); listOf(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_UNLOCKED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CONFIGURATION_CHANGED, BluetoothAdapter.ACTION_STATE_CHANGED, "android.bluetooth.adapter.action.CONNECTION_STATE_CHANGED", WifiManager.WIFI_STATE_CHANGED_ACTION, WifiManager.RSSI_CHANGED_ACTION, "android.media.VOLUME_CHANGED_ACTION", PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, NfcAdapter.ACTION_ADAPTER_STATE_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).forEach(f::addAction)
+        sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = heard(i) }, f, Context.RECEIVER_EXPORTED)?.let(::heard)
+        time(); look(); lock()
+        safe("network") { get(ConnectivityManager::class.java)!!.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
+            override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { val i = c.transportInfo as? WifiInfo ?: return; say("net" to i.ssid.trim('"').takeIf { it != WifiManager.UNKNOWN_SSID }.orEmpty().ifEmpty { "Wi-Fi" }, "bars" to bars(i.rssi)) }
+            override fun onLost(n: Network) = say("net" to "", "bars" to 0) }) }
+        safe("torch") { torch = cams!!.cameraIdList.firstOrNull { cams.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }; say("torch_there" to (torch != null)); cams.registerTorchCallback(object : CameraManager.TorchCallback() { override fun onTorchModeChanged(id: String, on: Boolean) { if (id == torch) say("torch" to on) } }, sh.main) }
+        safe("telephone") { class T : TelephonyCallback(), TelephonyCallback.SignalStrengthsListener, TelephonyCallback.ServiceStateListener, TelephonyCallback.DisplayInfoListener { override fun onSignalStrengthsChanged(s: SignalStrength) = say("cell_bars" to s.level); override fun onServiceStateChanged(s: ServiceState) = cell(); override fun onDisplayInfoChanged(i: TelephonyDisplayInfo) = say("cell_kind" to kind(i)) }; tel?.registerTelephonyCallback(sh.mainExecutor, T()); cell() }
+        safe("settings") { val o = object : android.database.ContentObserver(sh.main) { override fun onChange(self: Boolean) = look() }; for (u in listOf(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION), Settings.Secure.getUriFor("night_display_activated"))) sh.contentResolver.registerContentObserver(u, false, o) }
+    }
+    private fun bars(rssi: Int) = when { rssi > -60 -> 3; rssi > -72 -> 2; else -> 1 }
+    private fun kind(i: TelephonyDisplayInfo) = when { i.overrideNetworkType in listOf(TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA, TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED) || i.networkType == TelephonyManager.NETWORK_TYPE_NR -> "5G"; i.networkType == TelephonyManager.NETWORK_TYPE_LTE -> "4G"; i.networkType in listOf(TelephonyManager.NETWORK_TYPE_HSPA, TelephonyManager.NETWORK_TYPE_HSPAP, TelephonyManager.NETWORK_TYPE_UMTS) -> "3G"; i.networkType == TelephonyManager.NETWORK_TYPE_UNKNOWN -> ""; else -> "E" }
+    private fun cell() = safe("sim") { val there = tel != null && tel.simState == TelephonyManager.SIM_STATE_READY; say("cell_there" to there, "carrier" to if (there) tel!!.networkOperatorName.orEmpty() else "", "cell" to (there && tel!!.isDataEnabled)) }
+    private fun time() { val c = Calendar.getInstance(); val l = Locale.getDefault(); val h = if (DateFormat.is24HourFormat(sh)) c[Calendar.HOUR_OF_DAY] else c[Calendar.HOUR].let { if (it == 0) 12 else it }; val f = c.clone() as Calendar; f[Calendar.DAY_OF_MONTH] = 1; say("time" to JSONArray(listOf(h, c[Calendar.MINUTE])), "date" to DateFormat.format(DateFormat.getBestDateTimePattern(l, "EEEEdMMMM"), c).toString(), "day" to c[Calendar.DAY_OF_MONTH], "weekday" to c.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, l).orEmpty(), "month" to JSONArray(listOf(f[Calendar.DAY_OF_WEEK] - 1, c.getActualMaximum(Calendar.DAY_OF_MONTH)))) }
+    private fun heard(i: Intent) { when (i.action) {
+        Intent.ACTION_BATTERY_CHANGED -> say("battery" to i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1).toFloat(), "charging" to (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0))
+        Intent.ACTION_SCREEN_OFF -> sh.tell("sleep", "true"); Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock() }
+        Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> time()
+        Intent.ACTION_USER_UNLOCKED -> sh.board.post { sh.apps.begin() }
+        Intent.ACTION_LOCALE_CHANGED -> { time(); sh.say("lang", Locale.getDefault().language) }
+        else -> look() } }
+    fun look() = safe("look") {
+        val s = sh.contentResolver; val max = audio!!.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        say("wifi" to (wifi?.isWifiEnabled == true), "bt" to (bt?.isEnabled == true), "volume" to audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat(), "saver" to power.isPowerSaveMode, "nfc_there" to (nfc != null), "nfc" to (nfc?.isEnabled == true),
+            "plane" to (Settings.Global.getInt(s, Settings.Global.AIRPLANE_MODE_ON, 0) == 1), "turn" to (Settings.System.getInt(s, Settings.System.ACCELEROMETER_ROTATION, 0) == 1), "light" to light(), "night" to (Settings.Secure.getInt(s, "night_display_activated", 0) == 1),
+            "dark" to (get(UiModeManager::class.java)?.nightMode != UiModeManager.MODE_NIGHT_NO), "focus" to ((get(NotificationManager::class.java)?.currentInterruptionFilter ?: 1) > NotificationManager.INTERRUPTION_FILTER_ALL)); cell()
+    }
+    private val display = get(android.hardware.display.DisplayManager::class.java)
+    private fun light(): Float = (Hidden.call(display, "getBrightness", 0) as? Float)?.takeIf { it in 0f..1f }?.let { Math.pow(it.toDouble(), 1 / 2.2).toFloat() } ?: (Settings.System.getInt(sh.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
+
+    fun set(k: String, v: Double) { val on = v > 0.5; val r = sh.contentResolver; synchronized(said) { said.remove(k) }; safe(k) { when (k) {
+        "volume" -> audio!!.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).toInt(), 0)
+        "light" -> Hidden.call(display, "setBrightness", 0, Math.pow(v.coerceIn(0.02, 1.0), 2.2).toFloat())
+        "wifi" -> @Suppress("DEPRECATION") wifi!!.isWifiEnabled = on
+        "bt" -> if (on) Hidden.call(bt, "enable") else Hidden.call(bt, "disable")
+        "cell" -> tel!!.setDataEnabledForReason(TelephonyManager.DATA_ENABLED_REASON_USER, on)
+        "plane" -> Hidden.call(get(ConnectivityManager::class.java), "setAirplaneMode", on)
+        "torch" -> torch?.let { cams!!.setTorchMode(it, on) }
+        "saver" -> Hidden.call(power, "setPowerSaveModeEnabled", on)
+        "nfc" -> Hidden.call(nfc, if (on) "enable" else "disable")
+        "turn" -> Settings.System.putInt(r, Settings.System.ACCELEROMETER_ROTATION, if (on) 1 else 0)
+        "night" -> Hidden.call(sh.getSystemService("color_display"), "setNightDisplayActivated", on)
+        "dark" -> Hidden.call(get(UiModeManager::class.java), "setNightModeActivated", on)
+        "focus" -> get(NotificationManager::class.java)!!.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
+        "petal" -> Settings.Secure.putInt(r, "astra_petal", if (on) 1 else 0)
+    } } }
+
+    fun act(what: String, with: String) { when (what) {
+        "media" -> media?.transportControls?.let { when (with) { "next" -> it.skipToNext(); "prev" -> it.skipToPrevious(); else -> if (media?.playbackState?.state == PlaybackState.STATE_PLAYING) it.pause() else it.play() } }
+        "off" -> Hidden.call(power, "shutdown", false, "userrequested", false); "restart" -> power.reboot(null)
+        "sleep" -> if (power.isInteractive) Hidden.call(power, "goToSleep", SystemClock.uptimeMillis())
+        "tick" -> get(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(when (with) { "heavy" -> VibrationEffect.EFFECT_HEAVY_CLICK; "error" -> VibrationEffect.EFFECT_DOUBLE_CLICK; else -> VibrationEffect.EFFECT_TICK }))
+        "back" -> back(); "code" -> code(with); "unlocked" -> open(); "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
+        "ask" -> Log.i(Shell.TAG, "Miria is asked"); else -> Log.i(Shell.TAG, "not done yet: $what")
+    } }
+    private fun back() { val t = SystemClock.uptimeMillis(); val m = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance"); for (a in 0..1) Hidden.call(m, "injectInputEvent", android.view.KeyEvent(t, t, a, android.view.KeyEvent.KEYCODE_BACK, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, android.view.KeyEvent.FLAG_FROM_SYSTEM or android.view.KeyEvent.FLAG_VIRTUAL_HARD_KEY, android.view.InputDevice.SOURCE_KEYBOARD), 0) }
+
+    // the lock: the code is Android's own, and Android looks at it
+    private val locks by lazy { Hidden.cls("com.android.internal.widget.LockPatternUtils")?.getConstructor(Context::class.java)?.newInstance(sh) }
+    private fun lock() { val k = get(KeyguardManager::class.java)!!; say("code" to k.isDeviceSecure, "digits" to ((Hidden.call(locks, "getPinLength", 0) as? Int)?.takeIf { it in 4..16 } ?: 6)) }
+    private fun code(c: String) { Thread {
+        val pin = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c); val ok = Hidden.call(locks, "checkCredential", pin, 0, null) == true
+        if (ok) { Hidden.call(locks, "reportSuccessfulPasswordAttempt", 0); Trust.now?.let { sh.main.post { it.yes() } } } else Hidden.call(locks, "reportFailedPasswordAttempt", 0); sh.tell("answer", ok.toString())
+    }.start() }
+    private fun open() { Hidden.call(Hidden.static("android.view.WindowManagerGlobal", "getWindowManagerService"), "dismissKeyguard", null, null) }
+
+    private fun find(words: String) { if (get(UserManager::class.java)?.isUserUnlocked != true) return; Thread { safe("find") {
+        val a = JSONArray(); val u = android.provider.MediaStore.Files.getContentUri("external"); val q = "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        sh.contentResolver.query(u, arrayOf("_id", "_display_name", "mime_type", "relative_path"), "_display_name LIKE ? ESCAPE '\\'", arrayOf(q), "date_modified DESC")?.use { while (it.moveToNext() && a.length() < 6) { val m = it.getString(2).orEmpty(); a.put(JSONArray(listOf(it.getString(1), it.getString(3).orEmpty().trim('/'), when { m.startsWith("image/") -> "image"; m.startsWith("video/") -> "film-strip"; m.startsWith("audio/") -> "music-note"; m == "application/pdf" -> "file-pdf"; else -> "file" }, android.content.ContentUris.withAppendedId(u, it.getLong(0)).toString()))) } }
+        sh.tell("found", JSONObject().put("words", words).put("files", a).toString())
+    } }.start() }
+
+    /** What plays, as soon as notices can be read. */
+    fun listen(c: ComponentName) = safe("media") { val m = get(MediaSessionManager::class.java)!!; val f = MediaSessionManager.OnActiveSessionsChangedListener { play(it.orEmpty()) }; m.addOnActiveSessionsChangedListener(f, c, sh.main); play(m.getActiveSessions(c)) }
+    private val heard = object : MediaController.Callback() { override fun onPlaybackStateChanged(s: PlaybackState?) = music(); override fun onMetadataChanged(m: MediaMetadata?) = music() }
+    private fun play(v: List<MediaController>) { media?.unregisterCallback(heard); media = v.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: v.firstOrNull(); media?.registerCallback(heard, sh.main); music() }
+    private fun music() { val m = media?.metadata; val s = media?.playbackState; if (m == null || s == null) { say("music" to null); return }; say("music" to JSONArray(listOf(m.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(), m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), s.state == PlaybackState.STATE_PLAYING, s.position / 1000.0, m.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000.0))) }
+}
+
+/** Says to the lock of Android that the right person is here, after the code was looked at (or the finger, or the face). */
+class Trust : android.service.trust.TrustAgentService() {
+    companion object { var now: Trust? = null }
+    override fun onCreate() { super.onCreate(); now = this; setManagingTrust(true) }
+    override fun onDestroy() { now = null; super.onDestroy() }
+    fun yes() { grantTrust("SysBoard", 10_000, 0, null) }
+    override fun onDeviceLocked() { runCatching { revokeTrust() } }
+}

@@ -1,37 +1,64 @@
-//! Notices, as cards one below the other. They hang on springs: a finger pulls one aside, and the others close up.
+//! Notices, as cards. On the lock they lie one on the other at the lower end, until a tap spreads them out; then they can be
+//! scrolled. They hang on springs: a finger pulls one aside, and the others close up.
 use crate::host::{App, Note};
 use crate::pic::*;
 use gfx::{rect, white, Align, Rec, Rect};
-use sysanim::{Anim, Gel, Spring};
+use sysanim::{Anim, Gel, Scroller, Speed, Spring};
 use tongue::t;
 
-pub struct Card { pub note: Note, y: Anim, pub dx: Anim, there: Anim, pub gel: Gel, press: Anim, gone: bool }
-#[derive(Default)]
-pub struct Notes { pub cards: Vec<Card>, pub icons: Vec<(String, String, String)>, pub top: f32 }
+pub struct Card { pub note: Note, y: Anim, /// which one it is, from the newest; it glides from one place to the next
+    n: Anim, pub dx: Anim, there: Anim, pub gel: Gel, press: Anim, gone: bool }
+pub struct Notes { pub cards: Vec<Card>, pub icons: Vec<(String, String, String)>, /// where they are seen
+    pub area: Rect, /// at the lower end (on the lock), or from above (in the panel)
+    pub low: bool, /// 0: one on the other, 1: one below the other
+    pub spread: Anim, pub scroll: Scroller, pub sp: Speed }
+impl Default for Notes { fn default() -> Self { Notes { cards: vec![], icons: vec![], area: Rect::default(), low: true, spread: Anim::at(0.0).with(Spring::new(0.44, 0.78)).eps(0.001), scroll: Scroller::default(), sp: Speed::default() } } }
 const H: f32 = 74.0; const GAP: f32 = 9.0; const SIDE: f32 = 14.0;
 impl Notes {
     pub fn set(&mut self, v: Vec<Note>, apps: &[App]) {
         for c in &mut self.cards { if !c.gone && !v.iter().any(|n| n.id == c.note.id) { c.gone = true; c.there.set_with(0.0, Spring::new(0.26, 1.0)); } }
-        let mut out = vec![]; for n in v { match self.cards.iter().position(|c| c.note.id == n.id && !c.gone) { Some(i) => { let mut c = self.cards.remove(i); c.note = n; out.push(c); } None => { let mut there = Anim::at(0.0).with(Spring::new(0.46, 0.68)); there.set(1.0); out.push(Card { note: n, y: Anim::at(f32::NAN).with(Spring::new(0.42, 0.74)), dx: Anim::at(0.0).with(Spring::new(0.4, 0.72)), there, gel: Gel::default(), press: Anim::at(0.0), gone: false }); } } }
+        let mut out = vec![]; for n in v { match self.cards.iter().position(|c| c.note.id == n.id && !c.gone) { Some(i) => { let mut c = self.cards.remove(i); c.note = n; out.push(c); } None => { let mut there = Anim::at(0.0).with(Spring::new(0.46, 0.68)); there.set(1.0); out.push(Card { note: n, y: Anim::at(f32::NAN).with(Spring::new(0.42, 0.74)), n: Anim::at(f32::NAN).with(Spring::new(0.4, 0.82)), dx: Anim::at(0.0).with(Spring::new(0.4, 0.72)), there, gel: Gel::default(), press: Anim::at(0.0), gone: false }); } } }
         out.append(&mut self.cards); self.cards = out; self.icons = apps.iter().map(|a| (a.id.clone(), a.name.clone(), a.icon.clone())).collect(); self.lay();
     }
-    fn lay(&mut self) { let mut y = 0.0; for c in self.cards.iter_mut().filter(|c| !c.gone) { if c.y.val().is_nan() { c.y.snap(y); } else { c.y.set(y); } y += H + GAP; } }
-    pub fn high(&self) -> f32 { self.cards.iter().filter(|c| !c.gone).count() as f32 * (H + GAP) }
-    pub fn rect(&self, i: usize, w: f32) -> Rect { let c = &self.cards[i]; rect(SIDE, self.top + c.y.val(), w - 2.0 * SIDE, H) }
-    pub fn hit(&self, x: f32, y: f32, w: f32) -> Option<usize> { (0..self.cards.len()).find(|i| !self.cards[*i].gone && self.rect(*i, w).has(x, y)) }
+    fn lay(&mut self) { let mut k = 0.0; for c in self.cards.iter_mut().filter(|c| !c.gone) { let y = k * (H + GAP); if c.y.val().is_nan() { c.y.snap(y); c.n.snap(k); } else { c.y.set(y); c.n.set(k); } k += 1.0; } if k < 2.0 && self.low { self.spread.set(0.0); } }
+    pub fn many(&self) -> usize { self.cards.iter().filter(|c| !c.gone).count() }
+    fn high(&self) -> f32 { (self.many() as f32 * (H + GAP) - GAP).max(0.0) }
+    /// Where they are now: in the panel all of them below each other, on the lock in a pile at the lower end.
+    pub fn stand(&mut self, area: Rect, low: bool) { if low != self.low || self.area.h == 0.0 { self.low = low; self.spread.snap(if low { 0.0 } else { 1.0 }); self.scroll.jump(0.0); } self.area = area; }
+    pub fn open(&self) -> bool { self.spread.goal() > 0.5 }
+    pub fn part(&mut self, on: bool) { if on { self.scroll.jump(0.0); } else { self.scroll.to(0.0); } self.spread.set(on as u8 as f32); }
+    /// Its place, and how large it is.
+    fn seat(&self, i: usize, w: f32) -> (Rect, f32) {
+        let c = &self.cards[i]; let a = self.area; let n = c.n.val().max(0.0); let k = self.spread.val(); let first = if self.low { (a.bottom() - self.high()).max(a.y) } else { a.y }; let list = first + c.y.val() - self.scroll.at;
+        let peek = (self.many().clamp(1, 3) - 1) as f32; let pile = a.bottom() - H - peek * 11.0 + n.min(2.0) * 11.0 + n.min(2.0) * H * 0.035; (rect(SIDE, mix(pile, list, k), w - 2.0 * SIDE, H), mix(1.0 - 0.07 * n.min(3.0), 1.0, k))
+    }
+    pub fn rect(&self, i: usize, w: f32) -> Rect { self.seat(i, w).0 }
+    pub fn hit(&self, x: f32, y: f32, w: f32) -> Option<usize> { if !self.area.inset2(0.0, -12.0).has(x, y) { return None; } (0..self.cards.len()).find(|i| !self.cards[*i].gone && self.rect(*i, w).has(x, y)) }
+    /// Can they be moved up and down under the finger?
+    pub fn glides(&self) -> bool { self.open() && self.scroll.max > 0.5 }
     pub fn press(&mut self, i: usize, on: bool) { if let Some(c) = self.cards.get_mut(i) { if on { c.press.down() } else { c.press.up() } } }
     pub fn pull(&mut self, i: usize, dx: f32, dy: f32, w: f32) { if let Some(c) = self.cards.get_mut(i) { c.dx.snap(if dx.abs() < w { dx } else { w * dx.signum() }); c.gel.pull(dx * 0.4, dy, w, H); } }
     /// Let go: thrown far enough it leaves, and its number is returned.
     pub fn release(&mut self, i: usize, v: f32, w: f32) -> Option<u32> { let c = self.cards.get_mut(i)?; c.gel.free(); let x = c.dx.val(); if (x + v * 0.12).abs() > w * 0.45 { c.dx.set_with((w * 1.1).copysign(x), Spring::new(0.3, 1.0)); c.dx.v[0] = v; c.gone = true; c.there.set_with(0.0, Spring::new(0.34, 1.0)); let id = c.note.id; self.lay(); return Some(id); } c.dx.set_with(0.0, Spring::new(0.42, 0.66)); c.dx.v[0] = v; None }
-    pub fn tick(&mut self, dt: f32) -> bool { let mut m = false; for c in &mut self.cards { m |= c.y.tick(dt) | c.dx.tick(dt) | c.there.tick(dt) | c.gel.tick(dt) | c.press.tick(dt); } self.cards.retain(|c| !(c.gone && c.there.val() < 0.01)); m }
+    pub fn tick(&mut self, dt: f32) -> bool { let page = self.area.h; let high = self.high(); self.scroll.bounds(if self.open() { high } else { 0.0 }, page); let mut m = self.spread.tick(dt) | self.scroll.tick(dt) & self.scroll.moving; for c in &mut self.cards { m |= c.y.tick(dt) | c.n.tick(dt) | c.dx.tick(dt) | c.there.tick(dt) | c.gel.tick(dt) | c.press.tick(dt); } self.cards.retain(|c| !(c.gone && c.there.val() < 0.01)); m }
     /// On the lock there is no word about there being none.
     pub fn draw_if(&self, c: &mut Rec, w: f32, dark: bool) { if !self.cards.is_empty() { self.draw(c, w, dark); } }
     pub fn draw(&self, c: &mut Rec, w: f32, dark: bool) {
-        for (i, n) in self.cards.iter().enumerate().rev() { let r = self.rect(i, w); let k = n.there.val(); if k < 0.01 { continue; } c.with(|c| {
-            c.fade(k.clamp(0.0, 1.0) * (1.0 - ramp(n.dx.val().abs(), w * 0.45, w * 1.0))); c.shift(n.dx.val(), 0.0); let z = (0.86 + 0.14 * k) * (1.0 - 0.03 * n.press.val()); c.zoom(z, r.cx(), r.cy()); let g = n.gel.shape(r.w, r.h); let q = rect(r.x + g[0], r.y + g[1], g[2], g[3]);
-            glass(c, q, 25.0, dark); let (name, ic) = self.icons.iter().find(|a| a.0 == n.note.app).map_or(("", "app"), |a| (a.1.as_str(), a.2.as_str())); icon(c, ic, name, rect(q.x + 12.0, q.cy() - 21.0, 42.0, 42.0)); let x = q.x + 65.0; let wide = q.right() - 14.0 - x;
+        let a = self.area; let sp = self.spread.val().clamp(0.0, 1.0); for (i, n) in self.cards.iter().enumerate().rev() { let (r, big) = self.seat(i, w); let deep = n.n.val(); let k = n.there.val() * mix(1.0 - ramp(deep, 2.2, 3.0), 1.0, sp); if k < 0.01 || r.bottom() < a.y - 30.0 || r.y > a.bottom() + 30.0 { continue; } c.with(|c| {
+            // what goes over an end of the list fades away there
+            let edge = if sp > 0.5 { ramp(r.bottom() - a.y, 6.0, H * 0.8) * ramp(a.bottom() + 6.0 - r.y, 6.0, H * 0.8) } else { 1.0 }; c.fade(k.clamp(0.0, 1.0) * edge * (1.0 - ramp(n.dx.val().abs(), w * 0.45, w * 1.0))); c.shift(n.dx.val(), 0.0); let z = big * (0.86 + 0.14 * n.there.val()) * (1.0 - 0.03 * n.press.val()) * mix(0.94, 1.0, edge); c.zoom(z, r.cx(), r.cy()); let g = n.gel.shape(r.w, r.h); let q = rect(r.x + g[0], r.y + g[1], g[2], g[3]);
+            glass(c, q, 25.0, dark); let words_in = mix(1.0 - ramp(deep, 0.1, 0.9), 1.0, ramp(sp, 0.15, 0.7)); if words_in < 0.01 { return; } c.fade(words_in); let (name, ic) = self.icons.iter().find(|a| a.0 == n.note.app).map_or(("", "app"), |a| (a.1.as_str(), a.2.as_str())); icon(c, ic, name, rect(q.x + 12.0, q.cy() - 21.0, 42.0, 42.0)); let x = q.x + 65.0; let wide = q.right() - 14.0 - x;
             let end = word_w(&n.note.when, 12.0); word(c, &n.note.title, 14.5, 600, Align::Start, rect(x, q.y + 13.0, wide - end - 8.0, 20.0), white(1.0)); word(c, &n.note.when, 12.0, 500, Align::End, rect(q.right() - 14.0 - end - 4.0, q.y + 15.0, end + 4.0, 18.0), white(0.6)); words(c, &n.note.text, 13.5, 400, Align::Start, rect(x, q.y + 33.5, wide, 34.0), 1, white(0.86));
         }); }
-        if self.cards.is_empty() { word(c, &t("No notifications"), 14.0, 500, Align::Center, rect(0.0, self.top + 20.0, w, 20.0), white(0.55)); }
+        if self.cards.is_empty() { word(c, &t("No notifications"), 14.0, 500, Align::Center, rect(0.0, a.y + 20.0, w, 20.0), white(0.55)); }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn some(n: u32) -> Notes { let mut a = Notes::default(); a.stand(rect(0.0, 300.0, 384.0, 400.0), true); a.set((0..n).map(|i| Note { id: i, app: "a".into(), title: "t".into(), text: "x".into(), when: "".into() }).collect(), &[]); for _ in 0..200 { a.tick(0.01); } a }
+    #[test] fn a_pile_at_the_lower_end_until_it_is_touched() { let mut a = some(9); let y = a.rect(0, 384.0).bottom(); assert!(y > 660.0 && y <= 700.0, "{y}"); assert!(a.rect(8, 384.0).y - a.rect(0, 384.0).y < 40.0 && !a.glides()); a.part(true); for _ in 0..300 { a.tick(0.01); } assert_eq!(a.rect(0, 384.0).y.round(), 300.0); assert!(a.glides() && a.rect(8, 384.0).y > 900.0); }
+    #[test] fn a_few_that_are_spread_out_still_stand_at_the_lower_end() { let mut a = some(2); a.part(true); for _ in 0..300 { a.tick(0.01); } assert_eq!(a.rect(1, 384.0).bottom().round(), 700.0); assert!(!a.glides()); }
+    #[test] fn the_last_one_needs_no_pile() { let mut a = some(2); a.part(true); a.release(0, 9000.0, 384.0); assert!(!a.open()); assert_eq!(a.many(), 1); }
 }

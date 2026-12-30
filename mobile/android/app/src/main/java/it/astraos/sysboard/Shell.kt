@@ -1,0 +1,140 @@
+package it.astraos.sysboard
+
+import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.Process
+import android.util.Log
+import android.view.Choreographer
+import android.view.Gravity
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.SurfaceControl
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.WindowManager
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import kotlin.math.roundToInt
+
+/**
+ * SysBoard inside Android: one large window over everything, in which the home screen, the panels and the lock are drawn, and two
+ * strips (the status bar, the line at the lower edge) that stay while an app is in front and the large window has stepped aside.
+ */
+class Shell : Application(), Choreographer.FrameCallback {
+    companion object {
+        var now: Shell? = null
+        /** Above the bars and the lock of Android, below its messages about faults. */
+        const val OVER = 2024
+        const val TAG = "SysBoard"
+    }
+    private val thread = HandlerThread("board", Process.THREAD_PRIORITY_DISPLAY)
+    lateinit var board: Handler
+    val main = Handler(Looper.getMainLooper())
+    private lateinit var wm: WindowManager
+    private lateinit var big: Pane
+    private lateinit var top: Pane
+    private lateinit var low: Pane
+    var w = 0; var h = 0; var scale = 3f
+    private var running = false; private var last = 0L; private var state = 0
+    lateinit var sys: Sys
+    lateinit var apps: Apps
+
+    override fun onCreate() {
+        super.onCreate(); if (getProcessName() != packageName) return; now = this
+        wm = getSystemService(WindowManager::class.java); val b = wm.maximumWindowMetrics.bounds; w = b.width(); h = b.height()
+        // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
+        scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
+        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this)
+        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); kick() }
+        big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
+    }
+    fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!
+    private fun language(): String { val l = resources.configuration.locales[0]; return if (l.language == "es" && l.country != "ES") "es-419" else l.language }
+    /** The letters and pictures, laid out as files once for each version. */
+    private fun unpack(): String {
+        val dir = File(createDeviceProtectedStorageContext().filesDir, "astra"); val mark = File(dir, "of"); val of = "${BuildConfig.VERSION_NAME} ${packageManager.getPackageInfo(packageName, 0).lastUpdateTime}"
+        if (runCatching { mark.readText() }.getOrNull() != of) { fun put(p: String) { val l = assets.list(p) ?: return; if (l.isEmpty()) { val f = File(dir.parentFile, p); f.parentFile?.mkdirs(); assets.open(p).use { i -> f.outputStream().use { i.copyTo(it) } } } else l.forEach { put("$p/$it") } }; put("astra"); mark.writeText(of) }
+        return dir.path
+    }
+
+    private fun params(wide: Int, high: Int, at: Int, name: String) = WindowManager.LayoutParams(wide, high, OVER, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED, PixelFormat.TRANSLUCENT).apply {
+        gravity = at; title = "SysBoard $name"; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; fitInsetsTypes = 0; windowAnimations = 0; preferredRefreshRate = 120f
+    }
+    private lateinit var bigAt: WindowManager.LayoutParams
+    private fun windows() {
+        // (added in this order, so that the strips lie above the large one and get the first touch)
+        bigAt = params(w, h, Gravity.TOP or Gravity.START, "board"); wm.addView(big, bigAt)
+        wm.addView(top, params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar")); wm.addView(low, params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"))
+    }
+
+    fun tell(what: String, json: String) { board.post { Engine.tell(what, json); kick() } }
+    fun say(what: String, s: String) = tell(what, JSONObject.quote(s))
+    fun picture(name: String, b: Bitmap) { val c = if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false) ?: return; val px = IntArray(c.width * c.height); c.getPixels(px, 0, c.width, 0, 0, c.width, c.height); board.post { Engine.picture(name, px, c.width, c.height); kick() } }
+    fun touch(k: Int, x: Float, y: Float) { board.post { Engine.touch(k, x, y); kick() } }
+    fun atHome(y: Boolean) { apps.home = y; if (y) tell("came", "\"\"") else main.postDelayed({ apps.came() }, 300) }
+    fun held() { val down = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance")?.let { Hidden.call(it, "getKeyCodeState", -1, InputDevice.SOURCE_ANY, KeyEvent.KEYCODE_VOLUME_DOWN) } as? Int ?: 0; tell("hold", if (down > 0) "\"power\"" else "\"miria\"") }
+    fun surface(which: Int, s: SurfaceHolder?) { if (s != null) board.post { Engine.surface(which, s.surface); kick() } else { val l = java.util.concurrent.CountDownLatch(1); board.post { Engine.surface(which, null); l.countDown() }; l.await(400, java.util.concurrent.TimeUnit.MILLISECONDS) } }
+
+    /** Draw from now on, until nothing moves any more. Only on the thread of the board. */
+    fun kick() { if (running) return; running = true; last = 0; Choreographer.getInstance().postFrameCallback(this) }
+    override fun doFrame(t: Long) {
+        val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val s = Engine.frame(dt)
+        while (true) { val o = Engine.next() ?: break; val a = JSONArray(o); main.post { for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { act(p.getString(0), p.getString(1)) }.onFailure { Log.w(TAG, "${p.getString(0)}: $it") } } } }
+        if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s
+        if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else running = false
+    }
+    private var away = false
+    /** An app is in front: the large window is not seen and takes no touch; what is written goes to the app. */
+    private fun aside(quiet: Boolean, writes: Boolean) {
+        if (quiet != away) { away = quiet; SurfaceControl.Transaction().use { it.setVisibility(big.surfaceControl, !quiet).apply() } }
+        val f = bigAt.flags; bigAt.flags = (if (quiet) f or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else f and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()).let { if (writes) it and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else it or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE }; if (bigAt.flags != f) wm.updateViewLayout(big, bigAt)
+        val k = getSystemService(InputMethodManager::class.java); if (writes) { big.requestFocus(); big.post { k.showSoftInput(big, 0) } } else if (f and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0) k.hideSoftInputFromWindow(big.windowToken, 0)
+    }
+    private fun wall() { val m = android.app.WallpaperManager.getInstance(this); val b = runCatching { if (m.wallpaperInfo == null && m.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM) > 0) (m.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap else null }.getOrNull() ?: runCatching { assets.open("astra/wallpapers/wallpaper_dark.png").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() ?: return; val k = maxOf(w.toFloat() / b.width, h.toFloat() / b.height); val ww = (w / k).roundToInt(); val hh = (h / k).roundToInt(); picture("wall", Bitmap.createScaledBitmap(Bitmap.createBitmap(b, (b.width - ww) / 2, (b.height - hh) / 2, ww, hh), w, h, true)) }
+
+    /** What SysBoard wants done. */
+    private fun act(what: String, with: String) { when {
+        what.startsWith("set ") -> sys.set(what.substring(4), with.toDouble())
+        what == "layout" -> store().edit().putString("layout", with).apply()
+        what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
+        else -> sys.act(what, with)
+    } }
+}
+
+/** One of the windows: a surface that the engine draws on. */
+class Pane(private val sh: Shell, private val which: Int) : SurfaceView(sh), SurfaceHolder.Callback {
+    init { setZOrderOnTop(true); holder.setFormat(PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = which == 0; isFocusableInTouchMode = which == 0 }
+    override fun surfaceCreated(h: SurfaceHolder) = sh.surface(which, h)
+    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, x: Int) {}
+    override fun surfaceDestroyed(h: SurfaceHolder) = sh.surface(which, null)
+    @Suppress("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { requestUnbufferedDispatch(e); if (which != 0) sh.apps.look() }
+        val k = when (e.actionMasked) { MotionEvent.ACTION_DOWN -> 0; MotionEvent.ACTION_MOVE -> 1; MotionEvent.ACTION_UP -> 2; MotionEvent.ACTION_CANCEL -> 3; else -> return true }
+        sh.touch(k, e.rawX, e.rawY); return true
+    }
+    // words from the keyboard
+    override fun onCheckIsTextEditor() = which == 0
+    override fun onCreateInputConnection(i: EditorInfo): InputConnection {
+        i.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; i.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        return object : BaseInputConnection(this, false) {
+            fun key(n: String, s: String) { sh.board.post { Engine.key(n, s); sh.kick() } }
+            override fun commitText(t: CharSequence, at: Int): Boolean { key("", t.toString()); return true }
+            override fun deleteSurroundingText(a: Int, b: Int): Boolean { repeat(a.coerceIn(0, 200)) { key("backspace", "") }; return true }
+            override fun performEditorAction(a: Int): Boolean { key("enter", ""); return true }
+            override fun sendKeyEvent(e: KeyEvent): Boolean { if (e.action == KeyEvent.ACTION_DOWN) this@Pane.onKeyDown(e.keyCode, e); return true }
+        }
+    }
+    override fun onKeyDown(c: Int, e: KeyEvent): Boolean { val n = when (c) { KeyEvent.KEYCODE_DEL -> "backspace"; KeyEvent.KEYCODE_ENTER -> "enter"; KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> "escape"; KeyEvent.KEYCODE_DPAD_LEFT -> "left"; KeyEvent.KEYCODE_DPAD_RIGHT -> "right"; else -> "" }; val s = if (n.isEmpty() && e.unicodeChar > 31) String(Character.toChars(e.unicodeChar)) else ""; if (n.isEmpty() && s.isEmpty()) return super.onKeyDown(c, e); sh.board.post { Engine.key(n, s); sh.kick() }; return true }
+}

@@ -19,11 +19,12 @@ pub const COLS: usize = 4; pub const ROWS: usize = 6;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Grid { pub x: f32, pub y: f32, pub cw: f32, pub ch: f32, pub icon: f32, pub dock: f32, pub w: f32, pub h: f32 }
 impl Grid {
-    pub fn new(w: f32, h: f32) -> Grid { let dock = h - 112.0; let (x, y) = (20.0, 58.0); let cw = (w - 2.0 * x) / COLS as f32; let ch = ((dock - 34.0 - y) / ROWS as f32).min(cw * 1.22); Grid { x, y, cw, ch, icon: (cw * 0.72).min(64.0).round(), dock, w, h } }
+    pub fn new(w: f32, h: f32) -> Grid { let dock = h - 112.0; let (x, y) = (20.0, 62.0); let cw = (w - 2.0 * x) / COLS as f32; let ch = ((dock - 34.0 - y) / ROWS as f32).min(cw * 1.16); Grid { x, y, cw, ch, icon: (cw * 0.72).min(64.0).round(), dock, w, h } }
     /// The place of so many cells, on a page that begins at 0.
     pub fn cell(&self, c: usize, r: usize, w: usize, h: usize) -> Rect { rect(self.x + c as f32 * self.cw, self.y + r as f32 * self.ch, w as f32 * self.cw, h as f32 * self.ch) }
-    /// What is seen in it: an icon, or something large with its name below.
-    pub fn face(&self, c: Rect, one: bool) -> Rect { if one { rect(c.cx() - self.icon / 2.0, c.y + 4.0, self.icon, self.icon) } else { let m = (self.cw - self.icon) / 2.0; rect(c.x + m, c.y + 4.0, c.w - 2.0 * m, c.h - (self.ch - self.icon)) } }
+    /// What is seen in it: an icon, or something large with its name below. As high as it is wide, for as many cells: two by two is
+    /// a square, whatever the cells are like; what is left over goes above and below.
+    pub fn face(&self, c: Rect, one: bool) -> Rect { if one { rect(c.cx() - self.icon / 2.0, c.y + 4.0, self.icon, self.icon) } else { let m = (self.cw - self.icon) / 2.0; let n = (c.h / self.ch).round(); let hh = n * self.cw - 2.0 * m; let spare = (c.h - (self.ch - self.icon) - hh).max(0.0); rect(c.x + m, c.y + 4.0 + spare / 2.0, c.w - 2.0 * m, hh) } }
     pub fn dock_box(&self) -> Rect { rect(12.0, self.dock, self.w - 24.0, 92.0) }
     pub fn dock_icon(&self, i: usize, n: usize) -> Rect { let b = self.dock_box(); let step = (b.w - 20.0) / n.max(4) as f32; let x = b.cx() - step * n as f32 / 2.0 + step * (i as f32 + 0.5); rect(x - self.icon / 2.0, b.cy() - self.icon / 2.0, self.icon, self.icon) }
 }
@@ -41,7 +42,7 @@ impl Home {
     pub fn new(w: f32, h: f32, apps: Vec<App>) -> Home {
         let a = |s: &str| Spot::new(Thing::App(s.into())); let f = |n: &str, v: &[&str], big: bool| Spot::new(Thing::Folder { name: t(n), apps: v.iter().map(|s| s.to_string()).collect(), big }); let wd = |k: &str, w: u8, h: u8| Spot::new(Thing::Widget(k.into(), w, h));
         let pages = vec![vec![wd("weather", 2, 2), wd("day", 2, 2), a("photos"), a("camera"), a("maps"), a("clock"), f("Photos & Music", &["music", "videos", "photos", "books", "camera", "voice"], true), a("notes"), a("reminders"), a("market"), a("settings"), a("calendar"), a("email"), a("files"), a("home")], vec![wd("music", 4, 2), a("contacts"), a("translate"), a("calculator"), a("books"), f("Games", &["chess", "games"], false), a("voice"), a("videos"), a("miria"), a("weather")]];
-        Home { pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, held: None, left: ["weather", "calendar", "battery", "music", "notes"].map(String::from).to_vec(), glide: Scroller::default(), apps }
+        Home { pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, held: None, left: ["weather", "battery", "calendar", "music", "notes"].map(String::from).to_vec(), glide: Scroller::default(), apps }
     }
     pub fn save(&self) -> String { let v = |p: &Vec<Spot>| p.iter().map(|s| s.what.save()).collect::<Vec<_>>(); serde_json::json!({ "pages": self.pages.iter().map(v).collect::<Vec<_>>(), "dock": v(&self.dock), "left": self.left }).to_string() }
     pub fn load(&mut self, s: &str) -> Option<()> { let v: serde_json::Value = serde_json::from_str(s).ok()?; let p = |v: &serde_json::Value| -> Option<Vec<Spot>> { Some(v.as_array()?.iter().filter_map(Thing::load).map(Spot::new).collect()) }; let pages: Vec<_> = v["pages"].as_array()?.iter().filter_map(p).collect(); if pages.is_empty() { return None; } self.dock = p(&v["dock"])?; self.pages = pages; if let Some(l) = v["left"].as_array() { self.left = l.iter().filter_map(|x| x.as_str().map(String::from)).collect(); } Some(()) }
@@ -90,7 +91,7 @@ impl Home {
     }
     fn left(&mut self, c: &mut Rec, sys: &Sys, dark: bool) {
         let (w, h) = (self.grid.w, self.grid.h); let m = 20.0; let cw = (w - 2.0 * m - 14.0) / 2.0; let mut y = 62.0 - self.glide.at; let bar = rect(m, y, w - 2.0 * m, 42.0); glass(c, bar, 21.0, dark); c.symbol("magnifying-glass.bold", rect(bar.x + 14.0, bar.cy() - 8.0, 16.0, 16.0), white(0.7)); word(c, &t("Search"), 15.0, 500, Align::Start, rect(bar.x + 38.0, bar.y + 10.5, 200.0, 20.0), white(0.7)); y += 58.0; let mut x = 0;
-        for k in &self.left { let wide = matches!(k.as_str(), "calendar" | "music" | "notes"); if wide && x == 1 { y += cw + 14.0; x = 0; } let r = if wide { rect(m, y, w - 2.0 * m, if k == "calendar" { cw * 1.55 } else { cw }) } else { rect(m + x as f32 * (cw + 14.0), y, cw, cw) }; widget(c, k, r, wide, sys, dark); if wide { y += r.h + 14.0; } else { x += 1; if x == 2 { x = 0; y += cw + 14.0; } } }
+        for k in &self.left { let wide = matches!(k.as_str(), "calendar" | "music" | "notes"); if wide && x == 1 { y += cw + 14.0; x = 0; } let r = if wide { rect(m, y, w - 2.0 * m, if k == "calendar" { w - 2.0 * m } else { cw }) } else { rect(m + x as f32 * (cw + 14.0), y, cw, cw) }; widget(c, k, r, wide, sys, dark); if wide { y += r.h + 14.0; } else { x += 1; if x == 2 { x = 0; y += cw + 14.0; } } }
         if x == 1 { y += cw + 14.0; } self.glide.bounds(y + self.glide.at + 40.0, h);
     }
     /// Which app stands where in the gallery: its small pictures open the app, the group of four opens the whole kind.
@@ -135,6 +136,7 @@ pub fn cap(s: &str) -> String { let mut c = s.chars(); c.next().map_or(String::n
 mod tests {
     use super::*;
     #[test] fn everything_has_a_place_of_its_own() { let h = Home::new(384.0, 832.0, crate::apps::ours()); for p in &h.pages { let v: Vec<&Thing> = p.iter().map(|s| &s.what).collect(); let l = places(&v); let mut seen = std::collections::HashSet::new(); for (t, l) in v.iter().zip(l) { let (c, r) = l.expect("no room"); let (w, q) = t.cells(); for x in c..c + w { for y in r..r + q { assert!(x < COLS && y < ROWS && seen.insert((x, y))); } } } } }
+    #[test] fn what_is_large_is_square() { for (w, h) in [(384.0, 832.0), (411.0, 891.0), (360.0, 740.0), (673.0, 841.0)] { let g = Grid::new(w, h); let a = g.face(g.cell(0, 0, 2, 2), false); assert!((a.w - a.h).abs() < 0.01, "{a:?}"); let b = g.face(g.cell(0, 0, 4, 2), false); assert!((b.h - a.h).abs() < 0.01); let q = big_cell(a, 0); assert!((q.w - q.h).abs() < 0.01 && a.has(big_cell(a, 3).right() - 0.1, big_cell(a, 3).bottom() - 0.1)); } }
     #[test] fn what_is_kept_comes_back() { let h = Home::new(384.0, 832.0, vec![]); let s = h.save(); let mut g = Home::new(384.0, 832.0, vec![]); g.pages.clear(); g.load(&s).unwrap(); assert_eq!(g.save(), s); assert!(g.load("{}").is_none()); assert!(g.load("nonsense").is_none()); assert_eq!(g.save(), s); }
     #[test] fn every_app_of_a_page_is_known() { let h = Home::new(384.0, 832.0, crate::apps::ours()); for s in h.pages.iter().flatten().chain(&h.dock) { match &s.what { Thing::App(a) => assert!(h.app(a).is_some(), "{a}"), Thing::Folder { apps, .. } => for a in apps { assert!(h.app(a).is_some(), "{a}") }, _ => {} } } }
 }

@@ -1,0 +1,70 @@
+//! SysBoard inside Android: one thread of the shell (Kotlin, `mobile/android`) owns the card and calls in here; the windows are
+//! its surfaces: the large one over everything, and the two strips that stay while an app is in front.
+use crate::{phone::STRIP, real::Shared, Button, Phone, Touch};
+use gfx::{Image, Rec, Renderer};
+use jni::objects::{JClass, JIntArray, JObject, JString};
+use jni::sys::{jboolean, jfloat, jint, jstring};
+use jni::JNIEnv;
+use std::cell::RefCell;
+use std::ffi::{c_char, c_void, CStr};
+use std::sync::Arc;
+
+type P = *mut c_void;
+#[link(name = "EGL")] extern "C" { fn eglGetDisplay(d: P) -> P; fn eglInitialize(d: P, a: *mut i32, b: *mut i32) -> u32; fn eglChooseConfig(d: P, a: *const i32, c: *mut P, n: i32, m: *mut i32) -> u32; fn eglCreateContext(d: P, c: P, s: P, a: *const i32) -> P; fn eglCreateWindowSurface(d: P, c: P, w: P, a: *const i32) -> P; fn eglCreatePbufferSurface(d: P, c: P, a: *const i32) -> P; fn eglDestroySurface(d: P, s: P) -> u32; fn eglMakeCurrent(d: P, a: P, b: P, c: P) -> u32; fn eglSwapBuffers(d: P, s: P) -> u32; fn eglGetProcAddress(n: *const c_char) -> P; fn eglGetError() -> i32; }
+type Make = unsafe extern "C" fn(P, P, u32, P, *const i32) -> P; type Drop = unsafe extern "C" fn(P, P) -> u32; type Native = unsafe extern "C" fn(P) -> P;
+#[repr(C)] #[derive(Default)] struct Desc { w: u32, h: u32, layers: u32, format: u32, usage: u64, stride: u32, r0: u32, r1: u64 }
+#[link(name = "android")] extern "C" { fn ANativeWindow_fromSurface(e: P, s: P) -> P; fn ANativeWindow_release(w: P); fn AHardwareBuffer_fromHardwareBuffer(e: P, b: P) -> P; fn AHardwareBuffer_describe(b: P, d: *mut Desc); }
+#[link(name = "log")] extern "C" { fn __android_log_write(p: i32, t: *const c_char, s: *const c_char) -> i32; }
+pub fn log(s: &str) { if let Ok(s) = std::ffi::CString::new(s) { unsafe { __android_log_write(4, c"SysBoard".as_ptr(), s.as_ptr()); } } }
+
+struct Card { dpy: P, conf: P, ctx: P, none: P, top: [P; 3], name: String }
+struct All { p: Phone, host: Shared, card: Option<Card>, r: Renderer, img: Option<Arc<Image>>, small: [Option<Arc<Image>>; 2], w: i32, h: i32, scale: f32, dirty: bool, strips: u8 }
+thread_local! { static ALL: RefCell<Option<All>> = const { RefCell::new(None) }; }
+fn with<R>(f: impl FnOnce(&mut All) -> R) -> Option<R> { ALL.with(|a| a.try_borrow_mut().ok().and_then(|mut a| a.as_mut().map(f))) }
+fn text(e: &mut JNIEnv, s: &JString) -> String { e.get_string(s).map(|s| s.into()).unwrap_or_default() }
+
+impl Card {
+    fn new() -> Result<Card, String> { unsafe {
+        let no = std::ptr::null_mut(); let dpy = eglGetDisplay(no); let (mut a, mut b) = (0, 0); if eglInitialize(dpy, &mut a, &mut b) == 0 { return Err("EGL does not start".into()); }
+        let at = [0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3040, 0x40, 0x3033, 5, 0x3038]; let (mut conf, mut n) = (no, 0); if eglChooseConfig(dpy, at.as_ptr(), &mut conf, 1, &mut n) == 0 || n == 0 { return Err("no pixels of 32 bits".into()); }
+        let mut ctx = no; for l in [&[0x3098, 3, 0x3100, 0x3101, 0x3038][..], &[0x3098, 3, 0x3038]] { ctx = eglCreateContext(dpy, conf, no, l.as_ptr()); if !ctx.is_null() { break; } } if ctx.is_null() { return Err(format!("no context ({:#x})", eglGetError())); }
+        let none = eglCreatePbufferSurface(dpy, conf, [0x3057, 1, 0x3056, 1, 0x3038].as_ptr()); if eglMakeCurrent(dpy, none, none, ctx) == 0 { return Err("the context cannot be used".into()); } let name = gfx::gl::start(&|n: &CStr| eglGetProcAddress(n.as_ptr()) as _, true)?; Ok(Card { dpy, conf, ctx, none, top: [no; 3], name })
+    } }
+    fn surface(&mut self, i: usize, win: P) { unsafe { if !self.top[i].is_null() { eglMakeCurrent(self.dpy, self.none, self.none, self.ctx); eglDestroySurface(self.dpy, self.top[i]); self.top[i] = std::ptr::null_mut(); } if !win.is_null() { self.top[i] = eglCreateWindowSurface(self.dpy, self.conf, win, [0x3038].as_ptr()); if self.top[i].is_null() { log(&format!("surface {i}: {:#x}", eglGetError())); } } } }
+    fn show(&self, i: usize, img: &Image) -> bool { let s = self.top[i]; if s.is_null() { return false; } unsafe { eglMakeCurrent(self.dpy, s, s, self.ctx); let y = gfx::gl::present(img, 0, img.w, img.h); eglSwapBuffers(self.dpy, s) != 0 && y } }
+}
+impl All {
+    fn paint(&mut self) {
+        let Some(card) = &self.card else { return }; let k = self.scale; let big = !card.top[0].is_null() && !self.p.quiet(); unsafe { eglMakeCurrent(card.dpy, card.none, card.none, card.ctx); }
+        if big && self.img.is_none() { self.img = gfx::gl::hollow(self.w, self.h, false); self.r.forget(); } if big { if let Some(i) = &self.img { let mut c = Rec::new(self.w, self.h, k); self.p.draw(&mut c); self.r.draw(&c.list, i, &[], true); card.show(0, i); } }
+        for t in 0..2 { if self.strips & (1 << t) == 0 || card.top[t + 1].is_null() { continue; } let h = (STRIP[t] * k).round() as i32; if self.small[t].is_none() { self.small[t] = gfx::gl::hollow(self.w, h, false); } if let Some(i) = &self.small[t] { let mut c = Rec::new(self.w, h, k); self.p.strip(&mut c, t == 0); Renderer::default().draw(&c.list, i, &[], true); if card.show(t + 1, i) { self.strips &= !(1 << t); } } }
+    }
+}
+
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_begin<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, dir: JString<'a>, lang: JString<'a>, w: jint, h: jint, scale: jfloat, layout: JString<'a>) -> jstring {
+    let (dir, lang, layout) = (text(&mut e, &dir), text(&mut e, &lang), text(&mut e, &layout)); std::panic::set_hook(Box::new(|i| log(&format!("{i}")))); std::env::set_var("ASTRA_ASSETS", dir); tongue::set(&lang); let host = Shared::new(); let mut p = Phone::new(w as f32 / scale, h as f32 / scale, scale, Box::new(host.clone())); if !layout.is_empty() { p.home.load(&layout); p.home.settle(); }
+    let card = match Card::new() { Ok(c) => Some(c), Err(x) => { log(&x); None } }; let name = card.as_ref().map_or(String::new(), |c| c.name.clone()); log(&format!("begins: {w}x{h} at {scale}, {name}")); ALL.with(|a| *a.borrow_mut() = Some(All { p, host, card, r: Renderer::default(), img: None, small: [None, None], w, h, scale, dirty: true, strips: 3 })); e.new_string(name).map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+/// 0: the large window, 1: the status bar, 2: the line below. Without a surface: it is gone.
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_surface<'a>(e: JNIEnv<'a>, _: JClass<'a>, i: jint, s: JObject<'a>) { with(|a| { if let Some(c) = &mut a.card { let w = if s.is_null() { std::ptr::null_mut() } else { unsafe { ANativeWindow_fromSurface(e.get_native_interface() as P, s.as_raw() as P) } }; c.surface(i.clamp(0, 2) as usize, w); if !w.is_null() { unsafe { ANativeWindow_release(w); } } } a.dirty = true; a.strips = 3; }); }
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_tell<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, what: JString<'a>, v: JString<'a>) {
+    let (what, v) = (text(&mut e, &what), text(&mut e, &v)); with(|a| { let v: serde_json::Value = serde_json::from_str(&v).unwrap_or_default(); a.dirty = true; a.strips = 3; match what.as_str() { "answer" => a.p.answer(v == true), "known" => a.p.known(), "unlock" => a.p.unlock(), "lock" => a.p.lock(), "sleep" => a.p.sleep(v == true), "came" => a.p.came(v.as_str().unwrap_or("")), "home" => a.p.home_now(), "hold" => a.p.hold(v == "power"), "show" => if let Some(o) = v.as_str().and_then(|s| Some(match s { "search" => crate::phone::Over::Search, "notes" => crate::phone::Over::Notes, "control" => crate::phone::Over::Control, "drawer" => crate::phone::Over::Drawer, _ => return None })) { a.p.show(o, true); }, "lang" => tongue::set(v.as_str().unwrap_or("en")), _ => if a.host.real().tell(&what, v).is_none() { log(&format!("not understood: {what}")); } } });
+}
+/// A picture under a name: "wall", "face:APP", or an icon. The dots as Android has them (ARGB, not multiplied).
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_picture<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, px: JIntArray<'a>, w: jint, h: jint) {
+    let name = text(&mut e, &name); let n = e.get_array_length(&px).unwrap_or(0); if w < 1 || h < 1 || n != w * h { return; } let mut v = vec![0i32; n as usize]; if e.get_int_array_region(&px, 0, &mut v).is_err() { return; }
+    let v = v.into_iter().map(|p| { let p = p as u32; let a = p >> 24; if a == 255 { return p; } let m = |s: u32| ((p >> s & 255) * a + 127) / 255; a << 24 | m(16) << 16 | m(8) << 8 | m(0) }).collect(); let i = Image::from(w, h, v); with(|a| { if name == "wall" { a.p.wall = Some(i); } else if let Some(id) = name.strip_prefix("face:") { a.p.faces.insert(id.into(), i); } else { gfx::assets::put(&name, i); } a.dirty = true; });
+}
+/// Memory of the card as a picture, without a copy.
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_buffer<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, b: JObject<'a>) {
+    let name = text(&mut e, &name); with(|a| unsafe { let Some(c) = &a.card else { return }; let h = AHardwareBuffer_fromHardwareBuffer(e.get_native_interface() as P, b.as_raw() as P); if h.is_null() { return; } let mut d = Desc::default(); AHardwareBuffer_describe(h, &mut d); let f = |n: &CStr| eglGetProcAddress(n.as_ptr()); let (n, m, x) = (f(c"eglGetNativeClientBufferANDROID"), f(c"eglCreateImageKHR"), f(c"eglDestroyImageKHR")); if n.is_null() || m.is_null() || x.is_null() { return; }
+        let (n, m, x): (Native, Make, Drop) = (std::mem::transmute(n), std::mem::transmute(m), std::mem::transmute(x)); eglMakeCurrent(c.dpy, c.none, c.none, c.ctx); let i = m(c.dpy, std::ptr::null_mut(), 0x3140, n(h), [0x30D2, 1, 0x3038].as_ptr()); if i.is_null() { log(&format!("no picture of {name}: {:#x}", eglGetError())); return; }
+        if let Some(p) = gfx::gl::outside(i, d.w as i32, d.h as i32, true) { if let Some(id) = name.strip_prefix("face:") { a.p.faces.insert(id.into(), p); } a.dirty = true; } x(c.dpy, i); });
+}
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_touch<'a>(_: JNIEnv<'a>, _: JClass<'a>, k: jint, x: jfloat, y: jfloat) { with(|a| { let s = a.scale; a.p.touch([Touch::Down, Touch::Move, Touch::Up, Touch::Cancel][k.clamp(0, 3) as usize], x / s, y / s); a.dirty = true; }); }
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_button<'a>(_: JNIEnv<'a>, _: JClass<'a>, b: jint, down: jboolean) { with(|a| { a.p.button([Button::Power, Button::Up, Button::Down][b.clamp(0, 2) as usize], down != 0); a.dirty = true; }); }
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_key<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, words: JString<'a>) { let (name, words) = (text(&mut e, &name), text(&mut e, &words)); with(|a| { if words.is_empty() { a.p.key(&ui::Key::plain(&name)); } else { for c in words.chars() { a.p.key(&ui::Key { name: c.to_string(), text: c.to_string(), ..Default::default() }); } } a.dirty = true; }); }
+/// One step of time, and a picture if something is different. 1: more is to come, 2: the large window is not needed, 4: words are written.
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_frame<'a>(_: JNIEnv<'a>, _: JClass<'a>, dt: jfloat) -> jint { with(|a| { let m = a.p.tick(dt.clamp(0.0, 0.05)); if m || a.dirty || a.strips != 0 { a.dirty = false; a.paint(); } m as jint | (a.p.quiet() as jint) << 1 | (a.p.writes() as jint) << 2 }).unwrap_or(0) }
+/// What is to be done by the system: one pair after the other, null when there is none.
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_next<'a>(e: JNIEnv<'a>, _: JClass<'a>) -> jstring { let s = with(|a| { let v = std::mem::take(&mut *a.host.real().out.borrow_mut()); if v.is_empty() { None } else { serde_json::to_string(&v).ok() } }).flatten(); s.and_then(|s| e.new_string(s).ok()).map_or(std::ptr::null_mut(), |s| s.into_raw()) }

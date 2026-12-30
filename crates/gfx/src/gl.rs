@@ -28,7 +28,7 @@ macro_rules! api { ($($n:ident $s:literal ($($a:ident: $t:ty),*) $(-> $r:ty)?;)*
 api! {
     active c"glActiveTexture" (t: u32); attach c"glAttachShader" (p: u32, s: u32); bind_attr c"glBindAttribLocation" (p: u32, i: u32, n: *const c_char);
     bind_buf c"glBindBuffer" (t: u32, b: u32); bind_fbo c"glBindFramebuffer" (t: u32, f: u32); bind_tex c"glBindTexture" (t: u32, i: u32); bind_vao c"glBindVertexArray" (v: u32);
-    blend_func c"glBlendFunc" (a: u32, b: u32); buf_data c"glBufferData" (t: u32, n: isize, p: *const c_void, u: u32);
+    blend_func c"glBlendFunc" (a: u32, b: u32); blit c"glBlitFramebuffer" (a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, m: u32, i: u32); buf_data c"glBufferData" (t: u32, n: isize, p: *const c_void, u: u32);
     clear c"glClear" (m: u32); clear_color c"glClearColor" (r: f32, g: f32, b: f32, a: f32); compile c"glCompileShader" (s: u32); new_prog c"glCreateProgram" () -> u32; new_shader c"glCreateShader" (t: u32) -> u32;
     del_fbo c"glDeleteFramebuffers" (n: i32, f: *const u32); del_tex c"glDeleteTextures" (n: i32, t: *const u32);
     disable c"glDisable" (c: u32); enable c"glEnable" (c: u32); draw c"glDrawArrays" (m: u32, f: i32, n: i32); draw_many c"glDrawArraysInstanced" (m: u32, f: i32, n: i32, k: i32); attr_on c"glEnableVertexAttribArray" (i: u32);
@@ -252,6 +252,11 @@ pub(crate) fn fetch(i: &Image) -> bool {
         let Some(t) = g.pics.get_mut(&i.id) else { return false }; if !g.a.target(t) { return false; } let px = unsafe { i.px_mut() }; if px.len() < (t.w * t.h) as usize { return false; }
         g.a.read(0, 0, t.w, t.h, RGBA, BYTE, px.as_mut_ptr() as _); if !t.raw { for p in px.iter_mut() { *p = *p & 0xff00ff00 | (*p & 255) << 16 | *p >> 16 & 255; } } if i.opaque { for p in px.iter_mut() { *p |= 0xff000000; } } true
     }).unwrap_or(false)
+}
+/// A picture of the card onto the surface that is current (a window of somebody else's system), whose rows count from below.
+/// `at`: from which row of the picture on it is taken.
+pub fn present(src: &Image, at: i32, w: i32, h: i32) -> bool {
+    with(|g| { let Some(t) = g.pics.get_mut(&src.id) else { return false }; if !g.a.target(t) { return false; } g.a.bind_fbo(0x8CA8, t.fbo); g.a.bind_fbo(0x8CA9, 0); g.a.disable(SCISSOR); g.a.blit(0, at, w.min(t.w), at + h, 0, h, w.min(t.w), 0, 0x4000, 0x2600); g.a.bind_fbo(FBO, 0); true }).unwrap_or(false)
 }
 /// Draw a list just so, everything of it within `r`; what was there stays below.
 pub fn paint(dst: &Image, l: &List, r: &Region) -> bool {

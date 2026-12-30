@@ -3,7 +3,10 @@
 pub mod acts;
 pub mod apps;
 pub mod home;
+#[cfg(target_os = "android")]
+pub mod droid;
 pub mod host;
+pub mod real;
 pub mod notes;
 pub mod panel;
 pub mod phone;

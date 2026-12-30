@@ -1,7 +1,7 @@
 //! What the phone itself does. SysBoard asks for it here and never knows how it comes about: on a real phone the
 //! services of the system answer, while trying things out `Demo` does.
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Sys {
     pub time: [u32; 2], pub date: String, pub day: u32, pub weekday: String, /// the day of the week on which the month begins (0: Sunday), and how many days it has
     pub month: (u32, u32),
@@ -10,10 +10,11 @@ pub struct Sys {
     pub volume: f32, pub light: f32, pub battery: f32, pub charging: bool,
     /// title, who, whether it plays, where it is and how long it is (seconds)
     pub music: Option<(String, String, bool, f32, f32)>,
-    pub finger: bool, pub face: bool, pub code: bool, pub weather: (i32, u8, String), /// the computer that belongs to it (MyAstra)
+    pub finger: bool, pub face: bool, pub code: bool, /// how many digits it has
+    pub digits: usize, pub weather: (i32, u8, String), /// the computer that belongs to it (MyAstra)
     pub computer: String,
 }
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Note { pub id: u32, pub app: String, pub title: String, pub text: String, pub when: String }
 /// An app that can be opened. `kind` says in which part of the App Gallery it stands; `android`: it is not one of ours (.apkg).
 #[derive(Clone, PartialEq, Debug)]
@@ -28,8 +29,10 @@ pub trait Host {
     fn set(&mut self, what: &str, v: f64);
     /// Something to be done once: "open ID", "close ID", "media next", "off", "restart", "note ID", "clear".
     fn go(&mut self, what: &str, with: &str);
-    /// Is this the code? (Asked only while the phone is locked.)
-    fn code(&mut self, c: &str) -> bool;
+    /// Is this the code? (Asked only while the phone is locked.) None: it is being looked at, `Phone::answer` says it later.
+    fn code(&mut self, c: &str) -> Option<bool>;
+    /// Has this app drawn itself, so that the picture that stands for it can go?
+    fn ready(&self, _id: &str) -> bool { false }
     /// Files, contacts and the like for the search: name, what it is, symbol, address.
     fn find(&self, words: &str) -> Vec<[String; 4]>;
     /// Did the app in front take the step back itself? (Otherwise it leads home.)
@@ -43,8 +46,8 @@ impl Default for Demo { fn default() -> Self { Demo::new() } }
 impl Demo {
     pub fn new() -> Demo {
         let note = |id: u32, app: &str, title: &str, text: &str, when: &str| Note { id, app: app.into(), title: title.into(), text: text.into(), when: when.into() };
-        Demo { said: vec![], notes: vec![note(1, "mechat", "Giulia", "Ci vediamo alle otto? Porto io il dolce 🍰", "ora"), note(2, "calendar", "Dentista", "Domani, 09:30 · Via Roma 12", "12 min"), note(3, "market", "3 aggiornamenti", "Note, Meteo e Code sono pronti", "1 h")],
-            sys: Sys { time: [9, 41], date: "mercoledì 30 dicembre".into(), day: 30, weekday: "mercoledì".into(), month: (2, 31), wifi: true, net: "Casa".into(), bars: 3, bt: true, dev: "Auricolari".into(), cell: true, cell_there: true, carrier: "astra".into(), cell_bars: 4, cell_kind: "5G".into(), plane: false, torch: false, torch_there: true, dark: true, focus: false, saver: false, turn: false, nfc: true, nfc_there: true, petal: true, night: false, volume: 0.55, light: 0.7, battery: 0.82, charging: false, music: Some(("Neon Foresta".into(), "Marea Lunga".into(), true, 74.0, 213.0)), finger: true, face: true, code: true, weather: (7, 2, "Milano".into()), computer: "Vivobook".into() } }
+        Demo { said: vec![], notes: vec![note(1, "mechat", "Giulia", "Ci vediamo alle otto? Porto io il dolce 🍰", "ora"), note(2, "calendar", "Dentista", "Domani, 09:30 · Via Roma 12", "12 min"), note(3, "market", "3 aggiornamenti", "Note, Meteo e Code sono pronti", "1 h"), note(4, "email", "Biblioteca", "Il libro che hai prenotato è arrivato", "2 h"), note(5, "mechat", "Marco", "Domani palestra?", "3 h"), note(6, "photos", "Un anno fa", "12 foto dalla montagna", "5 h"), note(7, "weather", "Milano", "Pioggia dalle 18", "6 h")],
+            sys: Sys { time: [9, 41], date: "mercoledì 30 dicembre".into(), day: 30, weekday: "mercoledì".into(), month: (2, 31), wifi: true, net: "Casa".into(), bars: 3, bt: true, dev: "Auricolari".into(), cell: true, cell_there: true, carrier: "astra".into(), cell_bars: 4, cell_kind: "5G".into(), plane: false, torch: false, torch_there: true, dark: true, focus: false, saver: false, turn: false, nfc: true, nfc_there: true, petal: true, night: false, volume: 0.55, light: 0.7, battery: 0.82, charging: false, music: Some(("Neon Foresta".into(), "Marea Lunga".into(), true, 74.0, 213.0)), finger: true, face: true, code: true, digits: 6, weather: (7, 2, "Milano".into()), computer: "Vivobook".into() } }
     }
 }
 impl Host for Demo {
@@ -54,6 +57,6 @@ impl Host for Demo {
     fn notes(&self) -> Vec<Note> { self.notes.clone() }
     fn set(&mut self, what: &str, v: f64) { self.said.push(format!("{what} {v}")); }
     fn go(&mut self, what: &str, with: &str) { self.said.push(format!("{what} {with}")); match what { "note" | "drop" => self.notes.retain(|n| n.id.to_string() != with), "clear" => self.notes.clear(), "media" => if let Some(m) = &mut self.sys.music { if with == "play" { m.2 = !m.2; } }, _ => {} } }
-    fn code(&mut self, c: &str) -> bool { c == "123456" }
+    fn code(&mut self, c: &str) -> Option<bool> { Some(c == "123456") }
     fn find(&self, w: &str) -> Vec<[String; 4]> { let w = w.to_lowercase(); [["Bilancio 2026.pdf", "Documenti", "file-pdf", "f1"], ["Foto di Capodanno", "Immagini", "image", "f2"], ["Giulia", "Contatto", "user", "c1"], ["Biglietto treno.pdf", "Scaricati", "file-pdf", "f3"]].iter().filter(|f| f[0].to_lowercase().contains(&w)).map(|f| f.map(String::from)).collect() }
 }

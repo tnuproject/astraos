@@ -1,0 +1,22 @@
+package it.astraos.sysboard
+
+import android.view.Surface
+
+/** What is written in Rust. All of it is called on the one thread that draws (`Shell.board`). */
+object Engine {
+    init { System.loadLibrary("sysboard") }
+    /** The card's name comes back, or nothing if there is none. */
+    external fun begin(assets: String, lang: String, w: Int, h: Int, scale: Float, layout: String): String?
+    /** 0: the large window, 1: the status bar, 2: the line at the lower edge. */
+    external fun surface(which: Int, s: Surface?)
+    external fun tell(what: String, json: String)
+    external fun picture(name: String, dots: IntArray, w: Int, h: Int)
+    /** A picture that is on the card already. */
+    external fun buffer(name: String, b: android.hardware.HardwareBuffer)
+    external fun touch(kind: Int, x: Float, y: Float)
+    external fun button(which: Int, down: Boolean)
+    external fun key(name: String, words: String)
+    /** 1: more is to come, 2: the large window is not needed now, 4: words are being written. */
+    external fun frame(seconds: Float): Int
+    external fun next(): String?
+}

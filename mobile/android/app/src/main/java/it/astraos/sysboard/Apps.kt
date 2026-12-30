@@ -1,0 +1,68 @@
+package it.astraos.sysboard
+
+import android.app.ActivityManager
+import android.app.ActivityOptions
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.hardware.HardwareBuffer
+import android.net.Uri
+import android.os.Handler
+import android.os.HandlerThread
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** The apps that can be opened, and the one that is in front. */
+class Apps(private val sh: Shell) {
+    /** Which app of Android stands for one of ours: the first that is there. Ours come first. */
+    private val stand = mapOf(
+        "phone" to listOf("com.android.dialer", "com.google.android.dialer"), "mechat" to listOf("it.astraos.mechat", "com.android.messaging"), "contacts" to listOf("com.android.contacts"), "camera" to listOf("com.android.camera2"), "photos" to listOf("com.android.gallery3d", "com.android.photopicker"),
+        "music" to listOf("com.android.music"), "calendar" to listOf("com.android.calendar", "org.lineageos.etar"), "files" to listOf("com.android.documentsui"), "clock" to listOf("com.android.deskclock"), "calculator" to listOf("com.android.calculator2"), "settings" to listOf("com.android.settings"),
+        "browser" to listOf("it.astraos.planet", "org.chromium.webview_shell", "com.android.browser"), "email" to listOf("com.android.email"), "market" to listOf("it.astraos.market"), "myastra" to listOf("it.astraos.phone"))
+    private val names = mapOf("phone" to Triple("Phone", "phone", "talk"), "mechat" to Triple("MeChat", "mechat", "talk"), "contacts" to Triple("Contacts", "contacts", "talk"), "camera" to Triple("Camera", "camera", "pictures"), "photos" to Triple("Photos", "photos", "pictures"), "music" to Triple("Music", "music", "pictures"), "calendar" to Triple("Calendar", "calendar", "work"), "files" to Triple("Files", "filemanager", "work"), "clock" to Triple("Clock", "clock", "tools"), "calculator" to Triple("Calculator", "calculator", "tools"), "settings" to Triple("Settings", "settings", "system"), "browser" to Triple("Planet", "browser", "tools"), "email" to Triple("Mail", "email", "talk"), "market" to Triple("Market", "market", "system"), "myastra" to Triple("MyAstra", "myastra", "system"))
+    private val at = HashMap<String, ComponentName>()
+    private val back = HandlerThread("apps").apply { start() }.let { Handler(it.looper) }
+    private var began = false
+    @Volatile var home = true
+
+    fun begin() { if (!began) { began = true; sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { back.post(::list) } }, IntentFilter().apply { listOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED).forEach(::addAction); addDataScheme("package") }) }; back.post(::list) }
+    private fun list() {
+        val pm = sh.packageManager; val v = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of(0)).filter { it.activityInfo.packageName != sh.packageName }; val a = JSONArray(); val had = HashSet<String>(); val z = 192
+        synchronized(at) { at.clear() }
+        for ((id, ps) in stand) { val i = ps.firstNotNullOfOrNull { p -> v.firstOrNull { it.activityInfo.packageName == p } } ?: continue; val n = names[id] ?: continue; synchronized(at) { at[id] = ComponentName(i.activityInfo.packageName, i.activityInfo.name) }; had += i.activityInfo.packageName; a.put(JSONObject().put("id", id).put("name", n.first).put("icon", n.second).put("kind", n.third).put("system", true).put("ours", true)) }
+        for (i in v) { val p = i.activityInfo.packageName; if (p in had) continue; val id = "$p/${i.activityInfo.name}"; synchronized(at) { at[id] = ComponentName(p, i.activityInfo.name) }
+            runCatching { val d = i.loadIcon(pm); val b = Bitmap.createBitmap(z, z, Bitmap.Config.ARGB_8888); val c = Canvas(b); if (d is android.graphics.drawable.AdaptiveIconDrawable) { val o = z / 4; for (l in listOf(d.background, d.foreground)) { l?.setBounds(-o, -o, z + o, z + o); l?.draw(c) } } else { d.setBounds(0, 0, z, z); d.draw(c) }; sh.picture("app.$p", b) }
+            a.put(JSONObject().put("id", id).put("name", i.loadLabel(pm).toString()).put("icon", "plate:app.$p").put("kind", "android").put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
+        sh.tell("apps", a.toString())
+    }
+    fun idOf(p: String): String? = synchronized(at) { at.entries.firstOrNull { it.value.packageName == p }?.key }
+    private fun still() = ActivityOptions.makeCustomAnimation(sh, 0, 0).toBundle()
+
+    fun act(what: String, with: String) { when (what) {
+        "open" -> { val c = synchronized(at) { at[with] } ?: return; sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), still()); wait(with, c.packageName) }
+        "home" -> { look(); sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(sh.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still()) }
+        "close" -> { val p = synchronized(at) { at[with] }?.packageName ?: return; tasks().filter { it.baseActivity?.packageName == p }.forEach { Hidden.call(atm, "removeTask", it.taskId) } }
+        "note" -> Notices.now?.open(with.toInt()); "faces" -> look()
+        "web" -> start(Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(with)))); "file" -> start(Intent(Intent.ACTION_VIEW, Uri.parse(with)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        "camera" -> start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)); "settings" -> start(Intent(Settings.ACTION_SETTINGS))
+    } }
+    private fun start(i: Intent) = sh.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still())
+    @Suppress("DEPRECATION") private fun tasks(): List<ActivityManager.RunningTaskInfo> = sh.getSystemService(ActivityManager::class.java).getRunningTasks(30)
+    private val atm by lazy { Hidden.static("android.app.ActivityTaskManager", "getService") }
+    fun front(): ActivityManager.RunningTaskInfo? = tasks().firstOrNull()
+    /** Waits until the app is in front and has drawn, then its picture makes room for it. */
+    private fun wait(id: String, p: String) { back.post { for (n in 0..80) { val f = front(); if (f?.topActivity?.packageName == p || f?.baseActivity?.packageName == p) { Thread.sleep(160); sh.say("drawn", id); return@post }; Thread.sleep(25) }; sh.tell("came", "\"\""); Log.w(Shell.TAG, "$p did not come") } }
+    /** Whatever is in front, whoever opened it. */
+    fun came() { back.post { if (home) return@post; val p = front()?.topActivity?.packageName ?: return@post; val id = idOf(p) ?: return@post; sh.say("came", id); sh.say("drawn", id) } }
+    /** The app in front as it looks now, for the moment in which it is lifted. The card gets it as it is, nothing is copied. */
+    fun look() { back.post { val f = front() ?: return@post; val id = f.topActivity?.packageName?.let(::idOf) ?: return@post; val s = Hidden.call(atm, "takeTaskSnapshot", f.taskId, true) ?: Hidden.call(atm, "getTaskSnapshot", f.taskId, false) ?: return@post; val b = Hidden.call(s, "getHardwareBuffer") as? HardwareBuffer ?: return@post; sh.board.post { Engine.buffer("face:$id", b); b.close(); sh.kick() } } }
+}
