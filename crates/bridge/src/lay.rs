@@ -49,9 +49,13 @@ pub fn lay(p: &mut Phone, l: &Looked, b: &Build, tell: &mut dyn FnMut(&str, f32)
     // the drivers first: they are small, and if root says no nothing else has been done yet
     if !tell("drivers", 0.0) { return Err(stop()); } let t = bundle(&l.chosen.lay)?; let tmp = "/data/local/tmp/astra-oem.tar"; p.put(&mut &t[..], tmp, 0o600, &mut |_| {})?; let r = p.say(&format!("su -c {}", q(&format!("mkdir -p {OURS} && chmod 700 {OURS} && cp {tmp} {OURS}/oem.new && chown 0:0 {OURS}/oem.new && chmod 600 {OURS}/oem.new && mv -f {OURS}/oem.new {OURS}/oem.tar && echo laid")))); let _ = p.run(&format!("rm -f {tmp}")); if !r?.contains("laid") { return Err("the drivers could not be laid down".into()); }
     if !tell("app", 0.0) { return Err(stop()); } let mut f = std::fs::File::open(&app).map_err(crate::e)?; p.install(&mut f, &mut |n| { tell("app", part(n, b.app.size)); })?;
-    if !tell("image", 0.0) { return Err(stop()); } let d = sd(); p.say(&format!("mkdir -p {d}"))?; let (half, there) = (format!("{d}/coming"), format!("{d}/astraos.img.gz")); let mut f = Halt { f: std::fs::File::open(&img).map_err(crate::e)?, n: 0, all: b.image.size, tell }; let r = p.put(&mut f, &half, 0o644, &mut |_| {}); let tell = f.tell; if r.is_err() { let _ = p.run(&format!("rm -f {half}")); } r?;
+    if !tell("image", 0.0) { return Err(stop()); } let d = sd(); let start = format!("am start -n {APP}/.ui.MainActivity");
+    // (the app makes its folder itself when it is started, and then it is its own; made from here it could not read it)
+    p.say(&start)?; for _ in 0..20 { if p.say(&format!("ls -d {d} 2>/dev/null")).is_ok_and(|s| s.contains(APP)) { break; } std::thread::sleep(std::time::Duration::from_millis(500)); } p.say(&format!("mkdir -p {d}"))?; let (half, there) = (format!("{d}/coming"), format!("{d}/astraos.img.gz")); let mut f = Halt { f: std::fs::File::open(&img).map_err(crate::e)?, n: 0, all: b.image.size, tell }; let r = p.put(&mut f, &half, 0o644, &mut |_| {}); let tell = f.tell; if r.is_err() { let _ = p.run(&format!("rm -f {half}")); } r?;
     if !tell("check", 0.0) { let _ = p.run(&format!("rm -f {half}")); return Err(stop()); } let s = p.say(&format!("sha256sum {half}"))?; if s.split_whitespace().next() != Some(b.image.sha256.to_lowercase().as_str()) { let _ = p.run(&format!("rm -f {half}")); return Err("what is on the phone is not what was sent: try another cable".into()); } p.say(&format!("mv -f {half} {there}"))?;
-    tell("open", 0.0); p.say(&format!("am start -n {APP}/.ui.MainActivity"))?; tell("done", 1.0); Ok(())
+    // what the cable brought belongs to the app now (where the phone lets root do so; elsewhere it can be read as it is)
+    let low = format!("/data/media/0/Android/data/{APP}/files"); let _ = p.run(&format!("su -c {}", q(&format!("chown $(stat -c %u:%g {low}) {low}/astraos.img.gz && chmod 660 {low}/astraos.img.gz"))));
+    tell("open", 0.0); p.say(&format!("am force-stop {APP}"))?; p.say(&start)?; tell("done", 1.0); Ok(())
 }
 /// A file that stops being read when somebody says stop.
 struct Halt<'a> { f: std::fs::File, n: u64, all: u64, tell: &'a mut dyn FnMut(&str, f32) -> bool }

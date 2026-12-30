@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""astraOS as one more system in OneOS: port.py [vold|sets] ONEOS ...
+"""astraOS as one more system in OneOS: port.py [vold|sets|card] ONEOS ...
 
 OneOS (https://github.com/fahadalijaved/OneOS, Apache-2.0) starts a second Android on a Galaxy, beside One UI and on its
 kernel and drivers. Nothing of it is kept here: get.sh fetches it as it was published, and this puts in what is astraOS's:
@@ -9,6 +9,7 @@ this is for trying on one's own phone, and is not handed on (README.md).
 
   port.py vold  ONEOS SYSTEM.IMG            before scripts/make-overlays.sh: our build of vold, and what this Android has different
   port.py sets  ONEOS SYSTEM.IMG GZ ROM.JSON OEM_DIR OVERLAYS     after it: everything else
+  port.py card  APP.APK GZ ROM.JSON DEVICE TO      build.json, for Astraify
 """
 import hashlib, json, os, re, subprocess, sys, tarfile
 H = os.path.dirname(os.path.abspath(__file__)); BASE = json.load(open(f"{H}/base.json"))
@@ -116,6 +117,17 @@ def sets(top, img, gz, rom, oem, over):
     g = Text(top, ROOT + "StageStatus.kt"); g.sub("    LINEAGEOS,\n", "    LINEAGEOS,\n\n    /** SysBoard's package, it.astraos.sysboard. */\n    ASTRAOS,\n").twin("            MOTOROLA -> SystemFamily.MOTOROLA", ("MOTOROLA", "ASTRAOS")).sub("guest == GuestData.MOTOROLA ->", "guest == GuestData.MOTOROLA || guest == GuestData.ASTRAOS ->").sub('                guestLines.any { it == "packages $EVOX_WORD" } -> GuestData.PIXEL\n', '                guestLines.any { it == "packages $ASTRAOS_WORD" } -> GuestData.ASTRAOS\n                guestLines.any { it == "packages $EVOX_WORD" } -> GuestData.PIXEL\n').twin('const val MOTOROLA_WORD = ', ("MOTOROLA", "ASTRAOS"), ("com.motorola.", "it.astraos.sysboard")).save()
     for f, d in (("os_lineage", "drawable-nodpi"), ("os_lineage_header", "drawable-nodpi")):
         to = os.path.join(top, "app-android/app/src/full/res", d, f.replace("lineage", "astraos") + ".png"); open(to, "wb").write(open(f"{H}/{f.replace('os_lineage', 'card')}.png", "rb").read())
+    # ---- Astraify brings the image over the cable into the app's own folder: then nothing is left to pick
+    Text(top, UI + "EditionHome.kt").sub("    fun created(a: MainActivity) {\n", """    /** astraOS: what Astraify brought over the cable is the picked file, once for each time that it brings one. */
+    private fun brought(a: Context) = runCatching {
+        val f = java.io.File(a.getExternalFilesDir(null) ?: return@runCatching, "astraos.img.gz"); val p = SessionPrefs.p(a); val at = f.lastModified()
+        if (!f.isFile || f.length() != Images.ASTRAOS.gzBytes || p.getLong("astraos_at", 0) == at) return@runCatching
+        SessionPrefs.setPicked(a, android.net.Uri.fromFile(f), Images.ASTRAOS.gzName, f.length()); SessionPrefs.setSource(a, SessionPrefs.Source.GZ); p.edit().putLong("astraos_at", at).apply()
+    }
+
+    fun created(a: MainActivity) {
+        brought(a)
+""").save()
     # ---- root's side: what may be staged, and for which phone
     root.sub('host_installd.txt"\nSET_COMMON=', f'host_installd.txt {" ".join(more)}"\nSET_COMMON='); root.sub('\nSET_LINEAGE="', f'\nSET_ASTRAOS="{" ".join(names)}"\nSET_LINEAGE="'); root.sub('        lineage) echo "$SET_LINEAGE ', f'        {SET}) echo "$SET_ASTRAOS" ;;\n        lineage) echo "$SET_LINEAGE ')
     root.twin("        lineage) echo lineage24-infiniti ;;", ("lineage24-infiniti", ID), ("lineage", SET)).twin("        lineage24-infiniti) echo lineage ;;", ("lineage24-infiniti", ID), ("lineage", SET)).twin(f'"{prof} lineage24-infiniti") echo lineage ;;', ("lineage24-infiniti", ID), ("lineage", SET))
@@ -125,8 +137,15 @@ def sets(top, img, gz, rom, oem, over):
     b = Text(top, "app-android/app/build.gradle.kts"); b.sub('    // One UI 9.5 (0.5.22, untested): the Galaxy S26 Ultra build', f'    "{SET}" to (File(repoRoot, "{src}") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),\n    // One UI 9.5 (0.5.22, untested): the Galaxy S26 Ultra build').sub('    "host_installd.txt" to File(repoRoot, "switcher/patches/host_installd.txt"),\n', '    "host_installd.txt" to File(repoRoot, "switcher/patches/host_installd.txt"),\n' + "".join(f'    "{n}" to File(repoRoot, "switcher/assets/{n}"),\n' for n in more)).save()
     print(f"astraOS {ver} for {dev} ({prof}): {len(names)} files, {size >> 20} MB")
 
+def card(app, gz, rom, dev, to):
+    """The card that Astraify reads (crates/bridge/src/shelf.rs): what this version is made of."""
+    import datetime; r = json.load(open(rom)); part = lambda p: {"file": os.path.basename(p), "size": os.path.getsize(p), "sha256": sha(p)}
+    j = {"version": r["version"], "released": datetime.date.today().isoformat(), "notes": "", "way": "oneos", "phones": [dev], "sdk": BASE["sdk"], "app": part(app), "image": part(gz), "raw": r["size"]}
+    open(to, "w").write(json.dumps(j, indent=2) + "\n"); print(json.dumps(j))
+
 if __name__ == "__main__":
     c, a = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
     if c == "vold" and len(a) == 2: (newer(a[0]), vold(*a))
     elif c == "sets" and len(a) == 6: sets(*a)
+    elif c == "card" and len(a) == 5: card(*a)
     else: sys.exit(__doc__)

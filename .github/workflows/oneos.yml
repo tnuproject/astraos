@@ -47,7 +47,7 @@ jobs:
         working-directory: ${{ runner.temp }}/oneos
       - run: |
           mkdir keep; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk "OneOS-astraOS-$V.apk"; sha256sum "OneOS-astraOS-$V.apk" out/*.gz
-          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "OneOS-astraOS-$V.apk" -out "keep/OneOS-astraOS-$V.apk.cms" mobile/oneos/try.pem; mv out/*.gz keep/; ls -l keep
+          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "OneOS-astraOS-$V.apk" -out "keep/OneOS-astraOS-$V.apk.cms" mobile/oneos/try.pem; python3 -I mobile/oneos/port.py card "OneOS-astraOS-$V.apk" out/*.gz out/rom.json e3q keep/build.json; mv out/*.gz keep/; ls -l keep
       - uses: actions/upload-artifact@v4
         with: { name: oneos-try, path: keep, retention-days: 7, compression-level: 0 }
       - if: always()

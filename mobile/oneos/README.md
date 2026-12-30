@@ -8,6 +8,10 @@ One UI's own kernel and drivers. This folder makes astraOS one of its systems. N
 - `port.py`: puts astraOS in: its image, the files OneOS's own scripts patch, the drivers of the phone (`mobile/drivers`).
 - `astraos_oem.sh`: lays those drivers at `/oem` when astraOS is started there.
 
+`build.json` beside the result is the card that Astraify reads (`mobile/astraify`): with the opened .apk and the .img.gz in one
+folder, "Open a folder…" there lays all of it on the phone over the cable. OneOS then has nothing left to pick: `port.py` lets
+it take what the cable brought, and `astraos_oem.sh` takes the drivers that were chosen for just this phone.
+
 What it needs: the phone's One UI on Android 17, root (KernelSU), and One UI's lock screen without a code for the first try.
 
 **Not to be handed on.** Parts of OneOS's session scripts come from
