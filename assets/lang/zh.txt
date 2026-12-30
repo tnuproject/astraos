@@ -2934,3 +2934,4 @@ Updates powered by Raynet = 更新由 Raynet 提供
 Vibration = 振动
 astraID, cloud and Market = astraID、云和 Market
 astraOS is up to date = astraOS 已是最新版本
+New note = 新建备忘录

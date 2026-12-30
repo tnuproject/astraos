@@ -2,7 +2,7 @@
 //! its surfaces: the large one over everything, and the two strips that stay while an app is in front.
 use crate::{phone::STRIP, real::Shared, Button, Phone, Touch};
 use gfx::{Image, Rec, Renderer};
-use jni::objects::{JClass, JIntArray, JObject, JString};
+use jni::objects::{JByteArray, JClass, JIntArray, JObject, JString, JValue};
 use jni::sys::{jboolean, jfloat, jint, jstring};
 use jni::JNIEnv;
 use std::cell::RefCell;
@@ -48,7 +48,7 @@ impl All {
 /// 0: the large window, 1: the status bar, 2: the line below. Without a surface: it is gone.
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_surface<'a>(e: JNIEnv<'a>, _: JClass<'a>, i: jint, s: JObject<'a>) { with(|a| { if let Some(c) = &mut a.card { let w = if s.is_null() { std::ptr::null_mut() } else { unsafe { ANativeWindow_fromSurface(e.get_native_interface() as P, s.as_raw() as P) } }; c.surface(i.clamp(0, 2) as usize, w); if !w.is_null() { unsafe { ANativeWindow_release(w); } } } a.dirty = true; a.strips = 3; }); }
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_tell<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, what: JString<'a>, v: JString<'a>) {
-    let (what, v) = (text(&mut e, &what), text(&mut e, &v)); with(|a| { let v: serde_json::Value = serde_json::from_str(&v).unwrap_or_default(); a.dirty = true; a.strips = 3; match what.as_str() { "answer" => a.p.answer(v == true), "known" => a.p.known(), "unlock" => a.p.unlock(), "lock" => a.p.lock(), "sleep" => a.p.sleep(v == true), "came" => a.p.came(v.as_str().unwrap_or("")), "home" => a.p.home_now(), "hold" => a.p.hold(v == "power"), "show" => if let Some(o) = v.as_str().and_then(|s| Some(match s { "search" => crate::phone::Over::Search, "notes" => crate::phone::Over::Notes, "control" => crate::phone::Over::Control, "drawer" => crate::phone::Over::Drawer, _ => return None })) { a.p.show(o, true); }, "lang" => tongue::set(v.as_str().unwrap_or("en")), _ => if a.host.real().tell(&what, v).is_none() { log(&format!("not understood: {what}")); } } });
+    let (what, v) = (text(&mut e, &what), text(&mut e, &v)); with(|a| { let v: serde_json::Value = serde_json::from_str(&v).unwrap_or_default(); a.dirty = true; a.strips = 3; match what.as_str() { "answer" => a.p.answer(v == true), "known" => a.p.known(), "unlock" => a.p.unlock(), "lock" => a.p.lock(), "sleep" => a.p.sleep(v == true), "came" => a.p.came(v.as_str().unwrap_or("")), "home" => a.p.home_now(), "hold" => a.p.hold(v == "power"), "page" => a.p.page(v.as_str().unwrap_or("settings")), "show" => if let Some(o) = v.as_str().and_then(|s| Some(match s { "search" => crate::phone::Over::Search, "notes" => crate::phone::Over::Notes, "control" => crate::phone::Over::Control, "drawer" => crate::phone::Over::Drawer, _ => return None })) { a.p.show(o, true); }, "lang" => tongue::set(v.as_str().unwrap_or("en")), _ => if a.host.real().tell(&what, v).is_none() { log(&format!("not understood: {what}")); } } });
 }
 /// A picture under a name: "wall", "face:APP", or an icon. The dots as Android has them (ARGB, not multiplied).
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_picture<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, px: JIntArray<'a>, w: jint, h: jint) {
@@ -68,3 +68,17 @@ impl All {
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_frame<'a>(_: JNIEnv<'a>, _: JClass<'a>, dt: jfloat) -> jint { with(|a| { let m = a.p.tick(dt.clamp(0.0, 0.05)); if m || a.dirty || a.strips != 0 { a.dirty = false; a.paint(); } m as jint | (a.p.quiet() as jint) << 1 | (a.p.writes() as jint) << 2 }).unwrap_or(0) }
 /// What is to be done by the system: one pair after the other, null when there is none.
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_next<'a>(e: JNIEnv<'a>, _: JClass<'a>) -> jstring { let s = with(|a| { let v = std::mem::take(&mut *a.host.real().out.borrow_mut()); if v.is_empty() { None } else { serde_json::to_string(&v).ok() } }).flatten(); s.and_then(|s| e.new_string(s).ok()).map_or(std::ptr::null_mut(), |s| s.into_raw()) }
+
+// ---- new versions of the system (Update.kt): none of these touches what is drawn, and they are called on a thread of their own
+fn back<'a>(e: &JNIEnv<'a>, s: String) -> jstring { e.new_string(s).map_or(std::ptr::null_mut(), |s| s.into_raw()) }
+/// The list, if it is ours and newer than what runs: a signed list of an older version is not a way back.
+fn list(e: &mut JNIEnv, l: &JByteArray, sig: &JString, here: &JString) -> Result<(rom::News, bool), String> { let l = e.convert_byte_array(l).map_err(|e| e.to_string())?; let (sig, here) = (text(e, sig), text(e, here)); let n = rom::news(&l, &sig, rom::KEY)?; let new = rom::newer(&n.version, &here); Ok((n, new)) }
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_news<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, l: JByteArray<'a>, sig: JString<'a>, here: JString<'a>) -> jstring {
+    let j = match list(&mut e, &l, &sig, &here) { Ok((n, new)) => serde_json::json!({ "new": new, "places": rom::places(&n), "version": n.version, "notes": n.notes, "size": n.size, "image": n.image, "released": n.released }), Err(x) => serde_json::json!({ "fault": x }) }; back(&e, j.to_string())
+}
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_lay<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, bundle: JString<'a>, l: JByteArray<'a>, sig: JString<'a>, here: JString<'a>, at: JString<'a>, far: JObject<'a>) -> jstring {
+    let (bundle, at) = (text(&mut e, &bundle), text(&mut e, &at)); let r = match list(&mut e, &l, &sig, &here) { Err(x) => Err(x), Ok((_, false)) => Err("this version is not newer".into()), Ok((n, true)) => rom::Rooms::new(at).lay(bundle.as_ref(), &n, &mut |f| e.call_method(&far, "far", "(F)Z", &[JValue::Float(f)]).and_then(|v| v.z()).unwrap_or(false)) }; back(&e, r.err().unwrap_or_default())
+}
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_waits<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, at: JString<'a>) -> jstring { let at = text(&mut e, &at); back(&e, rom::Rooms::new(at).waits().unwrap_or_default()) }
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_up<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, at: JString<'a>) { let at = text(&mut e, &at); rom::Rooms::new(at).up(); }
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_word<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, s: JString<'a>) -> jstring { let s = text(&mut e, &s); back(&e, tongue::t(&s)) }

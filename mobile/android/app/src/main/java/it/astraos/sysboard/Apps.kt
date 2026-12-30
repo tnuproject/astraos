@@ -53,8 +53,11 @@ class Apps(private val sh: Shell) {
         "close" -> { val p = synchronized(at) { at[with] }?.packageName ?: return; tasks().filter { it.baseActivity?.packageName == p }.forEach { Hidden.call(atm, "removeTask", it.taskId) } }
         "note" -> Notices.now?.open(with.toInt()); "faces" -> look()
         "web" -> start(Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(with)))); "file" -> start(Intent(Intent.ACTION_VIEW, Uri.parse(with)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        "camera" -> start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)); "settings" -> start(Intent(Settings.ACTION_SETTINGS))
+        "camera" -> start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)); "settings" -> page(with)
     } }
+    /** The pages of Android's settings that ours lead to. */
+    private fun page(p: String) { val i = Intent(when (p) { "wifi" -> Settings.ACTION_WIFI_SETTINGS; "bt" -> Settings.ACTION_BLUETOOTH_SETTINGS; "cell" -> Settings.ACTION_NETWORK_OPERATOR_SETTINGS; "lock" -> Settings.ACTION_SECURITY_SETTINGS; "notes" -> Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS; "sound" -> Settings.ACTION_SOUND_SETTINGS; "focus" -> "android.settings.ZEN_MODE_SETTINGS"; "display" -> Settings.ACTION_DISPLAY_SETTINGS; "wall" -> Intent.ACTION_SET_WALLPAPER; "battery" -> Intent.ACTION_POWER_USAGE_SUMMARY; "apps" -> Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS; "access" -> Settings.ACTION_ACCESSIBILITY_SETTINGS; else -> Settings.ACTION_SETTINGS })
+        runCatching { start(i) }.onFailure { start(Intent(Settings.ACTION_SETTINGS)) } }
     private fun start(i: Intent) = sh.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still())
     @Suppress("DEPRECATION") private fun tasks(): List<ActivityManager.RunningTaskInfo> = sh.getSystemService(ActivityManager::class.java).getRunningTasks(30)
     private val atm by lazy { Hidden.static("android.app.ActivityTaskManager", "getService") }

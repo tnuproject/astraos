@@ -2934,3 +2934,4 @@ Updates powered by Raynet = Raynet 제공 업데이트
 Vibration = 진동
 astraID, cloud and Market = astraID, 클라우드 및 Market
 astraOS is up to date = astraOS가 최신 상태입니다
+New note = 새로운 메모

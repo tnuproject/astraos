@@ -57,7 +57,7 @@ class Sys(private val sh: Shell) {
     fun begin() = sh.main.post {
         val f = IntentFilter(); listOf(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_UNLOCKED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CONFIGURATION_CHANGED, BluetoothAdapter.ACTION_STATE_CHANGED, "android.bluetooth.adapter.action.CONNECTION_STATE_CHANGED", WifiManager.WIFI_STATE_CHANGED_ACTION, WifiManager.RSSI_CHANGED_ACTION, "android.media.VOLUME_CHANGED_ACTION", PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, NfcAdapter.ACTION_ADAPTER_STATE_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).forEach(f::addAction)
         sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = heard(i) }, f, Context.RECEIVER_EXPORTED)?.let(::heard)
-        time(); look(); lock()
+        time(); look(); lock(); say("finger_there" to sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT))
         safe("network") { get(ConnectivityManager::class.java)!!.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
             override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { val i = c.transportInfo as? WifiInfo ?: return; say("net" to i.ssid.trim('"').takeIf { it != WifiManager.UNKNOWN_SSID }.orEmpty().ifEmpty { "Wi-Fi" }, "bars" to bars(i.rssi)) }
             override fun onLost(n: Network) = say("net" to "", "bars" to 0) }) }
@@ -128,7 +128,7 @@ class Sys(private val sh: Shell) {
         "sleep" -> if (power.isInteractive) Hidden.call(power, "goToSleep", SystemClock.uptimeMillis())
         "tick" -> get(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(when (with) { "heavy" -> VibrationEffect.EFFECT_HEAVY_CLICK; "error" -> VibrationEffect.EFFECT_DOUBLE_CLICK; else -> VibrationEffect.EFFECT_TICK }))
         "back" -> back(); "code" -> code(with); "unlocked" -> open(); "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
-        "ask" -> Log.i(Shell.TAG, "Miria is asked"); else -> Log.i(Shell.TAG, "not done yet: $what")
+        "rom" -> sh.update.go(with); "ask" -> Log.i(Shell.TAG, "Miria is asked"); else -> Log.i(Shell.TAG, "not done yet: $what")
     } }
     private fun back() { val t = SystemClock.uptimeMillis(); val m = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance"); for (a in 0..1) Hidden.call(m, "injectInputEvent", android.view.KeyEvent(t, t, a, android.view.KeyEvent.KEYCODE_BACK, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, android.view.KeyEvent.FLAG_FROM_SYSTEM or android.view.KeyEvent.FLAG_VIRTUAL_HARD_KEY, android.view.InputDevice.SOURCE_KEYBOARD), 0) }
 

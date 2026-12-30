@@ -1,6 +1,8 @@
 unlock
 wait 1.4
-page settings
+open settings
+wait 0.12
+shot 49-opening
 wait 1
 shot 50-settings
 drag 200 700 200 200 0.3

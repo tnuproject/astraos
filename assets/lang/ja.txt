@@ -2934,3 +2934,4 @@ Updates powered by Raynet = アップデート提供：Raynet
 Vibration = 振動
 astraID, cloud and Market = astraID、クラウド、Market
 astraOS is up to date = astraOSは最新です
+New note = 新規メモ

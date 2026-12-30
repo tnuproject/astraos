@@ -49,14 +49,15 @@ class Shell : Application(), Choreographer.FrameCallback {
     private var running = false; private var last = 0L; private var state = 0
     lateinit var sys: Sys
     lateinit var apps: Apps
+    lateinit var update: Update
 
     override fun onCreate() {
         super.onCreate(); if (getProcessName() != packageName) return; now = this
         wm = getSystemService(WindowManager::class.java); val b = wm.maximumWindowMetrics.bounds; w = b.width(); h = b.height()
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
-        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this)
-        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); kick() }
+        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this)
+        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); update.begin(); kick() }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }
     fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!

@@ -2934,3 +2934,4 @@ Updates powered by Raynet = Mises à jour propulsées par Raynet
 Vibration = Vibration
 astraID, cloud and Market = astraID, cloud et Market
 astraOS is up to date = astraOS est à jour
+New note = Nouvelle note
