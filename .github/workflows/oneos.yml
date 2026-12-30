@@ -1,0 +1,46 @@
+# astraOS as a system in OneOS (mobile/oneos), out of the last system that mobile.yml built. What comes out carries session
+# scripts that only OneOS itself may hand on: so it is not a release, and what is kept can be opened only with the key of the one
+# who tries it (mobile/oneos/try.pem).
+name: oneos
+on:
+  push: { branches: [mobile], paths: ["mobile/oneos/**", ".github/workflows/oneos.yml"] }
+  workflow_dispatch:
+concurrency: { group: "oneos-${{ github.ref }}", cancel-in-progress: true }
+permissions: { contents: read, actions: read }
+jobs:
+  oneos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: room, and what builds it
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup & sudo apt-get update -qq; sudo apt-get install -y -qq e2fsprogs erofs-utils pigz zstd >/dev/null; wait
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37" "build-tools;37.0.0" >/dev/null || ls $ANDROID_HOME/platforms $ANDROID_HOME/build-tools; df -h / | tail -1
+      - name: the last system
+        run: |
+          I=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=astraos-mobile-arm64&per_page=1" --jq '.artifacts[0].id'); gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$I/zip" > rom.zip; mkdir rom oem out; unzip -q rom.zip -d rom; rm rom.zip; ls -l rom
+          zstd -q -d --rm rom/*.astrarom -o out/system.img; cp rom/astraOS-mobile-*.json out/rom.json; V=$(python3 -c "import json;print(json.load(open('out/rom.json'))['version'])"); echo "V=$V" >> $GITHUB_ENV
+          sudo debugfs -R "rdump / oem" rom/drivers-e3q.img; sudo chown -R $USER oem; find oem -type f | sort; pigz -n -9 -k -c out/system.img > "out/astraOS-mobile-$V.img.gz"; ls -l out
+      - run: sh mobile/oneos/get.sh "$RUNNER_TEMP/oneos" && python3 -I mobile/oneos/port.py vold "$RUNNER_TEMP/oneos" out/system.img
+      - name: OneOS's own patches, on our system
+        run: APKTOOL="$PWD/tools-astra/apktool.jar" sh scripts/make-overlays.sh "$GITHUB_WORKSPACE/out/system.img" out/overlays_astraos 2>&1 | tee "$GITHUB_WORKSPACE/out/overlays.txt"; [ "${PIPESTATUS[0]}" = 0 ]; ls -l out/overlays_astraos
+        shell: bash
+        working-directory: ${{ runner.temp }}/oneos
+      - run: python3 -I mobile/oneos/port.py sets "$RUNNER_TEMP/oneos" out/system.img "out/astraOS-mobile-$V.img.gz" out/rom.json oem "$RUNNER_TEMP/oneos/out/overlays_astraos"; rm out/system.img
+      # (a debug build asks for one and the same key each time, or the phone would not take the next one over the last)
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: oneos-debug-key }
+      - run: sh scripts/build-guest-manager.sh debug && cd app-android && ./gradlew --no-daemon -q :app:assembleFullDebug -Poneos.series=astraos -Poneos.packSets=true && ls -l app/build/outputs/apk/full/debug
+        working-directory: ${{ runner.temp }}/oneos
+      - run: |
+          mkdir keep; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk "OneOS-astraOS-$V.apk"; sha256sum "OneOS-astraOS-$V.apk" out/*.gz
+          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "OneOS-astraOS-$V.apk" -out "keep/OneOS-astraOS-$V.apk.cms" mobile/oneos/try.pem; mv out/*.gz keep/; ls -l keep
+      - uses: actions/upload-artifact@v4
+        with: { name: oneos-try, path: keep, retention-days: 7, compression-level: 0 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: oneos-log, path: "out/*.txt", retention-days: 7 }

@@ -20,10 +20,16 @@ impl Run {
             "type" => for c in l[5..].chars() { self.p.key(&ui::Key { name: c.to_string(), text: c.to_string(), ..Default::default() }); self.pass(0.03); }, "key" => self.p.key(&ui::Key::plain(w[1])),
             "press" => { let b = match w[1] { "up" => Button::Up, "down" => Button::Down, _ => Button::Power }; self.p.button(b, true); self.pass(n(2).max(0.05)); self.p.button(b, false); } "both" => { self.p.button(Button::Down, true); self.p.button(Button::Power, true); self.pass(n(1)); self.p.button(Button::Power, false); self.p.button(Button::Down, false); }
             "open" => self.p.launch(w[1]), "page" => self.p.page(w[1]), "rom" => { let r = &mut self.p.host.sys_mut().rom; r.state = if w[1] == "none" { String::new() } else { w[1].into() }; r.far = 0.42; self.p.fresh(); } "plug" => { let s = self.p.host.sys_mut(); s.charging = true; s.left = 47; } "unplug" => self.p.host.sys_mut().charging = false, "unlock" => { self.p.known(); self.p.unlock(); } "known" => self.p.known(), "light" => { self.p.host.sys_mut().dark = false; self.p.fresh(); } "dark" => { self.p.host.sys_mut().dark = true; self.p.fresh(); }
-            "shot" => self.shot(w[1]), "film" => { self.film = Some((w[1].into(), 1.0 / n(2).max(1.0), 0.0, 0)); self.pass(n(3)); self.film = None; } "speed" => { let mut t = std::mem::take(&mut self.took); t.sort_by(f32::total_cmp); if !t.is_empty() { println!("{} pictures, middle {:.1} ms, longest {:.1} ms", t.len(), t[t.len() / 2], t[t.len() - 1]); } }
+            "card" => { let img = self.img.clone(); let mut c = Rec::new(img.w, img.h, 1.0); card(&mut c, img.w as f32, img.h as f32); self.r.draw(&c.list, &img, &[], true); std::fs::write(self.out.join(format!("{}.png", w[1])), img.png()).unwrap(); } "shot" => self.shot(w[1]), "film" => { self.film = Some((w[1].into(), 1.0 / n(2).max(1.0), 0.0, 0)); self.pass(n(3)); self.film = None; } "speed" => { let mut t = std::mem::take(&mut self.took); t.sort_by(f32::total_cmp); if !t.is_empty() { println!("{} pictures, middle {:.1} ms, longest {:.1} ms", t.len(), t[t.len() / 2], t[t.len() - 1]); } }
             x => { eprintln!("what is \"{x}\"?"); std::process::exit(2); }
         }
     }
+}
+/// astraOS's picture among other systems (mobile/oneos), in the colours of the page of updates.
+fn card(c: &mut Rec, w: f32, h: f32) {
+    use gfx::{geom::rect, hex, white, Paint}; c.fill(rect(0.0, 0.0, w, h), 0.0, hex(0x07060d)); let z = w.max(h);
+    for (x, y, r, k) in [(0.10, 0.14, 0.50, 0x85298f), (0.96, 0.10, 0.50, 0x0f8f62), (0.55, 0.78, 0.52, 0x30349f)] { let r = z * r; let k = hex(k); c.fill(rect(w * x - r, h * y - r, r * 2.0, r * 2.0), r, Paint::Radial((0.5, 0.5), 0.5, vec![(0.0, k), (0.5, k.with_a(0.45)), (1.0, k.with_a(0.0))])); }
+    let l = gfx::assets::picture("logo_white").expect("logo_white"); let s = w * 0.66; let t = s * l.h as f32 / l.w as f32; let _ = white(1.0); c.image(&l, None, rect((w - s) / 2.0, (h - t) / 2.0, s, t), 0.0, None);
 }
 fn main() {
     let (mut size, mut scale, mut lang, mut light, mut out, mut script) = ((1440, 3120), 3.75, "it".to_string(), false, PathBuf::from("."), None); let mut a = std::env::args().skip(1);

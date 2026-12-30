@@ -1,0 +1,7 @@
+{
+  "repo": "https://github.com/fahadalijaved/OneOS",
+  "commit": "9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09",
+  "version": "0.5.79",
+  "apktool": { "url": "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar", "sha256": "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423" },
+  "phones": { "e3q": "s-ultra-8650" }
+}

@@ -4,7 +4,7 @@ on:
   push:
     branches: [mobile]
     tags: ["v*"]
-    paths: ["mobile/**", "crates/gfx/**", "crates/ui/**", "crates/sysanim/**", "crates/tongue/**", "crates/comet/**", "crates/rom/**", ".github/workflows/mobile.yml"]
+    paths: ["mobile/**", "!mobile/oneos/**", "crates/gfx/**", "crates/ui/**", "crates/sysanim/**", "crates/tongue/**", "crates/comet/**", "crates/rom/**", ".github/workflows/mobile.yml"]
   workflow_dispatch: { inputs: { rom: { description: "build the system too", type: boolean, default: true } } }
 concurrency: { group: "mobile-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read, actions: read }
