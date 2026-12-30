@@ -9,6 +9,7 @@ astraOS for phones, under construction. It has the version number of astraOS for
 | `rom/` | Makes the system: Google's plain Android 17 (`base.json`) without its launcher, with SysBoard. `try.sh` starts it in a pretended phone and walks through it. |
 | `drivers/`, `crates/comet` | The drivers of a phone, apart from the system. One is a **comet**; `crates/comet/s24-ultra.txt` is the list of the Galaxy S24 Ultra. |
 | `oneos/` | astraOS beside One UI on a Galaxy, with [OneOS](https://github.com/fahadalijaved/OneOS). Read its README before handing anything on. |
+| `astraify/`, `crates/bridge` | **Astraify**, the program on the computer (Windows, macOS, Linux, astraOS) that puts astraOS on a phone. The window is written in Lyra, the work is done by `astra`, which speaks to the phone over the cable. |
 
 **One system for all phones.** The image has no drivers in it. What a phone needs is laid down at `/oem` by its comets, and an
 update of the system (`crates/rom`) never touches that. A comet holds what we wrote (settings, permissions, values), never a
@@ -16,6 +17,12 @@ maker's closed files: those stay where they are, on the phone's own `vendor`.
 
 **The kernel** is the phone's own (Linux, with the maker's drivers), as everywhere on Android phones: FreeTNU has no drivers for
 these chips.
+
+**Astraify** looks at the phone, takes the comets it needs and lays down the version that was chosen. For now it knows one way:
+beside One UI, with OneOS. `tools/code.py astraify SYSTEM OUT ENGINE DRIVERS` packs it; `.github/workflows/astraify.yml` does so for
+every system and walks through it with a pretended phone. It has not met a real phone yet.
+
+**Who has which phone** and what works on it: [astraos.it/phones](https://astraos.it/phones), told by the people who use it.
 
 **Updates**: `astraOS-mobile-VERSION.astrarom` with a signed list, from the mirror first, then from the releases here. If the new
 system does not start twice, the old one comes back.
