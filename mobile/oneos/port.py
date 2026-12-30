@@ -69,6 +69,12 @@ def newer(top):
         try: s_i, s_end, s_locals = method(lines, "setLockCredentialInternal", f"({CRED}{CRED}IZI)Z", rel)
         except Skip: s_i, s_end, s_locals = method(lines, "setLockCredentialInternal", f"({CRED}{CRED}IZZI)Z", rel)
 """).save()
+    # Policy.build() here was compiled with other registers: "no seinfo" and "no packages" are looked for at the xor that brings
+    # them together. If it is another shape once more, it is shown.
+    Text(top, P + "oneui_mmac_empty_signer.py").sub("    found = list(A18_SHAPE.finditer(bsrc))\n", r"""    found = list(A18_SHAPE.finditer(bsrc)) or list(re.finditer(
+        r"->isEmpty\(\)Z\n()()()\n    move-result \w+\n\n(?=    xor-int/2addr \w+, (\w+)\n)(    xor-int/2addr (?P<own>\w+), \w+\n(?:(?!\.end method)[\s\S]){0,900}?Only seinfo tag XOR)", bsrc))
+    if len(found) != 1: sys.stderr.write(bsrc[max(bsrc.find(" build()"), 0):][:3500] + "\n")
+""").sub('    pkg_empty = m.group(4)\n', '    pkg_empty = m.group(4); own = m.groupdict().get("own") or "p0"\n').sub('f"    if-eqz p0, :oneos_mmac_keep', 'f"    if-eqz {own}, :oneos_mmac_keep').sub('"    const/4 p0, 0x0\\n\\n    return-object p0\\n\\n    :oneos_mmac_keep\\n")', 'f"    const/4 {own}, 0x0\\n\\n    return-object {own}\\n\\n    :oneos_mmac_keep\\n")').save()
 
 def sets(top, img, gz, rom, oem, over):
     rom = json.load(open(rom)); ver = rom["version"]; ID, SET = "astraos27", "astraos"

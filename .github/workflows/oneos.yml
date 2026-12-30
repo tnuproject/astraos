@@ -25,6 +25,10 @@ jobs:
           I=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=astraos-mobile-arm64&per_page=1" --jq '.artifacts[0].id'); gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$I/zip" > rom.zip; mkdir rom oem out; unzip -q rom.zip -d rom; rm rom.zip; ls -l rom
           zstd -q -d --rm rom/*.astrarom -o out/system.img; cp rom/astraOS-mobile-*.json out/rom.json; V=$(python3 -c "import json;print(json.load(open('out/rom.json'))['version'])"); echo "V=$V" >> $GITHUB_ENV
           sudo debugfs -R "rdump / oem" rom/drivers-e3q.img; sudo chown -R $USER oem; find oem -type f | sort; pigz -n -9 -k -c out/system.img > "out/astraOS-mobile-$V.img.gz"; ls -l out
+      # (a debug build asks for one and the same key each time, or the phone would not take the next one over the last)
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: oneos-debug-key }
+      - run: '[ -s ~/.android/debug.keystore ] || { mkdir -p ~/.android; keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"; }'
       - run: sh mobile/oneos/get.sh "$RUNNER_TEMP/oneos" && python3 -I mobile/oneos/port.py vold "$RUNNER_TEMP/oneos" out/system.img
       - name: OneOS's own patches, on our system
         run: |
@@ -35,9 +39,6 @@ jobs:
         shell: bash
         working-directory: ${{ runner.temp }}/oneos
       - run: python3 -I mobile/oneos/port.py sets "$RUNNER_TEMP/oneos" out/system.img "out/astraOS-mobile-$V.img.gz" out/rom.json oem "$RUNNER_TEMP/oneos/out/overlays_astraos"; rm out/system.img
-      # (a debug build asks for one and the same key each time, or the phone would not take the next one over the last)
-      - uses: actions/cache@v4
-        with: { path: ~/.android/debug.keystore, key: oneos-debug-key }
       - run: sh scripts/build-guest-manager.sh debug && cd app-android && ./gradlew --no-daemon -q :app:assembleFullDebug -Poneos.series=astraos -Poneos.packSets=true && ls -l app/build/outputs/apk/full/debug
         working-directory: ${{ runner.temp }}/oneos
       - run: |

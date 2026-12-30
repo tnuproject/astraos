@@ -12,6 +12,7 @@
 //! in it is an Android app, `app.apk`. An app for computers begins as above:
 //! neither can be put on the other, not even on an astraOS from before there
 //! were phones. An app that has both has one id and one key for both files.
+pub mod android;
 pub use ed25519_dalek::SigningKey;
 use ed25519_dalek::{Signature, Signer, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
