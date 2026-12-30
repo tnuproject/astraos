@@ -7,7 +7,7 @@ object Engine {
     init { System.loadLibrary("sysboard") }
     /** The card's name comes back, or nothing if there is none. */
     external fun begin(assets: String, lang: String, w: Int, h: Int, scale: Float, layout: String): String?
-    /** 0: the large window, 1: the status bar, 2: the line at the lower edge. */
+    /** 0: the large window, 1: the status bar, 2: the line at the lower edge, 3: the keyboard. */
     external fun surface(which: Int, s: Surface?)
     external fun tell(what: String, json: String)
     external fun picture(name: String, dots: IntArray, w: Int, h: Int)
@@ -22,4 +22,8 @@ object Engine {
     external fun paint()
     external fun glass(): FloatArray?
     external fun next(): String?
+    /** The keyboard: what is written in, which finger is where, and how high it is on a screen of this width. */
+    external fun keys(what: String, json: String)
+    external fun keysTouch(kind: Int, id: Int, x: Float, y: Float)
+    external fun keysHigh(w: Int): Int
 }

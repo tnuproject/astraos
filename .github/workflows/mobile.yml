@@ -57,7 +57,7 @@ jobs:
         run: rustup target add aarch64-linux-android x86_64-linux-android && sh phone/engine.sh aarch64 && sh phone/engine.sh x86_64
       - run: python3 phone/pick.py && python3 phone/mechat/words.py && python3 phone/mechat/pick.py && cd phone && gradle --no-daemon -q :app:assembleSystemRelease :mechat:assembleFullRelease
       - run: mkdir out; cp $(find phone/app/build/outputs/apk/system/release -name '*.apk' | head -1) out/beside.apk; cp $(find phone/mechat/build/outputs/apk/full/release -name '*.apk' | head -1) out/mechat.apk
-      - run: for m in app look keys; do cp $(find mobile/android/$m/build/outputs/apk/release -name '*.apk' | head -1) out/$m.apk; done; for k in whole thin; do cp $(find mobile/android/player/build/outputs/apk/$k/release -name '*.apk' | head -1) out/player-$k.apk; done; mv out/player-whole.apk out/player.apk; ls -l out
+      - run: for m in app look; do cp $(find mobile/android/$m/build/outputs/apk/release -name '*.apk' | head -1) out/$m.apk; done; for k in whole thin; do cp $(find mobile/android/player/build/outputs/apk/$k/release -name '*.apk' | head -1) out/player-$k.apk; done; mv out/player-whole.apk out/player.apk; ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, retention-days: 5 }
   # the apps of the system: made here with a key that is thrown away, to try them out; or those that people get from the Market,
@@ -105,7 +105,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: room, and what builds it
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup & sudo apt-get update -qq; sudo apt-get install -y -qq e2fsprogs erofs-utils >/dev/null; sudo modprobe erofs || sudo apt-get install -y -qq linux-modules-extra-$(uname -r) >/dev/null; sudo modprobe erofs || true; wait; df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup & sudo apt-get update -qq; sudo apt-get install -y -qq e2fsprogs erofs-utils vorbis-tools >/dev/null; sudo modprobe erofs || sudo apt-get install -y -qq linux-modules-extra-$(uname -r) >/dev/null; sudo modprobe erofs || true; wait; df -h / | tail -1
           echo "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)" >> $GITHUB_PATH
       - run: mobile/rom/get.sh ${{ matrix.cpu }} base
       - uses: actions/download-artifact@v4
@@ -118,6 +118,7 @@ jobs:
       - run: |
           python3 mobile/drivers/drivers.py base drivers; cargo run -q -p drivers -- lay drivers crates/drivers/s24-ultra.txt oem; find oem -type f | sort
           mkdir -p out; mke2fs -q -F -t ext4 -b 4096 -m 0 -O ^has_journal,^metadata_csum,^64bit,^orphan_file -L oem -d oem out/drivers-e3q.img 8M; ls -l out
+      - run: sh mobile/rom/sounds.sh apk/sounds
       - run: sudo env "PATH=$PATH" "JAVA_HOME=$JAVA_HOME" python3 mobile/rom/build.py ${{ matrix.cpu }} base apk out ${{ matrix.cpu == 'x86_64' && '--oem oem' || '' }} && sudo chown -R $USER out && sudo rm -rf out/work && ls -l out
       - if: matrix.cpu == 'arm64'
         name: pack

@@ -34,6 +34,10 @@ pub fn is_text(a: Act) -> bool { (SAY..=REDO).contains(&a) }
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Cursor { #[default] Arrow, Hand, Text, Grab, Grabbing, Wait, Cross, EastWest, NorthSouth }
 
+/// What is in front of the caret (the last bit of it), what kind of field it is ("", mail, secret, code), whether Enter makes a line or does something, and whether something is chosen.
+#[derive(Clone, PartialEq, Debug)] pub struct Pen { pub before: String, pub kind: &'static str, pub lines: bool, pub go: bool, pub chosen: bool }
+impl Pen { /// for Kotlin
+    pub fn json(&self) -> String { let q = |s: &str| { let mut o = String::from("\""); for c in s.chars() { match c { '"' => o.push_str("\\\""), '\\' => o.push_str("\\\\"), c if (c as u32) < 32 => o.push_str(&format!("\\u{:04x}", c as u32)), c => o.push(c) } } o.push('"'); o }; format!("{{\"before\":{},\"kind\":\"{}\",\"lines\":{},\"go\":{},\"chosen\":{}}}", q(&self.before), self.kind, self.lines, self.go, self.chosen) } }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Grab { None, Term(u32), Tap(u32, [f32; 2]), Slide(u32), Segment(u32), Edit(u32, u8), Bar(u32, f32), Pull(u32, [f32; 2]) }
 
@@ -185,6 +189,11 @@ impl Ui {
         if a == SAY { if let Some(s) = self.chosen() { self.out.push(Out::Say(s)); } return; }
         let term = self.root.as_mut().and_then(|r| r.find(self.focus)).is_some_and(|n| matches!(n.kind, Kind::Term { .. })); let (n, shift) = match a { CUT => ("x", false), COPY => ("c", term), PASTE => ("v", term), ALL => ("a", false), UNDO => ("z", false), REDO => ("z", true), _ => return };
         self.key(&Key { name: n.into(), cmd: !term, ctrl: term, shift, ..Default::default() });
+    }
+    /// What one writes in, for a keyboard on the screen: nothing if it is not a field.
+    pub fn pen(&mut self) -> Option<Pen> {
+        let n = self.root.as_mut()?.find(self.focus)?; let Ex::Edit(e) = &n.ex else { return None }; let (kind, lines, go) = match &n.kind { Kind::Field { secret: true, done, .. } => ("secret", false, *done != 0), Kind::Field { hint, done, .. } => (if hint.contains('@') || hint.to_lowercase().starts_with("e-mail") || hint.to_lowercase().starts_with("email") { "mail" } else { "" }, false, *done != 0), Kind::Editor { lang, done, .. } => (if lang.is_empty() { "" } else { "code" }, *done == 0, *done != 0), _ => return None };
+        let a = e.at.min(e.s.len()); let b: Vec<char> = if kind == "secret" { vec![] } else { e.s[..a].chars().rev().take(60).collect() }; Some(Pen { before: b.into_iter().rev().collect(), kind, lines, go, chosen: e.has_sel() })
     }
     /// The words that are chosen where one writes.
     pub fn chosen(&mut self) -> Option<String> { let _l = gfx::Letters::round(self.round); let n = self.root.as_mut()?.find(self.focus)?; if matches!(n.kind, Kind::Field { secret: true, .. }) { return None; } match &n.ex { Ex::Edit(e) if e.has_sel() => Some(e.selected().to_string()), _ => None } }

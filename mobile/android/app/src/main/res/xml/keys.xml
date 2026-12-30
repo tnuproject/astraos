@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- one keyboard for every language: which ones are written in is said in our own settings (Deep.kt, "keyboard") -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android" android:isDefault="true" android:supportsSwitchingToNextInputMethod="false" android:showInInputMethodPicker="false">
+    <subtype android:subtypeId="1" android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="AsciiCapable,EmojiCapable,EnabledWhenDefaultIsNotAsciiCapable" android:isAsciiCapable="true" android:overridesImplicitlyEnabledSubtype="true" />
+</input-method>

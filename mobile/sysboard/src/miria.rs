@@ -55,6 +55,9 @@ pub fn order(s: &str, sys: &Sys, apps: &[App]) -> Option<(String, Vec<Msg>)> {
 /// "7", "7:30", "7 e 30", "7 pm"
 fn clock(x: &str) -> Option<(u32, u32)> { let mut n = x.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).filter_map(|s| s.parse::<u32>().ok()); let (mut h, m) = (n.next()?, n.next().unwrap_or(if has(x, &["mezza", "half", "media"]) { 30 } else { 0 })); if h < 12 && has(x, &[" pm", "p.m", "di sera", "del pomeriggio", "de la tarde", "du soir", "abends"]) { h += 12; } (h < 24 && m < 60).then_some((h, m)) }
 
+/// What was said in this file, in words; the file goes.
+pub fn ear(mind: &Mind, wav: &str, lang: &str) -> Option<String> { let r = std::process::Command::new(program(mind, "ear")).args(["-m", &format!("{}/ear.bin", mind.dir), "-f", wav, "-l", lang, "-nt", "-np", "-t", &threads()]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output(); let _ = std::fs::remove_file(wav); match r { Ok(o) if o.status.success() => { let s = String::from_utf8_lossy(&o.stdout).split_whitespace().collect::<Vec<_>>().join(" "); Some(if s.starts_with(['[', '(']) { String::new() } else { s }) } _ => None } }
+
 impl Miria {
     fn stop(&mut self) { let mut b = self.both.lock().unwrap(); b.run += 1; b.said.clear(); b.looks.clear(); b.want = None; b.got = None; self.st = St::Idle; self.wrote = 0; }
     pub fn quiet(&mut self) { self.stop(); }
@@ -75,7 +78,7 @@ impl Miria {
     /// What the microphone heard lies in this file; nothing if nobody spoke.
     pub fn heard(&mut self, wav: &str, mind: &Mind) {
         if wav.is_empty() { self.st = St::Idle; return; } self.stop(); self.st = St::Thinks; let (tx, run, wav, mind) = (self.tx.clone(), self.both.lock().unwrap().run, wav.to_string(), mind.clone()); let lang = tongue::which().split('-').next().unwrap_or("en").to_string();
-        std::thread::spawn(move || { let r = std::process::Command::new(program(&mind, "ear")).args(["-m", &format!("{}/ear.bin", mind.dir), "-f", &wav, "-l", &lang, "-nt", "-np", "-t", &threads()]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output(); let _ = std::fs::remove_file(&wav); let _ = tx.send((run, match r { Ok(o) if o.status.success() => { let s = String::from_utf8_lossy(&o.stdout).split_whitespace().collect::<Vec<_>>().join(" "); Ok(Back::Heard(if s.starts_with(['[', '(']) { String::new() } else { s })) } _ => Err("I did not understand. Try again.".into()) })); });
+        std::thread::spawn(move || { let r = ear(&mind, &wav, &lang); let _ = tx.send((run, r.map(Back::Heard).ok_or_else(|| "I did not understand. Try again.".into()))); });
     }
     /// What is new: whether to draw again, what the web is to be asked, and what was heard.
     pub fn tick(&mut self) -> (bool, Option<String>, Option<String>) {

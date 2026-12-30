@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 pub static MUTE: AtomicBool = AtomicBool::new(false);
 const RATE: f32 = 48000.0;
-fn make(notes: &[(f32, f32, f32)], len: f32) -> Vec<u8> {
+pub fn make(notes: &[(f32, f32, f32)], len: f32) -> Vec<u8> {
     let n = (len * RATE) as usize; let mut s = vec![0f32; n]; for &(at, hz, vol) in notes { let a = (at * RATE) as usize; for (i, o) in s.iter_mut().enumerate().skip(a) { let t = (i - a) as f32 / RATE; let e = (1.0 - (-t * 400.0).exp()) * (-t * 7.0).exp(); let w = std::f32::consts::TAU * hz * t; *o += vol * e * (w.sin() + 0.35 * (2.0 * w).sin() * (-t * 9.0).exp() + 0.12 * (3.01 * w).sin() * (-t * 16.0).exp()); } }
     let mut b = Vec::with_capacity(44 + n * 4); let d = (n * 4) as u32; b.extend(b"RIFF"); b.extend((36 + d).to_le_bytes()); b.extend(b"WAVEfmt "); b.extend(16u32.to_le_bytes()); b.extend(1u16.to_le_bytes()); b.extend(2u16.to_le_bytes()); b.extend((RATE as u32).to_le_bytes()); b.extend((RATE as u32 * 4).to_le_bytes()); b.extend(4u16.to_le_bytes()); b.extend(16u16.to_le_bytes()); b.extend(b"data"); b.extend(d.to_le_bytes());
     for v in s { let q = ((v * 0.5).tanh() * 30000.0) as i16; b.extend(q.to_le_bytes()); b.extend(q.to_le_bytes()); } b

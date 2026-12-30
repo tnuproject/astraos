@@ -53,6 +53,7 @@ class Mind(private val sh: Shell) {
         "web" -> { Settings.Secure.putInt(sh.contentResolver, "astra_miria_web", w.toIntOrNull() ?: 1); tell() }
         "look" -> Thread { sh.say("looked", runCatching { look(w) }.getOrElse { Log.w(Shell.TAG, "the web: $it"); "" }) }.start()
         // (our own question was answered with yes: there is no window of Android's that asks a second time)
+        "mic-quiet" -> Hidden.call(sh.packageManager, "grantRuntimePermission", sh.packageName, android.Manifest.permission.RECORD_AUDIO, Process.myUserHandle())
         "mic" -> { Hidden.call(sh.packageManager, "grantRuntimePermission", sh.packageName, android.Manifest.permission.RECORD_AUDIO, Process.myUserHandle()); tell(); if (mic()) sh.tell("mic", "null") }
         "hear" -> hear(); "enough" -> ends = 1; "quiet" -> ends = 2
     } }
@@ -87,9 +88,14 @@ class Mind(private val sh: Shell) {
     // ---- hearing
     /** 0: goes on, 1: it is enough, 2: forget it */
     @Volatile private var ends = 2
+    /** What is heard is for the keyboard. */
+    @Volatile private var types = false
+    /** Speaking instead of writing, with the same ear: nothing of it leaves the phone. */
+    fun dictate(w: String) { when (w) { "on" -> { if (!File(dir, "ear.bin").exists()) { sh.keys("said", "\"\""); sh.tell("page", "\"miria\""); return }; if (!mic()) act("mic-quiet"); types = true; sh.keys("loud", "0"); Sounds.play(sh, "listen"); hear() }; "enough" -> ends = 1; else -> hush() } }
+    fun hush() { if (types) { ends = 2; types = false } }
     /** Listens until the voice is done: a pause after it, or the button. Nothing is kept: the file goes once it was understood. */
     private fun hear() {
-        if (!mic()) { sh.say("heard", ""); return }; ends = 0
+        if (!mic()) { if (types) sh.keys("said", "\"\"") else sh.say("heard", ""); types = false; return }; ends = 0; val keys = types
         Thread {
             val rate = 16000; val step = rate / 25; var file: File? = null
             try {
@@ -100,12 +106,12 @@ class Mind(private val sh: Shell) {
                     while (ends == 0 && n < 750) {
                         val k = r.read(b, 0, step); if (k <= 0) break; n++; var s = 0.0; for (i in 0 until k) { all.write(b[i].toInt() and 255); all.write(b[i].toInt() shr 8 and 255); s += b[i].toDouble() * b[i] }
                         val v = sqrt(s / k); floor = if (n == 1) v else if (v < floor) v else floor + (v - floor) * 0.01; if (v > maxOf(floor * 3, 260.0)) { spoke++; still = 0 } else still++
-                        if (n % 2 == 0) sh.tell("loud", "%.2f".format(java.util.Locale.ROOT, minOf(1.0, v / 4000))); if (spoke >= 6 && still > 32 || spoke < 6 && n > 175) break
+                        if (n % 2 == 0) "%.2f".format(java.util.Locale.ROOT, minOf(1.0, v / 4000)).let { if (keys) sh.keys("loud", it) else sh.tell("loud", it) }; if (spoke >= 6 && still > 32 || spoke < 6 && n > 175) break
                     }
                 } finally { r.stop(); r.release() }
                 if (ends != 2 && spoke >= 6) { file = File(dir, "said.wav"); val d = all.toByteArray(); file.outputStream().use { o -> o.write(head(d.size, rate)); o.write(d) } }
             } catch (e: Exception) { Log.w(Shell.TAG, "the microphone: $e") }
-            if (ends != 2) sh.say("heard", file?.path ?: ""); ends = 2
+            if (ends != 2) { if (keys) { Sounds.play(sh, "done"); sh.keys("said", JSONObject.quote(file?.path ?: "")) } else sh.say("heard", file?.path ?: "") }; ends = 2; types = false
         }.start()
     }
     private fun head(n: Int, rate: Int): ByteArray { val b = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN); b.put("RIFF".toByteArray()).putInt(36 + n).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(n); return b.array() }

@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <overlay android:targetPackage="com.android.inputmethod.latin" android:isStatic="true" android:priority="40" />
-    <application android:hasCode="false" android:label="astraOS keys" />
-</manifest>

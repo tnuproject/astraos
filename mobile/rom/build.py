@@ -77,12 +77,12 @@ class Rom:
     def ours(s):
         s.drop("Launcher3QuickStep", "Launcher3", "Launcher3QuickStepGo", "QuickSearchBox", "ThreadNetworkDemoApp", "Provision", "SetupWizard", "messaging", "EasterEgg", "PhotoTable", "BasicDreams", "Traceur", "LiveWallpapersPicker", "EyeDropper",
                # what the apps of astraOS are there for, or a page of the settings of ours
-               "Browser2", "Calendar", "Camera2", "Contacts", "DeskClock", "Dialer", "DocumentsUI", "DownloadProviderUi", "Gallery2", "Music", "MusicFX", "HTMLViewer", "SoundPicker", "ThemePicker", "WallpaperCropper", "AvatarPicker", "Tag", "IntentResolver",
+               "Browser2", "Calendar", "Camera2", "Contacts", "DeskClock", "Dialer", "DocumentsUI", "DownloadProviderUi", "Gallery2", "Music", "MusicFX", "HTMLViewer", "SoundPicker", "ThemePicker", "WallpaperCropper", "AvatarPicker", "Tag", "IntentResolver", "LatinIME",
                # and what a phone with astraOS does not offer
                "PrivateSpace", "DeviceAsWebcam", "DeviceDiagnostics", "DynamicSystemInstallationService")
-        app, look, keys, beside, chat = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "keys", "beside", "mechat"))
+        app, look, beside, chat = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "beside", "mechat"))
         have = {"it.astraos.sysboard": s.manifest(app), "it.astraos.beside": s.manifest(beside), "it.astraos.mechat": s.manifest(chat)}; print({k: len(v) for k, v in have.items()}, "permissions")
-        s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look); s.put("/system/product/overlay/AstraKeys/AstraKeys.apk", keys)
+        s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look)
         # MyAstra and PetalDrop have no face here (phone/app, "system"); MeChat is an app like others, that takes the account from the system
         s.put("/system/system_ext/priv-app/AstraBeside/AstraBeside.apk", beside); s.put("/system/product/app/MeChat/MeChat.apk", chat)
         # (its engine is packed in there; Android does not unpack what belongs to the system, but looks beside it)
@@ -96,14 +96,14 @@ class Rom:
                 f = s.apks / "miria" / l / n
                 if f.exists(): s.put(f"/system/system_ext/bin/miria/{l}-{to}", f, 0o755)
                 else: print("without", f)
-        s.apps(have)
+        s.apps(have); s.sounds()
         s.put("/system/system_ext/etc/sysconfig/astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<!-- their lines stay open while the phone rests: no message goes through another company that could wake them -->\n<config>\n    <allow-in-power-save package="it.astraos.beside"/>\n    <allow-in-power-save package="it.astraos.mechat"/>\n</config>\n')
         line = lambda k, x="": f'        <permission name="{k}"{x}/>\n'
         s.put("/system/system_ext/etc/permissions/privapp-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n' + "".join(f'    <privapp-permissions package="{n}">\n' + "".join(map(line, have[n])) + "    </privapp-permissions>\n" for n in ("it.astraos.sysboard", "it.astraos.beside")) + "</permissions>\n")
         # What a part of the system may do without a question. (Not the microphone: that is asked for. "fixed": it cannot be taken away, since the board would be blind.)
         ask = {"it.astraos.sysboard": (r"LOCATION|NEARBY|BLUETOOTH|READ_PHONE|READ_CALENDAR|READ_CONTACTS|READ_MEDIA|POST_NOTIF", "true"), "it.astraos.beside": (r"CONTACTS|CALL_LOG|PHONE_CALLS|CALL_PHONE|READ_PHONE_STATE|READ_MEDIA|POST_NOTIF", "false"), "it.astraos.mechat": (r"POST_NOTIF|READ_CONTACTS|SMS|MMS|WAP_PUSH|READ_PHONE", "false")}
         ask |= {f"it.astraos.{n}": (x + "|POST_NOTIF|READ_MEDIA_(IMAGES|VIDEO|AUDIO|VISUAL)", "false") for n, x in s.MAY.items() if f"it.astraos.{n}" in have}
-        some = {n: [line(p, f' fixed="{x[1]}"') for p in have[n] if re.search(x[0], p)] for n, x in ask.items()}; some["com.android.inputmethod.latin"] = [line("android.permission.READ_CONTACTS", ' fixed="false"')]
+        some = {n: [line(p, f' fixed="{x[1]}"') for p in have[n] if re.search(x[0], p)] for n, x in ask.items()}
         s.put("/system/system_ext/etc/default-permissions/default-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<exceptions>\n' + "".join(f'    <exception package="{n}">\n' + "".join(v) + "    </exception>\n" for n, v in some.items()) + "</exceptions>\n")
         for f in sorted((H / "files").rglob("*")):
             if f.is_file(): s.put("/" + str(f.relative_to(H / "files")), f)
@@ -136,6 +136,15 @@ class Rom:
         none = [n for n in s.MAY if f"it.astraos.{n}" not in have]
         if none: sys.exit(f"apps of the system that are missing: {none}")
 
+    def sounds(s):
+        """The system rings, clicks and calls as the computer does (sounds.rs); nothing of what was there stays."""
+        d = s.apks / "sounds"
+        if not (d / "ringtones/Astra.ogg").is_file(): sys.exit("no sounds: mobile/rom/sounds.sh makes them")
+        for a in ["system/product/media/audio", "system/media/audio"]:
+            q = s.root / a
+            if q.is_dir(): print("sounds that go:", sum(1 for f in q.rglob("*") if f.is_file()), "in", a); shutil.rmtree(q)
+        for f in sorted(d.rglob("*.ogg")): s.put(f"/system/product/media/audio/{f.relative_to(d)}", f)
+
     def props(s):
         p = s.root / "system/build.prop"; t = p.read_text(); v = s.version; n = s.info
         set_ = {"ro.build.display.id": f"astraOS {v} ({n['build']})"}
@@ -144,7 +153,7 @@ class Rom:
         p.write_text(t)
         # glass over apps (a notice, the loudness) is blurred by the system; whatever the phone says of it comes before this
         q = s.root / "system/product/etc/build.prop"
-        if q.exists(): q.write_text(q.read_text() + "\n# astraOS\nro.surface_flinger.supports_background_blur=1\n")
+        if q.exists(): q.write_text(re.sub(r"(?m)^ro\.config\.(ringtone|notification_sound|alarm_alert)=.*\n", "", q.read_text()) + "\n# astraOS\nro.surface_flinger.supports_background_blur=1\nro.config.ringtone=Astra.ogg\nro.config.notification_sound=Astra.ogg\nro.config.alarm_alert=Alba.ogg\n")
         else: print("no build.prop of the product")
         # On a phone nobody gets root by asking for it: no su, no "adb root". (The pretended phone of try.sh needs it to look inside.)
         if s.arch == "arm64":

@@ -75,7 +75,7 @@ impl Setup {
     pub fn answer(&mut self, right: bool, h: &mut dyn Host) -> bool { if self.done || self.page() != St::Old { return false; } self.stale = true; if right { self.wrong.clear(); self.guarded(h); } else { self.shake.kick(900.0); h.go("tick", "error"); self.wrong = t("Incorrect passcode. Try again."); } true }
     fn guarded(&mut self, h: &mut dyn Host) {
         let to = match (self.page(), self.after.as_str()) { (St::Old, "code") => St::Code, (St::Old | St::Code, "finger") => St::Finger, (St::Old, "nocode") => { h.go("first", "nocode"); St::Done } _ => St::Done };
-        if to == St::Done { h.go("first", "over"); return self.end(); } if to == St::Finger { h.go("first", "finger"); } self.at = ORDER.iter().position(|x| *x == to).unwrap_or(0); self.forth = true; self.typed.clear(); self.first.clear(); self.wrong.clear(); self.stale = true;
+        if to == St::Done { h.go("first", "over"); h.go("sound", "start"); return self.end(); } if to == St::Finger { h.go("first", "finger"); } self.at = ORDER.iter().position(|x| *x == to).unwrap_or(0); self.forth = true; self.typed.clear(); self.first.clear(); self.wrong.clear(); self.stale = true;
     }
     fn end(&mut self) { if !self.done { self.done = true; self.began = !self.only; self.leave.set(1.0); self.pan.ui.focus = 0; } }
     pub fn page(&self) -> St { ORDER[self.at] }
@@ -109,7 +109,7 @@ impl Setup {
         self.stale = true; let m = match m { Msg::Setup(m) => m, Msg::Digit(d) => return self.digit(Some(d), h), Msg::Erase => return self.digit(None, h), _ => return };
         match m {
             S::Next => { let s = h.sys().clone(); if !self.ok(&s) { return; } match self.page() {
-                St::Done => { if !self.done { self.end(); h.go("first", "done"); } return; }
+                St::Done => { if !self.done { self.end(); h.go("first", "done"); h.go("sound", "start"); } return; }
                 St::Id if self.id.at == P::Words => { self.id.go(P::Here); } St::Id if self.id.at != P::Here => { self.id.wrong.clear(); self.id.said.clear(); let w = self.id.asks(); self.id.busy = self.door.ask(w); self.pan.ui.focus = 0; return; }
                 St::Sim if s.sim == "pin" => { if self.typed.len() >= 4 { h.go("first", &format!("sim {}", std::mem::take(&mut self.typed))); } return; }
                 St::Place => h.go("first", if self.place { "place 1" } else { "place 0" }), _ => {} } self.turn(true, h); }

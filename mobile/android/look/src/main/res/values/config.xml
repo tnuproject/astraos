@@ -9,6 +9,8 @@
     <dimen name="status_bar_height_default">40dp</dimen>
     <dimen name="status_bar_height">40dp</dimen>
     <bool name="config_showNavigationBar">false</bool>
+    <!-- the keyboard is ours, and has its own way to the next language -->
+    <bool name="config_imeDrawsImeNavBar">false</bool>
     <!-- pulls from the edges are SysBoard's: Android would hand the finger over to its own (empty) bar in the middle of them -->
     <dimen name="system_gestures_start_threshold">0dp</dimen>
     <dimen name="system_gestures_distance_threshold">4000dp</dimen>

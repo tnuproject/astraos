@@ -5,10 +5,12 @@ pub mod apps;
 #[cfg(target_os = "android")]
 pub mod card;
 pub mod charge; pub mod deep;
+pub mod hand;
 pub mod home;
 #[cfg(target_os = "android")]
 pub mod droid;
 pub mod host;
+pub mod keys;
 pub mod live;
 pub mod me; pub mod mine;
 pub mod miria;
@@ -27,5 +29,6 @@ pub mod shop;
 #[path = "../../../phone/engine/src/tls.rs"]
 mod tls;
 pub mod widgets;
+pub mod words;
 pub use host::{Host, Note, Sys};
 pub use phone::{Button, Phone, Touch};

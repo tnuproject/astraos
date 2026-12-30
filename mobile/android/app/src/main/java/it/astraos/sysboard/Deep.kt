@@ -31,6 +31,7 @@ import android.telephony.TelephonyManager
 import android.text.format.DateFormat
 import android.util.Log
 import android.util.Size
+import android.view.inputmethod.InputMethodManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -100,7 +101,7 @@ class Deep(private val sh: Shell) {
     private fun leaf(p: String): Leaf { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) {
         "wifi" -> wifi(); "net" -> net(raw(x)); "bt" -> bt(); "dev" -> dev(x); "cell" -> cell(); "kind" -> kinds(); "spot" -> spot()
         "lock" -> lock(); "sound" -> sound(); "tone" -> tone(x); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "photo" -> photo()
-        "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools()
+        "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools(); "keyboard" -> keyboard(); "writes" -> writes()
         else -> rest.leaf(p) ?: Leaf()
     } }
     private fun did(p: String, id: String, x: String) { val on = x == "1"; val arg = p.substringAfter(' ', ""); when (p.substringBefore(' ')) {
@@ -108,7 +109,7 @@ class Deep(private val sh: Shell) {
         "net" -> netDid(raw(arg), id, x, on); "bt" -> btDid(id, x, on); "dev" -> devDid(arg, id, on); "cell" -> cellDid(id, on); "kind" -> kindDid(id); "spot" -> spotDid(id, x, on)
         "lock" -> lockDid(id, x); "sound" -> soundDid(id, x, on); "tone" -> toneDid(arg, id, x); "focus" -> focusDid(id, on); "display" -> displayDid(id, x, on); "off" -> Settings.System.putInt(r, Settings.System.SCREEN_OFF_TIMEOUT, id.toInt())
         "wall", "photo" -> wallDid(id, x); "access" -> accessDid(id, x, on); "colours" -> colourDid(id); "clock" -> clockDid(id, on); "zone" -> if (id == "seek") seekZone = x else sh.first.act("zone $id")
-        "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on)
+        "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on); "keyboard" -> keyDid(id, x, on); "writes" -> writeDid(id, on)
         else -> rest.did(p, id, x)
     } }
 
@@ -280,7 +281,27 @@ class Deep(private val sh: Shell) {
     private val langs = listOf("en" to "English", "it" to "Italiano", "es" to "Español", "es-419" to "Español (Latinoamérica)", "fr" to "Français", "de" to "Deutsch", "pt" to "Português", "ru" to "Русский", "uk" to "Українська", "ja" to "日本語", "ko" to "한국어", "zh" to "简体中文")
     private fun general(): Leaf { val l = Leaf("General"); val n = Locale.getDefault(); l.group { go("about", "About", "sym" to "info.fill", "col" to GREY); go("store", "Storage", "sym" to "hard-drives.fill", "col" to GREY) }
         l.group { go("lang", "Language", "sym" to "translate.bold", "col" to BLUE, "now" to langs.firstOrNull { it.first == sh.language() }?.second); go("region", "Country or region", "sym" to "globe.bold", "col" to 0x32c75a, "now" to n.displayCountry); go("clock", "Date & Time", "sym" to "clock.fill", "col" to 0xff9f0a) }
+        l.group { go("keyboard", "Keyboard", "sym" to "keyboard.fill", "col" to GREY, "now" to written(Keys.conf(sh).getJSONArray("langs").optString(0))) }
         l.group { go("tools", "For developers", "sym" to "code.bold", "col" to 0x5a54d8) }; return l }
+    // ---- the keyboard (Keys.kt)
+    private fun written(l: String) = langs.firstOrNull { it.first.substringBefore('-') == l }?.second ?: l
+    private val hands get() = get(InputMethodManager::class.java)!!
+    private val mine get() = android.content.ComponentName(sh, Keys::class.java).flattenToShortString()
+    private fun keyboard(): Leaf { val l = Leaf("Keyboard"); val o = Keys.conf(sh); val ls = o.getJSONArray("langs"); fun on(k: String, d: Boolean = true) = o.optBoolean(k, d)
+        l.group { go("writes", "Languages", "now" to (0 until ls.length()).joinToString { written(ls.getString(it)) }) }
+        l.group("While you write", "What you write stays on this phone.") { switch("fix", "Correct mistakes", on("fix")); switch("tips", "Suggest words", on("tips")); switch("draw", "Write by sliding", on("draw")); switch("caps", "Capitals at the beginning", on("caps")); switch("dot", "Full stop with two spaces", on("dot")) }
+        l.group { switch("digits", "Row of numbers", on("digits", false)); switch("sound", "Sound of the keys", on("sound", false)); switch("buzz", "Vibrate with every key", on("buzz")) }
+        l.group { line("ask", "forget", "Forget learned words", "now" to "Forget", "red" to true, "note" to "The words that you have taught it are gone then.") }
+        val all = hands.inputMethodList; val now = Settings.Secure.getString(r, Settings.Secure.DEFAULT_INPUT_METHOD); if (all.size > 1) l.group("Keyboards from apps", "A keyboard from an app can read everything you write with it.") { for (m in all) pick("use ${m.id}", if (m.id == mine) "astraOS" else m.loadLabel(sh.packageManager).toString(), m.id == now, "raw" to true) }
+        return l }
+    private fun keyDid(id: String, x: String, on: Boolean) { when (id) { "forget" -> if (on) sh.keys("forget", "null"); "use" -> hand(x.substringBeforeLast(' ')); else -> Keys.set(sh, id, on) } }
+    /** The keyboard that is written with. */
+    private fun hand(id: String) { val had = Settings.Secure.getString(r, Settings.Secure.ENABLED_INPUT_METHODS).orEmpty().split(':').filter { it.isNotEmpty() }; if (had.none { it.substringBefore(';') == id }) Settings.Secure.putString(r, Settings.Secure.ENABLED_INPUT_METHODS, (had + id).joinToString(":")); Settings.Secure.putString(r, Settings.Secure.DEFAULT_INPUT_METHOD, id) }
+    /** Ours is there from the start; and again, when the app of another one is gone. */
+    fun hold() { or(Unit) { val now = Settings.Secure.getString(r, Settings.Secure.DEFAULT_INPUT_METHOD); if (hands.inputMethodList.none { it.id == now }) hand(mine) } }
+    private fun writes(): Leaf { val l = Leaf("Languages"); val v = Keys.conf(sh).getJSONArray("langs").let { a -> (0 until a.length()).map { a.getString(it) } }; val all = langs.map { it.first.substringBefore('-') }.distinct()
+        l.group("In use", "The globe on the keyboard goes from one to the next. The first one is what it begins with.") { for (k in v) switch("l-$k", written(k), true, "raw" to true) }; l.group("More languages") { for (k in all - v.toSet()) switch("l-$k", written(k), false, "raw" to true) }; return l }
+    private fun writeDid(id: String, on: Boolean) { val k = id.removePrefix("l-"); val a = Keys.conf(sh).getJSONArray("langs"); val v = (0 until a.length()).map { a.getString(it) }.filter { it != k } + if (on) listOf(k) else listOf(); if (v.isNotEmpty()) Keys.set(sh, "langs", JSONArray(v)) }
     private fun named(n: String) { Settings.Global.putString(r, Settings.Global.DEVICE_NAME, n); bt?.setName(n); sh.first.place() }
     private fun about(): Leaf { val l = Leaf("About"); l.group { line("hero", "", sh.first.name(), "raw" to true, "icon" to "astra", "note" to w("astraOS {}", BuildConfig.VERSION_NAME.removeSuffix(".0"))) }
         l.group("Name") { line("text", "name", "Name", "v" to 1f, "now" to (Settings.Global.getString(r, Settings.Global.DEVICE_NAME) ?: sh.first.name())) }
@@ -311,6 +332,6 @@ class Door : Activity() {
         val app = p?.takeIf { n -> runCatching { packageManager.getPackageInfo(n, 0) }.isSuccess }
         val to = when { app != null -> "x>apps>app $app"; a == "SETTINGS" -> "settings"; "UPDATE" in a -> "update"; "BLUETOOTH" in a -> "x>bt"; a == "TETHER_SETTINGS" || "HOTSPOT" in a -> "x>cell>spot"; "WIFI" in a || a == "INTERNET_CONNECTIVITY" -> "x>wifi"; "ROAMING" in a || "NETWORK" in a || "APN" in a || "WIRELESS" in a || "AIRPLANE" in a || "DATA_USAGE" in a -> "x>cell"; "SECURITY" in a || "BIOMETRIC" in a || "FINGERPRINT" in a || a == "android.app.action.SET_NEW_PASSWORD" -> "x>lock"
             "ZEN" in a -> "x>focus"; "NOTIFICATION" in a -> "x>notes"; "SOUND" in a || a == "VOLUME" -> "x>sound"; "DISPLAY" in a || "NIGHT" in a || "DARK" in a || "AUTO_ROTATE" in a -> "x>display"; "SET_WALLPAPER" in a -> "x>wall"; "BATTERY" in a || "POWER_USAGE" in a -> "x>battery"; "DEFAULT_APPS" in a || "HOME_SETTINGS" in a -> "x>apps>defaults"; "APPLICATION" in a -> "x>apps"; "ACCESSIBILITY" in a || "TEXT_READING" in a -> "x>access"
-            "LOCATION" in a || "PRIVACY" in a -> "x>privacy"; "LOCALE" in a || "LANGUAGE" in a -> "x>general>lang"; "DATE" in a -> "x>general>clock"; "STORAGE" in a -> "x>general>store"; "DEVICE_INFO" in a || "ABOUT" in a -> "x>general>about"; "DEVELOPMENT" in a -> "x>general>tools"; "ACCESS" in a || "OVERLAY" in a || "MANAGE" in a -> "x>apps"; else -> "settings" }
+            "LOCATION" in a || "PRIVACY" in a -> "x>privacy"; "INPUT_METHOD" in a -> "x>general>keyboard"; "LOCALE" in a || "LANGUAGE" in a -> "x>general>lang"; "DATE" in a -> "x>general>clock"; "STORAGE" in a -> "x>general>store"; "DEVICE_INFO" in a || "ABOUT" in a -> "x>general>about"; "DEVELOPMENT" in a -> "x>general>tools"; "ACCESS" in a || "OVERLAY" in a || "MANAGE" in a -> "x>apps"; else -> "settings" }
         Log.i(Shell.TAG, "settings: $a leads to $to"); Shell.now?.tell("page", JSONObject.quote(to)); setResult(RESULT_OK); finish() }
 }

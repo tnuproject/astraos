@@ -65,7 +65,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
         thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); mine = Mine(this); mind = Mind(this); shop = Shop(this); deep = Deep(this)
-        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); kick() }
+        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); Engine.keys("start", JSONObject().put("conf", Keys.conf(this)).toString()); learned(); kick() }; main.post { deep.hold() }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }
     fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!
@@ -95,11 +95,28 @@ class Shell : Application(), Choreographer.FrameCallback {
     fun held() { val down = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance")?.let { Hidden.call(it, "getKeyCodeState", -1, InputDevice.SOURCE_ANY, KeyEvent.KEYCODE_VOLUME_DOWN) } as? Int ?: 0; tell("hold", if (down > 0) "\"power\"" else "\"miria\"") }
     fun surface(which: Int, s: SurfaceHolder?) { if (s != null) board.post { Engine.surface(which, s.surface); kick() } else { val l = java.util.concurrent.CountDownLatch(1); board.post { Engine.surface(which, null); l.countDown() }; l.await(400, java.util.concurrent.TimeUnit.MILLISECONDS) } }
 
+    /** What is to be done by the system goes to its thread. */
+    private fun pump() { while (true) { val o = Engine.next() ?: break; val a = JSONArray(o); main.post { for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { act(p.getString(0), p.getString(1)) }.onFailure { Log.w(TAG, "${p.getString(0)}: $it") } } } } }
+    // ---- the keyboard
+    var keyPane: KeyPane? = null
+    /** What it has learned is read when the phone was opened once: it is kept with the passcode. */
+    fun learned() { if (getSystemService(android.os.UserManager::class.java).isUserUnlocked) keys("keep", JSONObject.quote(File(filesDir, "keys").path)) }
+    fun keys(what: String, json: String) { board.post { Engine.keys(what, json); kick() } }
+    /** (What was written goes to the app at once, not with the next picture.) */
+    fun keyed(k: Int, id: Int, x: Float, y: Float) { board.post { Engine.keysTouch(k, id, x, y); if (k != 1) pump(); kick() } }
+    /** Its last row reaches down to the line at the lower edge: only the middle of that is pulled then. */
+    fun typing(on: Boolean) { low.rootSurfaceControl?.setTouchableRegion(if (on) android.graphics.Region((w * 0.24f).toInt(), 0, (w * 0.76f).toInt(), (26 * scale).roundToInt()) else null) }
+    private var pen = JSONObject()
+    /** The field of ours that is written in has changed: another one, or its words. */
+    private fun pen(o: JSONObject) { val i = getSystemService(InputMethodManager::class.java); val was = pen; pen = o; if (was.optString("kind") != o.optString("kind") || was.optBoolean("lines") != o.optBoolean("lines") || was.optBoolean("go") != o.optBoolean("go")) i.restartInput(big) else { val n = o.optString("before").length; i.updateSelection(big, if (o.optBoolean("chosen")) 0 else n, n, -1, -1) } }
+    fun penBefore(): String = pen.optString("before")
+    fun penInfo(i: android.view.inputmethod.EditorInfo) = Pen.info(i, pen)
+
     /** Draw from now on, until nothing moves any more. Only on the thread of the board. */
     fun kick() { if (running) return; running = true; last = 0; Choreographer.getInstance().postFrameCallback(this) }
     override fun doFrame(t: Long) {
         val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); glass(); Engine.paint(); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
-        while (true) { val o = Engine.next() ?: break; val a = JSONArray(o); main.post { for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { act(p.getString(0), p.getString(1)) }.onFailure { Log.w(TAG, "${p.getString(0)}: $it") } } } }
+        pump()
         if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s
         // a notice that has just come needs more of the upper edge
         val b = s ushr 8; if (b != brow && b > 0) { brow = b; main.post { if (topAt.height != b) { topAt.height = b; wm.updateViewLayout(top, topAt) } } }
@@ -111,7 +128,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     private var lies = FloatArray(0)
     private fun glass() {
         val g = Engine.glass() ?: FloatArray(0); if (g.contentEquals(lies)) return; val all = (g.toList().chunked(11) + lies.toList().chunked(11)).map { it[0].toInt() }.toSet(); lies = g
-        for (n in all) { val v = if (n == 0) big else top; val sc = v.surfaceControl; if (!sc.isValid) continue; val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }.toTypedArray(); val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }; if (l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
+        for (n in all) { val v: SurfaceView = when (n) { 0 -> big; 3 -> keyPane ?: continue; else -> top }; val sc = v.surfaceControl; if (!sc.isValid) continue; val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }.toTypedArray(); val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }; if (l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
     }
     private var frames = 0; private var spent = 0f; private var longest = 0f
     private var away = false; private var brow = 0
@@ -132,7 +149,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     private fun act(what: String, with: String) { when {
         what.startsWith("set ") -> sys.set(what.substring(4), with.toDouble())
         what == "pack" -> packs.act(with); what == "offer" -> Offers.did(this, with); what == "first" -> first.act(with); what == "beside" -> mine.act(with); what == "me" -> tell("leave", "null")
-        what == "shop" -> shop.act(with); what == "deep" -> deep.act(with); what == "other" -> sys.leave()
+        what == "shop" -> shop.act(with); what == "deep" -> deep.act(with); what == "pen" -> pen(JSONObject(with)); what == "keys" -> { val a = JSONArray(with); if (a.getString(0) == "ear" && Keys.now == null) mind.dictate(a.getString(1)) else Keys.now?.act(a.getString(0), a.opt(1)) } what == "other" -> sys.leave()
         what == "layout" -> store().edit().putString("layout", with).apply()
         what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
         else -> sys.act(what, with)
@@ -156,11 +173,12 @@ class Pane(private val sh: Shell, private val which: Int) : SurfaceView(sh), Sur
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && which == 0) post { sh.focused() } }
     override fun onCheckIsTextEditor() = which == 0
     override fun onCreateInputConnection(i: EditorInfo): InputConnection {
-        i.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; i.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        sh.penInfo(i)
         return object : BaseInputConnection(this, false) {
             fun key(n: String, s: String) { sh.board.post { Engine.key(n, s); sh.kick() } }
             override fun commitText(t: CharSequence, at: Int): Boolean { key("", t.toString()); return true }
             override fun deleteSurroundingText(a: Int, b: Int): Boolean { repeat(a.coerceIn(0, 200)) { key("backspace", "") }; return true }
+            override fun getTextBeforeCursor(n: Int, f: Int): CharSequence = sh.penBefore().takeLast(n)
             override fun performEditorAction(a: Int): Boolean { key("enter", ""); return true }
             override fun sendKeyEvent(e: KeyEvent): Boolean { if (e.action == KeyEvent.ACTION_DOWN) this@Pane.onKeyDown(e.keyCode, e); return true }
         }

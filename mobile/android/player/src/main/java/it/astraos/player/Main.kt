@@ -113,6 +113,7 @@ open class Main : Activity() {
     fun act(what: String, with: String) { when (what) {
         "open" -> Hands.open(with)
         "ground" -> { Run.ground = with; bars() }
+        "pen" -> pane.pen(org.json.JSONObject(with))
         "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", with))
         "note" -> { val a = JSONArray(with); val m = getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel("app", applicationInfo.loadLabel(packageManager), NotificationManager.IMPORTANCE_DEFAULT)); m.notify(a.getInt(0), Notification.Builder(this, "app").setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(a.getString(1)).setContentText(a.getString(2)).setStyle(Notification.BigTextStyle().bigText(a.getString(2))).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Main::class.java), PendingIntent.FLAG_IMMUTABLE)).build()) }
     } }
@@ -135,12 +136,21 @@ class Pane(private val m: Main) : SurfaceView(m), SurfaceHolder.Callback {
         val (x, y) = e.x to e.y; Run.does { Engine.touch(k, x, y) }; return true
     }
     override fun onCheckIsTextEditor() = true
+    private var pen = org.json.JSONObject()
+    /** The field that is written in has changed: another one, or its words (`Pen` in crates/ui). */
+    fun pen(o: org.json.JSONObject) { val m = context.getSystemService(android.view.inputmethod.InputMethodManager::class.java); val was = pen; pen = o; if (listOf("kind", "lines", "go").any { was.opt(it) != o.opt(it) }) m.restartInput(this) else { val n = o.optString("before").length; m.updateSelection(this, if (o.optBoolean("chosen")) 0 else n, n, -1, -1) } }
+    /** (The same as Pen.kt of SysBoard.) */
+    private fun info(i: EditorInfo, o: org.json.JSONObject) {
+        val kind = o.optString("kind"); val lines = o.optBoolean("lines"); val go = o.optBoolean("go"); val t = android.text.InputType.TYPE_CLASS_TEXT; i.inputType = t or when (kind) { "secret" -> android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; "mail" -> android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; "code" -> android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE; else -> if (lines) android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else if (!go) android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0 }
+        i.imeOptions = (if (lines || kind == "code") EditorInfo.IME_ACTION_NONE else if (go) EditorInfo.IME_ACTION_GO else EditorInfo.IME_ACTION_DONE) or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI; val n = o.optString("before").length; i.initialSelStart = n; i.initialSelEnd = n
+    }
     override fun onCreateInputConnection(i: EditorInfo): InputConnection {
-        i.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; i.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        info(i, pen)
         return object : BaseInputConnection(this, false) {
             fun key(n: String, s: String) = Run.does { Engine.key(n, s) }
             override fun commitText(t: CharSequence, at: Int): Boolean { key("", t.toString()); return true }
             override fun deleteSurroundingText(a: Int, b: Int): Boolean { repeat(a.coerceIn(0, 200)) { key("backspace", "") }; return true }
+            override fun getTextBeforeCursor(n: Int, f: Int): CharSequence = pen.optString("before").takeLast(n)
             override fun performEditorAction(a: Int): Boolean { key("enter", ""); return true }
             override fun sendKeyEvent(e: KeyEvent): Boolean { if (e.action == KeyEvent.ACTION_DOWN) this@Pane.onKeyDown(e.keyCode, e); return true }
         }

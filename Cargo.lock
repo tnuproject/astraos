@@ -2925,6 +2925,7 @@ dependencies = [
  "jni 0.21.1",
  "libc",
  "link",
+ "miniz_oxide 0.8.9",
  "post",
  "rom",
  "rustls",

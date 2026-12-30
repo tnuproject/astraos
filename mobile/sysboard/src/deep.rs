@@ -26,7 +26,7 @@ pub fn key(p: &str) -> Option<&str> { p.strip_prefix("x>").map(|p| p.rsplit('>')
 /// Names that are known before the phone has answered (so that the page does not come in without one).
 fn title(k: &str) -> &'static str {
     match k { "settings" => "Settings", "wifi" => "Wi-Fi", "bt" => "Bluetooth", "cell" => "Mobile network", "spot" => "Personal hotspot", "lock" => "Passcode", "notes" => "Notifications", "sound" => "Sound", "focus" => "Focus", "display" => "Display", "wall" => "Wallpaper", "battery" => "Battery", "apps" => "Apps", "access" => "Accessibility", "general" => "General", "privacy" => "Privacy",
-        "about" => "About", "store" => "Storage", "clock" => "Date & Time", "lang" => "Language", "region" => "Country or region", "zone" => "Time Zone", "defaults" => "Default apps", "tools" => "For developers", "off" => "Turn the screen off after", "tone ring" => "Ringtone", "tone note" => "Notification sound", "tone alarm" => "Alarm sound", "colours" => "Colour filters", "kind" => "Network type", _ => "" }
+        "about" => "About", "store" => "Storage", "clock" => "Date & Time", "lang" => "Language", "region" => "Country or region", "zone" => "Time Zone", "defaults" => "Default apps", "tools" => "For developers", "off" => "Turn the screen off after", "tone ring" => "Ringtone", "tone note" => "Notification sound", "tone alarm" => "Alarm sound", "colours" => "Colour filters", "kind" => "Network type", "keyboard" => "Keyboard", "writes" => "Languages", _ => "" }
 }
 /// Into the language; what stands behind the marks is put into the places that the word has for it.
 pub fn t(s: &str) -> String { let mut v = s.split('\u{1f}'); let mut o = tongue::t(v.next().unwrap_or("")); for x in v { o = o.replacen("{}", x, 1); } o }

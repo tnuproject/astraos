@@ -106,7 +106,7 @@ class Sys(private val sh: Shell) {
         // (the finger, or the face: Android opened its lock by itself)
         Intent.ACTION_USER_PRESENT -> sh.tell("unlock", "null")
         Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> time()
-        Intent.ACTION_USER_UNLOCKED -> sh.board.post { sh.apps.begin() }
+        Intent.ACTION_USER_UNLOCKED -> { sh.board.post { sh.apps.begin() }; sh.learned() }
         Intent.ACTION_LOCALE_CHANGED -> { time(); sh.say("lang", sh.language()) }
         else -> look() } }
     /** Said once at a fifth and once at a tenth; gone when the cable comes. */
@@ -144,6 +144,7 @@ class Sys(private val sh: Shell) {
         "off" -> Hidden.call(power, "shutdown", false, "userrequested", false); "restart" -> power.reboot(null)
         "sleep" -> if (power.isInteractive) Hidden.call(power, "goToSleep", SystemClock.uptimeMillis())
         "tick" -> get(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(when (with) { "heavy" -> VibrationEffect.EFFECT_HEAVY_CLICK; "error" -> VibrationEffect.EFFECT_DOUBLE_CLICK; else -> VibrationEffect.EFFECT_TICK }))
+        "sound" -> Sounds.play(sh, with)
         "back" -> back(); "code" -> code(with); "unlocked" -> open(); "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
         "rom" -> sh.update.go(with); "wake" -> {} "mind" -> sh.mind.act(with); "timer" -> sh.mind.timer(with); "alarm" -> sh.mind.alarm(with); "call" -> sh.mind.call(with); else -> Log.i(Shell.TAG, "not done yet: $what")
     } }

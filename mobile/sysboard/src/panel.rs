@@ -59,8 +59,8 @@ pub fn search(words: &str, apps: &[App], files: &[[String; 4]], recent: &[String
         c = c.add(head("Web")).add(block(column().gap(0.0).align(Side::Fill).add(line("globe", words.trim(), &t("Search the web"), a.on(Msg::Go("web".into(), words.trim().into())))).add(line("sparkle.fill", words.trim(), &t("Ask Miria"), a.on(Msg::Miria(words.trim().into()))))).round(24.0).pad2(0.0, 5.0).fill_w());
     } scroll(c.min_h(h)).fill()
 }
-/// All apps by their names, pulled up from the lower edge.
-pub fn drawer(words: &str, apps: &[App], a: &mut Acts) -> View { let low = words.trim().to_lowercase(); let mut v: Vec<&App> = apps.iter().filter(|p| low.is_empty() || found(p, &low)).collect(); v.sort_by_key(|p| p.name.to_lowercase()); column().gap(14.0).align(Side::Fill).fill().pad4(20.0, 12.0, 20.0, 0.0).add(pile().fill_w().h(5.0).add(pile().size(40.0, 5.0).round(2.5).bg(white(0.4)))).add(bar(words, t("Search apps"), a)).add(scroll(columns(4).gap(18.0).fill_w().pad4(0.0, 8.0, 0.0, 50.0).kids(v.into_iter().map(|p| app_cell(p, 60.0, a)).collect::<Vec<_>>())).fill()) }
+/// All apps by their names: the search of the App Gallery.
+pub fn drawer(words: &str, apps: &[App], a: &mut Acts) -> View { let low = words.trim().to_lowercase(); let mut v: Vec<&App> = apps.iter().filter(|p| low.is_empty() || found(p, &low)).collect(); v.sort_by_key(|p| p.name.to_lowercase()); column().gap(14.0).align(Side::Fill).fill().pad4(20.0, 8.0, 20.0, 0.0).add(bar(words, t("Search apps"), a)).add(scroll(columns(4).gap(18.0).fill_w().pad4(0.0, 8.0, 0.0, 50.0).kids(v.into_iter().map(|p| app_cell(p, 60.0, a)).collect::<Vec<_>>())).fill()) }
 /// The apps of a folder, or of a part of the gallery.
 pub fn folder(name: &str, apps: &[&App], w: f32, a: &mut Acts) -> View { let g = columns(3).gap(16.0).fill_w().pad2(16.0, 20.0).kids(apps.iter().map(|p| app_cell(p, 62.0, a)).collect::<Vec<_>>()); column().gap(18.0).align(Side::Fill).fill_w().add(text(name, 28.0).weight(600).col(white(1.0)).center()).add(pile().size(w, w).round(40.0).bg(white(0.14)).border(1.0, white(0.16)).clip().add(scroll(g).size(w, w))) }
 /// What an app may ask for, as people call it.

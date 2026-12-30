@@ -27,6 +27,7 @@ home = { path = "../../crates/home" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 libc = "0.2"
+miniz_oxide = { version = "0.8", features = ["with-alloc"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 webpki-roots = { version = "1", optional = true }
 

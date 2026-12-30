@@ -1274,3 +1274,30 @@ No Contacts
 {} items
 One file
 Stickies
+Search emoji
+What you copy is kept here until the phone restarts.
+I am listening
+One moment
+Keyboard settings
+Choose
+space
+Keyboard
+Languages
+While you write
+What you write stays on this phone.
+Correct mistakes
+Suggest words
+Write by sliding
+Capitals at the beginning
+Full stop with two spaces
+Row of numbers
+Sound of the keys
+Vibrate with every key
+Forget learned words
+The words that you have taught it are gone then.
+Forget
+Keyboards from apps
+A keyboard from an app can read everything you write with it.
+In use
+The globe on the keyboard goes from one to the next. The first one is what it begins with.
+More languages

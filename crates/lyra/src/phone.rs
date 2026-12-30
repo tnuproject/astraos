@@ -43,7 +43,8 @@ pub fn free() -> [f32; 4] { FREE.with(|f| f.get()) }
 /// Stands between an app and the desktop.
 pub struct Phone { pages: Vec<Page>, menus: Vec<Menu>, gen: u32, had: VecDeque<(u32, u32, u32)>, size: (f32, f32), /// so high a window can be on this computer
     most: f32, open: bool, /// on a computer: the phone is drawn around it
-    dress: bool, lies: bool, look: Option<ToApp>, dark: bool, name: String, /// for the app, from here
+    dress: bool, lies: bool, /// what was not for the app when its pages got their size
+    kept: [f32; 4], look: Option<ToApp>, dark: bool, name: String, /// for the app, from here
     pub tell: Vec<ToApp>, /// it was moved deeper or back: for how the page comes
     deeper: bool, /// said of a window that is not there yet
     next: Option<(u32, Stand)> }
@@ -60,7 +61,7 @@ pub fn back(m: ToApp) -> (Vec<ToApp>, Vec<ToBoard>) { NOW.with(|n| match n.borro
 pub fn told() -> Vec<ToApp> { NOW.with(|n| n.borrow_mut().as_mut().map(|p| std::mem::take(&mut p.tell)).unwrap_or_default()) }
 
 impl Phone {
-    pub fn new(dress: bool, name: &str) -> Phone { Phone { pages: vec![], menus: vec![], gen: 0, had: VecDeque::new(), size: SCREEN, most: 9999.0, open: false, dress, lies: false, look: None, dark: true, name: name.into(), tell: vec![], deeper: true, next: None } }
+    pub fn new(dress: bool, name: &str) -> Phone { Phone { pages: vec![], menus: vec![], gen: 0, had: VecDeque::new(), size: SCREEN, most: 9999.0, open: false, dress, lies: false, kept: [0.0; 4], look: None, dark: true, name: name.into(), tell: vec![], deeper: true, next: None } }
     fn edges(&self) -> [f32; 4] { if self.dress { if self.lies { [47.0, 0.0, 47.0, 21.0] } else { [0.0, 54.0, 0.0, 28.0] } } else { *EDGES.lock().unwrap() } }
     fn screen(&self) -> (f32, f32) { if !self.dress { self.size } else if self.lies { (SCREEN.1, SCREEN.0) } else { (SCREEN.0, SCREEN.1.min(self.most - 2.0 * EDGE - AWAY[1] - AWAY[3])) } }
     fn window(&self) -> (f32, f32) { let (w, h) = self.screen(); (w + 2.0 * EDGE + AWAY[0] + AWAY[2], h + 2.0 * EDGE + AWAY[1] + AWAY[3]) }
@@ -127,7 +128,7 @@ impl Phone {
             ToApp::Event { ev, gen, mods, .. } => (self.had.iter().rev().find(|h| h.0 == gen).map(|h| ToApp::Event { win: h.1, ev, gen: h.2, mods }).into_iter().collect(), vec![]),
             // (who has a small screen gets a phone that is less tall)
             ToApp::Size { h, .. } if self.dress => { if self.lies || h >= self.window().1 - 1.0 || h < 400.0 { return (vec![], vec![]); } self.most = h; let (w, h) = self.room(); (self.pages.iter().map(|p| ToApp::Size { win: p.id, w, h }).collect(), self.draw()) }
-            ToApp::Size { w, h, .. } => { if (w, h) == self.size && self.pages.iter().all(|p| p.view.is_some()) { return (vec![], vec![]); } self.size = (w, h); let (w, h) = self.room(); let l = self.pages.iter().map(|p| ToApp::Size { win: p.id, w, h }).collect(); let d = self.draw(); (l, d) }
+            ToApp::Size { w, h, .. } => { let e = self.edges(); if (w, h) == self.size && e == self.kept && self.pages.iter().all(|p| p.view.is_some()) { return (vec![], vec![]); } self.size = (w, h); self.kept = e; let (w, h) = self.room(); let l = self.pages.iter().map(|p| ToApp::Size { win: p.id, w, h }).collect(); let d = self.draw(); (l, d) }
             ToApp::Active { on, .. } => (top.map(|win| ToApp::Active { win, on }).into_iter().collect(), vec![]),
             // (back on a phone closes the page in front; closing the window of a computer ends the app)
             ToApp::Closing { .. } => if self.dress { (vec![ToApp::Quit], vec![]) } else { (away(&mut self.pages), vec![]) },
@@ -154,7 +155,10 @@ mod tests { use super::*; use ui::{Event, Val};
         assert_eq!(p.back(ev(BACK, g2)).0, vec![ToApp::Closing { win: 102 }]); assert_eq!(p.out(ToBoard::Close { win: 102 }).len(), 1); assert!(p.back(ev(BACK, g2)).0.is_empty()); assert!(matches!(p.out(ToBoard::Close { win: 101 })[0], ToBoard::Close { win: ONE }));
     }
     #[test] fn a_real_phone_fills_its_screen_and_back_closes() {
-        let mut p = Phone::new(false, "Try"); edges([0.0, 40.0, 0.0, 20.0]); p.out(ToBoard::Open { win: 5, spec: spec("A") }); p.out(ToBoard::Show { win: 5, view: ui::text("a", 12.0), gen: 1 }); let (l, d) = p.back(ToApp::Size { win: ONE, w: 400.0, h: 900.0 }); assert_eq!(l, vec![ToApp::Size { win: 5, w: 400.0, h: 840.0 }]); assert_eq!(d.len(), 1); assert_eq!(p.back(ToApp::Closing { win: ONE }).0, vec![ToApp::Closing { win: 5 }]);
+        let mut p = Phone::new(false, "Try"); edges([0.0, 40.0, 0.0, 20.0]); p.out(ToBoard::Open { win: 5, spec: spec("A") }); p.out(ToBoard::Show { win: 5, view: ui::text("a", 12.0), gen: 1 }); let (l, d) = p.back(ToApp::Size { win: ONE, w: 400.0, h: 900.0 }); assert_eq!(l, vec![ToApp::Size { win: 5, w: 400.0, h: 840.0 }]); assert_eq!(d.len(), 1);
+        // the clock and the line below may be heard of a moment later than the size
+        edges([0.0, 50.0, 0.0, 20.0]); let (l, d) = p.back(ToApp::Size { win: ONE, w: 400.0, h: 900.0 }); assert_eq!(l, vec![ToApp::Size { win: 5, w: 400.0, h: 830.0 }]); assert_eq!(d.len(), 1); assert!(p.back(ToApp::Size { win: ONE, w: 400.0, h: 900.0 }).0.is_empty()); edges([0.0, 40.0, 0.0, 20.0]);
+        assert_eq!(p.back(ToApp::Closing { win: ONE }).0, vec![ToApp::Closing { win: 5 }]);
         let m = p.out(ToBoard::Menus(vec![Menu { title: "File".into(), items: vec![ui::Item { title: "Go".into(), act: 4, ..Default::default() }] }])); assert_eq!(m.len(), 1); assert_eq!(p.back(ev(4 | MENU, 9)).0, vec![ToApp::Command { act: 4 }]);
     }
 }
