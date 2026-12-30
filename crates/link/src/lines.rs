@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 type Say = Arc<dyn Fn(Value) + Send + Sync>;
-pub struct Lines { say: Say, places: Places, base: String, name: String, own: Mutex<Option<(Arc<Petal>, Arc<Phones>)>>, around: Mutex<Option<Arc<Petal>>>, turn: AtomicU64, room: Mutex<String>, last: Mutex<Value>, busy: AtomicBool, later: AtomicBool, /// PetalDrop is switched off: nothing comes in, from one's own devices either
+pub struct Lines { say: Say, /// the messages of the phone's number
+    pub texts: Arc<crate::texts::Texts>, places: Places, base: String, name: String, own: Mutex<Option<(Arc<Petal>, Arc<Phones>)>>, around: Mutex<Option<Arc<Petal>>>, turn: AtomicU64, room: Mutex<String>, last: Mutex<Value>, busy: AtomicBool, later: AtomicBool, /// PetalDrop is switched off: nothing comes in, from one's own devices either
     shut: AtomicBool, film: AtomicU64, tune: AtomicU64, touch: AtomicU64, hush: AtomicBool, taken: Mutex<Option<Instant>> }
 fn enc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 /// Says every 25 seconds that we are there, until the line has ended.
@@ -18,7 +19,7 @@ fn beat(pen: Pen, on: impl Fn() -> bool + Send + 'static) { std::thread::spawn(m
 fn way_in(p: &std::path::Path, on: impl Fn() -> bool) -> Option<std::fs::File> { use std::os::unix::fs::OpenOptionsExt; use std::os::fd::AsRawFd; let t = Instant::now(); loop { match std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(p) { Ok(f) => { unsafe { libc::fcntl(f.as_raw_fd(), libc::F_SETFL, 0); } return Some(f); } Err(_) if on() && t.elapsed() < Duration::from_secs(20) => std::thread::sleep(Duration::from_millis(20)), Err(_) => return None } } }
 
 impl Lines {
-    pub fn new(base: String, name: String, say: Say) -> Arc<Lines> { Arc::new(Lines { say, places: Places::here(), base, name, own: Default::default(), around: Default::default(), turn: Default::default(), room: Default::default(), last: Default::default(), busy: Default::default(), later: Default::default(), shut: Default::default(), film: Default::default(), tune: Default::default(), touch: Default::default(), hush: Default::default(), taken: Default::default() }) }
+    pub fn new(base: String, name: String, say: Say) -> Arc<Lines> { Arc::new(Lines { texts: crate::texts::Texts::new(Places::here().home.join(".cache/astra/sms"), say.clone()), say, places: Places::here(), base, name, own: Default::default(), around: Default::default(), turn: Default::default(), room: Default::default(), last: Default::default(), busy: Default::default(), later: Default::default(), shut: Default::default(), film: Default::default(), tune: Default::default(), touch: Default::default(), hush: Default::default(), taken: Default::default() }) }
     fn cache(&self) -> PathBuf { self.places.home.join(".cache/astra/phone") }
     fn state(&self) -> PathBuf { self.places.data().join("phone.json") }
     pub fn keep(&self) -> Value { std::fs::read(self.state()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({ "photos": true })) }
@@ -27,9 +28,9 @@ impl Lines {
     /// For an account that has come in: what its line is opened with.
     pub fn mine(self: &Arc<Self>, me: &Me) -> (Arc<Petal>, Arc<Phones>) {
         let l = Arc::downgrade(self); let tell: Say = Arc::new(move |v| if let Some(l) = l.upgrade() { l.told(v) }); let p = Petal::new(Some(me.key()), self.places.folder("Downloads"), tell.clone()); let f = Phones::new(me, Box::new(move |v| tell(v))); // (first let go of the lock: those that go tell who is there now, which asks for it)
-        let was = self.own.lock().unwrap().replace((p.clone(), f.clone())); if let Some((old, ph)) = was { old.line(None); ph.line(None); } (p, f)
+        let was = self.own.lock().unwrap().replace((p.clone(), f.clone())); if let Some((old, ph)) = was { old.line(None); ph.line(None); } self.texts.mine(&me.id, Some(Arc::new(f.clone()))); (p, f)
     }
-    pub fn none(self: &Arc<Self>) { let o = self.own.lock().unwrap().take(); if let Some((p, f)) = o { p.line(None); f.line(None); } }
+    pub fn none(self: &Arc<Self>) { let o = self.own.lock().unwrap().take(); self.texts.mine("", None); if let Some((p, f)) = o { p.line(None); f.line(None); } }
     /// Something came for us. True: it is dealt with.
     pub fn hear(&self, m: &Msg) -> bool { let Some((p, f)) = self.own.lock().unwrap().clone() else { return false }; match m { Msg::Bytes(b) => f.bytes(b) || p.take(b), Msg::Text(t) => { let Ok(v) = serde_json::from_str::<Value>(t) else { return true }; if v["t"] == "offer" && self.shut.load(SeqCst) { p.refuse(&v); return true; } if v["t"] == "who" { p.who(&v); f.who(&v); return false; } f.hear(&v) || p.hear(&v) } } }
 
@@ -51,6 +52,7 @@ impl Lines {
         if v["ev"] == "petal" { if v["do"] == "who" { self.who(); } else { (self.say)(v); } return; }
         if v["ev"] == "clip" { (self.say)(v); return; }
         // the phone
+        if self.texts.hear(&v) { return; }
         match v["do"].as_str().unwrap_or("") {
             "icon" => { let pkg: String = v["pkg"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c)).take(200).collect(); let Some(b) = v["png"].as_str().and_then(|s| { use base64::Engine; base64::engine::general_purpose::STANDARD.decode(s.replace(['\n', '\r'], "")).ok() }) else { return }; if pkg.is_empty() || !b.starts_with(b"\x89PNG") || b.len() > 2 << 20 { return; } let d = self.cache(); let p = d.join(format!("{pkg}.png")); if std::fs::read(&p).ok().as_deref() != Some(&b) { let _ = std::fs::create_dir_all(&d); let _ = std::fs::write(&p, b); } v.as_object_mut().unwrap().remove("png"); v["path"] = json!(p); }
             "hi" => { let me = self.clone(); let from = v["from"].as_str().unwrap_or("").to_string(); let name = v["name"].as_str().unwrap_or("").to_string(); if v["can"].as_array().is_some_and(|c| c.iter().any(|x| x == "photos")) { std::thread::spawn(move || me.photos(&from, &name, false)); } }

@@ -60,7 +60,7 @@ let TAPS = ["❤️", "👍", "👎", "😂", "‼️", "❓"]
 func react(m, s) { tapping = ""; let mine = m.reacts != none and m.reacts[mine_()] == s; order("send", [chat: talk.id, body: [t: "react", of: m.id, emoji: mine ? "" : s]]) }
 func reactAny(m) { let s = emoji.pick(); if s != none { react(m, s) } else { tapping = "" } }
 func answer(m) { edit_ = none; reply_ = m; win.focus("words") }
-func young(m) { return m.mine and m.seq != none and now() - m.time < 3500 }
+func young(m) { return not tel_(talk?.room) and m.mine and m.seq != none and now() - m.time < 3500 }
 func canEdit(m) { return young(m) and m.t == "text" }
 func edit(m) { reply_ = none; kept_ = words; edit_ = m; words = m.text; has = true; win.focus("words") }
 func unsend(m) { order("drop", [chat: talk.id, id: m.id]) }
@@ -80,8 +80,8 @@ component msgMenu(m) { let real = not (m.t in ["gone", "sys", "lost", "named"])
     if m.state == "failed" { command("Send Again", symbol: "arrow-clockwise") { retry(m) }; command("Delete", symbol: "trash", red: true) { unsend(m) }; line() }
     if m.state == "sending" { command("Do not send", symbol: "x-circle") { unsend(m) } }
     if real and m.seq != none {
-        command("Reply", symbol: "arrow-bend-up-left") { answer(m) }
-        submenu("React", symbol: "smiley") { for s in TAPS { let e = s; command(e) { react(m, e) } }; command("Other…") { reactAny(m) } }
+        if not tel_(talk?.room) { command("Reply", symbol: "arrow-bend-up-left") { answer(m) } }
+        if not tel_(talk?.room) { submenu("React", symbol: "smiley") { for s in TAPS { let e = s; command(e) { react(m, e) } }; command("Other…") { reactAny(m) } } }
         if plainText(m) != "" { command("Copy", symbol: "copy") { copy_(m) } }
         if canEdit(m) { command("Edit", symbol: "pencil-simple") { edit(m) } }
         if m.t != "game" { command("Forward…", symbol: "arrow-bend-up-right") { form = [kind: "forward", msg: m, picks: [], find: "", text: ""] } }
@@ -89,6 +89,7 @@ component msgMenu(m) { let real = not (m.t in ["gone", "sys", "lost", "named"])
         if m.t == "sticker" and not m.mine { command("Keep this sticker", symbol: "sticker") { let p = file_(m); if p != none { keepSticker(p) } } }
         if m.effect in FULL { command("Play the effect again", symbol: "sparkle") { fete(m) } }
         if m.t == "text" { line(); command("Add to Notes", symbol: "note") { toNotes(m.text) }; command("Remind Me…", symbol: "bell-ringing") { toTasks(m.text) }; command("New Event…", symbol: "calendar-blank") { let s = m.text; form = eventForm(); form.name = s.slice(0, 80); form.own = true }; if not m.mine { command("Translate with Miria", symbol: "translate") { translate(m) } } }
+        if tel_(talk?.room) { line(); if m.state == "waits" { command("Fetch it", symbol: "download-simple") { order("retry", [chat: talk.id, id: m.id]) } }; command("Delete", symbol: "trash", red: true) { unsend(m); let id = m.id; talk.msgs = talk.msgs.filter({ it.id != id }) } }
         if young(m) { line(); command("Take Back", symbol: "arrow-counter-clockwise", red: true) { unsend(m) } }
     }
 }
@@ -96,7 +97,7 @@ component msgMenu(m) { let real = not (m.t in ["gone", "sys", "lost", "named"])
 /// How large a picture is shown.
 func sized(f, W, H) { let w = f.w ?? 0; let h = f.h ?? 0; if w < 1 or h < 1 { return [min(W, 240), 180] }; let k = min(W / w, H / h); return [round(max(min(W, 140), min(W, w * k))), round(max(90, min(H, h * k)))] }
 func wide() { return win.width - 312 - (panel != none ? 301 : 0) }
-func look_c(c) { return LOOKS[c.own?.look ?? "green"] ?? LOOKS.green }
+func look_c(c) { return LOOKS[c.own?.look ?? (tel_(c) ? "blue" : "green")] ?? LOOKS.green }
 
 /// The words of a message: links can be pressed, who is called stands out.
 func bits(m, c) {
@@ -121,8 +122,8 @@ component taps(m) { let o = [:]; for w, e in m.reacts { o[e] = (o[e] ?? []) + [w
 }
 component tapBar(m) { row(gap: 1) { for i, s in TAPS { let e = s; stack { text(e, 20) }.size(35, 35).round(18).background(m.reacts != none and m.reacts[mine_()] == e ? .accent.fade(0.3) : .clear).hover().press(0.78).onTap { react(m, e) }.id(e).enter(.pop).delay(i * 0.025) }; iconButton("plus", tip: "Other…") { reactAny(m) }; iconButton("x", tip: "Close") { tapping = "" } }.padding(6, 4).round(22).glass(.panel).border(.line, 1).shadow(18, 6) }
 component hoverBar(m) { row(gap: 0) {
-    stack { symbol("smiley", 17).color(.text2) }.size(27, 27).round(14).hover().tip("React").onTap { tapping = tapping == m.id ? "" : m.id }
-    stack { symbol("arrow-bend-up-left", 16).color(.text2) }.size(27, 27).round(14).hover().tip("Reply").onTap { answer(m) }
+    if not tel_(talk?.room) { stack { symbol("smiley", 17).color(.text2) }.size(27, 27).round(14).hover().tip("React").onTap { tapping = tapping == m.id ? "" : m.id }
+    stack { symbol("arrow-bend-up-left", 16).color(.text2) }.size(27, 27).round(14).hover().tip("Reply").onTap { answer(m) } }
     stack { symbol("dots-three", 17).color(.text2) }.size(27, 27).round(14).hover().tip("More").menu { msgMenu(m) }
 } }
 
@@ -131,6 +132,7 @@ component state_(m, c) {
     if m.state == "failed" { row(gap: 5) { text(t("Not delivered"), 11).weight(600).color(.red); text(m.why == none ? "" : m.why.t(), 11).color(.text2).lines(1) } }
     else if m.state == "sending" { let k = parts[m.id + "0"]; text(k != none and k < 1 ? t("Sending… {}%", round(k * 100)) : t("Sending…"), 11).color(.text3).digits() }
     else if c.group { let l = c.people.filter({ it.id != mine_() and (it.seen ?? 0) >= m.seq }); if not l.empty { row(gap: 5) { text(l.count == c.people.count - 1 ? t("Read by everybody") : t("Read"), 11).weight(550).color(.text2); row(gap: -4) { for p in l.take(6) { face(p.id, 15).tip(name_(p.id)).id(p.id).enter(.pop) } } }.enter(.fade) } else { text(t("Sent"), 11).color(.text3) } }
+    else if tel_(c) { text(t(m.state == "delivered" ? "Delivered" : "Sent"), 11).weight(550).color(.text2).roll() }
     else { let p = c.people.find({ it.id != mine_() }); text(t((p?.seen ?? 0) >= m.seq ? "Read" : (p?.got ?? 0) >= m.seq ? "Delivered" : "Sent"), 11).weight(550).color(.text2).roll() }
 }
 
@@ -160,7 +162,7 @@ component bubble(m, top, end, c, W) { let group = c.group; let mine = m.mine; le
     }
 }
 
-func under(c) { let w = writing(c); if not w.empty { return c.group ? t("{} is writing…", short_(w[0])) : t("writing…") }; return c.group ? t("{} people", c.people.count) : "" }
+func under(c) { let w = writing(c); if not w.empty { return c.group ? t("{} is writing…", short_(w[0])) : t("writing…") }; return c.group ? t("{} people", c.people.count) + (tel_(c) ? " · SMS" : "") : tel_(c) ? t("Text message") + (people[other(c)]?.known == true ? " · " + people[other(c)].tel : "") : "" }
 component head_() { let c = talk.room; let s = under(c)
     row(gap: 4) { gap(78)
         row { gap(); row(gap: 10) { chatFace(c, 34); column(gap: 0) { row(gap: 5) { text(title_(c), 14).weight(600).lines(1); if not c.group { seal(other(c)) }; if c.own?.mute == true { symbol("bell-slash.fill", 11).color(.text2) } }; if s != "" { text(s, 11.5).color(writing(c).empty ? .text2 : .accent).lines(1) } } }.padding(10, 5).round(13).hover().press(0.98).onTap { about_() }; gap() }.fillWidth()

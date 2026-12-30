@@ -52,7 +52,7 @@ fn main() {
     let ln = lines.clone(); let chat: Arc<Mutex<Option<(String, Arc<Chat>)>>> = Default::default(); let ch = chat.clone(); let data = places.data();
     let start = move |e: &Option<Engine>, hub: &Arc<Hub>, tx: &Sender<Msg>| { let turn = hub.live.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1; if let Some(e) = e {
             // (the same one as long as it is the same account: what is on its way stays on its way)
-            let c = { let mut o = ch.lock().unwrap(); match o.as_ref().filter(|x| x.0 == e.me.token) { Some(x) => x.1.clone(), None => { if let Some(x) = o.take() { x.1.end(false); } let h = hub.clone(); let c = Chat::open(e.me.clone(), &data, Arc::new(move |v| h.say(&v))); *o = Some((e.me.token.clone(), c.clone())); c } } };
+            let c = { let mut o = ch.lock().unwrap(); match o.as_ref().filter(|x| x.0 == e.me.token) { Some(x) => x.1.clone(), None => { if let Some(x) = o.take() { x.1.end(false); } let (h, x) = (hub.clone(), ln.texts.clone()); let c = Chat::open(e.me.clone(), &data, Arc::new(move |v| h.say(&x.with(v)))); *o = Some((e.me.token.clone(), c.clone())); c } } };
             let (me, hub, tx, ln) = (e.me.clone(), hub.clone(), tx.clone(), ln.clone()); std::thread::spawn(move || live(me, hub, ln, c, tx, turn)); } else { ln.none(); if let Some(x) = ch.lock().unwrap().take() { x.1.end(true); } } }; if let Some(x) = &e { let v = link::face::known(&x.me, &places); hub.set(|s| s["face"] = v); } show(&e, &hub); start(&e, &hub, &tx);
     loop {
         match rx.recv_timeout(Duration::from_secs(if due.is_empty() && !(e.is_some() && (face || news && !hub.ears.lock().unwrap().is_empty())) { 12 } else { 0 })) {
@@ -61,7 +61,7 @@ fn main() {
                 let r: Option<Result<Value, String>> = match what.as_str() {
                     // (not here, so that a slow account does not hold them up)
                     p if p.starts_with("petal.") || p.starts_with("phone.") => { let (l, hub, p, w) = (lines.clone(), hub.clone(), p.to_string(), w.clone()); std::thread::spawn(move || hub.to(c, id, l.act(&p, &w))); None }
-                    p if p.starts_with("chat.") => { let (l, hub, p, w) = (chat.lock().unwrap().as_ref().map(|x| x.1.clone()), hub.clone(), p.to_string(), w.clone()); std::thread::spawn(move || hub.to(c, id, l.ok_or("out".to_string()).and_then(|l| l.act(&p, &w)))); None }
+                    p if p.starts_with("chat.") => { let (l, x, hub, p, w) = (chat.lock().unwrap().as_ref().map(|x| x.1.clone()), lines.texts.clone(), hub.clone(), p.to_string(), w.clone()); std::thread::spawn(move || hub.to(c, id, l.ok_or("out".to_string()).and_then(|l| x.act(&p, &w, |p, w| l.act(p, w))))); None }
                     "look" => Some(Ok(hub.state.lock().unwrap().clone())), "site" => Some(Ok(json!(b))),
                     "enter" => Some(Me::enter(&b, &s("mail"), &s("word"), &s("code"), (&device(), "computer")).and_then(|m| { save(&places, Some(&m))?; e = Some(Engine::open(m, Places::here())); start(&e, &hub, &tx); whole = Instant::now() - Duration::from_secs(4000); Ok(json!(true)) })),
                     "new" => Some(Me::new(&b, &s("name"), &s("mail"), &s("word"), (&device(), "computer")).map(|(m, w)| { fresh = Some(m); json!({ "words": w }) })), "begin" => { if let Some(m) = fresh.take() { let r = save(&places, Some(&m)); e = Some(Engine::open(m, Places::here())); start(&e, &hub, &tx); whole = Instant::now() - Duration::from_secs(4000); Some(r.map(|_| json!(true))) } else { Some(Err("There is nothing to begin".into())) } }

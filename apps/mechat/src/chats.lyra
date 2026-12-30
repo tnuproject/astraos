@@ -44,7 +44,7 @@ component chatLine(c) { let on = at == c.id and making == none; let dim = on ? .
         stack { if c.unread > 0 { stack { gap() }.size(9, 9).round(5).background(on ? .onAccent : c.own?.mute == true ? .text3 : .accent).enter(.pop).exit(.pop) } }.width(9)
         chatFace(c, 44)
         column(gap: 1) {
-            row(gap: 5) { text(title_(c), 14).weight(600).lines(1).color(on ? .onAccent : .text); if not c.group { seal(other(c)) }; gap(); if c.own?.mute == true { symbol("bell-slash.fill", 11).color(dim) }; text(shortTime(c.last?.time ?? c.made), 11.5).color(dim).digits() }
+            row(gap: 5) { text(title_(c), 14).weight(600).lines(1).color(on ? .onAccent : .text); if tel_(c) { symbol("device-mobile", 12).color(dim).tip("Text message") } else if not c.group { seal(other(c)) }; gap(); if c.own?.mute == true { symbol("bell-slash.fill", 11).color(dim) }; text(shortTime(c.last?.time ?? c.made), 11.5).color(dim).digits() }
             if not w.empty { row(gap: 7) { typing().scale(0.7).width(24); if c.group { text(short_(w[0]), 12.5).color(dim).lines(1) }; gap() }.height(33) }
             else if d != "" and not on { row(gap: 4) { text(t("Draft:"), 12.5).weight(600).color(.red); text(d.replace("\n", " "), 12.5).lines(1).color(dim).fillWidth() }.height(33) }
             else { row(gap: 4, align: .start) { if g.symbol != "" { symbol(g.symbol, 13).color(dim) }; text((c.group and c.last != none and not (c.last.t in ["sys", "named"]) ? short_(c.last.who) + ": " : "") + g.text, 12.5).lines(2).color(dim).fillWidth() }.height(33) }
@@ -64,7 +64,7 @@ component chatMenu(c) {
 }
 func accept(c) { try { ask("turn", [chat: c.id, to: "in"]); if drawer == "asked" { drawer = "" }; refresh(); go(c.id) } catch e { oops(e) } }
 func leave_(c) { if confirm(t("Leave “{}”?", title_(c)), "The conversation goes from your computers.", yes: "Leave", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "out"]) } }
-func remove_(c) { if c.state == "gone" { if at == c.id { shut() }; order("forget", [chat: c.id]); return }; if confirm(t("Delete the conversation with “{}”?", title_(c)), "It goes from all your computers. The others keep theirs.", yes: "Delete", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "out"]) } }
+func remove_(c) { if c.state == "gone" { if at == c.id { shut() }; order("forget", [chat: c.id]); return }; if confirm(t("Delete the conversation with “{}”?", title_(c)), tel_(c) ? "It goes from your phone, too." : "It goes from all your computers. The others keep theirs.", yes: "Delete", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "out"]) } }
 func block_(c) { if confirm(t("Block {}?", title_(c)), "They cannot write to you any more, and are not told.", yes: "Block", red: true) { if at == c.id { shut() }; order("turn", [chat: c.id, to: "no"]) } }
 
 component results() { let r = found; scroll { column(gap: 0, align: .fill) {
@@ -79,9 +79,11 @@ func fresh_() { making = [picks: [], find: "", hits: none, busy: false, title: "
 func nearby() { let k = making; let l = cards.keys(); var o = []; for part in l.chunks(100) { o.addAll(try ask("find", [mails: part]) ?? []) }; for p in o { people[p.id] = p }; if making == k { k.near = o.map({ it.id }) } }
 func known_() { let l = chats.filter({ not it.group and it.state == "in" }).map({ other(it) }).filter({ it != none }); return (l + (making?.near ?? [])).unique().filter({ it != mine_() }) }
 func look_for() {
-    let k = making; let q = k.find.trim(); if q == "" { return }; k.busy = true
+    let k = making; let q = k.find.trim(); if q == "" { return }; if sms_ and number_(q) != "" { text_(number_(q), q); return }; k.busy = true
     try { let p = q.has("@") ? ask("find", [mail: q.lower()]) : ask("find", [code: q.upper().replace(" ", "").replace("-", "")]); people[p.id] = p; if p.id == mine_() { hint_(t("That is you")) } else { add_pick(p.id) } } catch e { k.hits = str(e) }; k.busy = false
 }
+/// Somebody by their number: the phone writes to them.
+func text_(n, name) { let id = "tel:" + n; if people[id] == none { people[id] = [id: id, name: name, tel: n, face: ""] }; add_pick(id) }
 func add_pick(id) { let k = making; if not (id in k.picks) { k.picks.add(id) }; k.find = ""; k.hits = none; win.focus("to") }
 func begin_talk() { let k = making; if k.picks.empty { return }; k.busy = true; try { let id = ask("new", [with: k.picks, group: k.picks.count > 1, title: k.title.trim(), pic: k.pic]); refresh(); making = none; go(id) } catch e { k.busy = false; oops(e) } }
 component newTalk() { let k = making; let q = k.find.trim(); let l = known_().filter({ not (it in k.picks) and (q == "" or name_(it).like(q) or (people[it]?.mail ?? "").like(q)) })
@@ -90,17 +92,19 @@ component newTalk() { let k = making; let q = k.find.trim(); let l = known_().fi
         divider()
         row(gap: 7, align: .center) { text("To:", 13.5).color(.text2)
             for i in k.picks { let x = i; row(gap: 6) { face(x, 20); text(name_(x), 13).weight(550); symbol("x.bold", 9).color(.text2) }.padding(4, 3).padding(right: 6).round(14).background(.accent.fade(0.15)).press(0.95).onTap { k.picks.remove(x) }.id(x).enter(.pop).exit(.fade) }
-            field($k.find, hint: k.picks.empty ? "Name, email address or code" : "Add somebody", bare: true, size: 14, onEnter: { if q == "" { begin_talk() } else if l.count == 1 and not q.has("@") { add_pick(l[0]) } else { look_for() } }) { v in k.find = v; k.hits = none }.focus().id("to").fillWidth()
+            field($k.find, hint: k.picks.empty ? sms_ ? "Name, number, email address or code" : "Name, email address or code" : "Add somebody", bare: true, size: 14, onEnter: { if q == "" { begin_talk() } else if l.count == 1 and not q.has("@") { add_pick(l[0]) } else { look_for() } }) { v in k.find = v; k.hits = none }.focus().id("to").fillWidth()
             if k.busy { ring(none, 18) }
         }.padding(20, 11).minHeight(50)
         divider()
         if k.picks.count > 1 { row(gap: 12) { stack { if k.pic != "" { photo(k.pic).size(44, 44).round(22) } else { symbol("camera", 19).color(.text2) } }.size(44, 44).round(22).background(.field).press(0.94).tip("Choose a picture").onTap { let p = files.pick(kinds: "image", title: "Picture of the group", from: files.folder("Pictures")); if p != none { k.pic = p } }; field($k.title, hint: "Name of the group").fillWidth() }.padding(20, 10).enter(.down).exit(.fade); divider() }
         scroll { column(gap: 1, align: .fill) {
             if k.hits != none { row(gap: 11) { symbol("magnifying-glass", 18).color(.text2); column(gap: 1) { text(k.hits.t(), 13).lines(3); if q.has("@") { text("Invite them by email", 12.5).weight(600).color(.accent) } }.fillWidth() }.padding(12, 10).round(12).background(.field).onTap { if q.has("@") { invite_(q) } }.enter(.fade) }
-            else if q != "" and l.count == 0 { row(gap: 12) { stack { symbol("magnifying-glass", 17).color(.onAccent) }.size(38, 38).round(19).background(.accent); column(gap: 1) { text(t(q.has("@") ? "Look for {}" : "Look for the code {}", q), 13.5).weight(600).lines(1); small("Press Enter") }.fillWidth() }.padding(12, 9).round(12).hover().onTap { look_for() } }
-            for i in l { let x = i; row(gap: 12) { face(x, 40); column(gap: 1) { row(gap: 5) { text(name_(x), 13.5).weight(600).lines(1); seal(x) }; if (people[x]?.mail ?? "") != "" { small(people[x].mail).lines(1) } }.fillWidth() }.padding(12, 7).round(12).hover().press(0.99).onTap { if q == "" and k.picks.empty and win.cmd != true { k.picks.add(x); begin_talk() } else { add_pick(x) } }.context { command("Add to a group", symbol: "users-three") { add_pick(x) } }.id("p" + x) }
+            else if q != "" and l.count == 0 { row(gap: 12) { stack { symbol("magnifying-glass", 17).color(.onAccent) }.size(38, 38).round(19).background(.accent); column(gap: 1) { text(t(sms_ and number_(q) != "" ? "Text message to {}" : q.has("@") ? "Look for {}" : "Look for the code {}", q), 13.5).weight(600).lines(1); small("Press Enter") }.fillWidth() }.padding(12, 9).round(12).hover().onTap { look_for() } }
+            for i in l { let x = i; row(gap: 12) { face(x, 40); column(gap: 1) { row(gap: 5) { text(name_(x), 13.5).weight(600).lines(1); seal(x) }; if x.starts("tel:") { small(people[x]?.tel ?? "").lines(1) } else if (people[x]?.mail ?? "") != "" { small(people[x].mail).lines(1) } }.fillWidth() }.padding(12, 7).round(12).hover().press(0.99).onTap { if q == "" and k.picks.empty and win.cmd != true { k.picks.add(x); begin_talk() } else { add_pick(x) } }.context { command("Add to a group", symbol: "users-three") { add_pick(x) } }.id("p" + x) }
             let gone = q == "" ? [] : cards.values().unique().filter({ c in full(c).like(q) and not (c.mails ?? []).some({ m in known_().some({ people[it]?.mail == m.v.lower() }) }) }).take(8)
             if not gone.empty { section("Not on MeChat yet"); for c in gone { let x = c; row(gap: 12) { if (x.face ?? "") != "" { photo(x.face).size(40, 40).round(20) } else { stack { text(initials(full(x)), 15).weight(600).color(#ffffff) }.size(40, 40).round(20).background(#9a9aa4) }; column(gap: 1) { text(full(x), 13.5).weight(600).lines(1); small(x.mails[0].v).lines(1) }.fillWidth(); button("Invite") { invite_(x.mails[0].v) } }.padding(12, 7).round(12).id("c" + x.id) } }
+            let nums = q == "" or not sms_ ? [] : book.filter({ c in (full(c).like(q) or number_(q) != "" and (c.phones ?? []).some({ number_(it.v).has(number_(q)) })) and not (c.phones ?? []).empty }).take(8)
+            if not nums.empty { section("Text message"); for c in nums { for p in c.phones { let x = c; let y = p.v; let n = number_(y); if n != "" and not (("tel:" + n) in k.picks) { row(gap: 12) { if (x.face ?? "") != "" { photo(x.face).size(40, 40).round(20) } else { stack { text(initials(full(x)), 15).weight(600).color(#ffffff) }.size(40, 40).round(20).background(gradient(#2f97ff, #0b5cf0)) }; column(gap: 1) { text(full(x), 13.5).weight(600).lines(1); small(y).lines(1) }.fillWidth(); symbol("device-mobile", 16).color(.text3) }.padding(12, 7).round(12).hover().press(0.99).onTap { text_(n, full(x)) }.id("n" + x.id + y) } } } }
             if q == "" and l.empty and k.near != none { column(gap: 10) { gap(30); nothing("user-plus", "Nobody of your contacts is here yet", "Write the email address of their astraID, or their code. Yours is below."); codeCard() }.fillWidth() }
         }.padding(12, 10) }.fill()
         if k.picks.count > 0 { row { gap(); button(k.picks.count > 1 ? "Make the Group" : "Write", style: .main, disabled: k.busy) { begin_talk() } }.padding(20, 12).enter(.up).exit(.fade) }

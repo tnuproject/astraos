@@ -8,6 +8,8 @@ state me = none                 // who I am here, and how others find me
 state why = ""                  // why it cannot be used
 state chats = []; state no_ = []; state people = [:]
 state cards = [:]               // what Contacts knows, by address
+state book = []                 // and everybody who is in it
+state sms_ = false              // the phone is there, and lends its number
 state at = ""; state talk = none
 state find = ""; state found = none
 state typers = [:]              // conversation → who writes there → until when
@@ -58,7 +60,7 @@ func begin_() {
     contacts_(); if me.on == true { refresh(); if at == "" and not chats.empty and win.width > 700 { let c = chats.find({ it.state == "in" }); if c != none { go(c.id) } } }
 }
 func contacts_() {
-    let l = try files.read("~/.local/share/astra/contacts.json").json() ?? []; let o = [:]
+    let l = try files.read("~/.local/share/astra/contacts.json").json() ?? []; let o = [:]; book = l
     for c in l { for m in c.mails ?? [] { o[m.v.trim().lower()] = c } }; cards = o; cake_()
 }
 /// Somebody one writes to has their birthday today.
@@ -68,7 +70,7 @@ func cake_() {
 }
 func refresh() {
     let r = try ask("list"); if r == none { return }
-    people = r.people; chats = r.chats; no_ = r.no ?? []
+    people = r.people; chats = r.chats; no_ = r.no ?? []; sms_ = r.sms == true
     if talk != none { let c = chats.find({ it.id == talk.id }); if c != none { talk.room = c } else { shut() } }
     if cake == none { cake_() }
 }

@@ -9,7 +9,7 @@ state ideas = []; state thinks = false                       // answers that Mir
 state callOut = none               // “@ma”: somebody is being called
 
 func changed(v) {
-    let h = v.trim() != ""; if h != has { has = h }
+    let h = v.trim() != ""; if h != has { has = h }; if tel_(talk?.room) { return }
     if h and edit_ == none { typedAt = now(); if not typing_ { typing_ = true; order("typing", [chat: talk.id, on: true]) } }
     if v.has("http") or v.has("www.") { peekAt = now() } else if peek_ != none { peek_ = none }
     if talk.room.group { let w = asking(v); if w != callOut { callOut = w } }
@@ -43,7 +43,7 @@ func send_(effect = "", when_ = 0) {
     if edit_ != none { let m = edit_; edit_ = none; words = kept_; kept_ = ""; has = words.trim() != ""; if s != m.text { order("send", [chat: id, body: [t: "edit", of: m.id, text: s]]) }; return }
     let b = [t: "text", text: s]; if reply_ != none { b.re = reply_.id }
     let l = talk.room.group ? others(talk.room).filter({ (people[it]?.name ?? "") != "" and s.has("@" + people[it].name) }) : []; if not l.empty { b.at = l }
-    let fx = effect != "" ? effect : me?.conf?.effects != false ? glad(s) : ""; if fx != "" { b.effect = fx }
+    let fx = tel_(talk.room) ? "" : effect != "" ? effect : me?.conf?.effects != false ? glad(s) : ""; if fx != "" { b.effect = fx }
     if peek_ != none { b.link = peek_ }
     here_(); words = ""; has = false; reply_ = none; peek_ = none; peekAt = 0; callOut = none; typing_ = false; ideas = []; drafts.remove(id)
     if set_.sound and when_ == 0 { try board.ask("sound", "sent") }
@@ -57,7 +57,7 @@ func lastMine() { let l = talk.msgs.filter({ canEdit(it) }); if not l.empty { ed
 
 // Files
 let FILM = ["mp4", "mov", "mkv", "webm", "m4v", "avi"]; let PIC = ["jpg", "jpeg", "png", "webp", "gif", "bmp"]
-func add_(l, as_ = "") { let k = l.filter({ files.exists(it) and files.info(it)?.dir != true }); if k.empty or talk == none or talk.room.state != "in" { if k.count < l.count { hint_(t("A folder cannot be sent. Compress it first.")) }; return }; tray = ""; form = [kind: "send", files: k, text: words, plain: as_ == "file" or not k.all({ it.ext.lower() in PIC or it.ext.lower() in FILM })] }
+func add_(l, as_ = "") { if tel_(talk?.room) { hint_(t("Send pictures to a phone number from the phone itself.")); return }; let k = l.filter({ files.exists(it) and files.info(it)?.dir != true }); if k.empty or talk == none or talk.room.state != "in" { if k.count < l.count { hint_(t("A folder cannot be sent. Compress it first.")) }; return }; tray = ""; form = [kind: "send", files: k, text: words, plain: as_ == "file" or not k.all({ it.ext.lower() in PIC or it.ext.lower() in FILM })] }
 func addPics() { let l = files.pick(kinds: PIC + FILM, many: true, title: "Photos and videos", from: files.folder("Pictures")); if l != none { add_(l) } }
 func addFiles() { let l = files.pick(many: true, title: "Send files", from: files.folder("Documents")); if l != none { add_(l, "file") } }
 func sendFiles(f) { let b = [t: f.plain ? "file" : "pic", text: f.text.trim()]; if f.text == words { words = ""; has = false }; form = none; if f.plain { for i, x in f.files { let y = [t: "file"]; if i == 0 { y.text = b.text }; give(y, [x]) } } else { for l in f.files.chunks(10) { give(b.merge([:]), l); b.text = "" } } }
@@ -91,15 +91,16 @@ component writeBar() { let c = talk.room; let k = look_c(c); column(gap: 0, alig
     if peek_ != none { strip("link-simple", peek_.title, peek_.url.after("://"), { peekOff = peek_.url; peek_ = none }, peek_.pic ?? "") }
     if rec != none { row(gap: 12) { iconButton("trash", tip: "Discard") { drop_() }; stack { gap() }.size(10, 10).round(5).background(rec.held ? .text3 : .red); text(clockText(rec.secs), 14).weight(600).digits(); let w = max(80, wide() - 270); canvas(w, 30) { let n = levels.count; for i, v in levels { let h = max(3, v * 28); rect(w - (n - i) * w / 60, 15 - h / 2, w / 60 - 2.4, h, rec.held ? .text3 : k[0], round: 1.4) } }.fillWidth(); iconButton(rec.held ? "microphone" : "pause", tip: rec.held ? "Continue" : "Pause") { hold_() }; stack { symbol("arrow-up.bold", 17).color(#ffffff) }.size(34, 34).round(17).background(gradient(k[0], k[1])).press(0.88).tip("Send").onTap { sendVoice() } }.padding(16, 9).height(56).enter(.up) }
     else { row(gap: 9, align: .end) {
-        stack { symbol("plus", 19).color(.text2) }.size(36, 36).round(18).background(.field).press(0.88).tip("Add").onTap { tray = tray == "add" ? "" : "add" }
+        let sms = tel_(c); if not sms { stack { symbol("plus", 19).color(.text2) }.size(36, 36).round(18).background(.field).press(0.88).tip("Add").onTap { tray = tray == "add" ? "" : "add" } }
         row(gap: 2, align: .end) {
-            let f = composer($words, hint: "Message", lines: 8, size: set_.size, onChange: { v in changed(v) }, onEnter: { if not callable().empty { call_(callable()[0]) } else { send_() } }).id("words").focus().padding(0, 8).onDrop { s in dropped(s) }
+            let f = composer($words, hint: sms ? "Text message" : "Message", lines: 8, size: set_.size, onChange: { v in changed(v) }, onEnter: { if not callable().empty { call_(callable()[0]) } else { send_() } }).id("words").focus().padding(0, 8).onDrop { s in dropped(s) }
             if callOut != none { f.key("escape") { callOut = none } } else if edit_ != none { f.key("escape") { edit_ = none; words = kept_; kept_ = ""; has = words.trim() != "" } } else if reply_ != none { f.key("escape") { reply_ = none } } else if not has { f.key("up") { lastMine() } } else { f }
             if thinks { stack { ring(none, 16) }.size(32, 36) } else { stack { symbol("magic-wand", 19).color(.text2) }.size(32, 36).tip("Miria").press(0.9).menu { if has { command("Correct", symbol: "check") { rewrite(TONES.fix) }; command("Friendlier", symbol: "smiley") { rewrite(TONES.kind) }; command("Shorter", symbol: "scissors") { rewrite(TONES.short) }; command("More Formal", symbol: "briefcase") { rewrite(TONES.formal) } } else { command("Suggest Answers", symbol: "chat-circle-dots") { suggest() }; command("Sum Up the Conversation", symbol: "list-bullets") { sumUp() } } } }
-            stack { symbol("sticker", 19).color(tray == "stickers" ? .accent : .text2) }.size(32, 36).tip("Stickers").press(0.9).onTap { if tray == "stickers" { tray = "" } else { openStickers() } }
+            if not sms { stack { symbol("sticker", 19).color(tray == "stickers" ? .accent : .text2) }.size(32, 36).tip("Stickers").press(0.9).onTap { if tray == "stickers" { tray = "" } else { openStickers() } } }
             stack { symbol("smiley", 19).color(.text2) }.size(32, 36).tip("Emoji").press(0.9).onTap { win.focus("words"); emoji.type() }
         }.padding(left: 16, right: 5).round(18).background(.field).fillWidth()
         if edit_ != none { stack { symbol("check.bold", 16).color(#ffffff) }.size(36, 36).round(18).background(gradient(k[0], k[1])).press(0.86).tip("Send").id("ok").enter(.pop).onTap { send_() } }
+        else if sms { stack { symbol("arrow-up.bold", 17).color(#ffffff) }.size(36, 36).round(18).background(gradient(k[0], k[1])).opacity(has ? 1 : 0.45).press(0.86).tip("Send").id("go").onTap { send_() } }
         else if has { stack { symbol("sparkle", 18).color(.text2) }.size(30, 36).round(18).press(0.88).tip("Send with an effect").id("fx").enter(.pop).exit(.fade).onTap { form = [kind: "effects", tab: "bubble", pick: "slam", n: 0] }
             stack { symbol("arrow-up.bold", 17).color(#ffffff) }.size(36, 36).round(18).background(gradient(k[0], k[1])).press(0.86).tip("Send").id("go").enter(.pop).onTap { send_() }.context { command("Send with an effect…", symbol: "sparkle") { form = [kind: "effects", tab: "bubble", pick: "slam", n: 0] }; line(); let d = date(now()); command("In an hour", symbol: "clock") { send_("", now() + 3600) }; if d.hour < 19 { command("This evening at 8 PM", symbol: "moon") { send_("", time(d.year, d.month, d.day, 20, 0)) } }; command("Tomorrow morning at 9 AM", symbol: "sun") { send_("", time(d.year, d.month, d.day + 1, 9, 0)) }; command("Send later…", symbol: "calendar-blank") { let x = date(now() + 86400); form = [kind: "later", day: when(now() + 86400, as: "yyyy-MM-dd"), hour: x.hour.pad(2) + ":00"] } } }
         else { stack { symbol("microphone.fill", 18).color(.text2) }.size(36, 36).round(18).background(.field).press(0.88).tip("Voice message").id("mic").enter(.pop).onTap { record_() } }

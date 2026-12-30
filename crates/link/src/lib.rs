@@ -11,3 +11,4 @@ pub mod phone;
 pub mod photos;
 pub mod site;
 pub mod sync;
+pub mod texts;

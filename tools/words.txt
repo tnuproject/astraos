@@ -879,3 +879,10 @@ It uses or recommends parts that are not free software.
 The download stopped. Check the connection and try again.
 There is not enough free space.
 {} apps can be updated
+Phone numbers and people with an astraID cannot be in one conversation.
+This sender cannot be answered
+MeChat is not the app for the messages of this phone
+This message is not here any more
+MeChat may not write to the messages of this phone
+Text messages
+Read and write the SMS of this phone in MeChat on the computer.

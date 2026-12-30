@@ -17,6 +17,10 @@ func name_(id) { if id == mine_() { return t("You") }; let c = card_(id); let n 
 func short_(id) { return id == mine_() ? t("You") : name_(id).words().first ?? "" }
 func real_(id) { return id == mine_() ? me?.me?.name ?? "" : name_(id) }
 func pic_(id) { let p = people[id]?.face ?? ""; if p != "" { return p }; return card_(id)?.face ?? "" }
+/// A conversation by the number of one's phone: words and pictures, and nothing else that MeChat can.
+func tel_(c) { return (c?.id ?? "").starts("sms:") }
+/// What somebody typed, when it can be called.
+func number_(q) { let s = q.replace(" ", "").replace("-", "").replace("(", "").replace(")", "").replace(".", "").replace("/", ""); let d = s.starts("+") ? s.slice(1) : s; return d.count >= 3 and d.count <= 15 and d.letters().all({ it >= "0" and it <= "9" }) ? s : "" }
 func other(c) { return c.group ? none : c.people.find({ it.id != mine_() })?.id }
 func others(c) { return c.people.filter({ it.id != mine_() }).map({ it.id }) }
 func title_(c) {
