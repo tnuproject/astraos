@@ -22,26 +22,28 @@ func beginFilm() { let k = "/tmp/astra-camera/" + uuid(); files.make("/tmp/astra
 func endFilm() { let f = film; film = none; player.set("stream-record", ""); if f.rec != none { f.rec.stop() }; making = true; let to = name_("mp4"); let a = f.rec != none and files.exists(f.wav) ? ["-i", f.wav] : []; let r = try process.run(["ffmpeg", "-v", "error", "-y", "-i", f.raw] + a + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"] + (mirror ? ["-vf", "hflip"] : []) + [to]) ?? none; making = false; if r == none or not r.ok { alert("The video could not be made", r?.error ?? "") } else { try files.delete(f.raw); try files.delete(f.wav) }; gather() }
 every 0.5 { if film != none { film.now = now() } }
 
+state lamp = false
+component round_(s, on, do) { stack { symbol(s, 23).color(on ? #ffd60a : #ffffff) }.size(50, 50).round(25).background(#ffffff26).onTap(do).press(0.88) }
 window "Camera", width: 760, height: 600, minWidth: 460, minHeight: 400 {
-    stack {
+    stack { if app.phone { stack { gap() }.fill().background(#000000).bare(edges: true) }
         stack { gap() }.fill().background(#000000)
         if wrong == "none" { nothing("camera-slash", "No camera found", "Connect a camera and it appears here automatically.").key("r") { look() } }
         else { image("live:camera").fill(); if player.wrong != "" { nothing("camera-slash", "The camera is not responding", "It may be in use by another app.") } }
         if flash { stack { gap() }.fill().background(#ffffff).enter(.none).exit(.fade) }
         if left > 0 { text(str(left), 150).weight(600).color(#ffffff).shadow(30).id("n" + left).enter(.pop).exit(.fade) }
-        if film != none { row(gap: 8) { stack { gap() }.size(10, 10).round(5).background(#ff3b30); text(clockText((film.now ?? now()) - film.at), 14).weight(600).digits().color(#ffffff) }.padding(14, 7).round(10).background(#00000090).at(0.5, 0).padding(16).enter(.down) }
+        if film != none { row(gap: 8) { stack { gap() }.size(10, 10).round(5).background(#ff3b30); text(clockText((film.now ?? now()) - film.at), 14).weight(600).digits().color(#ffffff) }.padding(14, 7).round(10).background(#00000090).at(0.5, 0).padding(app.phone ? app.top + 8 : 16).enter(.down) }
         if making { row(gap: 9) { ring(none, 18); text("Processing video…", 13).color(#ffffff) }.padding(14, 8).round(10).background(#00000090).at(0.5, 0).padding(16) }
         column(gap: 12, align: .fill) {
             gap()
             row { gap(); segment([photo: "Photo", video: "Video"], $mode).width(170); gap() }.opacity(film == none ? 1 : 0)
-            row(gap: 14) {
+            row(gap: app.phone ? 6 : 14) {
                 stack { if shots.empty { symbol("image", 22).color(#ffffff80) } else { let s = shots[0]; if s.ext == "jpg" { photo(s.path + "?" + s.time).fill() } else { symbol("film-slate.fill", 24).color(#ffffff) } } }.size(54, 54).round(8).background(#ffffff22).clip().onTap { if not shots.empty { files.open(shots[0].path) } }.press(0.9).tip("The last one").context { if not shots.empty { let s = shots[0].path; command("Open", symbol: "arrow-square-out") { files.open(s) }; command("Send with PetalDrop…", symbol: "flower-lotus") { board.launch("petal", [s]) }; command("Show the pictures", symbol: "folder-open") { board.launch("files", [folder()]) }; line(); command("Move to Trash", symbol: "trash", red: true) { files.trash(s); gather() } } }
-                gap(); iconButton("timer", tip: "Wait", on: wait > 0).menu { for k, v in ["0": "Immediately", "3": "3 seconds", "10": "10 seconds"] { command(v, on: str(wait) == k) { wait = k.number() } } }
-                stack { stack { gap() }.size(70, 70).round(35).border(#ffffff, 4); if mode == "photo" { stack { gap() }.size(56, 56).round(28).background(#ffffff) } else { let on = film != none; stack { gap() }.size(on ? 28 : 56, on ? 28 : 56).round(on ? 8 : 28).background(#ff3b30) } }.size(74, 74).onTap { press_() }.press(0.86).key("space") { press_() }.disabled(wrong != "" or making)
-                iconButton("flip-horizontal", tip: "Mirror", on: mirror) { mirror = not mirror; player.set("vf", mirror ? "hflip" : "") }; gap()
-                iconButton("video-camera", tip: "Select camera").menu { for c in cams { command(c.name, on: c.path == cam) { cam = c.path; begin() } } }.frame(54, 54)
+                gap(); (app.phone ? round_(wait > 0 ? "timer.fill" : "timer", wait > 0, none) : iconButton("timer", tip: "Wait", on: wait > 0)).menu { for k, v in ["0": "Immediately", "3": "3 seconds", "10": "10 seconds"] { command(v, on: str(wait) == k) { wait = k.number() } } }
+                stack { stack { gap() }.size(app.phone ? 82 : 70, app.phone ? 82 : 70).round(41).border(#ffffff, 4); if mode == "photo" { stack { gap() }.size(app.phone ? 68 : 56, app.phone ? 68 : 56).round(34).background(#ffffff) } else { let on = film != none; stack { gap() }.size(on ? 28 : 56, on ? 28 : 56).round(on ? 8 : 28).background(#ff3b30) } }.size(app.phone ? 86 : 74, app.phone ? 86 : 74).onTap { press_() }.press(0.86).key("space") { press_() }.disabled(wrong != "" or making)
+                if app.phone { round_("lightning" + (lamp ? ".fill" : ""), lamp) { lamp = not lamp; player.set("lamp", lamp) } } else { iconButton("flip-horizontal", tip: "Mirror", on: mirror) { mirror = not mirror; player.set("vf", mirror ? "hflip" : "") } }; gap()
+                if app.phone { round_("camera-rotate", false) { let i = cams.findIndex({ it.path == cam }) ?? 0; cam = cams.empty ? "" : cams[(i + 1) % cams.count].path; if cam != "" { begin() } }.frame(54, 54) } else { iconButton("video-camera", tip: "Select camera").menu { for c in cams { command(c.name, on: c.path == cam) { cam = c.path; begin() } } }.frame(54, 54) }
             }
-        }.fill().padding(22, 18)
+        }.fill().padding(left: 22, right: 22, top: 18, bottom: app.phone ? app.bottom + 26 : 18)
     }.context {
         command(film != none ? "Stop" : "Take", symbol: "camera", keys: "cmd+t", disabled: wrong != "" or making) { press_() }; command("Mirror", on: mirror) { mirror = not mirror; player.set("vf", mirror ? "hflip" : "") }; line()
         command("Photo", on: mode == "photo", disabled: film != none) { mode = "photo" }; command("Video", on: mode == "video", disabled: film != none) { mode = "video" }; if cams.count > 1 { line(); for c in cams { command(c.name, on: c.path == cam) { cam = c.path; begin() } } }; line(); command("Show the pictures", symbol: "folder-open") { files.make(folder()); board.launch("files", [folder()]) }

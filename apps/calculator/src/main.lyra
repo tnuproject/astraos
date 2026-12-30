@@ -57,7 +57,7 @@ component key_(k) {
     let name = k == "." ? (1.5).text().slice(1, 2) : k == "AC" and not line.empty ? "C" : k == "deg" ? (degrees ? "Deg" : "Rad") : faces[k] ?? k
     stack {
         if k == "del" { symbol("backspace", 24) } else { text(name, extra ? 16 : 25).weight(op or top ? 500 : 400).color(op ? .onAccent : .text) }
-    }.fill().round(22).background(op ? .accent : extra ? .field : top ? .press : .card).hover().press(0.88).onTap {
+    }.fill().round(app.phone ? 40 : 22).background(op ? .accent : extra ? .field : top ? .press : .card).hover().press(0.88).onTap {
         if k == "deg" { degrees = not degrees }
         else if k == "mc" { memory = 0 } else if k == "mr" { if done { line = "" }; line += plain(memory); done = false } else if k == "m+" { memory += reckon(line) ?? 0 }
         else { press(k) }
@@ -66,16 +66,16 @@ component key_(k) {
 component pad() {
     row(gap: 8, align: .fill) {
         if kind == "scientific" { column(gap: 8, align: .fill) { for r in more { row(gap: 8, align: .fill) { for k in r { key_(k) } }.fill() } }.fill() }
-        column(gap: 8, align: .fill) { for r in main_ { row(gap: 8, align: .fill) { for k in r { key_(k) } }.fill() } }.fill()
+        column(gap: app.phone ? 11 : 8, align: .fill) { for r in main_ { row(gap: app.phone ? 11 : 8, align: .fill) { for k in r { key_(k) } }.fill() } }.fill()
     }.fill()
 }
 component face() {
     let v = done ? none : reckon(line)
     let big = line.empty ? "0" : nice(line)
     column(gap: 2, align: .end, spread: .end) {
-        text(wrong ? t("Cannot be calculated") : v == none or line.number() != none ? (done and not tape.empty ? nice(tape[0].line) : " ") : "= " + write_(v), 15).color(.text2).lines(1)
-        text(big, big.count > 22 ? 22 : big.count > 14 ? 30 : big.count > 9 ? 40 : 52).weight(300).digits().roll().lines(2).color(wrong ? .red : .text)
-    }.fillWidth().height(116).padding(6, 4).context { command("Copy", symbol: "copy") { clip.set(write_(reckon(line) ?? 0)) }; command("Paste", symbol: "clipboard-text") { let n = (clip.get() ?? "").trim().replace(",", ".").number(); if n != none { press("AC"); line = plain(n) } } }
+        if app.phone { gap() }; text(wrong ? t("Cannot be calculated") : v == none or line.number() != none ? (done and not tape.empty ? nice(tape[0].line) : " ") : "= " + write_(v), 15).color(.text2).lines(1)
+        text(big, big.count > 22 ? 22 : big.count > 14 ? 30 : big.count > 9 ? (app.phone ? 48 : 40) : app.phone ? 72 : 52).weight(300).digits().roll().lines(2).color(wrong ? .red : .text)
+    }.fillWidth().height(app.phone ? 190 : 116).padding(6, 4).context { command("Copy", symbol: "copy") { clip.set(write_(reckon(line) ?? 0)) }; command("Paste", symbol: "clipboard-text") { let n = (clip.get() ?? "").trim().replace(",", ".").number(); if n != none { press("AC"); line = plain(n) } } }
 }
 
 window "Calculator", width: kind == "scientific" ? 600 : kind == "convert" ? 400 : 312, height: 512, fixed: true {
@@ -97,7 +97,7 @@ window "Calculator", width: kind == "scientific" ? 600 : kind == "convert" ? 400
                 }
             }.fill()
         }
-    }.padding(left: 14, right: 14, top: 10, bottom: 14)
+    }.padding(left: app.phone ? 16 : 14, right: app.phone ? 16 : 14, top: app.phone ? 4 : 10, bottom: 14)
     if kind != "convert" {
         for k in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "+", "%", "(", ")", "^", "!"] { all = all.key(k) { press(k) } }
         all = all.key("-") { press("−") }.key("*") { press("×") }.key("/") { press("÷") }.key(",") { press(".") }.key(".") { press(".") }.key("enter") { press("=") }.key("=") { press("=") }
@@ -106,5 +106,5 @@ window "Calculator", width: kind == "scientific" ? 600 : kind == "convert" ? 400
     all
 }
 menu "View" {
-    for i, k in ["basic", "scientific", "convert"] { command(["Basic", "Scientific", "Convert"][i], keys: "cmd+" + (i + 1), on: kind == k) { kind = k } }
+    if not app.phone { for i, k in ["basic", "scientific", "convert"] { command(["Basic", "Scientific", "Convert"][i], keys: "cmd+" + (i + 1), on: kind == k) { kind = k } } }
 }

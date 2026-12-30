@@ -34,16 +34,16 @@ func save_(d) { let p = at(d); let f = files.save(p.name); if f != none { if d.k
 func wall(d) { board.ask("set", [k: "wallpaper", v: d.pages[d.at]]) }
 func grow(d, k) { d.zoom = max(0.1, min(8, (d.zoom == 0 ? d.fit ?? 1 : d.zoom) * k)) }
 
-window doc "Preview", width: 820, height: 620, minWidth: 400, minHeight: 300, onClose: { for k, d in docs { if d.win == win.id { docs.remove(k); if d.dir != none { try files.delete(d.dir) } } }; win.close(); if docs.empty { app.quit() } } { k in
-    let d = docs[k]; if d == none { gap() } else { d.win = win.id; let side = d.side and d.pages.count > 1; let room = win.width - (side ? 151 : 0); let high = win.height - 54
-        if d.fit == none or d.zoom == 0 { d.fit = d.kind == "pdf" ? (room - 60) / d.w : min(1, min(room / d.w, high / d.h)) }; let z = d.zoom == 0 ? min(room / d.w, high / d.h, d.kind == "pdf" ? 9 : 1) : d.zoom
+window doc app.phone ? docs[k]?.name ?? "" : "Preview", width: 820, height: 620, minWidth: 400, minHeight: 300, onClose: { for k, d in docs { if d.win == win.id { docs.remove(k); if d.dir != none { try files.delete(d.dir) } } }; win.close(); if docs.empty { app.quit() } } { k in
+    let d = docs[k]; if d == none { gap() } else { d.win = win.id; let side = d.side and d.pages.count > 1 and not app.phone; let room = win.width - (side ? 151 : 0); let high = win.height - 54
+        if d.fit == none or d.zoom == 0 { d.fit = d.kind == "pdf" ? (room - (app.phone ? 16 : 60)) / d.w : min(1, min(room / d.w, high / d.h)) }; let z = d.zoom == 0 ? min(room / d.w, high / d.h, d.kind == "pdf" ? 9 : 1) : d.zoom
         column(gap: 0, align: .fill) {
-            row(gap: 6) { gap(76); if d.pages.count > 1 { iconButton("sidebar-simple", tip: "Pages", on: d.side) { d.side = not d.side } }
+            if not app.phone { row(gap: 6) { gap(76); if d.pages.count > 1 { iconButton("sidebar-simple", tip: "Pages", on: d.side) { d.side = not d.side } }
                 column(gap: 0) { text(d.kind == "pdf" and (d.title ?? "") != "" ? d.title : d.name, 13.5).weight(600).lines(1); if d.pages.count > 1 { small(t("{} of {}", d.at + 1, d.pages.count)) } }.fillWidth()
                 tools { iconButton("magnifying-glass-minus", tip: "Smaller") { grow(d, 0.8) }; text(((d.zoom == 0 ? z : d.zoom) * 100).round() + "%", 12).digits().center().width(46).onTap { d.zoom = 0 }; iconButton("magnifying-glass-plus", tip: "Larger") { grow(d, 1.25) } }
                 if d.kind == "pic" { iconButton("arrow-clockwise", tip: "Turn") { rotate(d) }; iconButton("info", tip: "About it") { let a = d.about; alert(d.name, a == none ? "" : [a.w + " × " + a.h, a.camera, a.taken].filter({ it != "" }).join("\n"), symbol: "image.fill") } }
                 iconButton("folder-open", tip: "Show in Files") { board.launch("files", [(d.path ?? d.pages[d.at]).folder]) }
-            }.height(52).padding(right: 12)
+            }.height(52).padding(right: 12) }
             row(gap: 0, align: .fill) {
                 if side { scroll(to: "t" + d.at) { column(gap: 9, align: .center) { for i in 0..min(d.pages.count, 400) { let p = d.pages[i]; let on = i == d.at
                     if d.kind == "pdf" and p == "" and abs(i - d.at) < 12 { page(d, i) }
@@ -51,11 +51,12 @@ window doc "Preview", width: 820, height: 620, minWidth: 400, minHeight: 300, on
                 if d.kind == "pic" { let w = max(20, d.w * z); let h = max(20, d.h * z); let pic = image(d.pages[d.at] + "?" + d.stamp).frame(w, h)
                     if w <= room and h <= high { stack { pic }.fill() } else { scroll { scroll(across: true, bar: true) { stack { pic }.minWidth(room) } }.fill() }
                 } else { scroll(to: "p" + d.at) { column(gap: 16, align: .center) { for i in 0..min(d.pages.count, 400) { let p = d.pages[i]; if p == "" and abs(i - d.at) < 4 { page(d, i) }
-                    stack { if p.starts("/") { image(p) } else if p == "!" { nothing("warning", "This page cannot be shown", "") } else if p == "…" { ring(none, 26) } else { gap() } }.frame(d.w * z, d.h * z).background(#ffffff).shadow(14, 4).id("p" + i).onHover { on in if on { d.seen = i; if p == "" { page(d, i) }; page(d, i + 1); page(d, i + 2) } } } }.padding(20).fillWidth() }.fill() }
+                    stack { if p.starts("/") { image(p) } else if p == "!" { nothing("warning", "This page cannot be shown", "") } else if p == "…" { ring(none, 26) } else { gap() } }.frame(d.w * z, d.h * z).background(#ffffff).shadow(14, 4).id("p" + i).onHover { on in if on { d.seen = i; if p == "" { page(d, i) }; page(d, i + 1); page(d, i + 2) } } } }.padding(app.phone ? 8 : 20).fillWidth() }.fill() }
             }.fill().context {
                 command("Larger", symbol: "magnifying-glass-plus", keys: "cmd+plus") { grow(d, 1.25) }; command("Smaller", symbol: "magnifying-glass-minus", keys: "cmd+minus") { grow(d, 0.8) }; command("Real Size", keys: "cmd+0") { d.zoom = 1 }; command("Whole Page", keys: "cmd+9") { d.zoom = 0 }; command("Turn", symbol: "arrow-clockwise", keys: "cmd+r") { rotate(d) }; line()
                 command("Copy", symbol: "copy", keys: "cmd+c") { clip.set(at(d)) }; command("Save as…", symbol: "export") { save_(d) }; command("Send with PetalDrop…", symbol: "flower-lotus") { board.launch("petal", [at(d)]) }; if d.kind == "pic" { command("Use as Wallpaper", symbol: "monitor") { wall(d) } }; command("Show in Files", symbol: "folder-open") { board.launch("files", [at(d).folder]) }
             }
+            if app.phone { divider(); row(gap: 0) { iconButton("export") { board.ask("share", [at(d)]) }; gap(); if d.kind == "pic" { iconButton("caret-left") { turnTo(d, d.at - 1) }; gap() } else { iconButton("magnifying-glass-minus") { grow(d, 0.8) }; gap() }; small(d.pages.count > 1 ? t("{} of {}", d.at + 1, d.pages.count) : ""); gap(); if d.kind == "pic" { iconButton("caret-right") { turnTo(d, d.at + 1) }; gap(); iconButton("arrow-clockwise") { rotate(d) } } else { iconButton("magnifying-glass-plus") { grow(d, 1.25) }; gap(); iconButton("folder-open") { choose() } } }.padding(18, 6) }
         }.background(d.kind == "pdf" ? .field : .window).key("left") { turnTo(d, d.at - 1) }.key("right") { turnTo(d, d.at + 1) }.key("up") { turnTo(d, d.at - 1) }.key("down") { turnTo(d, d.at + 1) }.key("space") { turnTo(d, d.at + 1) }
     } }
 menu "File" { command("Open…", symbol: "folder-open", keys: "cmd+o") { choose() }; command("Send with PetalDrop…", symbol: "flower-lotus", disabled: front() == none) { let d = front(); board.launch("petal", [d.path ?? d.pages[d.at]]) }; line(); command("Save as…", symbol: "export", keys: "cmd+shift+s") { let d = front(); if d != none { save_(d) } }; command("Use as Wallpaper", symbol: "monitor", disabled: front()?.kind != "pic") { wall(front()) } }

@@ -36,15 +36,25 @@ func lost(c) { let o = []; for k in ["q", "r", "b", "n", "p"] { let n = [q: 1, r
 
 component man(p, w) { let d = DRAW[p.last]; let k = w / 100; let light = p.first == "w"; canvas(w, w) { path(d[0], light ? #fdf8fb : #2b2530, scale: k); path(d[0], light ? #4a2a3b : #f3dce8, line: light ? 2.6 : 1.7, scale: k); if d[1] != "" { path(d[1], light ? #4a2a3b : #f3dce8, scale: k) } } }
 component side_(c) { let i = c == "w" ? 0 : 1; let me = now_.white == (c == "w") and game.over == ""; row(gap: 9) { column(gap: 0) { row(gap: 7) { text(game.mode == "two" ? (c == "w" ? "White" : "Black") : (game.side == "white") == (c == "w") ? app.user() : LEVELS[game.level], 14).weight(600).lines(1); if me { stack { gap() }.size(8, 8).round(4).background(.accent).enter(.pop) }; gap() }; row(gap: -7) { for p in lost(c == "w" ? "b" : "w") { man(p, 19) }; gap() }.height(20) }.fillWidth(); if game.clock > 0 { text(clockText(game.left[i]), 18).weight(600).digits().color(game.left[i] < 30 ? .red : .text).padding(10, 5).round(7).background(.field) } }.padding(4, 6) }
-window "Chess", width: 900, height: 664, minWidth: 720, minHeight: 520 { if now_ == none { gap() } else { let q = floor(min(win.height - 88, win.width - 300) / 8); let c = BOARDS[look.board]; let turned = flip != (game.mode == "one" and game.side == "black" or game.mode == "two" and look.turn and not now_.white); let xy = { i in turned ? [7 - i % 8, 7 - floor(i / 8)] : [i % 8, floor(i / 8)] }
+window "Chess", width: 900, height: 664, minWidth: 720, minHeight: 520 { if now_ == none { gap() } else { let q = app.phone ? floor((win.width - 16) / 8) : floor(min(win.height - 88, win.width - 300) / 8); let c = BOARDS[look.board]; let turned = flip != (game.mode == "one" and game.side == "black" or game.mode == "two" and look.turn and not now_.white); let xy = { i in turned ? [7 - i % 8, 7 - floor(i / 8)] : [i % 8, floor(i / 8)] }
     let last = game.fens.count > 1 ? game.fens[game.fens.count - 2] : none; let targets = sel < 0 ? [] : now_.moves.filter({ it.from == sel }).map({ it.to })
-    row(gap: 0, align: .fill) {
-        column(gap: 0, align: .center) { gap(); stack {
+    let board_ = { stack {
             for i in 0..64 { let p = xy(i); let dark = (floor(i / 8) + i % 8) % 2 == 1; stack { if i == sel or hint != none and (hint.from == i or hint.to == i) { stack { gap() }.fill().background(i == sel ? #ff008470 : #30d15880) }; if now_.check and now_.squares[i] == (now_.white ? "wk" : "bk") { stack { gap() }.fill().background(#ff3b3090) }; if i in targets { stack { gap() }.size(q * 0.3, q * 0.3).round(q * 0.15).background(#ff0084a0).enter(.pop) }; if p[0] == 0 { text(str(8 - floor(i / 8)), q * 0.16).weight(600).color(dark ? c[0] : c[1]).at(0.05, 0.04) }; if p[1] == 7 { text("abcdefgh".slice(i % 8, i % 8 + 1), q * 0.16).weight(600).color(dark ? c[0] : c[1]).at(0.95, 0.97) } }.size(q, q).background(dark ? c[1] : c[0]).at(0, 0).offset(p[0] * q, p[1] * q).onTap { tap(i) }.press(1).onDrop { s in drop(s, i) }.id("s" + i) }
             for m in men { let p = xy(m.at); let i = m.at; let v = man(m.p, q * 0.96).size(q, q).at(0, 0).offset(p[0] * q, p[1] * q).onTap { tap(i) }.press(i in targets ? 1 : 0.94).onDrop { s in drop(s, i) }.id("m" + m.id).exit(.pop); if mine() and m.p.first == (now_.white ? "w" : "b") { v.drag(str(i)) } else { v } }
         }.size(q * 8, q * 8).round(8).clip().shadow(24, 10).context {
             command("Hint", symbol: "lightbulb", disabled: not mine()) { help_() }; command("Undo Move", symbol: "arrow-counter-clockwise", disabled: game.fens.count < 2 or thinking) { back() }; command("Rotate Board", symbol: "arrows-down-up") { flip = not flip }; line(); for k, v in BOARDS { command(v[2], on: look.board == k) { look.board = k } }; line(); command("New Game…", symbol: "plus") { anew() }; command("Resign", symbol: "flag", red: true, disabled: game.over != "" or game.moves.empty) { quit_() }
-        }; gap() }.fillWidth().padding(24, 0)
+        } }
+    if app.phone { column(gap: 0, align: .fill) {
+        side_(turned ? "w" : "b").padding(12, 6)
+        row { gap(); board_(); gap() }
+        side_(turned ? "b" : "w").padding(12, 6)
+        scroll(across: true, end: true) { row(gap: 5) { for i in 0..ceil(game.moves.count / 2) { row(gap: 7) { text((i + 1) + ".", 13).digits().color(.text3); text(game.moves[i * 2] ?? "", 15).weight(600); text(game.moves[i * 2 + 1] ?? "", 15).weight(600) }.padding(11, 7).round(10).background(.field) } }.padding(16, 0) }.height(42)
+        gap()
+        if game.over != "" { column(gap: 10, align: .fill) { row(gap: 9) { symbol("trophy.fill", 24).color(#ffd60a); text(result(), 15).weight(600).fillWidth() }; button("New Game", style: .main) { anew() } }.padding(16).round(18).background(.card).padding(16, 8).enter(.pop) }
+        else { if thinking { row(gap: 9) { gap(); ring(none, 17); small("Thinking…"); gap() }.padding(0, 6) }
+            row(gap: 0) { for b in [["lightbulb", "Hint", { help_() }, mine()], ["arrow-counter-clockwise", "Undo", { back() }, game.fens.count > 1 and not thinking], ["arrows-down-up", "Rotate", { flip = not flip }, true], ["flag", "Resign", { quit_() }, not game.moves.empty], ["plus", "New", { anew() }, true]] { column(gap: 4, align: .center) { symbol(b[0], 24).color(.accent); text(b[1], 11).color(.text2).lines(1) }.fillWidth().padding(0, 8).opacity(b[3] ? 1 : 0.35).onTap { if b[3] { b[2]() } }.press(0.9) } }.padding(8, 0) }
+    }.fill() } else { row(gap: 0, align: .fill) {
+        column(gap: 0, align: .center) { gap(); board_(); gap() }.fillWidth().padding(24, 0)
         column(gap: 8, align: .fill) {
             row(gap: 4) { gap(); iconButton("lightbulb", tip: "Hint") { help_() }.disabled(not mine()); iconButton("arrow-counter-clockwise", tip: "Undo Move") { back() }.disabled(game.fens.count < 2 or thinking); iconButton("arrows-down-up", tip: "Rotate Board") { flip = not flip }; iconButton("plus", tip: "New Game") { anew() } }.height(52)
             side_(turned ? "w" : "b"); divider()
@@ -53,7 +63,7 @@ window "Chess", width: 900, height: 664, minWidth: 720, minHeight: 520 { if now_
             if game.over != "" { column(gap: 9, align: .fill) { row(gap: 9) { symbol("trophy.fill", 22).color(#ffd60a); text(result(), 14).weight(600).fillWidth() }; button("New Game", style: .main) { anew() } }.padding(14).round(10).background(.card).enter(.pop) } else { button("Resign") { quit_() }.disabled(game.moves.empty) }
             divider(); side_(turned ? "b" : "w"); gap(8)
         }.padding(right: 18, left: 14).width(268).background(.side)
-    }
+    } }
     if asked != none { sheet(close: { asked = none }) { heading("Promote Pawn"); row(gap: 10) { for m in asked { stack { man((now_.white ? "w" : "b") + ["", "", "n", "b", "r", "q"][m.into], 64) }.padding(8).round(16).background(.field).onTap { let x = m; asked = none; play(x) }.press(0.9) } } } }
     if form != none { let f = form; sheet(close: game.fens.count > 1 ? { form = none } : none, width: 360) { row { gap(); stack { man("wk", 74) }; gap() }; text("New Game", 20).weight(600).center(); segment([one: "Against the computer", two: "With a friend"], $f.mode)
         if f.mode == "one" { row { label("Intensity"); gap(); text(LEVELS[f.level], 13).weight(600).color(.accent) }; slider(f.level, from: 1, to: 10) { v in f.level = round(v) }; label("You play"); segment([white: "White", any: "Either", black: "Black"], $f.side) }

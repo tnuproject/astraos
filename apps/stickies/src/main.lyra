@@ -14,17 +14,17 @@ let SIDE = 236
 
 on start {
     sleep(0.05); notes = notes.filter { not it.text.trim().empty }
-    if notes.empty and asked.empty { create(t("Write a note here.\n\n• New note: Ctrl N\n• Change colour: right-click\n• Move: drag the top edge")) }
-    for n in notes { if not (n.id in open_.keys()) { show(n) } }
+    if notes.empty and asked.empty { create(app.phone ? t("Write a note here.") : t("Write a note here.\n\n• New note: Ctrl N\n• Change colour: right-click\n• Move: drag the top edge")) }
+    if app.phone { open("wall") } else { for n in notes { if not (n.id in open_.keys()) { show(n) } } }
     ready = true; for f in asked { take(f) }
 }
-on reopen { if notes.empty { create() } else { for n in notes { show(n) } } }
+on reopen { if app.phone { return }; if notes.empty { create() } else { for n in notes { show(n) } } }
 // what we were started with comes after the notes that are there, so that it lies in front
 on open(l) { if ready { for f in l { take(f) } } else { asked = l } }
 on active { let k = open_.keys().find { open_[it] == win.id }; if k != none { at = k } }
 
 func show(n) { let w = open("note", n.id); open_[n.id] = w; if n.above { sleep(0.2); win.above(true, id: w) } }
-func create(s = "") { let n = [id: uuid(), text: s, color: last, size: 15, above: false, clear: false, small: 0]; notes.add(n); at = n.id; show(n) }
+func create(s = "") { let n = [id: uuid(), text: s, color: last, size: 15, above: false, clear: false, small: 0]; notes.add(n); at = n.id; if ready or not app.phone { show(n) } }
 func take(f) { if f == "new" { create() } else if files.exists(f) { try { create(files.read(f)) } catch e { alert("The file could not be opened", e) } } }
 func note(k) { return notes.find { it.id == k } }
 func front() { return note(at) ?? (notes.empty ? none : notes[notes.count - 1]) }
@@ -41,18 +41,24 @@ func up(n) { n.above = not n.above; win.above(n.above) }
 window note first(note(k) ?? [text: ""]), width: SIDE, height: 210, minWidth: 150, minHeight: 32, frame: false, keep: k, onClose: { let n = note(k); if n == none { win.close() } else if n.text.trim().empty { notes.remove(n); open_.remove(k); win.close() } else { away(n) } } { k in
     let n = note(k)
     if n != none { column(gap: 0, align: .fill) {
-        row(gap: 2) {
+        if not app.phone { row(gap: 2) {
             if win.active { sign("x.bold", "Delete") { away(n) }; sign("minus.bold", n.small > 0 ? "Expand" : "Collapse") { fold(n) } }
             if n.small > 0 { text(first(n), 12).weight(600).color(DARK).lines(1).fillWidth().padding(left: win.active ? 4 : 8) } else { gap() }
             if win.active { sign("plus.bold", "New Note") { create() }; if n.above { sign("push-pin.fill", "Keep in Front") { up(n) } } }
-        }.height(32).padding(x: 7)
-        if n.small == 0 { editor($n.text, size: n.size).color(DARK).focus().padding(left: 6, right: 4, bottom: 6).id("t" + k) }
+        }.height(32).padding(x: 7) }
+        if n.small == 0 or app.phone { editor($n.text, size: app.phone ? n.size + 3 : n.size).color(DARK).focus().padding(left: app.phone ? 14 : 6, right: app.phone ? 10 : 4, bottom: 6).id("t" + k) }
+        if app.phone { row(gap: 0) { for c, x in INKS { gap(); stack { if n.color == c { symbol("check.bold", 14).color(DARK) } }.size(32, 32).round(16).background(x).border(#2b251840, 1.5).onTap { paint(n, c) }.press(0.85) }; gap(); iconButton("trash") { away(n) }.color(DARK); gap() }.padding(8, 8) }
     }.fill().background((INKS[n.color] ?? INKS.yellow).fade(n.clear ? 0.7 : 1)).context { menu_(n) } }
 }
+/// All notes beside each other, on a phone.
+window wall { stack {
+    if notes.empty { nothing("app", "No Items", "") } else { scroll { grid(columns: 2, gap: 12) { for n in notes { stack { text(n.text.trim().empty ? t("New Note") : n.text.trim().slice(0, 400), 14).color(DARK).lines(8).at(0, 0).fillWidth() }.padding(14).height(168).fillWidth().round(20).clip().background(INKS[n.color] ?? INKS.yellow).id(n.id).onTap { at = n.id; show(n) }.press(0.95).context { menu_(n) }.exit(.pop).enter(.pop) } }.padding(16, 6).padding(bottom: 90) } }
+    stack { symbol("plus.bold", 24).color(.onAccent) }.size(58, 58).round(29).background(.accent).shadow(16, 6).at(1, 1).offset(-20, -20).onTap { create() }.press(0.88)
+}.fill() }
 component sign(s, tip, do) { stack { symbol(s, 11).color(DARK) }.size(22, 22).round(11).opacity(0.62).background(#2b251800).hover().press(0.88).tip(tip).onTap(do) }
 component menu_(n) {
     for c, x in INKS { command(NAMES[c], symbol: "circle.fill", color: x, on: n.color == c) { paint(n, c) } }
-    line(); command("Keep in Front", symbol: "push-pin", on: n.above) { up(n) }; command("Translucent", symbol: "drop-half", on: n.clear) { n.clear = not n.clear }; command(n.small > 0 ? "Expand" : "Collapse", symbol: "caret-circle-up") { fold(n) }
+    line(); if not app.phone { command("Keep in Front", symbol: "push-pin", on: n.above) { up(n) }; command("Translucent", symbol: "drop-half", on: n.clear) { n.clear = not n.clear }; command(n.small > 0 ? "Expand" : "Collapse", symbol: "caret-circle-up") { fold(n) } }
     submenu("Text size", symbol: "text-aa") { for z in [12, 13, 15, 18, 22, 28] { command(str(z), on: n.size == z) { n.size = z } } }
     line(); command("Save as a file…", symbol: "export") { keep(n) }; command("Delete", symbol: "trash", red: true) { away(n) }
 }
@@ -61,4 +67,4 @@ menu "File" {
     line(); command("Save as a file…", symbol: "export", keys: "cmd+s", disabled: front() == none) { keep(front()) }
     command("Delete", symbol: "trash", red: true, disabled: front() == none) { away(front()) }
 }
-menu "Note" { let n = front(); if n != none { menu_(n) } }
+menu "Note" { let n = app.phone ? none : front(); if n != none { menu_(n) } }

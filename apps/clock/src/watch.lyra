@@ -54,7 +54,7 @@ component timerPage() {
         row(gap: 4) {
             wheel_(h, 24, { v in length += (v - h) * 3600 }); text(":", 46).weight(300); wheel_(m, 60, { v in length += (v - m) * 60 }); text(":", 46).weight(300); wheel_(s, 60, { v in length += v - s })
         }
-        row(gap: 8) { for x in [60, 180, 300, 600, 900, 1800, 3600] { text(x < 3600 ? str(x / 60) + " min" : "1 h", 13).weight(500).padding(12, 7).round(15).background(length == x ? .accent : .field).color(length == x ? .onAccent : .text).hover().onTap { length = x } } }
+        if app.phone { grid(columns: 4, gap: 9) { for x in [60, 180, 300, 600, 900, 1800, 2700, 3600] { text(x < 3600 ? str(x / 60) + " min" : "1 h", 15).weight(500).center().padding(0, 11).fillWidth().round(14).background(length == x ? .accent : .field).color(length == x ? .onAccent : .text).onTap { length = x }.press(0.94) } } } else { row(gap: 8) { for x in [60, 180, 300, 600, 900, 1800, 3600] { text(x < 3600 ? str(x / 60) + " min" : "1 h", 13).weight(500).padding(12, 7).round(15).background(length == x ? .accent : .field).color(length == x ? .onAccent : .text).hover().onTap { length = x } } } }
         field($what, hint: "Label", center: true).width(260)
         button("Start", symbol: "play.fill", style: .main) { if length > 0 { startTimer(length, what.trim()); what = "" } }.disabled(length == 0)
     }.padding(left: 24, right: 24, top: 8, bottom: 24) }
