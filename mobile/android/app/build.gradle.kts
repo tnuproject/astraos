@@ -22,7 +22,7 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
-dependencies { compileOnly(project(":stubs")) }
+dependencies { compileOnly(project(":stubs")); implementation(project(":finger")) }
 
 // the pictures, letters and words of astraOS, as many of them as a phone needs
 val astra by tasks.registering(Sync::class) {

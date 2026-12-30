@@ -8,6 +8,6 @@ for x in ${@:-aarch64 x86_64}; do
   u=$(echo $t | tr - _); U=$(echo $u | tr a-z A-Z); c=$N/${t}30
   export "CC_$u=$c-clang" "AR_$u=$N/llvm-ar" "CARGO_TARGET_${U}_LINKER=$c-clang"
   # (phones with pages of 16 KB want it laid out for them)
-  RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" cargo build --release --locked -p sysboard-mobile --lib --target $t
+  RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" cargo build --release --locked -p sysboard-mobile --lib --features tls --target $t
   mkdir -p $OUT/$d; "$N/llvm-strip" -o $OUT/$d/libsysboard.so target/$t/release/libsysboard.so
 done

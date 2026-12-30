@@ -74,11 +74,11 @@ class Rom:
         run(*cmd, "sign", "--key", k / "platform.pk8", "--cert", k / "platform.x509.pem", "--out", o, s.w / "a.apk"); return o
 
     def ours(s):
-        s.drop("Launcher3QuickStep", "Launcher3", "Launcher3QuickStepGo")
+        s.drop("Launcher3QuickStep", "Launcher3", "Launcher3QuickStepGo", "QuickSearchBox", "ThreadNetworkDemoApp", "Provision", "SetupWizard")
         app, look = s.signed(s.apks / "app.apk"), s.signed(s.apks / "look.apk"); perms = s.manifest(app); print(len(perms), "permissions")
         s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look)
         s.put("/system/system_ext/etc/permissions/privapp-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n    <privapp-permissions package="it.astraos.sysboard">\n' + "".join(f'        <permission name="{p}"/>\n' for p in perms) + "    </privapp-permissions>\n</permissions>\n")
-        ask = [p for p in perms if re.search(r"LOCATION|BLUETOOTH_CONNECT|READ_PHONE_STATE|READ_CALENDAR|READ_MEDIA|POST_NOTIF", p)]
+        ask = [p for p in perms if re.search(r"LOCATION|NEARBY|BLUETOOTH_CONNECT|READ_PHONE_STATE|READ_CALENDAR|READ_MEDIA|POST_NOTIF", p)]
         s.put("/system/system_ext/etc/default-permissions/default-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<exceptions>\n    <exception package="it.astraos.sysboard">\n' + "".join(f'        <permission name="{p}" fixed="true"/>\n' for p in ask) + "    </exception>\n</exceptions>\n")
         for f in sorted((H / "files").rglob("*")):
             if f.is_file(): s.put("/" + str(f.relative_to(H / "files")), f)

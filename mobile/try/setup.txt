@@ -1,0 +1,110 @@
+sys code false
+setup
+wait 1.2
+shot 80-hello
+tap 192 771
+wait 1
+shot 81-lang
+tap 192 771
+wait 1
+shot 82-region
+sys zones [{"id":"a","name":"Roma","now":"9:41","on":true},{"id":"b","name":"Milano","now":"9:41"}]
+tap 192 771
+wait 1
+shot 83-zone
+sys sim "pin"
+sys sim_left 2
+tap 192 771
+wait 1
+type 12345
+wait 0.3
+shot 84-sim
+sys sim "ready"
+sys carrier "astra"
+sys online false
+wait 0.3
+shot 85-sim-ready
+tap 192 771
+wait 1
+tap 192 300
+wait 0.8
+type parola
+wait 0.3
+shot 86-wifi
+sys nets [{"name":"Casa","bars":3,"locked":true,"known":true,"on":true},{"name":"Vicini","bars":2,"locked":true}]
+sys online true
+wait 0.6
+shot 87-wifi-on
+tap 192 771
+wait 1
+shot 88-id
+tap 192 330
+wait 0.4
+type anna@astraos.it
+tap 192 390
+wait 0.3
+type girasoli99
+sys keys 290
+draw
+wait 0.6
+shot 89-id-typed
+sys keys 0
+key enter
+real 0.3
+wait 0.1
+real 0.3
+wait 0.1
+draw
+wait 1.2
+draw
+wait 0.8
+shot 90-active
+tap 192 771
+draw
+wait 1
+type 12
+wait 0.2
+shot 91-code
+type 3456
+draw
+wait 0.8
+shot 92-code-easy
+type 123457
+draw
+wait 0.8
+shot 93-code-wrong
+type 280419
+wait 0.2
+type 280419
+draw
+wait 1
+sys enroll ["goes",0.45]
+draw
+wait 0.6
+shot 94-finger
+sys enroll ["done",1.0]
+draw
+wait 0.8
+shot 95-finger-done
+tap 192 771
+draw
+wait 1
+shot 96-place
+tap 192 771
+draw
+wait 1
+shot 97-terms
+tap 192 771
+draw
+wait 1
+shot 98-moves
+tap 192 771
+draw
+wait 1.2
+shot 99-done
+tap 192 771
+draw
+wait 0.25
+shot 99a-leaves
+wait 1.5
+shot 99b-home

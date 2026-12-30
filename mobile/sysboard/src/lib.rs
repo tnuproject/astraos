@@ -8,12 +8,20 @@ pub mod home;
 pub mod droid;
 pub mod host;
 pub mod live;
+pub mod me;
 pub mod real;
 pub mod notes;
 pub mod pages;
 pub mod panel;
 pub mod phone;
+#[allow(dead_code)]
+#[path = "../../../sysboard/src/places.rs"]
+pub mod places;
 pub mod pic;
+pub mod setup;
+#[cfg(feature = "tls")]
+#[path = "../../../phone/engine/src/tls.rs"]
+mod tls;
 pub mod widgets;
 pub use host::{Host, Note, Sys};
 pub use phone::{Button, Phone, Touch};

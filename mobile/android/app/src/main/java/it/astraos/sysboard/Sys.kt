@@ -61,6 +61,7 @@ class Sys(private val sh: Shell) {
         safe("set up") { if (Settings.Global.getInt(sh.contentResolver, Settings.Global.DEVICE_PROVISIONED, 0) == 0) { Settings.Global.putInt(sh.contentResolver, Settings.Global.DEVICE_PROVISIONED, 1); Settings.Secure.putInt(sh.contentResolver, "user_setup_complete", 1) } }
         // Android's own bar has nothing in it and cannot be pulled down: SysBoard's is there. (no expand, icons, alerts, ticker, system info, clock)
         safe("bars") { Hidden.call(sh.getSystemService("statusbar"), "disable", 0x10000 or 0x20000 or 0x40000 or 0x80000 or 0x100000 or 0x800000) }
+        safe("internet") { get(ConnectivityManager::class.java)!!.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() { override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) = say("online" to c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)); override fun onLost(n: Network) = say("online" to false) }) }
         time(); look(); lock(); say("finger_there" to sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT))
         safe("network") { get(ConnectivityManager::class.java)!!.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
             override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { val i = c.transportInfo as? WifiInfo ?: return; say("net" to i.ssid.trim('"').takeIf { it != WifiManager.UNKNOWN_SSID }.orEmpty().ifEmpty { "Wi-Fi" }, "bars" to bars(i.rssi)) }
@@ -100,7 +101,7 @@ class Sys(private val sh: Shell) {
         Intent.ACTION_USER_PRESENT -> sh.tell("unlock", "null")
         Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> time()
         Intent.ACTION_USER_UNLOCKED -> sh.board.post { sh.apps.begin() }
-        Intent.ACTION_LOCALE_CHANGED -> { time(); sh.say("lang", Locale.getDefault().language) }
+        Intent.ACTION_LOCALE_CHANGED -> { time(); sh.say("lang", sh.language()) }
         else -> look() } }
     fun look() = safe("look") {
         val s = sh.contentResolver; val max = audio!!.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -140,7 +141,7 @@ class Sys(private val sh: Shell) {
 
     // the lock: the code is Android's own, and Android looks at it
     private val locks by lazy { Hidden.cls("com.android.internal.widget.LockPatternUtils")?.getConstructor(Context::class.java)?.newInstance(sh) }
-    private fun lock() { val k = get(KeyguardManager::class.java)!!; say("code" to k.isDeviceSecure, "digits" to ((Hidden.call(locks, "getPinLength", 0) as? Int)?.takeIf { it in 4..16 } ?: 6)) }
+    fun lock() { val k = get(KeyguardManager::class.java)!!; say("code" to k.isDeviceSecure, "digits" to ((Hidden.call(locks, "getPinLength", 0) as? Int)?.takeIf { it in 4..16 } ?: 6)) }
     private fun code(c: String) { Thread {
         val pin = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c); val ok = Hidden.call(locks, "checkCredential", pin, 0, null) == true
         if (ok) { Hidden.call(locks, "reportSuccessfulPasswordAttempt", 0); Trust.now?.let { sh.main.post { it.yes() } } } else Hidden.call(locks, "reportFailedPasswordAttempt", 0); sh.tell("answer", ok.toString())

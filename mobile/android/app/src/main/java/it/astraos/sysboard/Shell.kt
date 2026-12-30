@@ -51,18 +51,21 @@ class Shell : Application(), Choreographer.FrameCallback {
     lateinit var apps: Apps
     lateinit var update: Update
     lateinit var packs: Packs
+    lateinit var first: First
+    /** The system itself is a build for trying out. */
+    val testing get() = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 || Hidden.static("android.os.SystemProperties", "get", "ro.debuggable") == "1"
 
     override fun onCreate() {
         super.onCreate(); if (getProcessName() != packageName) return; now = this
         wm = getSystemService(WindowManager::class.java); val b = wm.maximumWindowMetrics.bounds; w = b.width(); h = b.height()
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
-        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this)
-        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); update.begin(); kick() }
+        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this)
+        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); update.begin(); kick() }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }
     fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!
-    private fun language(): String { val l = resources.configuration.locales[0]; return if (l.language == "es" && l.country != "ES") "es-419" else l.language }
+    fun language(): String { val l = resources.configuration.locales[0]; return if (l.language == "es" && l.country != "ES") "es-419" else l.language }
     /** The letters and pictures, laid out as files once for each version. */
     private fun unpack(): String {
         val dir = File(createDeviceProtectedStorageContext().filesDir, "astra"); val mark = File(dir, "of"); val of = "${BuildConfig.VERSION_NAME} ${packageManager.getPackageInfo(packageName, 0).lastUpdateTime}"
@@ -115,7 +118,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     /** What SysBoard wants done. */
     private fun act(what: String, with: String) { when {
         what.startsWith("set ") -> sys.set(what.substring(4), with.toDouble())
-        what == "pack" -> packs.act(with)
+        what == "pack" -> packs.act(with); what == "first" -> first.act(with)
         what == "layout" -> store().edit().putString("layout", with).apply()
         what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
         else -> sys.act(what, with)
@@ -124,7 +127,7 @@ class Shell : Application(), Choreographer.FrameCallback {
 
 /** One of the windows: a surface that the engine draws on. */
 class Pane(private val sh: Shell, private val which: Int) : SurfaceView(sh), SurfaceHolder.Callback {
-    init { setZOrderOnTop(true); holder.setFormat(PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = which == 0; isFocusableInTouchMode = which == 0 }
+    init { setZOrderOnTop(true); holder.setFormat(PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = which == 0; isFocusableInTouchMode = which == 0; if (which == 0) setOnApplyWindowInsetsListener { _, i -> sh.sys.say("keys" to i.getInsets(android.view.WindowInsets.Type.ime()).bottom / sh.scale); i } }
     override fun surfaceCreated(h: SurfaceHolder) = sh.surface(which, h)
     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, x: Int) {}
     override fun surfaceDestroyed(h: SurfaceHolder) = sh.surface(which, null)

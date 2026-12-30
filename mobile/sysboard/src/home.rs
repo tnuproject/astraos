@@ -98,7 +98,7 @@ impl Home {
         c.with(|c| {
             let z = (1.0 - 0.09 * s.press.val()) * s.small.val(); if self.edit { let q = (i * 7 + p % 9) as f32; c.shift((self.shake * 23.0 + q).sin() * 0.7, (self.shake * 19.0 + q * 1.7).cos() * 0.7); } if (z - 1.0).abs() > 0.0005 { c.zoom(z, r.cx(), r.cy()); } let l = s.gel.lean(); c.shift(l[0], l[1]);
             let name = match &s.what { Thing::App(a) => { let a = self.app(a); let (ic, nm) = a.map_or(("app", ""), |a| (a.icon.as_str(), a.name.as_str())); icon(c, ic, nm, r); nm.to_string() } Thing::Folder { name, apps, big } => { self.folder(c, r, apps, *big, dark); name.clone() } Thing::Widget(k, ..) => { crate::widgets::draw(c, k, r, sys, dark); crate::widgets::name(k) } };
-            if p != DOCK && !name.is_empty() { word(c, &name, 11.5, 500, Align::Center, rect(r.cx() - self.grid.cw, r.bottom() + 5.0, self.grid.cw * 2.0, 16.0), white(1.0)); }
+            if p != DOCK && !name.is_empty() { word(c, &name, 11.5, 500, Align::Center, { let z = r.w.max(self.grid.cw - 4.0); rect(r.cx() - z / 2.0, r.bottom() + 5.0, z, 16.0) }, white(1.0)); }
             if self.edit { let b = rect(r.x - 7.0, r.y - 7.0, 22.0, 22.0); c.fill(b, 11.0, white(0.86)); c.fill(rect(b.cx() - 5.0, b.cy() - 1.0, 10.0, 2.0), 1.0, hex(0x202024)); }
         });
     }
