@@ -18,14 +18,18 @@ android {
         versionName = version
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "BASE", "\"https://astraos.it\"")
+        buildConfigField("boolean", "SYSTEM", "false")
     }
     // web: from the site. full: also notifications, and mouse and keys on the screen; it is
     // installed with a cable, because Play Protect blocks those two in apps from a browser
     flavorDimensions += "way"
     productFlavors {
         create("web") { dimension = "way"; buildConfigField("boolean", "FULL", "false") }
+        // system: a part of astraOS for phones (mobile/), without a face: SysBoard draws the pages
+        create("system") { dimension = "way"; applicationId = "it.astraos.beside"; minSdk = 34; buildConfigField("boolean", "FULL", "true"); buildConfigField("boolean", "SYSTEM", "true") }
         create("full") { dimension = "way"; buildConfigField("boolean", "FULL", "true") }
     }
+    sourceSets.getByName("system") { kotlin.srcDir("src/full/kotlin"); res.srcDir("src/full/res") }
     buildTypes {
         debug {
             applicationIdSuffix = ".trial"

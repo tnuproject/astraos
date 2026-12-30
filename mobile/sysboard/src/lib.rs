@@ -8,7 +8,7 @@ pub mod home;
 pub mod droid;
 pub mod host;
 pub mod live;
-pub mod me;
+pub mod me; pub mod mine;
 pub mod real;
 pub mod notes;
 pub mod pages;

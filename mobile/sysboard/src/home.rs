@@ -37,13 +37,14 @@ pub type At = (usize, usize);
 pub const DOCK: usize = usize::MAX;
 pub struct Home { pub pages: Vec<Vec<Spot>>, pub dock: Vec<Spot>, pub at: Anim, pub grid: Grid, pub edit: bool, pub shake: f32, /// this one flies about as a window just now
     pub gone: Option<String>, /// this one is at the finger
-    pub held: Option<At>, pub left: Vec<String>, pub glide: Scroller, pub apps: Vec<App>, /// the apps that were there the last time: what is not among them is new
+    pub held: Option<At>, pub left: Vec<String>, pub glide: Scroller, pub apps: Vec<App>, /// what is in front without having an icon
+    pub guests: Vec<App>, /// the apps that were there the last time: what is not among them is new
     known: Vec<String> }
 impl Home {
     pub fn new(w: f32, h: f32, apps: Vec<App>) -> Home {
         let a = |s: &str| Spot::new(Thing::App(s.into())); let f = |n: &str, v: &[&str], big: bool| Spot::new(Thing::Folder { name: t(n), apps: v.iter().map(|s| s.to_string()).collect(), big }); let wd = |k: &str, w: u8, h: u8| Spot::new(Thing::Widget(k.into(), w, h));
         let pages = vec![vec![wd("weather", 2, 2), wd("day", 2, 2), a("photos"), a("camera"), a("maps"), a("clock"), f("Photos & Music", &["music", "videos", "photos", "books", "camera", "voice"], true), a("notes"), a("reminders"), a("market"), a("settings"), a("calendar"), a("email"), a("files"), a("home")], vec![wd("clock", 2, 2), wd("battery", 2, 2), a("contacts"), a("translate"), a("calculator"), a("books"), f("Games", &["chess", "games"], false), a("voice"), a("videos"), a("miria"), a("weather")]];
-        Home { pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, held: None, left: ["battery", "system", "clock", "storage", "calendar", "play", "voice", "hours", "notes"].map(String::from).to_vec(), glide: Scroller::default(), apps, known: vec![] }
+        Home { guests: vec![], pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, held: None, left: ["battery", "system", "clock", "storage", "calendar", "play", "voice", "hours", "notes"].map(String::from).to_vec(), glide: Scroller::default(), apps, known: vec![] }
     }
     pub fn save(&self) -> String { let v = |p: &Vec<Spot>| p.iter().map(|s| s.what.save()).collect::<Vec<_>>(); serde_json::json!({ "pages": self.pages.iter().map(v).collect::<Vec<_>>(), "dock": v(&self.dock), "left": self.left, "known": self.known }).to_string() }
     pub fn load(&mut self, s: &str) -> Option<()> { let v: serde_json::Value = serde_json::from_str(s).ok()?; let p = |v: &serde_json::Value| -> Option<Vec<Spot>> { Some(v.as_array()?.iter().filter_map(Thing::load).map(Spot::new).collect()) }; let pages: Vec<_> = v["pages"].as_array()?.iter().filter_map(p).collect(); if pages.is_empty() { return None; } self.dock = p(&v["dock"])?; self.pages = pages; if let Some(l) = v["left"].as_array() { self.left = l.iter().filter_map(|x| x.as_str().map(String::from)).collect(); } self.known = v["known"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(); Some(()) }
@@ -56,7 +57,7 @@ impl Home {
     }
     /// How many pages there are, with the widgets on the left and the gallery on the right.
     pub fn count(&self) -> usize { self.pages.len() + 2 }
-    pub fn app(&self, id: &str) -> Option<&App> { self.apps.iter().find(|a| a.id == id) }
+    pub fn app(&self, id: &str) -> Option<&App> { self.apps.iter().chain(&self.guests).find(|a| a.id == id) }
     fn spots(&self, p: usize) -> &[Spot] { if p == DOCK { &self.dock } else { self.pages.get(p).map_or(&[], |v| v) } }
     pub fn spot(&mut self, a: At) -> Option<&mut Spot> { if a.0 == DOCK { self.dock.get_mut(a.1) } else { self.pages.get_mut(a.0)?.get_mut(a.1) } }
     /// Gives everything its place; what is new there stands in it at once, the rest goes to it.

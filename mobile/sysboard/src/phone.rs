@@ -17,8 +17,8 @@ use ui::Theme;
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Touch { Down, Move, Up, Cancel }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Button { Power, Up, Down }
 /// What can lie over the home screen.
-#[derive(Clone, Copy, PartialEq, Debug)] pub enum Over { Search, Notes, Control, Drawer, Folder, Pack }
-const OVERS: [Over; 6] = [Over::Drawer, Over::Folder, Over::Search, Over::Pack, Over::Notes, Over::Control];
+#[derive(Clone, Copy, PartialEq, Debug)] pub enum Over { Search, Notes, Control, Drawer, Folder, Pack, Drop }
+const OVERS: [Over; 7] = [Over::Drawer, Over::Folder, Over::Search, Over::Pack, Over::Drop, Over::Notes, Over::Control];
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Grab { None, /// not known yet what it is meant for
     Wait, Page(f32), Glide, Over(Over, f32), Inside(Over), /// in our own window
@@ -36,7 +36,7 @@ pub const STRIP: [f32; 2] = [EDGE, BAR];
 
 pub struct Phone {
     pub w: f32, pub h: f32, pub scale: f32, pub host: Box<dyn Host>, pub theme: Theme, pub home: Home, pub wall: Option<Arc<Image>>, /// pictures of apps, for the switcher
-    pub faces: HashMap<String, Arc<Image>>, over: [Anim; 6], pans: [Pan; 6], words: String, /// the settings are an app of ours, in a window like all others; `deep`: those of Android are in it now
+    pub faces: HashMap<String, Arc<Image>>, over: [Anim; 7], pans: [Pan; 7], words: String, /// the settings are an app of ours, in a window like all others; `deep`: those of Android are in it now
     set_ui: std::cell::RefCell<Pan>, page: String, turn: Anim, deep: bool, fold: Option<(String, Vec<String>, Rect)>,
     pub front: Option<Win>, leaving: Vec<Win>, recent: Vec<String>, cards: Anim, card: Anim, thrown: (usize, Anim), /// this one is at the finger, open or not
     pulled: Option<Over>, /// how far the picture of the app has made room for the app itself
@@ -45,12 +45,13 @@ pub struct Phone {
     power: Anim, bars: [Anim; 2], miria: Anim, miria_ui: Pan, asked: String, hud: Anim, hud_left: f32,
     grab: Grab, from: [f32; 2], at: [f32; 2], begun: f32, speed: Speed, back: Anim, back_at: (bool, f32), lift: Motion<2>, edge: f32, held: [Option<f32>; 3], pub now: f32, stale: bool, press: Option<crate::home::At>, room: Gel, /// the widgets that can be laid down
     shelf: Anim, shelf_at: sysanim::Scroller, charge: Charge, live: crate::live::Live, /// the first meeting, until it is over
-    pub setup: Option<Box<Setup>> }
+    pub setup: Option<Box<Setup>>, /// where the account is kept; signing out was pressed once; PetalDrop is looked at; what the sheet of PetalDrop is about
+    pub at_home: Option<crate::me::Place>, sure: bool, looks: bool, drop: String }
 impl Phone {
     pub fn new(w: f32, h: f32, scale: f32, host: Box<dyn Host>) -> Phone {
         let _l = gfx::Letters::round(true); let theme = Theme { dark: true, ..Default::default() }; let mut home = Home::new(w, h, host.apps()); home.settle(); let zero = |s: Spring| Anim::at(0.0).with(s).eps(0.001); let slow = Spring::new(0.44, 0.9); let mut notes = Notes::default(); notes.set(host.notes(), &home.apps);
         Phone { w, h, scale, theme, home, wall: None, faces: HashMap::new(), over: std::array::from_fn(|_| zero(slow)), pans: std::array::from_fn(|_| Pan::new(theme)), words: String::new(), page: "settings".into(), set_ui: std::cell::RefCell::new(Pan::new(theme)), turn: Anim::at(0.0).with(Spring::new(0.42, 0.92)).eps(0.001), deep: false, fold: None, front: None, leaving: vec![], recent: vec![], cards: zero(slow), card: zero(Spring::new(0.4, 0.9)), thrown: (0, Anim::at(0.0)), pulled: None, gone: zero(Spring::new(0.2, 1.0)), locked: true, lock: Anim::at(1.0).with(Spring::new(0.5, 0.92)).eps(0.001), pad: zero(slow), pad_ui: Pan::new(theme), typed: String::new(), wrong: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), known: false, awake: Anim::at(1.0).with(Spring::new(0.3, 1.0)), notes, arrive: Anim::at(1.0).with(Spring::new(0.6, 0.8)).eps(0.0008),
-            power: zero(slow), bars: std::array::from_fn(|_| Anim::at(0.0).with(Spring::new(0.4, 0.7))), miria: zero(Spring::new(0.5, 0.76)), miria_ui: Pan::new(theme), asked: String::new(), hud: zero(Spring::new(0.36, 0.8)), hud_left: 0.0, grab: Grab::None, from: [0.0; 2], at: [0.0; 2], begun: 0.0, speed: Speed::default(), back: Anim::at(0.0).with(Spring::new(0.36, 0.6)), back_at: (true, 0.0), lift: Motion::new([0.0; 2]).with(Spring::new(0.18, 0.86)), edge: 0.0, held: [None; 3], now: 0.0, stale: true, press: None, room: Gel::default(), shelf: zero(slow), shelf_at: Default::default(), charge: Charge::default(), live: Default::default(), setup: None, host }
+            power: zero(slow), bars: std::array::from_fn(|_| Anim::at(0.0).with(Spring::new(0.4, 0.7))), miria: zero(Spring::new(0.5, 0.76)), miria_ui: Pan::new(theme), asked: String::new(), hud: zero(Spring::new(0.36, 0.8)), hud_left: 0.0, grab: Grab::None, from: [0.0; 2], at: [0.0; 2], begun: 0.0, speed: Speed::default(), back: Anim::at(0.0).with(Spring::new(0.36, 0.6)), back_at: (true, 0.0), lift: Motion::new([0.0; 2]).with(Spring::new(0.18, 0.86)), edge: 0.0, held: [None; 3], now: 0.0, stale: true, press: None, room: Gel::default(), shelf: zero(slow), shelf_at: Default::default(), charge: Charge::default(), live: Default::default(), setup: None, at_home: None, sure: false, looks: false, drop: String::new(), host }
     }
     fn an(&mut self, o: Over) -> &mut Anim { &mut self.over[o as usize] }
     fn open(&self, o: Over) -> f32 { self.over[o as usize].val() }
@@ -58,12 +59,22 @@ impl Phone {
     fn top(&self) -> Option<Over> { OVERS.iter().rev().copied().find(|o| self.over[*o as usize].goal() > 0.5) }
     pub fn show(&mut self, o: Over, on: bool) { if on && self.open(o) < 0.05 { match o { Over::Search | Over::Drawer => { self.words.clear(); self.pans[o as usize].ui.root = None; } Over::Control => self.pans[o as usize].ui.root = None, _ => {} } } self.an(o).set(on as u8 as f32); if !on && matches!(o, Over::Search | Over::Drawer) { self.pans[o as usize].ui.focus = 0; } self.stale = true; }
     /// The phone is new: before anything else the two of them get to know each other.
-    pub fn begin(&mut self, lang: &str, at: Option<crate::me::Place>) { let _l = gfx::Letters::round(true); let mut s = Setup::new(self.theme, lang); s.door.at = at; self.setup = Some(Box::new(s)); self.locked = false; self.lock.snap(0.0); self.stale = true; }
+    pub fn begin(&mut self, lang: &str, at: Option<crate::me::Place>) { let _l = gfx::Letters::round(true); let mut s = Setup::new(self.theme, lang); s.door.at = at.clone(); self.at_home = at; self.setup = Some(Box::new(s)); self.locked = false; self.lock.snap(0.0); self.stale = true; }
+    /// Signing in, later than at the first start: the same pages, and nothing else.
+    pub fn sign_in(&mut self) { let _l = gfx::Letters::round(true); if self.locked || self.setup.is_some() { return; } for o in OVERS { self.show(o, false); } let mut s = Setup::again(self.theme, &tongue::which()); s.door.at = self.at_home.clone(); self.setup = Some(Box::new(s)); self.stale = true; }
+    /// Somebody nearby sends something: the sheet comes up by itself, once for each.
+    fn dropped(&mut self) {
+        if self.locked || self.setup.is_some() { return; } let l = &self.host.sys().beside.drops;
+        if let Some(d) = l.iter().find(|d| !d.mine && d.go == "asked" && d.x != self.drop) { self.drop = d.x.clone(); self.pans[Over::Drop as usize].ui.root = None; self.show(Over::Drop, true); self.host.go("tick", "heavy"); }
+        else if self.on(Over::Drop) && l.iter().find(|d| d.x == self.drop).is_none_or(|d| d.go == "no") { self.show(Over::Drop, false); }
+    }
+    /// The sheet was put away: what was not answered is refused, the rest goes on without it.
+    fn refuse(&mut self) { let l = &self.host.sys().beside.drops; if l.iter().any(|d| d.x == self.drop && d.go == "asked") { let x = format!("no {}", self.drop); self.host.go("beside", &x); } }
     fn new_here(&self) -> bool { !self.locked && self.setup.as_ref().is_some_and(|s| !s.done) }
     /// An app is to be put on the phone: `Sys::pack` says which one.
     pub fn pack(&mut self) { if !self.locked && self.setup.is_none() { self.pans[Over::Pack as usize].ui.root = None; self.show(Over::Pack, true); } }
     /// A page of the system: "settings", "update", "drivers".
-    pub fn page(&mut self, n: &str) { if self.locked { return; } if !self.mine() { self.launch("settings"); } else { let deep = |p: &str| match p { "settings" => 0, "wait" | "before" => 2, _ => 1 }; let back = deep(n) < deep(&self.page); if n == self.page { return; } self.turn.snap(if back { -1.0 } else { 1.0 }); self.turn.set(0.0); } self.page = n.into(); self.set_ui.get_mut().ui.root = None; self.stale = true; }
+    pub fn page(&mut self, n: &str) { if self.locked { return; } self.sure = false; if n == "astraid" && self.host.sys().who.is_empty() { return self.sign_in(); } if !self.mine() { self.launch("settings"); } else { let deep = |p: &str| match p { "settings" => 0, "wait" | "before" => 2, _ => 1 }; let back = deep(n) < deep(&self.page); if n == self.page { return; } self.turn.snap(if back { -1.0 } else { 1.0 }); self.turn.set(0.0); } self.page = n.into(); self.set_ui.get_mut().ui.root = None; self.stale = true; }
     fn own(&self, id: &str) -> bool { id == "settings" && !self.deep }
     /// Our own window is in front.
     fn mine(&self) -> bool { self.front.as_ref().is_some_and(|f| self.own(&f.app.id)) }
@@ -71,7 +82,7 @@ impl Phone {
     fn step(&mut self) { if matches!(self.page.as_str(), "wait" | "before") { self.page("update"); } else if self.page != "settings" { self.page("settings"); } else { self.go_home([0.0; 2]); } }
     fn opens(&mut self, id: &str) { if id != "settings" { self.host.go("open", id); } else if !self.deep { self.host.go("home", id); } }
     pub fn known(&mut self) { self.known = true; if self.pad.goal() > 0.5 { self.unlock(); } }
-    pub fn unlock(&mut self) { self.locked = false; self.typed.clear(); self.lock.set(0.0); self.pad.set(0.0); if self.front.is_none() { self.arrive.snap(0.0); self.arrive.set(1.0); } self.host.go("unlocked", ""); }
+    pub fn unlock(&mut self) { self.locked = false; self.typed.clear(); self.lock.set(0.0); self.pad.set(0.0); if self.front.is_none() { self.arrive.snap(0.0); self.arrive.set(1.0); } self.host.go("unlocked", ""); self.dropped(); }
     fn digits(&self) -> usize { self.host.sys().digits.clamp(4, 16) }
     /// Whether what was typed is the code.
     pub fn answer(&mut self, right: bool) { if right { self.unlock(); } else { self.typed.clear(); self.wrong.kick(900.0); self.host.go("tick", "error"); } self.stale = true; }
@@ -79,6 +90,8 @@ impl Phone {
     pub fn quiet(&self) -> bool { self.setup.is_none() && !self.mine() && self.front.as_ref().is_some_and(|f| !f.r.moving && !f.t.moving && self.host.ready(&f.app.id)) && self.gone.val() > 0.995 && self.over.iter().all(|a| a.val() < 0.004) && self.pulled.is_none() && self.lock.val() < 0.003 && !self.locked && self.cards.val() < 0.004 && self.power.val() < 0.004 && self.miria.val() < 0.004 && self.awake.val() > 0.996 && !self.charge.on() && self.hud.val() < 0.004 && self.back.val() < 0.5 && !matches!(self.grab, Grab::Bar) }
     /// The app that is in front of everything, as the system sees it; it comes by itself (a call, a link) or goes.
     pub fn came(&mut self, id: &str) { if self.front.as_ref().is_some_and(|f| f.app.id == "settings") { if id.is_empty() || id == "settings" { self.deep = !id.is_empty(); self.stale = true; return; } } if self.front.as_ref().is_some_and(|f| f.app.id == id) || self.leaving.iter().any(|l| l.app.id == id && l.r.moving) { return; } if id.is_empty() { if self.front.is_some() && !self.front.as_ref().unwrap().r.moving { self.go_home([0.0; 2]); } return; } if self.home.app(id).is_some() { self.deep = id == "settings"; self.start(id); } }
+    /// Something that has no icon of its own is in front (a picker, a question of Android): it is an app for so long.
+    pub fn guest(&mut self, id: &str, name: &str) { if self.home.app(id).is_none() { self.home.guests.push(App { id: id.into(), name: name.into(), icon: format!("plate:app.{}", id.trim_start_matches('?')), kind: "android", android: true, system: true }); } self.came(id); }
     pub fn lock(&mut self) { self.locked = true; self.known = false; self.typed.clear(); self.lock.snap(1.0); self.pad.snap(0.0); for a in &mut self.over { a.snap(0.0); } self.cards.snap(0.0); self.power.snap(0.0); self.miria.snap(0.0); self.home.edit = false; self.shelf.snap(0.0); self.grab = Grab::None; self.notes.low = false; self.stale = true; }
     pub fn sleep(&mut self, on: bool) { if on { self.lock(); self.awake.set(0.0); } else { self.awake.set(1.0); } self.host.go(if on { "sleep" } else { "wake" }, ""); }
     /// Is there a text to be written now (so that the keyboard has to be there)?
@@ -145,7 +158,7 @@ impl Phone {
         match self.grab {
             Grab::Page(s) => { let n = self.home.count() as f32 - 1.0; let mut a = s - dx / self.w; if a < 0.0 { a = tough(a * self.w, self.w * 0.3) / self.w; } else if a > n { a = n + tough((a - n) * self.w, self.w * 0.3) / self.w; } self.home.at.snap(a); }
             Grab::Glide => self.home.glide.drag(self.at[1] - y), Grab::Shelf => self.shelf_at.drag(self.at[1] - y), Grab::List => self.notes.scroll.drag(self.at[1] - y),
-            Grab::Over(o, s) => { let d = match o { Over::Drawer | Over::Pack => -dy, _ => dy }; let v = s + d / self.reach(o); let v = if v > 1.0 { 1.0 + tough((v - 1.0) * 300.0, 40.0) / 300.0 } else { v.max(0.0) }; self.an(o).snap(v); }
+            Grab::Over(o, s) => { let d = match o { Over::Drawer | Over::Pack | Over::Drop => -dy, _ => dy }; let v = s + d / self.reach(o); let v = if v > 1.0 { 1.0 + tough((v - 1.0) * 300.0, 40.0) / 300.0 } else { v.max(0.0) }; self.an(o).snap(v); }
             Grab::Inside(o) => if self.pans[o as usize].moved(x, y) { self.pans[o as usize].cancel(); self.from = [x, y]; self.grab = if o == Over::Folder { Grab::None } else { Grab::Over(o, self.open(o)) }; }
             Grab::Own => { self.set_ui.get_mut().moved(x, y); }
             Grab::Pad => if self.pad_ui.moved(x, y) { self.pad_ui.cancel(); self.from = [x, y]; self.grab = Grab::Unlock; }
@@ -164,7 +177,7 @@ impl Phone {
     }
     fn show_at(&mut self, o: Over) { self.show(o, true); let a = self.an(o); a.snap(a.val()); self.pulled = Some(o); self.stale = true; }
     fn on(&self, o: Over) -> bool { self.pulled == Some(o) || self.over[o as usize].goal() > 0.5 }
-    fn reach(&self, o: Over) -> f32 { match o { Over::Drawer => self.h * 0.72, Over::Pack => self.h * 0.5, Over::Search => 210.0, _ => self.h * 0.42 } }
+    fn reach(&self, o: Over) -> f32 { match o { Over::Drawer => self.h * 0.72, Over::Pack | Over::Drop => self.h * 0.5, Over::Search => 210.0, _ => self.h * 0.42 } }
     fn up(&mut self, x: f32, y: f32) {
         let v = self.speed.get(self.now); let (dx, dy) = (x - self.from[0], y - self.from[1]); let g = std::mem::replace(&mut self.grab, Grab::None);
         match g {
@@ -172,7 +185,7 @@ impl Phone {
             Grab::Page(_) => { let n = self.home.count() as f32 - 1.0; let a = self.home.at.val(); let k = if v[0].abs() > 240.0 { if v[0] < 0.0 { a.floor() + 1.0 } else { a.ceil() - 1.0 } } else { a.round() }; self.home.at.set(k.clamp(0.0, n)); self.home.at.v[0] = -v[0] / self.w; self.home.at.moving = true; if k == 0.0 || k == n { self.home.glide.jump(0.0); } }
             Grab::Minus(a) => if dx.hypot(dy) < 14.0 { self.home.remove(a); self.host.go("tick", "light"); self.keep(); }, Grab::Shelf => if self.shelf_at.at < 1.0 && dy > 90.0 { self.shelf.set(0.0); } else { self.shelf_at.release(-v[1]) },
             Grab::Glide => self.home.glide.release(-v[1]), Grab::List => self.notes.scroll.release(-v[1]),
-            Grab::Over(o, s) => { let q = if matches!(o, Over::Drawer | Over::Pack) { -v[1] } else { v[1] } / self.reach(o); let a = self.open(o); let on = if q.abs() > 0.9 { q > 0.0 } else { a > if s > 0.5 { 0.72 } else { 0.4 } }; let an = self.an(o); an.to = [on as u8 as f32]; an.v[0] = q.clamp(-9.0, 9.0); an.moving = true; self.pulled = None; self.stale = true; if !on { self.show(o, false); self.an(o).moving = true; } }
+            Grab::Over(o, s) => { let q = if matches!(o, Over::Drawer | Over::Pack | Over::Drop) { -v[1] } else { v[1] } / self.reach(o); let a = self.open(o); let on = if q.abs() > 0.9 { q > 0.0 } else { a > if s > 0.5 { 0.72 } else { 0.4 } }; let an = self.an(o); an.to = [on as u8 as f32]; an.v[0] = q.clamp(-9.0, 9.0); an.moving = true; self.pulled = None; self.stale = true; if !on { self.show(o, false); self.an(o).moving = true; if o == Over::Drop { self.refuse(); } } }
             Grab::Inside(o) => { if o == Over::Folder && self.pans[o as usize].state == 1 && !self.fold_box().has(x, y) { self.show(Over::Folder, false); } self.pans[o as usize].up(x, y); }
             Grab::Own => self.set_ui.get_mut().up(x, y), Grab::Pad => self.pad_ui.up(x, y), Grab::Miria => self.miria_ui.up(x, y),
             Grab::Note(i) => { self.notes.press(i, false); let id = self.notes.cards.get(i).map(|c| c.note.id); if dx.abs() < 6.0 && dy.abs() < 8.0 { if !self.notes.open() && self.notes.many() > 1 { self.notes.part(true); self.host.go("tick", "light"); } else if let Some(id) = id { self.does(Msg::OpenNote(id)); } } else if let Some(id) = self.notes.release(i, v[0], self.w) { self.does(Msg::DropNote(id)); } }
@@ -226,20 +239,23 @@ impl Phone {
             Msg::Launch(id) => self.launch(&id), Msg::Find(s) => self.words = s, Msg::Miria(s) => { if self.miria.goal() < 0.5 { self.miria.set(1.0); for o in OVERS { self.show(o, false); } self.host.go("ask", &s); } self.asked = s; }
             Msg::Flip(k) => { let s = self.host.sys_mut(); let b = match k { "wifi" => &mut s.wifi, "bt" => &mut s.bt, "cell" => &mut s.cell, "plane" => &mut s.plane, "torch" => &mut s.torch, "dark" => &mut s.dark, "focus" => &mut s.focus, "saver" => &mut s.saver, "turn" => &mut s.turn, "nfc" => &mut s.nfc, "petal" => &mut s.petal, "night" => &mut s.night, _ => return }; *b = !*b; let v = *b as u8 as f64; self.host.set(k, v); }
             Msg::Num(k, v) => { let s = self.host.sys_mut(); if k == "light" { s.light = v as f32 } else { s.volume = v as f32 } self.host.set(k, v); }
-            Msg::Media(k) => self.host.go("media", k), Msg::Go(a, b) if a == "power" => { let _ = b; for o in OVERS { self.show(o, false); } self.power.set(1.0); } Msg::Go(a, b) if a == "pack" => { self.host.sys_mut().pack.state = "goes".into(); self.stale = true; self.host.go("pack", &b); } Msg::Go(a, b) if a == "page" => self.page(&b), Msg::Go(a, b) if a == "rom" => { self.host.go("rom", &b); if b.starts_with("wait") { self.page("update"); } }, Msg::Go(a, b) => { self.host.go(&a, &b); for o in OVERS { self.show(o, false); } }
+            Msg::Media(k) => self.host.go("media", k), Msg::Go(a, b) if a == "power" => { let _ = b; for o in OVERS { self.show(o, false); } self.power.set(1.0); } Msg::Go(a, b) if a == "pack" => { self.host.sys_mut().pack.state = "goes".into(); self.stale = true; self.host.go("pack", &b); } Msg::Go(a, b) if a == "page" => self.page(&b), Msg::Go(a, b) if a == "settings" && matches!(b.as_str(), "myastra" | "petal" | "astraid") || a == "file" && b.starts_with("page:") => { for o in OVERS { self.show(o, false); } self.page(b.trim_start_matches("page:")); }
+            Msg::Go(a, b) if a == "me" => if b == "sure" { self.sure = true; } else { self.host.go("me", &b); self.page("settings"); }, Msg::Go(a, b) if a == "beside" => { if self.on(Over::Drop) && (b.starts_with("no ") || b.starts_with("open ") || b.starts_with("stop ")) { self.show(Over::Drop, false); } self.host.go("beside", &b); }
+            Msg::Go(a, b) if a == "rom" => { self.host.go("rom", &b); if b.starts_with("wait") { self.page("update"); } }, Msg::Go(a, b) => { self.host.go(&a, &b); for o in OVERS { self.show(o, false); } }
             Msg::Enter => { let w = self.words.trim().to_lowercase(); if w.is_empty() { return; } let id = self.home.apps.iter().find(|a| a.name.to_lowercase().starts_with(&w)).map(|a| a.id.clone()); match id { Some(id) => self.launch(&id), None => { self.host.go("web", &w); for o in OVERS { self.show(o, false); } } } }
             Msg::OpenNote(id) => { if self.locked { if self.host.sys().code && !self.known { self.pad.set(1.0); return; } self.unlock(); } let app = self.notes.cards.iter().find(|c| c.note.id == id).map(|c| c.note.app.clone()); self.host.go("note", &id.to_string()); if let Some(a) = app { self.launch(&a); } self.fresh(); }
             Msg::DropNote(id) => { self.host.go("drop", &id.to_string()); self.fresh(); } Msg::ClearNotes => { self.host.go("clear", ""); self.fresh(); }
-            Msg::Digit(d) => { let n = self.digits(); if self.host.sys().hold > 0 { self.wrong.kick(400.0); } else if self.typed.len() < n { self.typed.push(d); if self.typed.len() == n { if let Some(y) = self.host.code(&self.typed.clone()) { self.answer(y); } } } } Msg::Erase => { self.typed.pop(); } Msg::Cancel if self.on(Over::Pack) => { self.show(Over::Pack, false); self.host.go("pack", "no"); } Msg::Cancel => { self.typed.clear(); self.pad.set(0.0); }
+            Msg::Digit(d) => { let n = self.digits(); if self.host.sys().hold > 0 { self.wrong.kick(400.0); } else if self.typed.len() < n { self.typed.push(d); if self.typed.len() == n { if let Some(y) = self.host.code(&self.typed.clone()) { self.answer(y); } } } } Msg::Erase => { self.typed.pop(); } Msg::Cancel if self.on(Over::Pack) => { self.show(Over::Pack, false); self.host.go("pack", "no"); } Msg::Cancel if self.on(Over::Drop) => { self.refuse(); self.show(Over::Drop, false); } Msg::Cancel => { self.typed.clear(); self.pad.set(0.0); }
             Msg::PowerOff => self.host.go("off", ""), Msg::Restart => self.host.go("restart", ""), Msg::Lock => self.sleep(true), Msg::Torch => self.does(Msg::Flip("torch")), Msg::Page(_) | Msg::Setup(_) => {}
         }
     }
     /// The notices, as they are now.
-    pub fn fresh(&mut self) { if let Some(s) = &mut self.setup { s.stale = true; } let n = self.host.notes(); self.notes.set(n, &self.home.apps); self.stale = true; }
+    pub fn fresh(&mut self) { if let Some(s) = &mut self.setup { s.stale = true; } let n = self.host.notes(); self.notes.set(n, &self.home.apps); self.stale = true; self.dropped(); }
 
     pub fn tick(&mut self, dt: f32) -> bool {
         let _l = gfx::Letters::round(true); self.now += dt; let mut m = false; if self.host.poll() { if self.home.news(self.host.apps()) { self.keep(); } self.fresh(); }
         if let Some(s) = &mut self.setup { m |= s.tick(dt, self.w, self.h, &mut *self.host); if s.done && s.leave_began() { self.arrive.snap(0.0); self.arrive.set(1.0); } if s.gone() { self.setup = None; m = true; } }
+        let looks = self.mine() && self.page == "petal" && !self.locked && self.awake.goal() > 0.5; if looks != self.looks { self.looks = looks; self.host.go("beside", if looks { "see 1" } else { "see 0" }); }
         // buttons that are held
         if let Some(s) = self.held[Button::Power as usize] { if self.now - s >= 3.0 { self.held[0] = None; if self.awake.goal() > 0.5 { self.hold(self.held[Button::Down as usize].is_some()); } } m = true; }
         if self.grab == Grab::Wait { m = true; if self.now - self.begun > 0.45 && !self.locked && self.front.is_none() && self.cards.goal() < 0.5 && self.top().is_none() && self.from[1] > EDGE { let p = self.home.now(); if p > 0 && p + 1 < self.home.count() { if let Some(a) = self.press { self.lift_up(a); } else { self.home.edit = true; self.grab = Grab::None; self.host.go("tick", "heavy"); } } } }
@@ -257,10 +273,11 @@ impl Phone {
     fn build(&mut self) {
         let _l = gfx::Letters::round(true); let s = self.host.sys().clone(); if s.dark != self.theme.dark { self.theme.dark = s.dark; } let full = self.full(); let (w, h) = (self.w, self.h); let dark = Theme { dark: true, ..self.theme }; for p in self.pans.iter_mut().chain([&mut self.pad_ui, &mut self.miria_ui]) { p.ui.retheme(dark); }
         let fresh = |p: &Pan| p.ui.root.is_none(); if self.on(Over::Control) { let p = &mut self.pans[Over::Control as usize]; let f = fresh(p); p.view(full, f, |a| ui::scroll(panel::control(&s, h, a)).fill()); }
-        if self.on(Over::Search) { let files = if self.words.trim().is_empty() { vec![] } else { self.host.find(self.words.trim()) }; let p = &mut self.pans[Over::Search as usize]; let f = fresh(p); let (ws, ap, rc) = (&self.words, &self.home.apps, &self.recent); p.view(full, f, |a| panel::search(ws, ap, &files, rc, h, a)); }
+        if self.on(Over::Search) { let files = if self.words.trim().is_empty() { vec![] } else { let mut v = crate::pages::found(self.words.trim()); v.extend(self.host.find(self.words.trim())); v }; let p = &mut self.pans[Over::Search as usize]; let f = fresh(p); let (ws, ap, rc) = (&self.words, &self.home.apps, &self.recent); p.view(full, f, |a| panel::search(ws, ap, &files, rc, h, a)); }
         if self.on(Over::Drawer) { let p = &mut self.pans[Over::Drawer as usize]; let f = fresh(p); let (ws, ap) = (&self.words, &self.home.apps); p.view(rect(0.0, 52.0, w, h - 52.0), f, |a| panel::drawer(ws, ap, a)); }
-        if !self.deep && self.recent.iter().any(|r| r == "settings") { let p = self.set_ui.get_mut(); p.ui.retheme(self.theme); let f = fresh(p); let n = self.page.as_str(); p.view(full, f, |a| match n { "update" => crate::pages::update(&s, w, h, a), "wait" => crate::pages::wait(&s, h, a), "before" => crate::pages::before(&s, h, a), "drivers" => crate::pages::drivers(&s, h, a), _ => crate::pages::settings(&s, h, a) }); }
+        if !self.deep && self.recent.iter().any(|r| r == "settings") { let p = self.set_ui.get_mut(); p.ui.retheme(self.theme); let f = fresh(p); let n = self.page.as_str(); let sure = self.sure; p.view(full, f, |a| match n { "update" => crate::pages::update(&s, w, h, a), "wait" => crate::pages::wait(&s, h, a), "before" => crate::pages::before(&s, h, a), "drivers" => crate::pages::drivers(&s, h, a), "myastra" => crate::mine::myastra(&s, h, a), "petal" => crate::mine::petal(&s, h, a), "astraid" => crate::mine::astraid(&s, h, sure, a), _ => crate::pages::settings(&s, h, a) }); }
         if self.on(Over::Pack) { let p = &mut self.pans[Over::Pack as usize]; let f = fresh(p); p.view(full, f, |a| panel::pack(&s.pack, a)); }
+        if self.on(Over::Drop) { if let Some(d) = s.beside.drops.iter().find(|d| d.x == self.drop) { let p = &mut self.pans[Over::Drop as usize]; let f = fresh(p); p.view(full, f, |a| crate::mine::sheet(d, a)); } }
         if let Some((n, ids, _)) = &self.fold { if self.on(Over::Folder) { let v: Vec<&App> = ids.iter().filter_map(|i| self.home.apps.iter().find(|a| a.id == *i)).collect(); let ww = w - 56.0; let hh = 58.0 + ww; let p = &mut self.pans[Over::Folder as usize]; let f = fresh(p); p.view(rect(28.0, ((h - hh) * 0.44).max(60.0), ww, hh.min(h - 120.0)), f, |a| panel::folder(n, &v, ww, a)); } }
         if self.locked { let (n, long) = (self.typed.len(), self.digits()); let word = match s.hold { 0 => t(if s.finger { "Touch the sensor or enter the code" } else { "Enter the code" }), n if n > 90 => tongue::tf("Try again in {} minutes", &n.div_ceil(60).to_string()), n => tongue::tf("Try again in {} seconds", &n.to_string()) }; let f = fresh(&self.pad_ui); self.pad_ui.view(rect(20.0, h * 0.2, w - 40.0, h * 0.7), f, |a| panel::code(n, long, &word, a)); }
         if self.miria.goal() > 0.5 { let said = self.asked.clone(); let f = fresh(&self.miria_ui); self.miria_ui.view(rect(14.0, h - 98.0, w - 28.0, 64.0), f, |a| panel::miria(&said, a)); }
@@ -286,7 +303,7 @@ impl Phone {
         // back, pulled out of the side
         let b = self.back.val(); if b > 0.5 { let (l, y) = self.back_at; let k = (b / 46.0).min(1.0); let z = 40.0 * (0.5 + 0.5 * k); let x = tough(b, 40.0); let r = if l { rect(x - z * 0.55, y - z / 2.0, z, z) } else { rect(w - x - z * 0.45, y - z / 2.0, z, z) }; c.fill(r, z / 2.0, black(0.55 * k)); c.symbol(if l { "caret-left.bold" } else { "caret-right.bold" }, r.mid(18.0, 18.0), white(k)); }
         if fold > 0.004 { veil(c, full, fold, 0.1); let from = self.fold.as_ref().map_or(full, |f| f.2); let q = self.open(Over::Folder); let p = &mut self.pans[Over::Folder as usize]; let r = p.r; c.with(|c| { let z = mix((from.w / r.w).max(0.1), 1.0, q); c.shift((from.cx() - r.cx()) * (1.0 - q), (from.cy() - r.cy()) * (1.0 - q)); c.zoom(z, r.cx(), r.cy()); c.fade(ramp(q, 0.05, 0.6)); p.draw(c); }); }
-        { let q = self.open(Over::Pack); if q > 0.004 { c.fill(full, 0.0, black(0.5 * q.clamp(0.0, 1.0))); c.with(|c| { c.shift(0.0, (1.0 - q) * h * 0.6); self.pans[Over::Pack as usize].draw(c); }); } }
+        for o in [Over::Pack, Over::Drop] { let q = self.open(o); if q > 0.004 { c.fill(full, 0.0, black(0.5 * q.clamp(0.0, 1.0))); c.with(|c| { c.shift(0.0, (1.0 - q) * h * 0.6); self.pans[o as usize].draw(c); }); } }
         if draw > 0.004 { veil(c, full, draw, 0.25); let q = self.open(Over::Drawer); c.with(|c| { c.shift(0.0, (1.0 - q) * h * 0.72); c.fade(ramp(q, 0.02, 0.5)); self.pans[Over::Drawer as usize].draw(c); }); }
         if find > 0.004 { veil(c, full, find, 0.2); let q = self.open(Over::Search); c.with(|c| { c.shift(0.0, (q - 1.0) * 70.0); c.fade(ramp(q, 0.15, 0.9)); self.pans[Over::Search as usize].draw(c); }); }
         if lk > 0.003 { self.lock_draw(c, &s, lk); }
@@ -350,4 +367,21 @@ pub fn spot(what: Thing) -> Spot { Spot::new(what) }
     #[test] fn what_lies_over_the_lock_goes_away_first() { let mut p = phone(); drag(&mut p, [330.0, 4.0], [330.0, 560.0]); assert_eq!(p.top(), Some(Over::Control)); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert_eq!(p.top(), None); assert!(p.locked && p.pad.goal() < 0.5); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert!(p.locked && p.pad.goal() > 0.5); }
     #[test] fn only_the_right_code_opens() { let mut p = phone(); code(&mut p, "111111"); assert!(p.locked && p.typed.is_empty()); code(&mut p, "123456"); assert!(!p.locked); }
     #[test] fn after_too_many_nothing_can_be_typed_for_a_while() { let mut p = phone(); p.host.sys_mut().hold = 30; code(&mut p, "123456"); assert!(p.locked && p.typed.is_empty()); p.host.sys_mut().hold = 0; code(&mut p, "123456"); assert!(!p.locked); }
+    fn offer(p: &mut Phone, x: &str) { p.host.sys_mut().beside.drops.push(crate::host::Drop { x: x.into(), go: "asked".into(), who: "Marco".into(), ..Default::default() }); p.fresh(); run(p, 0.8); }
+    #[test] fn what_is_sent_asks_once_the_phone_is_open() {
+        let mut p = phone(); offer(&mut p, "1"); assert_eq!(p.top(), None); code(&mut p, "123456"); run(&mut p, 1.0); assert_eq!(p.top(), Some(Over::Drop));
+        // (pulled down is a no, and it does not come again; a yes stays there, and the same sheet says how far it is)
+        drag(&mut p, [192.0, 560.0], [192.0, 820.0]); assert_eq!(p.top(), None); assert!(p.host.sys().beside.drops.is_empty()); p.fresh(); assert_eq!(p.top(), None);
+        offer(&mut p, "2"); assert_eq!(p.top(), Some(Over::Drop)); p.does(Msg::Go("beside".into(), "yes 2".into())); p.fresh(); run(&mut p, 0.5); assert_eq!(p.top(), Some(Over::Drop)); p.does(Msg::Cancel); run(&mut p, 0.5); assert_eq!(p.top(), None); assert_eq!(p.host.sys().beside.drops.len(), 1);
+        // (the other one took it back)
+        offer(&mut p, "3"); p.host.sys_mut().beside.drops.retain(|d| d.x != "3"); p.fresh(); assert_eq!(p.top(), None);
+    }
+    #[test] fn a_picker_gets_a_window_and_gives_it_back() {
+        let mut p = phone(); code(&mut p, "123456"); run(&mut p, 1.0); p.page("petal"); run(&mut p, 1.0); assert!(p.mine() && p.looks); p.guest("?com.android.photopicker", "Photos"); run(&mut p, 1.0); assert_eq!(p.front.as_ref().unwrap().app.id, "?com.android.photopicker"); assert!(!p.looks);
+        p.page("petal"); p.came(""); run(&mut p, 1.0); assert!(p.mine() && p.page == "petal"); assert!(p.home.apps.iter().all(|a| !a.id.starts_with('?')));
+    }
+    #[test] fn signing_in_later_comes_and_goes_over_what_was_there() {
+        let mut p = phone(); code(&mut p, "123456"); run(&mut p, 1.0); p.page("astraid"); run(&mut p, 1.0); assert_eq!(p.page, "astraid"); p.does(Msg::Go("me".into(), "sure".into())); assert!(!p.host.sys().who.is_empty()); p.does(Msg::Go("me".into(), "leave".into())); assert!(p.host.sys().who.is_empty()); run(&mut p, 1.0); assert_eq!(p.page, "settings");
+        p.page("astraid"); run(&mut p, 1.0); assert!(p.setup.is_some()); assert_eq!(p.page, "settings"); drag(&mut p, [36.0, 70.0], [36.0, 70.0]); run(&mut p, 1.5); assert!(p.setup.is_none() && p.mine());
+    }
 }

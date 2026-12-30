@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- (only on phones with astraOS, where the system lends the account to its own parts) -->
+    <uses-permission android:name="it.astraos.permission.OURS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -15,9 +17,9 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
-    <queries><intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent></queries>
+    <queries><provider android:authorities="it.astraos.sysboard.me" /><intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent></queries>
 
-    <application android:name=".App" android:label="MeChat" android:icon="@mipmap/icon" android:theme="@style/Chat" android:allowBackup="false" android:dataExtractionRules="@xml/keep" android:supportsRtl="true" android:localeConfig="@xml/languages" tools:targetApi="35">
+    <application android:name=".App" android:label="MeChat" android:icon="@mipmap/icon" android:theme="@style/Chat" android:allowBackup="false" android:dataExtractionRules="@xml/keep" android:networkSecurityConfig="@xml/net" android:supportsRtl="true" android:localeConfig="@xml/languages" tools:targetApi="35">
         <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND" /><action android:name="android.intent.action.SEND_MULTIPLE" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="*/*" /></intent-filter>

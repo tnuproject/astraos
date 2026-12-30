@@ -9,9 +9,10 @@ use std::sync::{atomic::{AtomicU64, Ordering::SeqCst}, mpsc::{channel, Receiver,
 use std::time::Duration;
 
 pub struct Engine { dir: PathBuf, base: String, tx: Mutex<Sender<Value>>, rx: Mutex<Receiver<Value>>, now: Mutex<Option<(Me, Arc<Chat>)>>, /// which line is the one that counts
-    turn: AtomicU64, up: Mutex<bool>, bell: Condvar }
+    turn: AtomicU64, up: Mutex<bool>, bell: Condvar, /// the system has the account (astraOS on phones): then the line is the second one of this phone
+    lent: std::sync::atomic::AtomicBool }
 impl Engine {
-    pub fn new(dir: &str, base: &str, lang: &str, name: &str) -> Arc<Engine> { let _ = post::MAKE.set(tls::open); let _ = link::net::NAME.set(name.into()); *link::net::LANG.lock().unwrap() = lang.into(); let (tx, rx) = channel(); Arc::new(Engine { dir: dir.into(), base: base.into(), tx: Mutex::new(tx), rx: Mutex::new(rx), now: Default::default(), turn: Default::default(), up: Default::default(), bell: Default::default() }) }
+    pub fn new(dir: &str, base: &str, lang: &str, name: &str) -> Arc<Engine> { let _ = post::MAKE.set(tls::open); let _ = link::net::NAME.set(name.into()); *link::net::LANG.lock().unwrap() = lang.into(); let (tx, rx) = channel(); Arc::new(Engine { dir: dir.into(), base: base.into(), tx: Mutex::new(tx), rx: Mutex::new(rx), now: Default::default(), turn: Default::default(), up: Default::default(), bell: Default::default(), lent: Default::default() }) }
     fn say(&self, v: Value) { let _ = self.tx.lock().unwrap().send(v); }
     /// Waits for what happens next.
     pub fn next(&self) -> Value { self.rx.lock().unwrap().recv().unwrap_or(Value::Null) }
@@ -21,7 +22,7 @@ impl Engine {
     fn state(&self, on: bool) { *self.up.lock().unwrap() = on; self.say(json!({ "ev": "line", "on": on })); }
     fn live(self: Arc<Self>, me: Me, chat: Arc<Chat>, turn: u64) {
         let mine = || self.turn.load(SeqCst) == turn; let mut wait = 1; while mine() {
-            match me.live("") {
+            match me.live(if self.lent.load(SeqCst) { "&as=chat" } else { "" }) {
                 Ok((mut w, pen)) => { if !mine() { pen.close(); return; } wait = 1; chat.line(Some(pen.clone())); self.state(true); { let (e, pen) = (self.clone(), pen.clone()); std::thread::spawn(move || loop { e.rest(turn, 25); if e.turn.load(SeqCst) != turn { pen.close(); break; } if !pen.ping() { break; } }); }
                     while let Some(m) = w.read() { if !mine() { return; } if let Msg::Text(t) = m { if let Ok(v) = serde_json::from_str::<Value>(&t) { chat.hear(&v); } } } if !mine() { return; } chat.line(None); self.state(false); }
                 // (the account is not on this phone any more, or there is no network)
@@ -37,7 +38,7 @@ impl Engine {
         match what {
             // {mail, word, code, name}: `Err("code")` when a second step is wanted. What comes back is for the safe of the phone.
             "enter" => { let me = Me::enter(&self.base, s("mail"), s("word"), s("code"), (s("name"), "chat"))?; let v = serde_json::to_value(&me).map_err(|e| e.to_string())?; self.begin(me); Ok(v) }
-            "load" => { let mut me: Me = serde_json::from_value(w.clone()).map_err(|e| e.to_string())?; me.base = self.base.clone(); if self.now.lock().unwrap().as_ref().is_none_or(|n| n.0.token != me.token) { self.begin(me); } Ok(json!(true)) }
+            "load" => { self.lent.store(w["lent"] == true, SeqCst); if let Some(p) = w["pass"].as_str() { *link::net::PASS.lock().unwrap() = Some(p.into()); } let mut me: Me = serde_json::from_value(w.clone()).map_err(|e| e.to_string())?; if !self.lent.load(SeqCst) || me.base.is_empty() { me.base = self.base.clone(); } if self.now.lock().unwrap().as_ref().is_none_or(|n| n.0.token != me.token) { self.begin(me); } Ok(json!(true)) }
             "leave" => { if let Some(me) = self.away() { std::thread::spawn(move || me.call("POST", "/api/id/out", Some(&json!({})))); } Ok(json!(true)) }
             // {sure}: the network is another one; else only if there is no line
             "wake" => { if w["sure"] == true || !*self.up.lock().unwrap() { self.wake(); } Ok(json!(true)) }

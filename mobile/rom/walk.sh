@@ -22,6 +22,11 @@ a shell am start -a android.settings.SETTINGS >/dev/null; sleep 14; n 11-setting
 a shell cmd battery unplug >/dev/null; sleep 2; a shell cmd battery set ac 1 >/dev/null; sleep 1; n 14-charge; sleep 1; n 15-charge
 # an app of astraOS is opened, put there and started
 if [ -s "$B/orbita.apkg" ]; then a push "$B/orbita.apkg" /data/local/tmp/orbita.apkg >/dev/null; a shell chmod 644 /data/local/tmp/orbita.apkg; a shell am start -n it.astraos.sysboard/.Unpack -d file:///data/local/tmp/orbita.apkg >/dev/null; sleep 4; n 16-pack; tap 192 691 6; n 17-packed; tap 192 691 4; n 18-opened; a shell pm list packages it.astraos; a shell input keyevent 3; sleep 2; fi
+# MyAstra, PetalDrop and MeChat, which are parts of the system: words from another app wait in PetalDrop for a device; a picker
+# gets a window like an app, and gives it back; who is not signed in is asked to, in both
+a shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT Orbita -n it.astraos.beside/it.astraos.my.Share >/dev/null; sleep 6; n 20-petal; tap 280 528 6; n 21-files; a shell input keyevent 4; sleep 4; n 22-back
+tap 28 80 2; n 23-settings; tap 120 427 2; n 24-myastra; tap 192 363 4; n 25-signin; tap 36 76 3; n 26-away; a shell input keyevent 3; sleep 2
+a shell am start -n it.astraos.mechat/.Main >/dev/null; sleep 9; n 27-mechat; a shell input keyevent 3; sleep 2; a shell pidof it.astraos.beside it.astraos.mechat; a shell dumpsys deviceidle | grep -i astraos; a shell settings get secure enabled_notification_listeners; a logcat -d -s myastra:* mechat:* AndroidRuntime:E | tail -30
 a shell dumpsys SurfaceFlinger --list | grep -i sysboard | head; a shell dumpsys gfxinfo it.astraos.sysboard | head -20; a shell dumpsys meminfo it.astraos.sysboard | grep -E "TOTAL PSS|TOTAL:" 
 # astra platform-tools: without adb, over the line of their own
 if [ -x "$B/astra" ]; then A="$B/astra -p 127.0.0.1:6520"; export ASTRA_KEY="$B/astra.key"; { $A look; $A drivers; head -c 3000000 /dev/urandom > "$B/some"; $A put "$B/some" /data/local/tmp/; $A get /data/local/tmp/some "$B/back"; cmp "$B/some" "$B/back" && echo "a file there and back: the same"; $A shell "echo said; exit 7"; echo "and it ended with $?"; $A install "$B/orbita.apkg"; } 2>&1 | tee "$O/astra.txt"; fi

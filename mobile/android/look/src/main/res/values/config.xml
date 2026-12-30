@@ -15,6 +15,6 @@
     <!-- windows come and go with our own springs -->
     <bool name="config_unfoldTransitionEnabled">false</bool>
     <string name="config_defaultTrustAgent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.Trust</string>
-    <string name="config_defaultListenerAccessPackages" translatable="false">it.astraos.sysboard</string>
+    <string name="config_defaultListenerAccessPackages" translatable="false">it.astraos.sysboard:it.astraos.beside</string>
     <string name="config_recentsComponentName" translatable="false">it.astraos.sysboard/.Home</string>
 </resources>

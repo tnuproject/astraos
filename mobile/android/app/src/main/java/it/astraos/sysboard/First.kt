@@ -45,7 +45,7 @@ class First(private val sh: Shell) {
     }
     private fun prop(n: String) = (Hidden.static("android.os.SystemProperties", "get", n) as? String).orEmpty()
     private fun model() = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
-    private fun name() = prop("ro.astraos.name").ifEmpty { Build.MODEL }
+    fun name() = prop("ro.astraos.name").ifEmpty { Build.MODEL }
 
     fun act(with: String) { val what = with.substringBefore(' '); val x = with.substringAfter(' ', ""); safe(what) { when (what) {
         "lang" -> { val c = Locale.getDefault().country; speak(if (x == "es-419") Locale("es", "MX") else Locale(x, c)) }

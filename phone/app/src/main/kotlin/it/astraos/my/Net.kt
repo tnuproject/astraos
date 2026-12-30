@@ -21,11 +21,16 @@ class Refused(val code: Int, say: String) : Exception(say)
 object Net {
     val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).pingInterval(25, TimeUnit.SECONDS).apply {
         if (BuildConfig.DEBUG) dns(object : Dns { override fun lookup(hostname: String) = listOf(InetAddress.getByName("127.0.0.1")) })
-    }.addNetworkInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", "MyAstra/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})").header("X-Lang", java.util.Locale.getDefault().language).build()) }.build()
+        // (a server for trying out, on the computer that the phone hangs on)
+        else if (BuildConfig.SYSTEM) dns(object : Dns { override fun lookup(hostname: String) = if (hostname.endsWith(".localhost")) listOf(InetAddress.getByName("127.0.0.1")) else Dns.SYSTEM.lookup(hostname) })
+    }.addNetworkInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", "MyAstra/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})").header("X-Lang", java.util.Locale.getDefault().language).apply { if (BuildConfig.SYSTEM) Board.sign(this) }.build()) }.build()
+    private val base get() = if (BuildConfig.SYSTEM) Board.base else BuildConfig.BASE
 
-    fun url(path: String) = (BuildConfig.BASE + path).toHttpUrl()
+    fun url(path: String) = (base + path).toHttpUrl()
+    /** For a line that stays open. (What is added to every other question does not reach it.) */
+    fun line(u: HttpUrl): Request.Builder = Request.Builder().url(u).apply { if (BuildConfig.SYSTEM) Board.sign(this) }
     /** The page of one of our sites, for the browser. */
-    fun site(n: String) = BuildConfig.BASE.replace("://", "://$n.")
+    fun site(n: String) = base.replace("://", "://$n.")
     private fun ask(path: String, token: String?) = Request.Builder().url(url(path)).apply { if (token != null) header("Authorization", "Bearer $token") }
     private fun <T> run(q: Request, f: (Response) -> T): T = try { http.newCall(q).execute().use { r ->
         if (!r.isSuccessful) throw Refused(r.code, runCatching { JSONObject(r.body!!.string()).getString("error") }.getOrDefault("").ifEmpty { t("The server answers {}", r.code) }); f(r)

@@ -33,13 +33,15 @@ impl Place {
     /// The sums of what its maker numbered.
     fn sums(&self) -> hardware::Parts { let mut o = hardware::Parts::new(); for (k, n) in &self.parts { if !hardware::empty(n) && !n.starts_with("02:00:00") { o.entry(k.clone()).or_default().push(hardware::sum(k, n)); } } o }
     fn keep(&self, m: &Me) -> Result<(), String> { write(&self.file(), &serde_json::to_vec(m).map_err(|e| e.to_string())?) }
+    /// The account goes from this phone at once; the server hears of it when it can be reached.
+    pub fn leave(&self) -> Result<Value, String> { if let Some(m) = self.me() { let _ = std::fs::remove_file(self.file()); let _ = m.call("POST", "/api/id/out", Some(&json!({}))); } Ok(Value::Null) }
     fn answer(&self, w: &Value) -> Result<Value, String> {
         let s = |k: &str| w[k].as_str().unwrap_or(""); if !s("lang").is_empty() { *link::net::LANG.lock().unwrap() = s("lang").into(); } let d = (self.name.as_str(), "mobile"); let who = |m: &Me| json!({ "name": m.name, "mail": m.mail, "id": m.id });
         match s("do") {
             "enter" => { let m = Me::enter(&self.base, s("mail"), s("word"), s("code"), d)?; self.keep(&m)?; Ok(json!({ "me": who(&m) })) }
             "new" => { let (m, words) = Me::new(&self.base, s("name"), s("mail"), s("word"), d)?; self.keep(&m)?; Ok(json!({ "me": who(&m), "words": words })) }
             "back" => Me::back(&self.base, s("mail"), s("words"), s("word")).map(|_| Value::Null),
-            "leave" => { if let Some(m) = self.me() { let _ = std::fs::remove_file(self.file()); let _ = m.call("POST", "/api/id/out", Some(&json!({}))); } Ok(Value::Null) }
+            "leave" => self.leave(),
             "activate" => { let s = self.home().go(&self.base, &self.sums(), &self.model, &self.version, false)?; serde_json::to_value(s).map_err(|e| e.to_string()) }
             x => Err(format!("unknown: {x}")),
         }

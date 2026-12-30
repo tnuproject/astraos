@@ -36,7 +36,8 @@ pub struct Setup { pub pan: Pan, at: usize, forth: bool, t: f32, here: f32, leav
     near: String, /// the network whose password is written
     net: String, word: String, typed: String, first: String, short: bool, wrong: String, /// there is a code since this page
     coded: bool, place: bool, pub id: Id, act: Act, /// so many times the server was not there
-    lost: u32, pub door: Door, pub stale: bool, fresh: bool, began: bool, from: [f32; 2], side: bool }
+    lost: u32, pub door: Door, pub stale: bool, fresh: bool, began: bool, from: [f32; 2], side: bool, /// only to sign in, some time after the first start: it comes over what is there, and goes back to it
+    only: bool }
 
 impl Id {
     fn pair(&self) -> bool { self.word.chars().count() >= LEAST && self.word == self.again }
@@ -62,8 +63,11 @@ fn easy(c: &str) -> bool { let b = c.as_bytes(); let step = |d: i32| b.windows(2
 impl Setup {
     pub fn new(theme: Theme, lang: &str) -> Setup {
         let z = |s: Spring| Anim::at(0.0).with(s).eps(0.001); let region = crate::places::for_lang(lang).0.to_string();
-        Setup { pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false }
+        Setup { pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false, only: false }
     }
+    /// Later, from the settings: the astraID and the activation, and nothing else.
+    pub fn again(theme: Theme, lang: &str) -> Setup { let mut s = Setup::new(theme, lang); s.only = true; s.at = ORDER.iter().position(|x| *x == St::Id).unwrap_or(0); s.card.snap(1.0); s.leave.snap(1.0); s.leave.set(0.0); s }
+    fn end(&mut self) { if !self.done { self.done = true; self.began = !self.only; self.leave.set(1.0); self.pan.ui.focus = 0; } }
     pub fn page(&self) -> St { ORDER[self.at] }
     /// It stands before everything: nothing behind it is seen.
     pub fn covers(&self) -> bool { self.leave.val() < 0.001 }
@@ -77,6 +81,7 @@ impl Setup {
     /// No network is there, and it has been tried for a while.
     fn alone(&self, s: &Sys) -> bool { !s.online && s.joining.is_empty() && self.net.is_empty() && self.here > ALONE }
     fn turn(&mut self, forth: bool, h: &mut dyn Host) {
+        if self.only && (!forth || self.page() == St::Active || !self.has(St::Active, h.sys())) { self.stale = true; return self.end(); }
         let mut i = self.at; loop { if forth { if i + 1 >= ORDER.len() { break; } i += 1; } else { if i <= 1 { i = 0; break; } i -= 1; } if self.has(ORDER[i], h.sys()) { break; } }
         self.at = i; self.forth = forth; self.here = 0.0; self.find.clear(); self.typed.clear(); self.first.clear(); self.wrong.clear(); self.net.clear(); self.word.clear(); self.pan.ui.focus = 0; self.card.set((i > 0) as u8 as f32); self.stale = true;
         h.go("first", "still"); match ORDER[i] { St::Zone | St::Region => { self.near = self.region.clone(); h.go("first", &format!("region {}", self.region)); } St::Wifi => h.go("first", "nets"), St::Active if self.act != Act::Yes => self.activate(), St::Finger => h.go("first", "finger"), _ => {} }
@@ -93,7 +98,7 @@ impl Setup {
         self.stale = true; let m = match m { Msg::Setup(m) => m, Msg::Digit(d) => return self.digit(Some(d), h), Msg::Erase => return self.digit(None, h), _ => return };
         match m {
             S::Next => { let s = h.sys().clone(); if !self.ok(&s) { return; } match self.page() {
-                St::Done => { if !self.done { self.done = true; self.began = true; self.leave.set(1.0); self.pan.ui.focus = 0; h.go("first", "done"); } return; }
+                St::Done => { if !self.done { self.end(); h.go("first", "done"); } return; }
                 St::Id if self.id.at == P::Words => { self.id.go(P::Here); } St::Id if self.id.at != P::Here => { self.id.wrong.clear(); self.id.said.clear(); let w = self.id.asks(); self.id.busy = self.door.ask(w); self.pan.ui.focus = 0; return; }
                 St::Sim if s.sim == "pin" => { if self.typed.len() >= 4 { h.go("first", &format!("sim {}", std::mem::take(&mut self.typed))); } return; }
                 St::Place => h.go("first", if self.place { "place 1" } else { "place 0" }), _ => {} } self.turn(true, h); }
@@ -110,8 +115,8 @@ impl Setup {
     /// What came back from the server.
     fn hear(&mut self, h: &mut dyn Host) {
         while let Some((n, r)) = self.door.heard() { self.stale = true;
-            if n == self.id.busy && n != 0 { let on = self.id.heard(r); if on && self.page() == St::Id { h.sys_mut().who = self.id.me["name"].as_str().unwrap_or("").into(); self.turn(true, h); } }
-            else if self.act == Act::Asks(n) { self.act = match r { Ok(v) if v["state"] == "active" => Act::Yes, Ok(v) => Act::No(v), Err(e) => { self.lost += 1; Act::Lost(e) } }; if self.act == Act::Yes { h.go("tick", "heavy"); } }
+            if n == self.id.busy && n != 0 { let on = self.id.heard(r); if on && self.page() == St::Id { let s = h.sys_mut(); s.who = self.id.me["name"].as_str().unwrap_or("").into(); s.mail = self.id.me["mail"].as_str().unwrap_or("").into(); self.turn(true, h); } }
+            else if self.act == Act::Asks(n) { self.act = match r { Ok(v) if v["state"] == "active" => Act::Yes, Ok(v) => Act::No(v), Err(e) => { self.lost += 1; Act::Lost(e) } }; if self.act == Act::Yes { h.sys_mut().active = true; h.go("tick", "heavy"); } }
         }
     }
     pub fn key(&mut self, k: &Key, h: &mut dyn Host) {
@@ -132,7 +137,7 @@ impl Setup {
     /// `back`: what lies behind (the wallpaper) is drawn already.
     pub fn draw(&mut self, c: &mut Rec, w: f32, h: f32) {
         let l = self.leave.val().clamp(0.0, 1.0); let k = self.card.val().clamp(0.0, 1.0); veil(c, rect(0.0, 0.0, w, h), k * (1.0 - l), 0.58);
-        c.with(|c| { c.shift(0.0, -l * h * 0.5); c.fade(1.0 - ramp(l, 0.0, 0.6));
+        c.with(|c| { c.shift(0.0, if self.only { l * h * 0.35 } else { -l * h * 0.5 }); c.fade(1.0 - ramp(l, 0.0, 0.6));
             if k < 0.98 { let per = 3.2; let n = (self.t / per) as usize; let q = self.t % per; let a = soft(ramp(q, 0.0, 0.7)) * (1.0 - soft(ramp(q, per - 0.6, per))); let first = LANGS.iter().position(|x| x.0 == self.lang).unwrap_or(0); let hi = LANGS.iter().filter(|x| x.0 != "es-419").cycle().nth(if n == 0 { first.min(5) } else { first.min(5) + n }).map_or("Hello", |x| x.2); c.with(|c| { c.fade((1.0 - k * 1.6).clamp(0.0, 1.0) * a); c.shift(0.0, -k * 60.0 + (1.0 - soft(ramp(q, 0.0, 0.9))) * 14.0); word(c, hi, 60.0, 600, Align::Center, rect(0.0, h * 0.36, w, 84.0), white(1.0)); }); }
             let x = self.shake.val(); c.shift(x, 0.0); self.pan.draw(c); });
     }

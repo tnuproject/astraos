@@ -62,6 +62,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.INSTALL_PACKAGES" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.DELETE_PACKAGES" tools:ignore="ProtectedPermissions" />
+    <!-- the parts of the system that may ask whose phone this is: those with our signature -->
+    <permission android:name="it.astraos.permission.OURS" android:protectionLevel="signature" />
+    <uses-permission android:name="it.astraos.permission.OURS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <application android:name=".Shell" android:label="SysBoard" android:persistent="true" android:directBootAware="true" android:hardwareAccelerated="true" android:allowBackup="false" android:theme="@style/Nothing" android:extractNativeLibs="false" tools:ignore="MissingApplicationIcon">
@@ -99,6 +102,7 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+        <provider android:name=".MineDoor" android:authorities="it.astraos.sysboard.me" android:exported="true" android:permission="it.astraos.permission.OURS" android:directBootAware="true" />
         <receiver android:name=".Packed" android:exported="false" />
         <service android:name=".Notices" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>

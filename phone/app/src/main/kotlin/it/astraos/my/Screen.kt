@@ -32,7 +32,7 @@ object Screen {
         val p = PendingIntent.getActivity(c, NOTE, go, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         runCatching { NotificationManagerCompat.from(c).notify(NOTE, NotificationCompat.Builder(c, "say").setSmallIcon(R.drawable.mark).setColor(0xffff0084.toInt()).setContentTitle(if (v.optString("do") == "sound") t("Hear this phone on your computer?") else t("Show this screen on your computer?")).setContentText(t("Tap to continue.")).setAutoCancel(true).setTimeoutAfter(60_000).setPriority(NotificationCompat.PRIORITY_HIGH).setContentIntent(p).build()) }
         // (Android lets us come forward if we are open, or may touch the screen)
-        if (Hub.open || Touch.here != null) Hub.ui { runCatching { c.startActivity(go) } } }
+        if (Hub.open || BuildConfig.SYSTEM || Touch.here != null) Hub.ui { runCatching { c.startActivity(go) } } }
     fun seen() = runCatching { NotificationManagerCompat.from(Hub.app).cancel(NOTE) }
     fun refused() { asked?.let { (to, v) -> Hub.work.execute { Phone.say(to, "no", JSONObject().put("re", v.optInt("re")).put("why", t("It was not allowed on the phone."))) } }; asked = null }
     @Suppress("DEPRECATION") fun size(c: Context): Point = Point().also { c.getSystemService(WindowManager::class.java).defaultDisplay.getRealSize(it) }

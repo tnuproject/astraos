@@ -68,7 +68,7 @@ class Sys(private val sh: Shell) {
             override fun onLost(n: Network) = say("net" to "", "bars" to 0) }) }
         safe("torch") { torch = cams!!.cameraIdList.firstOrNull { cams.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }; say("torch_there" to (torch != null)); cams.registerTorchCallback(object : CameraManager.TorchCallback() { override fun onTorchModeChanged(id: String, on: Boolean) { if (id == torch) say("torch" to on) } }, sh.main) }
         safe("telephone") { class T : TelephonyCallback(), TelephonyCallback.SignalStrengthsListener, TelephonyCallback.ServiceStateListener, TelephonyCallback.DisplayInfoListener { override fun onSignalStrengthsChanged(s: SignalStrength) = say("cell_bars" to s.level); override fun onServiceStateChanged(s: ServiceState) = cell(); override fun onDisplayInfoChanged(i: TelephonyDisplayInfo) = say("cell_kind" to kind(i)) }; tel?.registerTelephonyCallback(sh.mainExecutor, T()); cell() }
-        safe("settings") { val o = object : android.database.ContentObserver(sh.main) { override fun onChange(self: Boolean) = look() }; for (u in listOf(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION), Settings.Secure.getUriFor("night_display_activated"))) sh.contentResolver.registerContentObserver(u, false, o) }
+        safe("settings") { val o = object : android.database.ContentObserver(sh.main) { override fun onChange(self: Boolean) = look() }; for (u in listOf(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION), Settings.Secure.getUriFor("night_display_activated"), Settings.Secure.getUriFor("astra_petal"))) sh.contentResolver.registerContentObserver(u, false, o) }
     }
     /** (-127: Android does not know yet. It is connected, so no weak sign is shown.) */
     private fun bars(rssi: Int) = when { rssi > -60 || rssi <= -126 -> 3; rssi > -72 -> 2; else -> 1 }
@@ -107,7 +107,7 @@ class Sys(private val sh: Shell) {
     fun look() = safe("look") {
         val s = sh.contentResolver; val max = audio!!.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         say("wifi" to (wifi?.isWifiEnabled == true), "bt" to (bt?.isEnabled == true), "volume" to audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat(), "saver" to power.isPowerSaveMode, "nfc_there" to (nfc != null), "nfc" to (nfc?.isEnabled == true),
-            "plane" to (Settings.Global.getInt(s, Settings.Global.AIRPLANE_MODE_ON, 0) == 1), "turn" to (Settings.System.getInt(s, Settings.System.ACCELEROMETER_ROTATION, 0) == 1), "light" to light(), "night" to (Settings.Secure.getInt(s, "night_display_activated", 0) == 1),
+            "plane" to (Settings.Global.getInt(s, Settings.Global.AIRPLANE_MODE_ON, 0) == 1), "turn" to (Settings.System.getInt(s, Settings.System.ACCELEROMETER_ROTATION, 0) == 1), "light" to light(), "night" to (Settings.Secure.getInt(s, "night_display_activated", 0) == 1), "petal" to (Settings.Secure.getInt(s, "astra_petal", 1) == 1),
             "dark" to (get(UiModeManager::class.java)?.nightMode != UiModeManager.MODE_NIGHT_NO), "focus" to ((get(NotificationManager::class.java)?.currentInterruptionFilter ?: 1) > NotificationManager.INTERRUPTION_FILTER_ALL)); cell()
     }
     private val display = get(android.hardware.display.DisplayManager::class.java)

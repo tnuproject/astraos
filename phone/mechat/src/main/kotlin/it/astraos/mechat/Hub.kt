@@ -90,10 +90,13 @@ object Hub {
     var large by mutableStateOf<Pair<Msg, Int>?>(null)
     var open = false; private set
 
-    fun start(c: Context) { if (::app.isInitialized) return; app = c.applicationContext; prefs = app.getSharedPreferences("chat", Context.MODE_PRIVATE); speak(app); signed = prefs.contains("me"); Notes.channels()
-        work.execute { Engine.begin(app.filesDir.path, BuildConfig.BASE, java.util.Locale.getDefault().language, "MeChat/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})"); Thread({ while (true) runCatching { hear(JSONObject(Engine.next())) }.onFailure { warn("hear", it) } }, "hear").start()
+    fun start(c: Context) { if (::app.isInitialized) return; app = c.applicationContext; prefs = app.getSharedPreferences("chat", Context.MODE_PRIVATE); speak(app); signed = prefs.contains("me") || Lent.here && prefs.getBoolean("lent", false); Notes.channels()
+        work.execute { Engine.begin(app.filesDir.path, Lent.base, java.util.Locale.getDefault().language, "MeChat/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE})"); Thread({ while (true) runCatching { hear(JSONObject(Engine.next())) }.onFailure { warn("hear", it) } }, "hear").start()
+            if (Lent.here) { lent(); there.countDown(); Lent.watch { work.execute { lent() } }; return@execute }
             val m = load(); if (m == null) ui { signed = false; ready = true } else { runCatching { ask("load", m) }.onFailure { warn("load", it) }; Book.look(); me() }; there.countDown() } }
     private val there = java.util.concurrent.CountDownLatch(1)
+    /** The system has the account: it is taken as it is there, now and whenever it changes. */
+    @Synchronized private fun lent() { val m = Lent.me(); if (m == null) { if (prefs.getBoolean("lent", false)) leave(); ui { signed = false; ready = true } } else { prefs.edit().putBoolean("lent", true).apply(); runCatching { ask("load", m) }.onFailure { warn("load", it) }; ui { signed = true }; Book.look(); me() } }
     /** Until the account is loaded, when the app was started only a moment ago. */
     fun settle() { there.await(20, java.util.concurrent.TimeUnit.SECONDS) }
     fun warn(what: String, e: Throwable) { android.util.Log.w("mechat", what, e) }
@@ -129,7 +132,7 @@ object Hub {
 
     private fun hear(e: JSONObject) { when (e.s("ev")) {
         "line" -> ui { line = e.optBoolean("on") }
-        "out" -> { leave(false); Notes.word(t("Sign in again"), t("This phone is no longer signed in to your astraID.")) }
+        "out" -> { if (Lent.here) Lent.out(); leave(false); Notes.word(t("Sign in again"), t("This phone is no longer signed in to your astraID.")) }
         "chat" -> chat(e)
     } }
     private fun chat(e: JSONObject) { val c = e.s("chat"); when (e.s("do")) {
@@ -194,7 +197,7 @@ object Hub {
     class Update(val version: String, val file: String, val size: Long)
     class Given(val files: List<Clip>, val text: String, val msg: Msg? = null, val from: String = "")
     /** Is there a newer one? It does not come from a store, so it looks itself. */
-    fun update() { work.execute { runCatching { val l = ask("tools") as JSONArray; val x = (0 until l.length()).map { l.getJSONObject(it) }.find { it.s("system") == "android-mechat" } ?: return@runCatching; if (newer(BuildConfig.VERSION_NAME, x.s("version"))) ui { news = Update(x.s("version"), x.s("file"), x.optLong("size")) } }.onFailure { warn("update", it) } } }
+    fun update() { if (Lent.here) return; work.execute { runCatching { val l = ask("tools") as JSONArray; val x = (0 until l.length()).map { l.getJSONObject(it) }.find { it.s("system") == "android-mechat" } ?: return@runCatching; if (newer(BuildConfig.VERSION_NAME, x.s("version"))) ui { news = Update(x.s("version"), x.s("file"), x.optLong("size")) } }.onFailure { warn("update", it) } } }
     fun newer(old: String, new: String): Boolean { val f = { s: String -> s.split('.', '-').map { it.toIntOrNull() ?: 0 } }; val (a, b) = f(old) to f(new); for (i in 0 until maxOf(a.size, b.size)) { val d = (b.getOrNull(i) ?: 0) - (a.getOrNull(i) ?: 0); if (d != 0) return d > 0 }; return false }
 }
 class App : Application() { override fun onCreate() { super.onCreate(); Hub.start(this) } }

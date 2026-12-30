@@ -8,7 +8,7 @@ system.img (all of the system in one ext4 image, as a generic system image has i
 and rom.json (what it is). No drivers are in it: those of the phone come from its own vendor partition and from the packs
 of mobile/drivers, laid at /oem.
 """
-import json, os, re, shutil, subprocess, sys, pathlib, hashlib
+import json, os, re, shutil, subprocess, sys, pathlib, hashlib, zipfile
 
 H = pathlib.Path(__file__).resolve().parent
 P = pathlib.Path
@@ -75,11 +75,23 @@ class Rom:
 
     def ours(s):
         s.drop("Launcher3QuickStep", "Launcher3", "Launcher3QuickStepGo", "QuickSearchBox", "ThreadNetworkDemoApp", "Provision", "SetupWizard")
-        app, look, keys = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "keys")); perms = s.manifest(app); print(len(perms), "permissions")
+        app, look, keys, beside, chat = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "keys", "beside", "mechat"))
+        have = {"it.astraos.sysboard": s.manifest(app), "it.astraos.beside": s.manifest(beside), "it.astraos.mechat": s.manifest(chat)}; print({k: len(v) for k, v in have.items()}, "permissions")
         s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look); s.put("/system/product/overlay/AstraKeys/AstraKeys.apk", keys)
-        s.put("/system/system_ext/etc/permissions/privapp-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n    <privapp-permissions package="it.astraos.sysboard">\n' + "".join(f'        <permission name="{p}"/>\n' for p in perms) + "    </privapp-permissions>\n</permissions>\n")
-        ask = [p for p in perms if re.search(r"LOCATION|NEARBY|BLUETOOTH_CONNECT|READ_PHONE_STATE|READ_CALENDAR|READ_MEDIA|POST_NOTIF", p)]
-        s.put("/system/system_ext/etc/default-permissions/default-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<exceptions>\n    <exception package="it.astraos.sysboard">\n' + "".join(f'        <permission name="{p}" fixed="true"/>\n' for p in ask) + '    </exception>\n    <exception package="com.android.inputmethod.latin">\n        <permission name="android.permission.READ_CONTACTS" fixed="false"/>\n    </exception>\n</exceptions>\n')
+        # MyAstra and PetalDrop have no face here (phone/app, "system"); MeChat is an app like others, that takes the account from the system
+        s.put("/system/system_ext/priv-app/AstraBeside/AstraBeside.apk", beside); s.put("/system/product/app/MeChat/MeChat.apk", chat)
+        # (its engine is packed in there; Android does not unpack what belongs to the system, but looks beside it)
+        with zipfile.ZipFile(chat) as z:
+            for n in z.namelist():
+                m = re.fullmatch(r"lib/(arm64-v8a|x86_64)/(lib\w+\.so)", n)
+                if m and m[1] == {"arm64": "arm64-v8a", "x86_64": "x86_64"}[s.arch]: s.put(f"/system/product/app/MeChat/lib/{s.arch}/{m[2]}", z.read(n))
+        s.put("/system/system_ext/etc/sysconfig/astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<!-- their lines stay open while the phone rests: no message goes through another company that could wake them -->\n<config>\n    <allow-in-power-save package="it.astraos.beside"/>\n    <allow-in-power-save package="it.astraos.mechat"/>\n</config>\n')
+        line = lambda k, x="": f'        <permission name="{k}"{x}/>\n'
+        s.put("/system/system_ext/etc/permissions/privapp-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n' + "".join(f'    <privapp-permissions package="{n}">\n' + "".join(map(line, have[n])) + "    </privapp-permissions>\n" for n in ("it.astraos.sysboard", "it.astraos.beside")) + "</permissions>\n")
+        # What a part of the system may do without a question. (Not the microphone: that is asked for. "fixed": it cannot be taken away, since the board would be blind.)
+        ask = {"it.astraos.sysboard": (r"LOCATION|NEARBY|BLUETOOTH_CONNECT|READ_PHONE_STATE|READ_CALENDAR|READ_MEDIA|POST_NOTIF", "true"), "it.astraos.beside": (r"CONTACTS|CALL_LOG|PHONE_CALLS|CALL_PHONE|READ_PHONE_STATE|READ_MEDIA|POST_NOTIF", "false"), "it.astraos.mechat": (r"POST_NOTIF|READ_CONTACTS", "false")}
+        some = {n: [line(p, f' fixed="{x[1]}"') for p in have[n] if re.search(x[0], p)] for n, x in ask.items()}; some["com.android.inputmethod.latin"] = [line("android.permission.READ_CONTACTS", ' fixed="false"')]
+        s.put("/system/system_ext/etc/default-permissions/default-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<exceptions>\n' + "".join(f'    <exception package="{n}">\n' + "".join(v) + "    </exception>\n" for n, v in some.items()) + "</exceptions>\n")
         for f in sorted((H / "files").rglob("*")):
             if f.is_file(): s.put("/" + str(f.relative_to(H / "files")), f)
         for d in ("etc/displayconfig", "usr"): s.put(f"/system/product/{d}/.astra", "")

@@ -1,0 +1,37 @@
+unlock
+wait 1.4
+page myastra
+wait 1.2
+shot 01-myastra
+drag 200 700 200 250 0.3
+wait 1.2
+shot 02-myastra-low
+page petal
+wait 1
+shot 03-petal
+sys beside {"on":true,"name":"Galaxy S24 Ultra","near":[],"want":["seen"],"may":["notes"]}
+wait 0.8
+shot 04-nobody
+sys beside {"on":true,"name":"Galaxy S24 Ultra","held":"3 files","near":[{"id":"a","name":"MacBook di Anna","kind":"computer","own":true},{"id":"b","name":"Telefono di Marco","kind":"phone"}],"drops":[{"x":"1","who":"MacBook di Anna","kind":"computer","mine":true,"go":"moving","what":"Vacanze.zip","part":0.4,"rate":12400000},{"x":"2","who":"Telefono di Marco","kind":"phone","go":"done","what":"IMG_2041.jpg","part":1,"open":true}]}
+wait 1
+shot 05-moving
+sys beside {"on":true,"drops":[{"x":"3","who":"Telefono di Marco","kind":"phone","go":"asked","what":"IMG_2041.jpg · 4,1 MB","digits":"4821"}]}
+wait 1.2
+shot 06-asked
+sys beside {"on":true,"drops":[{"x":"3","who":"Telefono di Marco","kind":"phone","go":"moving","what":"IMG_2041.jpg · 4,1 MB","part":0.6,"rate":3400000}]}
+wait 0.8
+shot 07-comes
+sys beside {"on":true,"drops":[{"x":"3","who":"Telefono di Marco","kind":"phone","go":"done","what":"IMG_2041.jpg · 4,1 MB","part":1,"open":true}]}
+wait 1
+shot 08-there
+sys beside {"on":true,"drops":[]}
+wait 1
+page astraid
+wait 1
+shot 09-astraid
+sys who ""
+page settings
+wait 0.6
+page astraid
+wait 1.4
+shot 10-signin

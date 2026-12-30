@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- without TLS only to the computer that the phone hangs on: a server for trying out -->
+<network-security-config><domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="true">localhost</domain></domain-config></network-security-config>
