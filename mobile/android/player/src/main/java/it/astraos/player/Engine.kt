@@ -1,0 +1,20 @@
+package it.astraos.player
+
+/** What is written in Rust (mobile/player). All of it is called on the one thread that draws, but `listen`. */
+object Engine {
+    init { System.loadLibrary("player") }
+    external fun begin(assets: String, app: String, home: String, lang: String, way: String, dark: Boolean): String?
+    /** Waits until the app has something to say. */
+    external fun listen()
+    external fun surface(s: android.view.Surface?)
+    /** In dots: the screen, and what of it is covered at its four edges. */
+    external fun size(w: Int, h: Int, scale: Float, left: Int, top: Int, right: Int, bottom: Int)
+    external fun touch(kind: Int, x: Float, y: Float)
+    external fun key(name: String, words: String)
+    external fun back(): Boolean
+    external fun tell(what: String, with: String)
+    /** 1: more is to come, 2: words are written, 4: the app has ended; the rest times 8: in so many thousandths it wants to be asked again. */
+    external fun frame(seconds: Float): Int
+    external fun next(): String?
+    external fun fault(): String?
+}

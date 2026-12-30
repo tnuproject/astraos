@@ -1,0 +1,43 @@
+//! An app for phones, made of the player (`mobile/player`) and the files of the app. The player is an .apk like every other; here
+//! its manifest gets the names of the app and loses the permissions that it does not ask for, its picture is changed, the files are
+//! laid into `assets/app`, and the whole is signed (APK Signature Scheme v2, ECDSA P-256) with a key that is made of the one that
+//! signs the .apkg: who has one has both. The same app, made twice, is the same to the last byte.
+mod axml;
+mod sign;
+mod zip;
+
+/// What is told of the app. `code` counts up from version to version (`code("1.4.2")`).
+#[derive(Default)]
+pub struct App { pub id: String, pub name: String, pub version: String, /// "network", "camera", "microphone"
+    pub allow: Vec<String>, /// a PNG
+    pub icon: Option<Vec<u8>>, pub files: Vec<(String, Vec<u8>)> }
+
+/// What the player calls itself where an app is to have its own name (`mobile/android/player`).
+const ID: &str = "it.astraos.player.id"; const LABEL: &str = "LYRA-LABEL"; const VERSION: &str = "LYRA-VERSION";
+const RIGHTS: [(&str, &str); 3] = [("network", "android.permission.INTERNET"), ("camera", "android.permission.CAMERA"), ("microphone", "android.permission.RECORD_AUDIO")];
+
+/// 1.4.2 → 1004002
+pub fn code(v: &str) -> u32 { let mut p = v.split(['.', '-']).map(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse::<u32>().unwrap_or(0).min(999)); let mut n = || p.next().unwrap_or(0); (n() * 1_000_000 + n() * 1000 + n()).max(1) }
+/// Android wants two parts at least, and a letter at the beginning of each.
+pub fn fits(id: &str) -> bool { id.contains('.') && id.len() < 200 && id.split('.').all(|p| p.starts_with(|c: char| c.is_ascii_alphabetic()) && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) }
+
+/// The app as Android takes it. `seed`: the key of whoever makes it.
+pub fn make(player: &[u8], app: &App, seed: &[u8; 32]) -> Result<Vec<u8>, String> { of(player, app, seed, [ID, LABEL, VERSION]) }
+fn of(player: &[u8], app: &App, seed: &[u8; 32], says: [&str; 3]) -> Result<Vec<u8>, String> {
+    if !fits(&app.id) { return Err(format!("“{}” is not a name for phones: it looks like app.name, and every part begins with a letter", app.id)); }
+    let mut z = zip::read(player)?; let m = z.iter_mut().find(|e| e.name == "AndroidManifest.xml").ok_or("the player has no manifest")?;
+    let gone: Vec<&str> = RIGHTS.iter().filter(|r| !app.allow.iter().any(|a| a == r.0)).map(|r| r.1).collect();
+    let x = axml::dress(&m.whole()?, &[(says[0], &app.id), (says[1], &app.name), (says[2], &app.version)], code(&app.version), &gone)?; *m = zip::Entry::new("AndroidManifest.xml", &x, true);
+    if let Some(i) = &app.icon { let mut had = false; for e in &mut z { if e.name.starts_with("res/") && e.name.ends_with(".png") { let n = e.name.clone(); *e = zip::Entry::new(&n, i, false); had = true; } } if !had { return Err("the player has no picture".into()); } }
+    z.retain(|e| !e.name.starts_with("META-INF/") && !e.name.starts_with("assets/app/")); for (n, b) in &app.files { if n.starts_with('/') || n.split('/').any(|p| p == ".." || p.is_empty()) { return Err(format!("{n}: this name cannot be in an app")); } z.push(zip::Entry::new(&format!("assets/app/{n}"), b, true)); }
+    let (body, dir, end) = zip::write(&z); sign::sign(body, dir, end, seed)
+}
+#[cfg(test)]
+mod tests { use super::*;
+    #[test] fn names_and_numbers() { assert_eq!(code("1.4.2"), 1_004_002); assert_eq!(code("27.0"), 27_000_000); assert_eq!(code(""), 1); assert!(fits("app.todo") && fits("it.my_app.x2")); assert!(!fits("todo") && !fits("app.2048") && !fits("app..x") && !fits("app.più")); }
+    /// With a player at hand (APK_PLAYER; or another app, and what that one says: APK_SAYS=id|label|version) the whole way is gone; `apksigner verify` says the rest.
+    #[test] fn a_whole_app() {
+        let Ok(p) = std::env::var("APK_PLAYER") else { return }; let b = std::fs::read(p).unwrap(); let a = App { id: "app.prova_mia".into(), name: "La mia 🚀 prova".into(), version: "1.4.2".into(), allow: vec!["network".into()], icon: None, files: vec![("app.json".into(), b"{}".to_vec()), ("src/main.lyra".into(), b"app \"X\"\n".repeat(400))] };
+        let w = std::env::var("APK_SAYS").unwrap_or(format!("{ID}|{LABEL}|{VERSION}")); let w: Vec<&str> = w.split('|').collect(); let o = of(&b, &a, &[7; 32], [w[0], w[1], w[2]]).unwrap(); assert_eq!(o, of(&b, &a, &[7; 32], [w[0], w[1], w[2]]).unwrap()); let z = zip::read(&o).unwrap(); assert_eq!(z.iter().find(|e| e.name == "assets/app/src/main.lyra").unwrap().whole().unwrap().len(), 3200); if let Ok(t) = std::env::var("APK_OUT") { std::fs::write(t, o).unwrap(); }
+    }
+}

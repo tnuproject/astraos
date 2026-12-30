@@ -7,6 +7,7 @@ pub mod lint;
 pub mod maker;
 pub mod media;
 pub mod parse;
+pub mod phone;
 pub mod run;
 pub mod system;
 #[cfg(unix)]

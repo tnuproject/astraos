@@ -1,0 +1,12 @@
+[package]
+name = "apk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Puts an app of astraOS into a copy of the player for phones, and signs it: without the kit of Android"
+
+[dependencies]
+sha2 = "0.10"
+miniz_oxide = "0.8"
+p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }

@@ -71,7 +71,9 @@ impl Host {
         None
     }
     pub fn say(&mut self, s: &str) { println!("{s}"); self.said.push(s.into()); }
-    pub fn send(&self, m: ToBoard) { if let Some(o) = &self.out { let _ = o.send(wire::pack(&m)); } }
+    pub fn send(&self, m: ToBoard) { if let Some(o) = &self.out { for m in crate::phone::out(m) { let _ = o.send(wire::pack(&m)); } } }
+    /// What was said by the phone that is drawn around the app: past it, to the desktop.
+    fn past(&self, l: Vec<ToBoard>) { if let Some(o) = &self.out { for m in l { let _ = o.send(wire::pack(&m)); } } }
     pub fn id(&mut self) -> u64 { self.next += 1; self.next }
     /// Where a picture is, for the one who draws it: "app:" is a file of the
     /// app, an address of the web is fetched and kept.
@@ -178,7 +180,7 @@ impl App {
         let mut out = None; for _ in 0..50 { out = connect(&tx); if out.is_some() { break; } std::thread::sleep(Duration::from_millis(60)); } if out.is_none() { return Err("the desktop does not answer".into()); } vm.host.out = out;
         let mut a = App { vm, prog, rx, tasks: HashMap::new(), timers: vec![], menus: vec![], shown: vec![], save_at: None, dirt: false, sys: HashMap::new() }; a.lang(&lang); let h = a.vm.host.hello(); a.vm.host.send(h);
         // (how the system looks comes first, so that nothing flashes)
-        if let Ok(Msg::App(m)) = a.rx.recv_timeout(Duration::from_millis(400)) { a.from_board(m); }
+        if m.phone() { crate::phone::begin(system() != "android", &a.vm.host.name.clone()); } if let Ok(m) = a.rx.recv_timeout(Duration::from_millis(400)) { a.msg(m); }
         for k in a.prog.start.clone() { let f = a.vm.clo(k); if let Err(e) = a.vm.now(&f, A::default()) { let p = &a.vm.place; return Err(format!("{}:{}:{}: {}", p.0, p.1.line, p.1.col, e.text())); } }
         a.vm.host.saved = a.store().to_string(); a.on("start", vec![]); // (only to say what is due, without showing itself)
         if args.first().is_some_and(|x| x == "quiet:") { let id = a.vm.host.id.clone(); a.on("news", vec![id.into()]); a.settle(); a.vm.host.quit = true; return Ok(a); }
@@ -213,7 +215,7 @@ impl App {
         }
     }
     fn msg(&mut self, m: Msg) {
-        match m { Msg::App(m) => self.from_board(m), Msg::Call(f, d) => { let f = self.vm.host.held.get((f - HELD) as usize).cloned(); if let Some(f) = f { let v = self.vm.data(d); self.call(f, vec![v], self.vm.host.win); } } Msg::Done(0, _) => self.vm.dirty = true, Msg::Done(id, r) => if let Some(b) = self.tasks.remove(&id) { let r = r.map(|d| self.vm.data(d)).map_err(V::from); self.vm.ready.push((b, r)); }, Msg::Feed(i, b) => { let t = self.vm.host.fed.get(i as usize).and_then(|t| t.upgrade()); if let Some(t) = t { t.eat(&mut self.vm, &b); } } Msg::Gone => self.again() }
+        match m { Msg::App(m) => { let (l, o) = crate::phone::back(m); self.vm.host.past(o); for m in l { self.from_board(m); } } Msg::Call(f, d) => { let f = self.vm.host.held.get((f - HELD) as usize).cloned(); if let Some(f) = f { let v = self.vm.data(d); self.call(f, vec![v], self.vm.host.win); } } Msg::Done(0, _) => self.vm.dirty = true, Msg::Done(id, r) => if let Some(b) = self.tasks.remove(&id) { let r = r.map(|d| self.vm.data(d)).map_err(V::from); self.vm.ready.push((b, r)); }, Msg::Feed(i, b) => { let t = self.vm.host.fed.get(i as usize).and_then(|t| t.upgrade()); if let Some(t) = t { t.eat(&mut self.vm, &b); } } Msg::Gone => self.again() }
     }
     /// The desktop has gone; perhaps it comes back.
     fn again(&mut self) { self.save(); if system() != "astraos" { self.vm.host.quit = true; return; } for _ in 0..100 { std::thread::sleep(Duration::from_millis(100)); let tx = self.vm.host.tx.0.clone(); if let Some(o) = connect(&tx) { self.vm.host.out = Some(o); let h = self.vm.host.hello(); self.vm.host.send(h); for w in &mut self.vm.host.wins { w.sent = false; w.last = None; } self.shown.clear(); self.vm.dirty = true; return; } } self.vm.host.quit = true; }
@@ -243,7 +245,7 @@ impl App {
 
     pub fn run(&mut self) {
         loop {
-            self.settle(); if self.vm.dirty { self.draw(); } if std::mem::take(&mut self.dirt) && self.save_at.is_none() { self.save_at = Some(Instant::now() + Duration::from_millis(500)); }
+            self.settle(); if self.vm.dirty { self.draw(); } for m in crate::phone::told() { self.from_board(m); } if self.vm.dirty { self.draw(); } if std::mem::take(&mut self.dirt) && self.save_at.is_none() { self.save_at = Some(Instant::now() + Duration::from_millis(500)); }
             if self.vm.host.quit || self.vm.host.wins.is_empty() && !self.vm.host.stay && self.tasks.is_empty() && self.vm.ready.is_empty() && !self.timers.iter().any(|t| matches!(t.1, Timer::Show)) { if !self.vm.host.quit { self.vm.host.quit = true; } self.on("quit", vec![]); self.settle(); let end = Instant::now() + Duration::from_secs(2); while !self.tasks.is_empty() && Instant::now() < end && self.prog.on.contains_key("quit") { if let Ok(m) = self.rx.recv_timeout(Duration::from_millis(50)) { if matches!(m, Msg::Gone) { break; } self.msg(m); self.settle(); } } self.save(); home::files::wait(); self.vm.host.send(ToBoard::Bye); std::thread::sleep(Duration::from_millis(30)); return; }
             let now = Instant::now(); let next = self.timers.iter().map(|t| t.0).chain(self.save_at).min(); let m = match next { Some(t) if t <= now => None, Some(t) => self.rx.recv_timeout(t - now).ok(), None => self.rx.recv().ok() };
             if let Some(m) = m { self.msg(m); for _ in 0..200 { match self.rx.try_recv() { Ok(m) => { self.settle(); self.msg(m); } Err(_) => break } } }

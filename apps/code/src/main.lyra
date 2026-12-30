@@ -75,6 +75,14 @@ func build(p) {
     p.busy = "Building…"; files.make(p.path + "/build"); let to = p.path + "/build/" + p.man.name + ".apkg"; let r = none; try { r = code.pack(p.path, to) } catch e { alert("The app could not be built", e) }; p.busy = ""; return r
 }
 func install(p) { let f = build(p); if f == none { return }; let d = files.path("~/Applications"); if not files.exists(d) { files.make(d) }; let to = d + "/" + p.man.name + ".apkg"; if files.exists(to) { files.delete(to) }; files.copy(f, to); board.ask("refresh"); notify(t("“{}” is ready", p.man.name), "It has been added to your apps.", symbol: "check-circle.fill") { board.launch(p.man.id) } }
+/// Builds it, and opens it on the phone at the cable.
+func onPhone(p) {
+    let f = build(p); if f == none { return }; let a = code.tools(); if a == none { alert("The part that speaks with the phone is missing", "Astraify and the astra platform-tools have it."); return }
+    p.busy = "Looking for the phone…"; let l = []; for x in process.run([a, "phones"]).text.lines() { let w = x.split("\t"); if w.count > 1 and w[1] in ["ready", "asks"] { l.add(w) } }
+    if l.empty { p.busy = ""; alert("No phone is connected", "Connect it with a cable, and turn on USB debugging in its settings.", symbol: "device-mobile"); return }
+    p.busy = "Installing…"; let id = l[0][0]; let r = process.run([a, "-p", id, "install", f]); p.busy = ""; if not r.ok { alert("The app could not be put on the phone", r.error.trim()); return }
+    process.run([a, "-p", id, "shell", "monkey -p " + p.man.id + " -c android.intent.category.LAUNCHER 1"])
+}
 func export_(p) { let f = build(p); if f == none { return }; let to = files.save(p.man.name + ".apkg", title: "Export"); if to != none { if files.exists(to) { files.delete(to) }; files.copy(f, to) } }
 
 /// 1.4.2 → the next one: 0 = 2.0.0, 1 = 1.5.0, 2 = 1.4.3
@@ -105,14 +113,14 @@ func create(k) {
     let name = k.name.trim(); if name.empty { return }; let id = k.id.trim(); let d = k.in + "/" + name; if files.exists(d) { alert("A folder with this name already exists", d); return }
     try {
         files.make(d); files.make(d + "/src"); let s = files.own("templates/" + k.kind + "/src/main.lyra").replace("NAME", name.replace("\"", "'")); files.write(d + "/src/main.lyra", s)
-        files.write(d + "/app.json", [id: id, name: name, version: "1.0.0", author: k.author, about: k.about, icon: k.icon, category: k.cat, words: [], opens: [], allow: k.kind == "web" ? ["network"] : []].json(true) + "\n")
+        files.write(d + "/app.json", [id: id, name: name, version: "1.0.0", author: k.author, about: k.about, icon: k.icon, category: k.cat, words: [], opens: [], allow: k.kind == "web" ? ["network"] : []].merge(k.device == "phone" ? [device: "phone"] : [:]).json(true) + "\n")
         maker = k.author; code.keep(d, t("First version"))
     } catch e { alert("The project could not be made", e); return }
     if desk != none { win.close(desk); desk = none }; enter(d)
 }
 func pick() { let f = files.pick(folder: true, title: "Open a Project", from: files.exists(home_()) ? home_() : none); if f != none { enter(f) } }
 func cur() { for k, p in projects { if p.win == front_ { return p } }; return projects.values()[0] }
-func fresh() { new_ = [kind: "hello", name: "", id: "", own: false, author: maker == "" ? app.user : maker, about: "", icon: "app", cat: "tools", in: home_()]; if desk == none { desk = num(open("new")) } else { win.raise(desk) } }
+func fresh() { new_ = [kind: "hello", device: "", name: "", id: "", own: false, author: maker == "" ? app.user : maker, about: "", icon: "app", cat: "tools", in: home_()]; if desk == none { desk = num(open("new")) } else { win.raise(desk) } }
 
 menu "File" {
     let p = cur()
@@ -132,7 +140,7 @@ menu "Product" {
     command("Stop", symbol: "stop", keys: "cmd+.", disabled: p?.run == none) { stop_(p) }
     command("Build", symbol: "hammer", keys: "cmd+b", disabled: p == none) { let f = build(p); if f != none { notify(t("“{}” is built", p.man.name), f.name, symbol: "hammer.fill") { app.open(f.folder) } } }
     line()
-    if app.system == "astraos" { command("Add to My Apps", symbol: "download-simple", disabled: p == none) { install(p) } }
+    if p != none and p.man.device == "phone" { command("Put on the Phone", symbol: "device-mobile", keys: "cmd+shift+r", disabled: p.busy != "") { onPhone(p) } } else if app.system == "astraos" { command("Add to My Apps", symbol: "download-simple", disabled: p == none) { install(p) } }
     command("Export…", symbol: "export", disabled: p == none) { export_(p) }
     command("Send to the Market…", symbol: "storefront", disabled: p == none) { let f = build(p); if f != none { board.launch("market", ["send:" + f]) } }
     line()

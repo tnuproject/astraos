@@ -2,6 +2,8 @@
 //! what is here is the arrangement: home screen, panels, lock, and the gestures that lead from one to the other.
 pub mod acts;
 pub mod apps;
+#[cfg(target_os = "android")]
+pub mod card;
 pub mod charge;
 pub mod home;
 #[cfg(target_os = "android")]

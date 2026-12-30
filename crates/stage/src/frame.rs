@@ -31,14 +31,16 @@ impl Toast {
     }
 }
 #[derive(Clone, Copy, PartialEq)]
-enum Grab { None, Ui, Sheet, Toast(usize), Light(u8), List }
+enum Grab { None, Ui, Sheet, Toast(usize), Light(u8), List, Finger }
 
 pub struct Frame {
     pub n: u32, pub spec: Spec, pub gen_: u32, /// done with a view that has gone since
     pub early: Vec<(ui::Event, u32)>, pub ready: bool, pub ui: Ui, pub menu: Menus, pub theme: Theme, pub w: f32, pub h: f32, pub scale: f32, pub active: Anim, pub dirty: bool, pub full: bool, /// the app has menus
     pub menus: bool, /// the lights and the menu are drawn here, not by the system
     own: bool, sheets: Vec<Sheet>, toasts: Vec<Toast>, hot: Anim, held: Anim, light: u8, list: Anim, grab: Grab, mouse: [f32; 2], rend: Renderer, pub img: Arc<Image>, pub want: Vec<Want>, pub answers: Vec<(u32, Value)>, pub commands: Vec<u32>, /// the button that opens the menu was clicked
-    pub asked: bool, last: (f64, [f32; 2]), now: f64,
+    pub asked: bool, last: (f64, [f32; 2]), now: f64, /// the screen of a phone: what is pressed there is pressed by a finger, and what lies there moves with it
+    pub glass: Option<Rect>, /// 1 it lies still, 2 it moves something, 3 it does nothing any more; since when, from where, where it was last
+    finger: (u8, f64, [f32; 2], [f32; 2]),
 }
 /// Where the three lights are, as in every window of astraOS.
 fn light(i: usize) -> Rect { rect(19.0 + 21.0 * i as f32, 19.5, 13.0, 13.0) }
@@ -46,7 +48,7 @@ const COLORS: [(u32, &str); 3] = [(0xe0635c, "x.bold"), (0xd8a53f, "minus.bold")
 
 impl Frame {
     pub fn new(n: u32, spec: Spec, theme: Theme, own: bool) -> Frame {
-        let (w, h) = (spec.w, spec.h); let q = || Anim::at(0.0).with(Spring::QUICK); Frame { n, gen_: 0, early: vec![], ready: false, ui: Ui::new(w, h, theme), menu: Menus::default(), theme, w, h, scale: 1.0, active: Anim::at(1.0).with(Spring::SMOOTH), dirty: true, full: false, menus: false, own: own && !spec.bare, spec, sheets: vec![], toasts: vec![], hot: q(), held: q(), light: 9, list: q(), grab: Grab::None, mouse: [-9.0; 2], rend: Renderer::fast(), img: Image::new(8, 8), want: vec![], answers: vec![], commands: vec![], asked: false, last: (-9.0, [0.0; 2]), now: 0.0 }
+        let (w, h) = (spec.w, spec.h); let q = || Anim::at(0.0).with(Spring::QUICK); Frame { n, gen_: 0, early: vec![], ready: false, ui: Ui::new(w, h, theme), menu: Menus::default(), theme, w, h, scale: 1.0, active: Anim::at(1.0).with(Spring::SMOOTH), dirty: true, full: false, menus: false, own: own && !spec.bare, spec, sheets: vec![], toasts: vec![], hot: q(), held: q(), light: 9, list: q(), grab: Grab::None, mouse: [-9.0; 2], rend: Renderer::fast(), img: Image::new(8, 8), want: vec![], answers: vec![], commands: vec![], asked: false, last: (-9.0, [0.0; 2]), now: 0.0, glass: None, finger: (0, 0.0, [0.0; 2], [0.0; 2]) }
     }
     pub fn show(&mut self, v: View, g: u32) { let was = self.gen_; for o in std::mem::take(&mut self.ui.out) { match o { ui::Out::Event(e) => self.early.push((e, was)), o => self.ui.out.push(o) } } self.gen_ = g; self.ui.set(v); self.ready = true; self.dirty = true; }
     pub fn retheme(&mut self, t: Theme) { self.theme = t; self.ui.retheme(t); self.menu.retheme(t); for s in &mut self.sheets { s.ui.retheme(t); } for s in &mut self.toasts { s.ui.retheme(t); } self.rend.forget(); self.dirty = true; }
@@ -58,9 +60,9 @@ impl Frame {
     fn listed(&self) -> bool { self.own && self.menus && !self.full && !self.ui.takes(100.0, 26.0) }
 
     pub fn tick(&mut self, dt: f32) -> bool {
-        self.now += dt as f64; let mut go = self.ui.tick(dt) | self.menu.tick(dt) | self.active.tick(dt) | self.hot.tick(dt) | self.held.tick(dt) | self.list.tick(dt);
+        self.now += dt as f64; if self.grab == Grab::Finger && self.finger.0 == 1 { ui::later(0.06); if self.now - self.finger.1 > 0.5 && !self.ui.holds() { self.long(); } } let mut go = self.ui.tick(dt) | self.menu.tick(dt) | self.active.tick(dt) | self.hot.tick(dt) | self.held.tick(dt) | self.list.tick(dt);
         // questions
-        let mut done = vec![]; for s in &mut self.sheets { go |= s.open.tick(dt) | s.ui.tick(dt); s.r.x = ((self.w - s.r.w) / 2.0).round(); s.r.y = ((self.h - s.r.h) * 0.4).round().max(8.0); for o in std::mem::take(&mut s.ui.out) { if let Out::Event(e) = o { done.push((s.id, e.act)); } } }
+        let mut done = vec![]; for s in &mut self.sheets { go |= s.open.tick(dt) | s.ui.tick(dt); let g = self.glass.unwrap_or(rect(0.0, 0.0, self.w, self.h)); s.r.x = (g.x + (g.w - s.r.w) / 2.0).round(); s.r.y = (g.y + (g.h - s.r.h) * 0.4).round().max(8.0); for o in std::mem::take(&mut s.ui.out) { if let Out::Event(e) = o { done.push((s.id, e.act)); } } }
         for (id, a) in done { self.answer(id, a); } let n = self.sheets.len(); self.sheets.retain(|s| s.id != 0 || s.open.moving); go |= n != self.sheets.len();
         // messages
         let mut y = 0.0; let mut say = vec![]; for (i, t) in self.toasts.iter_mut().enumerate() { let _ = i; t.left -= dt; ui::later(t.left.max(0.05)); if t.left <= 0.0 && t.at.goal() == 1.0 { t.at.set_with(0.0, Spring::new(0.3, 1.0)); } if t.y.val() < 0.0 { t.y = Anim::at(y).with(Spring::new(0.4, 0.8)); } else { t.y.set(y); } if t.at.goal() == 1.0 { y += t.h + 10.0; } go |= t.at.tick(dt) | t.y.tick(dt) | t.ui.tick(dt); for o in std::mem::take(&mut t.ui.out) { if let Out::Event(e) = o { let a = if e.act >= 10 { t.buttons.get(e.act as usize - 10).copied().unwrap_or(0) } else { t.tap }; if a != 0 { say.push(a); } t.left = 0.0; } } }
@@ -71,14 +73,14 @@ impl Frame {
     fn answer(&mut self, id: u32, a: u32) { let Some(s) = self.sheets.iter_mut().find(|s| s.id == id && id != 0) else { return }; s.id = 0; s.open.set_with(0.0, Spring::new(0.2, 1.0)); self.answers.push((id, match a { 1 => true.into(), 3 => "no".into(), _ => false.into() })); self.dirty = true; }
     fn asking(&self) -> Option<usize> { self.sheets.iter().rposition(|s| s.id != 0) }
     fn toast_at(&self, x: f32, y: f32) -> Option<usize> { self.toasts.iter().position(|t| t.at.goal() == 1.0 && self.place(t).has(x, y)) }
-    fn place(&self, t: &Toast) -> Rect { rect(self.w - TOAST - 14.0 + (1.0 - t.at.val()) * (TOAST + 40.0), 60.0 + t.y.val().max(0.0), TOAST, t.h) }
+    fn place(&self, t: &Toast) -> Rect { let g = self.glass.unwrap_or(rect(0.0, 0.0, self.w, self.h)); let x = if self.glass.is_some() { g.x + (g.w - TOAST) / 2.0 } else { self.w - TOAST - 14.0 + (1.0 - t.at.val()) * (TOAST + 40.0) }; rect(x, g.y + 60.0 + t.y.val().max(0.0), TOAST, t.h) }
 
     /// Which edge is under the pointer: 1 left, 2 right, 4 top, 8 bottom.
     pub fn edge(&self, x: f32, y: f32) -> u8 { if !self.own || self.spec.fixed || self.full { return 0; } let e = 5.0; let c = 14.0; let (l, r, t, b) = (x, self.w - x, y, self.h - y); if l.min(r).min(t).min(b) >= e { return 0; } (l < if t.min(b) < e { c } else { e }) as u8 | ((r < if t.min(b) < e { c } else { e }) as u8) << 1 | ((t < if l.min(r) < e { c } else { e }) as u8) << 2 | ((b < if l.min(r) < e { c } else { e }) as u8) << 3 }
     fn light_at(&self, x: f32, y: f32) -> Option<u8> { if !self.own || self.full { return None; } (0..3).find(|i| light(*i).inset(-4.0).has(x, y)).map(|i| i as u8) }
     pub fn moved(&mut self, x: f32, y: f32) {
         self.mouse = [x, y]; self.dirty |= self.menu.any() || !self.sheets.is_empty(); if self.menu.any() { self.menu.moved(x, y); return; }
-        match self.grab { Grab::Ui => return self.ui.moved(x, y), Grab::Sheet => {} Grab::Toast(i) => { if let Some(r) = self.toasts.get(i).map(|t| self.place(t)) { self.toasts[i].ui.moved(x - r.x, y - r.y); } return; } Grab::Light(_) | Grab::List => return, Grab::None => {} }
+        match self.grab { Grab::Ui => return self.ui.moved(x, y), Grab::Finger => return self.pull(x, y), Grab::Sheet => {} Grab::Toast(i) => { if let Some(r) = self.toasts.get(i).map(|t| self.place(t)) { self.toasts[i].ui.moved(x - r.x, y - r.y); } return; } Grab::Light(_) | Grab::List => return, Grab::None => {} }
         if let Some(i) = self.asking() { let s = &mut self.sheets[i]; s.ui.moved(x - s.r.x, y - s.r.y); return; }
         let over = self.toast_at(x, y); for i in 0..self.toasts.len() { let r = self.place(&self.toasts[i]); let t = &mut self.toasts[i]; if Some(i) == over { t.left = t.left.max(2.0); t.ui.moved(x - r.x, y - r.y); } else { t.ui.leave(); } }
         let hot = self.own && !self.full && rect(12.0, 12.0, 72.0, 28.0).has(x, y); self.hot.set(hot as u8 as f32); let list = self.listed() && self.burger().has(x, y); self.list.set(list as u8 as f32); if hot || list { self.dirty = true; }
@@ -90,18 +92,28 @@ impl Frame {
         if let Some(i) = self.asking() { let s = &mut self.sheets[i]; s.ui.down(x - s.r.x, y - s.r.y, b, shift); self.grab = Grab::Sheet; return; }
         if let Some(i) = self.toast_at(x, y) { let r = self.place(&self.toasts[i]); self.toasts[i].ui.down(x - r.x, y - r.y, b, shift); self.grab = Grab::Toast(i); return; }
         if b == 0 { if let Some(k) = self.light_at(x, y) { self.light = k; self.held.set(1.0); self.grab = Grab::Light(k); return; } if self.listed() && self.burger().has(x, y) { self.asked = true; self.grab = Grab::List; return; } let e = self.edge(x, y); if e != 0 { self.want.push(Want::Edge(self.n, e)); return; } }
+        if b == 0 && self.glass.is_some_and(|g| g.has(x, y)) { self.ui.moved(x, y); self.ui.down(x, y, 0, shift); self.finger = (1, self.now, [x, y], [x, y]); self.grab = Grab::Finger; return; }
         // (the window is moved by all of it that does nothing else)
         if b == 0 && !self.ui.takes(x, y) { let twice = self.now - self.last.0 < 0.4 && (self.last.1[0] - x).abs() + (self.last.1[1] - y).abs() < 6.0; self.last = (self.now, [x, y]); self.ui.down(x, y, b, shift); self.ui.up(x, y); if y < 54.0 || !self.ui.over_any(x, y) { self.want.push(if twice && y < 54.0 { Want::Zoom(self.n) } else { Want::Move(self.n) }); return; } self.grab = Grab::None; return; }
         self.ui.down(x, y, b, shift); self.grab = Grab::Ui;
     }
     pub fn up(&mut self) {
         let [x, y] = self.mouse; self.dirty = true; match std::mem::replace(&mut self.grab, Grab::None) {
-            Grab::Ui => self.ui.up(x, y), Grab::Sheet => if let Some(s) = self.sheets.last_mut() { s.ui.up(x - s.r.x, y - s.r.y); }, Grab::Toast(i) => if i < self.toasts.len() { let r = self.place(&self.toasts[i]); self.toasts[i].ui.up(x - r.x, y - r.y); },
+            Grab::Ui => self.ui.up(x, y), Grab::Finger => { match self.finger.0 { 1 => { self.ui.up(x, y); self.ui.leave(); } 2 => self.ui.wheel_end(), _ => {} } self.finger.0 = 0; } Grab::Sheet => if let Some(s) = self.sheets.last_mut() { s.ui.up(x - s.r.x, y - s.r.y); }, Grab::Toast(i) => if i < self.toasts.len() { let r = self.place(&self.toasts[i]); self.toasts[i].ui.up(x - r.x, y - r.y); },
             Grab::Light(k) => { self.held.set(0.0); if self.light_at(x, y) == Some(k) { self.want.push(match k { 0 => Want::Close(self.n), 1 => Want::Min(self.n), _ => Want::Zoom(self.n) }); } } Grab::None | Grab::List => {}
         }
     }
+    fn pull(&mut self, x: f32, y: f32) {
+        let [fx, fy] = self.finger.2; let [lx, ly] = std::mem::replace(&mut self.finger.3, [x, y]); self.dirty = true;
+        match self.finger.0 {
+            1 => { let (dx, dy) = (x - fx, y - fy); if self.ui.holds() || dx.hypot(dy) <= 9.0 { return self.ui.moved(x, y); } self.ui.cancel(); self.ui.leave(); let (a, b) = if dy.abs() >= dx.abs() { (0.0, 0.0001f32.copysign(-dy)) } else { (0.0001f32.copysign(-dx), 0.0) }; self.finger.0 = if self.ui.wheel(fx, fy, a, b, false) { 2 } else { 3 }; }
+            2 => { self.ui.wheel(fx, fy, lx - x, ly - y, false); } _ => {}
+        }
+    }
+    /// It has lain there for a while: what the other button of a mouse does.
+    fn long(&mut self) { let [x, y] = self.finger.2; self.finger.0 = 3; self.ui.cancel(); self.ui.down(x, y, 1, false); self.ui.up(x, y); self.dirty = true; }
     /// The system has taken the mouse (to move the window): nothing is held.
-    pub fn free(&mut self) { self.grab = Grab::None; self.held.set(0.0); }
+    pub fn free(&mut self) { if self.grab == Grab::Finger { self.ui.cancel(); self.ui.leave(); if self.finger.0 == 2 { self.ui.wheel_end(); } self.finger.0 = 0; } self.grab = Grab::None; self.held.set(0.0); }
     pub fn wheel(&mut self, dx: f32, dy: f32, step: bool) { let [x, y] = self.mouse; if self.menu.any() { return; } if self.asking().is_none() { self.ui.wheel(x, y, dx, dy, step); self.dirty = true; } }
     pub fn key(&mut self, k: &ui::Key) -> bool {
         self.dirty = true; if self.menu.any() { if self.menu.key(k) { self.menu.close(); } return true; }
@@ -114,7 +126,7 @@ impl Frame {
     pub fn at(&self) -> [f32; 2] { self.mouse }
     /// Paints what has changed, and says where.
     pub fn paint(&mut self) -> Region {
-        self.dirty = false; let (w, h) = (((self.w * self.scale).round() as i32).max(1), ((self.h * self.scale).round() as i32).max(1)); if (self.img.w, self.img.h) != (w, h) { self.img = Image::new(w, h); self.rend.forget(); }
+        self.dirty = false; let (w, h) = (((self.w * self.scale).round() as i32).max(1), ((self.h * self.scale).round() as i32).max(1)); if (self.img.w, self.img.h) != (w, h) { self.img = crate::canvas(w, h); self.rend.forget(); }
         let mut c = Rec::fast(w, h, self.scale); let th = self.theme; let all = rect(0.0, 0.0, self.w, self.h);
         // what shines through the glass at the side
         c.fill(all, 0.0, th.tone(Tone::Window)); let glow = |x: f32, y: f32, r: f32, k: gfx::Color| (rect(x - r, y - r, 2.0 * r, 2.0 * r), gfx::Paint::Radial((0.5, 0.5), 0.5, vec![(0.0, k), (1.0, k.with_a(0.0))]));

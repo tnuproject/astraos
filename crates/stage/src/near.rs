@@ -10,6 +10,10 @@ pub fn language() -> (String, bool, bool) {
 /// A path as it is from the root on, with "/" between its parts.
 pub fn whole(p: &str) -> String { use lyra::kit::Says; std::path::absolute(p).map_or(p.into(), |p| p.says()) }
 
+pub fn trash(p: &str) -> Result<(), String> { ::trash::delete(p).map_err(|e| e.to_string()) }
+/// Whether the system shows what an app has to say. (Here the window does.)
+pub fn note(_: &wire::Note) -> bool { false }
+
 /// Opens an address, a file or a folder with the program that is for it.
 pub fn open(what: &str) -> std::io::Result<()> {
     let web = ["https://", "http://", "mailto:"].iter().any(|p| what.starts_with(p)); if !web && !std::path::Path::new(what).exists() { return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "It is not there")); }

@@ -1,0 +1,21 @@
+[package]
+name = "player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Runs an app written in Lyra on a phone: what Astra Code puts into every app for phones"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+gfx = { path = "../../crates/gfx" }
+sysanim = { path = "../../crates/sysanim" }
+ui = { path = "../../crates/ui" }
+tongue = { path = "../../crates/tongue" }
+wire = { path = "../../crates/wire" }
+home = { path = "../../crates/home" }
+lyra = { path = "../../crates/lyra" }
+serde_json = "1"
+jni = { version = "0.21", default-features = false }

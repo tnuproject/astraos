@@ -20,11 +20,12 @@ window welcome "Welcome to Astra Code", width: 760, height: 460, fixed: true, on
     }.fill()
 }
 
-window new "New Project", width: 620, height: 560, fixed: true, onClose: { desk = none; win.close() } {
+window new "New Project", width: 620, height: 612, fixed: true, onClose: { desk = none; win.close() } {
     let k = new_; if k == none { gap() } else { column(gap: 16, align: .fill) {
         gap(18); heading("New Project")
         row(gap: 12, align: .fill) { for id, x in KINDS { let on = k.kind == id; column(gap: 8, align: .center) { symbol(x[0], 34).color(on ? .accent : .text2); text(x[1], 13.5).weight(600); small(x[2]).center().lines(3) }.padding(10, 16).round(10).fillWidth().height(152).background(on ? .accent.fade(0.14) : .card).border(on ? .accent : .clear, 2).press(0.96).id(id).onTap { k.kind = id } } }
         group {
+            setting("Made for") { segment([[id: "", name: t("Computers")], [id: "phone", name: t("Phones")]], $k.device).width(300) }
             setting("Name") { field(k.name, hint: "My App", onChange: { v in k.name = v; if not k.own { k.id = "app." + v.lower().plain().words().join("") } }, onEnter: { if k.name.trim() != "" and k.id.trim() != "" { create(k) } }).focus().width(300) }
             setting("Identifier", "Must be unique") { field(k.id, hint: "app.name", onChange: { v in k.id = v; k.own = true }, onEnter: { if k.name.trim() != "" and k.id.trim() != "" { create(k) } }).width(300) }
             setting("Made by") { field($k.author).width(300) }
@@ -97,19 +98,20 @@ component about_(p) {
     scroll { column(gap: 18, align: .fill) {
         row(gap: 20) {
             stack { if m.icon != none and m.icon.has(".") { photo(p.path + "/" + m.icon).size(92, 92).round(12) } else { image(m.icon ?? "app").size(92) } }.size(92, 92).press(0.95).tip(t("Another Icon")).onTap { p.sheet = "icon" }
-            column(gap: 4) { text(m.name ?? "", 24).weight(600).lines(1); small(t("Version {}", m.version ?? "1.0.0")); row(gap: 8) { button("Export…", symbol: "export", style: .soft) { export_(p) }; if app.system == "astraos" { button("Add to My Apps", symbol: "download-simple", style: .soft) { install(p) } } } }.fillWidth()
+            column(gap: 4) { text(m.name ?? "", 24).weight(600).lines(1); small(t("Version {}", m.version ?? "1.0.0")); row(gap: 8) { button("Export…", symbol: "export", style: .soft) { export_(p) }; if m.device == "phone" { button("Put on the Phone", symbol: "device-mobile", style: .soft, disabled: p.busy != "") { onPhone(p) } } else if app.system == "astraos" { button("Add to My Apps", symbol: "download-simple", style: .soft) { install(p) } } } }.fillWidth()
             iconButton("brackets-curly", tip: "Show app.json as Text") { p.raw = true }
         }
         group("The App") {
             setting("Name") { field(m.name ?? "", onChange: { v in put("name", v) }).width(320) }
             setting("Identifier") { field(m.id ?? "", onChange: { v in put("id", v) }).width(320) }
+            setting("Made for") { segment([[id: "", name: t("Computers")], [id: "phone", name: t("Phones")]], m.device ?? "") { v in if v == "" { m.remove("device"); writeMan(p) } else { put("device", v) } }.width(320) }
             setting("Version") { row(gap: 8) { field(m.version ?? "", onChange: { v in put("version", v) }).width(120); button("Next", style: .soft) { put("version", bump(m.version, 2)) } } }
             setting("Made by") { field(m.author ?? "", onChange: { v in put("author", v) }).width(320) }
             setting("Category") { picker(CATS.keys().map { [id: it, name: t(CATS[it])] }, m.category ?? "tools") { v in put("category", v) } }
             setting("Web Site") { field(m.site ?? "", hint: "https://", onChange: { v in put("site", v) }).width(320) }
         }
         group("Description") { column(align: .fill) { editor(m.about ?? "", size: 13.5) { v in put("about", v) }.height(84) }.padding(8, 4) }
-        group("Permissions") { for k, r in RIGHTS { setting(r[1], r[2], symbol: r[0]) { toggle(k in (m.allow ?? [])) { on in let l = (m.allow ?? []).copy(); if on { l.add(k) } else { l.remove(k) }; put("allow", l) } } } }
+        group("Permissions") { for k, r in RIGHTS { if m.device == "phone" and k in ["files", "programs"] { continue }; setting(r[1], r[2], symbol: r[0]) { toggle(k in (m.allow ?? [])) { on in let l = (m.allow ?? []).copy(); if on { l.add(k) } else { l.remove(k) }; put("allow", l) } } } }
         group("Files and Search") {
             setting("Opens", "File extensions separated by spaces: txt md png") { field((m.opens ?? []).join(" "), onChange: { v in put("opens", v.words()) }).width(260) }
             setting("Keywords", "Additional search terms") { field((m.words ?? []).join(" "), onChange: { v in put("words", v.words()) }).width(260) }

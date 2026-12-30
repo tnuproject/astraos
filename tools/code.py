@@ -11,6 +11,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION = re.search(r'(?m)^version = "([\d.]+)"', open(ROOT + "/Cargo.toml", encoding="utf-8").read())[1]
 SHOWN = VERSION[:-2] if VERSION.endswith(".0") else VERSION
 # what differs between the two: name, name of the file, short name, program, folder, what it is for
+# what Astra Code needs for phones: the player that every app for phones is made of (the workflow "mobile" makes it), and astra platform-tools
+PLAYER, TOOLS = os.environ.get("ASTRA_PLAYER"), os.environ.get("ASTRA_TOOLS")
 NAME, FILE, ID, PROG, APP, ICO, KIND, SAYS, ALSO = "Astra Code", "AstraCode", "it.astraos.code", "astra-code", "apps/code", "crates/stage/icon.ico", ("public.app-category.developer-tools", "Development;IDE;"), "Write apps for astraOS", []
 def astraify(also):
     global NAME, FILE, ID, PROG, APP, ICO, KIND, SAYS, ALSO, VERSION, SHOWN
@@ -33,6 +35,8 @@ def things(d, system):
     if os.path.isdir(ROOT + "/assets/lang"): shutil.copytree(ROOT + "/assets/lang", a + "/lang", ignore=skip)
     shutil.copytree(f"{ROOT}/{APP}", d + "/code", ignore=shutil.ignore_patterns(".DS_Store", ".versions", "*.apkg", "*.ico", "icon.svg", "try.s"));
     if ALSO: b = f"{d}/code/bin/{system.split('-')[0]}-{ {'arm64': 'aarch64', 'x64': 'x86_64'}[system.split('-')[1]]}"; e = b + ("/astra.exe" if system.startswith("windows") else "/astra"); os.makedirs(b); shutil.copy(ALSO[0], e); os.chmod(e, 0o755); shutil.copy(ALSO[1], d + "/code/bin/drivers.tar")
+    if PLAYER and not ALSO: os.makedirs(d + "/phone"); shutil.copy(PLAYER, d + "/phone/player.apk")
+    if TOOLS and not ALSO: e = d + "/phone/astra" + (".exe" if system.startswith("windows") else ""); os.makedirs(d + "/phone", exist_ok=True); shutil.copy(TOOLS, e); os.chmod(e, 0o755)
     open(d + "/Licences.txt", "w", encoding="utf-8").write(licences())
 def icon(prog, size, room, to): run(os.path.abspath(prog), "--icon", to, str(size), str(room), env={**os.environ, "ASTRA_ASSETS": ROOT + "/assets", "ASTRA_CODE": f"{ROOT}/{APP}"})
 
@@ -45,6 +49,7 @@ def mac(prog, system, out, t):
     import plistlib
     plistlib.dump({"CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": ID, "CFBundleExecutable": NAME, "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": SHOWN, "CFBundleVersion": VERSION, "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True, "LSApplicationCategoryType": KIND[0], "NSHumanReadableCopyright": open(ROOT + "/assets/rights.txt", encoding="utf-8").read().strip(), "CFBundleDevelopmentRegion": "en"}, open(c + "/Info.plist", "wb"))
     for e in ALSO[:1]: run("codesign", "--force", "--sign", "-", "--timestamp=none", f"{c}/Resources/code/bin/macos-aarch64/astra")
+    if TOOLS and not ALSO: run("codesign", "--force", "--sign", "-", "--timestamp=none", c + "/Resources/phone/astra")
     run("codesign", "--force", "--sign", "-", "--timestamp=none", app); run("codesign", "--verify", "--strict", app); os.symlink("/Applications", t + "/disk/Applications")
     to = f"{out}/{FILE}-{SHOWN}-{system}.dmg"; run("hdiutil", "create", "-quiet", "-ov", "-volname", NAME, "-srcfolder", t + "/disk", "-fs", "HFS+", "-format", "ULFO", to); return to
 def linux(prog, system, out, t):

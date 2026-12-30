@@ -1,38 +1,24 @@
 //! SysBoard inside Android: one thread of the shell (Kotlin, `mobile/android`) owns the card and calls in here; the windows are
 //! its surfaces: the large one over everything, and the two strips that stay while an app is in front.
+use crate::card::{eglGetError, eglGetProcAddress, eglMakeCurrent, log, ANativeWindow_fromSurface, ANativeWindow_release, Card, P};
 use crate::{host::Host, phone::STRIP, real::Shared, Button, Phone, Touch};
 use gfx::{Image, Rec, Renderer};
 use jni::objects::{JByteArray, JClass, JIntArray, JObject, JString, JValue};
 use jni::sys::{jboolean, jfloat, jint, jstring};
 use jni::JNIEnv;
 use std::cell::RefCell;
-use std::ffi::{c_char, c_void, CStr};
+use std::ffi::CStr;
 use std::sync::Arc;
 
-type P = *mut c_void;
-#[link(name = "EGL")] extern "C" { fn eglGetDisplay(d: P) -> P; fn eglInitialize(d: P, a: *mut i32, b: *mut i32) -> u32; fn eglChooseConfig(d: P, a: *const i32, c: *mut P, n: i32, m: *mut i32) -> u32; fn eglCreateContext(d: P, c: P, s: P, a: *const i32) -> P; fn eglCreateWindowSurface(d: P, c: P, w: P, a: *const i32) -> P; fn eglCreatePbufferSurface(d: P, c: P, a: *const i32) -> P; fn eglDestroySurface(d: P, s: P) -> u32; fn eglMakeCurrent(d: P, a: P, b: P, c: P) -> u32; fn eglSwapBuffers(d: P, s: P) -> u32; fn eglGetProcAddress(n: *const c_char) -> P; fn eglGetError() -> i32; }
 type Make = unsafe extern "C" fn(P, P, u32, P, *const i32) -> P; type Drop = unsafe extern "C" fn(P, P) -> u32; type Native = unsafe extern "C" fn(P) -> P;
 #[repr(C)] #[derive(Default)] struct Desc { w: u32, h: u32, layers: u32, format: u32, usage: u64, stride: u32, r0: u32, r1: u64 }
-#[link(name = "android")] extern "C" { fn ANativeWindow_fromSurface(e: P, s: P) -> P; fn ANativeWindow_release(w: P); fn AHardwareBuffer_fromHardwareBuffer(e: P, b: P) -> P; fn AHardwareBuffer_describe(b: P, d: *mut Desc); }
-#[link(name = "log")] extern "C" { fn __android_log_write(p: i32, t: *const c_char, s: *const c_char) -> i32; }
-pub fn log(s: &str) { if let Ok(s) = std::ffi::CString::new(s) { unsafe { __android_log_write(4, c"SysBoard".as_ptr(), s.as_ptr()); } } }
+#[link(name = "android")] extern "C" { fn AHardwareBuffer_fromHardwareBuffer(e: P, b: P) -> P; fn AHardwareBuffer_describe(b: P, d: *mut Desc); }
 
-struct Card { dpy: P, conf: P, ctx: P, none: P, top: [P; 3], name: String }
 struct All { p: Phone, host: Shared, card: Option<Card>, r: Renderer, thin: [Renderer; 2], img: Option<Arc<Image>>, small: [Option<Arc<Image>>; 2], w: i32, h: i32, scale: f32, dirty: bool, strips: u8, moves: bool, place: Option<crate::me::Place> }
 thread_local! { static ALL: RefCell<Option<All>> = const { RefCell::new(None) }; }
 fn with<R>(f: impl FnOnce(&mut All) -> R) -> Option<R> { ALL.with(|a| a.try_borrow_mut().ok().and_then(|mut a| a.as_mut().map(f))) }
 fn text(e: &mut JNIEnv, s: &JString) -> String { e.get_string(s).map(|s| s.into()).unwrap_or_default() }
 
-impl Card {
-    fn new() -> Result<Card, String> { unsafe {
-        let no = std::ptr::null_mut(); let dpy = eglGetDisplay(no); let (mut a, mut b) = (0, 0); if eglInitialize(dpy, &mut a, &mut b) == 0 { return Err("EGL does not start".into()); }
-        let at = [0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3040, 0x40, 0x3033, 5, 0x3038]; let (mut conf, mut n) = (no, 0); if eglChooseConfig(dpy, at.as_ptr(), &mut conf, 1, &mut n) == 0 || n == 0 { return Err("no pixels of 32 bits".into()); }
-        let mut ctx = no; for l in [&[0x3098, 3, 0x3100, 0x3101, 0x3038][..], &[0x3098, 3, 0x3038]] { ctx = eglCreateContext(dpy, conf, no, l.as_ptr()); if !ctx.is_null() { break; } } if ctx.is_null() { return Err(format!("no context ({:#x})", eglGetError())); }
-        let none = eglCreatePbufferSurface(dpy, conf, [0x3057, 1, 0x3056, 1, 0x3038].as_ptr()); if eglMakeCurrent(dpy, none, none, ctx) == 0 { return Err("the context cannot be used".into()); } let name = gfx::gl::start(&|n: &CStr| eglGetProcAddress(n.as_ptr()) as _, true)?; Ok(Card { dpy, conf, ctx, none, top: [no; 3], name })
-    } }
-    fn surface(&mut self, i: usize, win: P) { unsafe { if !self.top[i].is_null() { eglMakeCurrent(self.dpy, self.none, self.none, self.ctx); eglDestroySurface(self.dpy, self.top[i]); self.top[i] = std::ptr::null_mut(); } if !win.is_null() { self.top[i] = eglCreateWindowSurface(self.dpy, self.conf, win, [0x3038].as_ptr()); log(&format!("surface {i}: {:#x}", eglGetError())); } } }
-    fn show(&self, i: usize, img: &Image) -> bool { let s = self.top[i]; if s.is_null() { return false; } unsafe { eglMakeCurrent(self.dpy, s, s, self.ctx); let y = gfx::gl::present(img, 0, img.w, img.h); let z = eglSwapBuffers(self.dpy, s) != 0; if !(y && z) { static SAID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); if SAID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 5 { log(&format!("not shown on {i}: drawn {y}, handed over {z}, {:#x}, card {:?}", eglGetError(), gfx::gl::fault())); } } y && z } }
-}
 impl All {
     fn paint(&mut self) {
         let Some(card) = &self.card else { return }; let k = self.scale; let big = !card.top[0].is_null() && !self.p.quiet(); unsafe { eglMakeCurrent(card.dpy, card.none, card.none, card.ctx); }

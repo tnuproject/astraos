@@ -1,0 +1,133 @@
+package it.astraos.player
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.Process
+import android.util.Log
+import android.view.Choreographer
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.WindowInsets
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import android.window.OnBackInvokedDispatcher
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+
+/** The app runs as long as its process: the activity may go and come back meanwhile. */
+object Run : Choreographer.FrameCallback {
+    private val thread = HandlerThread("app", Process.THREAD_PRIORITY_DISPLAY); lateinit var board: Handler; private val main = Handler(Looper.getMainLooper())
+    @Volatile var seen: Main? = null; private var begun = false; private var going = false; private var last = 0L; private var state = 0
+    fun begin(c: Context) {
+        if (begun) return; begun = true; thread.start(); board = Handler(thread.looper); val app = c.applicationContext
+        board.post {
+            val at = System.nanoTime(); val l = app.resources.configuration.locales[0]; val way = (if (android.text.format.DateFormat.is24HourFormat(app)) "24" else "12") + if (l.country == "US") "us" else ""; val dir = lay(app)
+            val name = Engine.begin("$dir/astra", "$dir/app", app.filesDir.path, if (l.country.isEmpty() || l.language != "zh" && l.language != "pt") l.language else "${l.language}-${l.country}", way, dark(app)); Log.i("Lyra", "$name, begun after ${(System.nanoTime() - at) / 1000000} ms")
+            Thread({ while (true) { Engine.listen(); board.post { kick() } } }, "listens").start(); kick()
+        }
+    }
+    fun dark(c: Context) = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    /** The files of the app and of the player, where a program finds them: once for every version. */
+    private fun lay(c: Context): String {
+        val dir = File(c.noBackupFilesDir, "lyra"); val mark = File(dir, "of"); val of = "${c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime}"
+        fun put(p: String) { val l = c.assets.list(p) ?: return; if (l.isEmpty()) { val f = File(dir, p); f.parentFile?.mkdirs(); c.assets.open(p).use { i -> f.outputStream().use { i.copyTo(it) } } } else l.forEach { put("$p/$it") } }
+        if (runCatching { mark.readText() }.getOrNull() != of) { dir.deleteRecursively(); put("astra"); put("app"); mark.writeText(of) }; return dir.path
+    }
+    fun does(f: () -> Unit) { board.post { f(); kick() } }
+    private fun kick() { if (going) return; going = true; last = 0; board.removeCallbacks(again); Choreographer.getInstance().postFrameCallback(this) }
+    private val again = Runnable { kick() }; private var slept = 0L
+    override fun doFrame(t: Long) {
+        val dt = if (last == 0L) { if (slept == 0L) 1f / 120 else ((t - slept) / 1e9f).coerceIn(0.001f, 3600f) } else (t - last) / 1e9f; last = t; slept = t; val s = Engine.frame(dt)
+        while (true) { val a = JSONArray(Engine.next() ?: break); main.post { val m = seen; for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { m?.act(p.getString(0), p.getString(1)) }.onFailure { Log.w("Lyra", "${p.getString(0)}: $it") } } } }
+        if (s and 6 != state and 6) { val f = if (s and 4 != 0) Engine.fault() ?: "" else null; main.post { seen?.now(s and 2 != 0, f) } }; state = s
+        if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else { going = false; val w = s shr 3; if (w in 1..3_000_000) board.postDelayed(again, w.toLong()) }
+    }
+}
+
+class Main : Activity() {
+    private lateinit var pane: Pane; private var writes = false
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b); Run.begin(this); Run.seen = this; pane = Pane(this); setContentView(pane); window.setDecorFitsSystemWindows(false); window.statusBarColor = 0; window.navigationBarColor = 0; if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; bars()
+        if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
+        ask()
+    }
+    /** What the app may use has been said when it was made; the person is asked once, when it is opened first. */
+    private fun ask() { val l = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.filter { it in setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO) && checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ?: return; val p = getPreferences(0); if (l.isNotEmpty() && !p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); requestPermissions(l.toTypedArray(), 1) } }
+    private fun bars() { val on = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; window.insetsController?.setSystemBarsAppearance(if (Run.dark(this)) 0 else on, on) }
+    private fun back() = Run.board.post { if (!Engine.back()) runOnUiThread { moveTaskToBack(true) } else Run.does {} }
+    @Deprecated("before Android 13") override fun onBackPressed() { back() }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val d = Run.dark(this); bars(); Run.does { Engine.tell("dark", if (d) "yes" else "no") } }
+    override fun onStart() { super.onStart(); Run.does { Engine.tell("aside", "no") } }
+    override fun onStop() { super.onStop(); Run.does { Engine.tell("aside", "yes") } }
+    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (!has) return; val s = getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() ?: ""; Run.does { Engine.tell("clip", s) }; if (writes) keys(true) }
+    override fun onDestroy() { super.onDestroy(); if (Run.seen == this) Run.seen = null }
+
+    private fun keys(on: Boolean) { val k = getSystemService(InputMethodManager::class.java); if (on) { pane.requestFocus(); pane.post { k.showSoftInput(pane, 0) } } else k.hideSoftInputFromWindow(pane.windowToken, 0) }
+    /** Whether words are written now; and that the app has come to its end, with what was wrong. */
+    fun now(words: Boolean, end: String?) {
+        if (words != writes) { writes = words; keys(words) }
+        if (end != null) { val go = { finishAndRemoveTask(); Process.killProcess(Process.myPid()) }; if (end.isEmpty()) go() else AlertDialog.Builder(this).setTitle(applicationInfo.loadLabel(packageManager)).setMessage(end).setPositiveButton(android.R.string.ok) { _, _ -> go() }.setOnCancelListener { go() }.show() }
+    }
+    /** What the app wants of Android. */
+    fun act(what: String, with: String) { when (what) {
+        "open" -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(with)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", with))
+        "note" -> { val a = JSONArray(with); val m = getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel("app", applicationInfo.loadLabel(packageManager), NotificationManager.IMPORTANCE_DEFAULT)); m.notify(a.getInt(0), Notification.Builder(this, "app").setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(a.getString(1)).setContentText(a.getString(2)).setStyle(Notification.BigTextStyle().bigText(a.getString(2))).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Main::class.java), PendingIntent.FLAG_IMMUTABLE)).build()) }
+    } }
+}
+
+@SuppressLint("ViewConstructor")
+class Pane(private val m: Main) : SurfaceView(m), SurfaceHolder.Callback {
+    private var edge = IntArray(4)
+    init {
+        holder.setFormat(android.graphics.PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = true; isFocusableInTouchMode = true
+        setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); edge = intArrayOf(s.left, s.top, s.right, s.bottom); size(); i }
+    }
+    private fun size() { val (w, h) = width to height; if (w == 0) return; val e = edge; val k = resources.displayMetrics.density; Run.does { Engine.size(w, h, k, e[0], e[1], e[2], e[3]) } }
+    override fun surfaceCreated(h: SurfaceHolder) { Run.does { Engine.surface(h.surface) } }
+    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, x: Int) { size(); Run.does { Engine.surface(h.surface) } }
+    override fun surfaceDestroyed(h: SurfaceHolder) { val l = CountDownLatch(1); Run.board.post { Engine.surface(null); l.countDown() }; l.await(400, TimeUnit.MILLISECONDS) }
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(e); val k = when (e.actionMasked) { MotionEvent.ACTION_DOWN -> 0; MotionEvent.ACTION_MOVE -> 1; MotionEvent.ACTION_UP -> 2; MotionEvent.ACTION_CANCEL -> 3; else -> return true }
+        val (x, y) = e.x to e.y; Run.does { Engine.touch(k, x, y) }; return true
+    }
+    override fun onCheckIsTextEditor() = true
+    override fun onCreateInputConnection(i: EditorInfo): InputConnection {
+        i.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; i.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        return object : BaseInputConnection(this, false) {
+            fun key(n: String, s: String) = Run.does { Engine.key(n, s) }
+            override fun commitText(t: CharSequence, at: Int): Boolean { key("", t.toString()); return true }
+            override fun deleteSurroundingText(a: Int, b: Int): Boolean { repeat(a.coerceIn(0, 200)) { key("backspace", "") }; return true }
+            override fun performEditorAction(a: Int): Boolean { key("enter", ""); return true }
+            override fun sendKeyEvent(e: KeyEvent): Boolean { if (e.action == KeyEvent.ACTION_DOWN) this@Pane.onKeyDown(e.keyCode, e); return true }
+        }
+    }
+    override fun onKeyDown(c: Int, e: KeyEvent): Boolean {
+        val n = when (c) { KeyEvent.KEYCODE_DEL -> "backspace"; KeyEvent.KEYCODE_FORWARD_DEL -> "delete"; KeyEvent.KEYCODE_ENTER -> "enter"; KeyEvent.KEYCODE_TAB -> "tab"; KeyEvent.KEYCODE_ESCAPE -> "escape"; KeyEvent.KEYCODE_DPAD_LEFT -> "left"; KeyEvent.KEYCODE_DPAD_RIGHT -> "right"; KeyEvent.KEYCODE_DPAD_UP -> "up"; KeyEvent.KEYCODE_DPAD_DOWN -> "down"; else -> "" }
+        val s = if (n.isEmpty() && e.unicodeChar > 31) String(Character.toChars(e.unicodeChar)) else ""; if (n.isEmpty() && s.isEmpty()) return super.onKeyDown(c, e); Run.does { Engine.key(n, s) }; return true
+    }
+}

@@ -35,7 +35,7 @@ impl Stage {
     pub fn at(&mut self, n: u32) -> Option<&mut Frame> { self.frames.iter_mut().find(|f| f.n == n) }
     pub fn front(&mut self) -> Option<&mut Frame> { let n = self.front; let i = self.frames.iter().position(|f| f.n == n && f.ready).or_else(|| self.frames.iter().rposition(|f| f.ready))?; Some(&mut self.frames[i]) }
     pub fn active(&mut self, n: u32, on: bool) { if on { self.front = n; } if let Some(f) = self.at(n) { f.active.set(on as u8 as f32); if !on { f.menu.close(); f.ui.leave(); } f.dirty = true; } self.send(ToApp::Active { win: n, on }); }
-    pub fn size(&mut self, n: u32, w: f32, h: f32, scale: f32) { let Some(f) = self.at(n) else { return }; let new = (f.w, f.h) != (w, h); f.size(w, h, scale); if new { self.send(ToApp::Size { win: n, w, h }); } }
+    pub fn size(&mut self, n: u32, w: f32, h: f32, scale: f32) { let Some(f) = self.at(n) else { return }; let new = (f.w, f.h) != (w, h); f.size(w, h, scale); if f.glass.is_some() { f.glass = Some(crate::glass(w, h)); } if new { self.send(ToApp::Size { win: n, w, h }); } }
     /// The person wants it closed: the app is asked.
     pub fn closing(&self, n: u32) { self.send(ToApp::Closing { win: n }); }
 
@@ -45,7 +45,7 @@ impl Stage {
     fn app(&mut self, m: ToBoard) {
         match m {
             ToBoard::Hello { name, icon, .. } => { self.name = name; self.icon = icon; }
-            ToBoard::Open { win, spec } => { let f = Frame::new(win, spec, self.theme, self.bar); self.frames.push(f); self.want.push(Want::Open(win)); }
+            ToBoard::Open { win, spec } => { let mut f = Frame::new(win, spec, self.theme, self.bar); if f.spec.key == "phone" { f.glass = Some(crate::glass(f.w, f.h)); } self.frames.push(f); self.want.push(Want::Open(win)); }
             ToBoard::Show { win, view, gen: g } => { let menus = !self.menus.is_empty(); if let Some(f) = self.at(win) { let first = !f.ready; f.show(view, g); f.menus = menus; if first { self.want.push(Want::Show(win)); } } }
             ToBoard::Title { win, title } => { if let Some(f) = self.at(win) { f.spec.title = title; self.want.push(Want::Title(win)); } }
             ToBoard::Resize { win, w, h } => self.want.push(Want::Size(win, w, h)), ToBoard::Raise { win } => self.want.push(Want::Raise(win)), ToBoard::Full { win } => self.want.push(Want::Full(win)),
@@ -55,7 +55,7 @@ impl Stage {
             ToBoard::Type { win, text } => { if let Some(f) = self.at(win) { f.ui.paste(&text); f.dirty = true; } }
             ToBoard::Menus(m) => { for f in &mut self.frames { f.menus = !m.is_empty(); f.dirty = true; } self.menus = m; self.want.push(Want::Bar); }
             ToBoard::Copy(s) => self.want.push(Want::Copy(s)), ToBoard::Badge(_) | ToBoard::Live(_) | ToBoard::Bye => {}
-            ToBoard::Notify(n) => { let icon = self.icon.clone(); if let Some(f) = self.front() { f.toast(Toast::new(n, icon, f.theme)); } }
+            ToBoard::Notify(n) => { if crate::near::note(&n) { return; } let icon = self.icon.clone(); if let Some(f) = self.front() { f.toast(Toast::new(n, icon, f.theme)); } }
             // (other apps of astraOS are not here: files and addresses are for the system)
             // (what goes to the market is sent from the page for developers)
             ToBoard::Launch { app, files } if app == "market" => { for f in files.iter().filter_map(|f| f.strip_prefix("send:")) { if let Some(d) = std::path::Path::new(f).parent() { let _ = crate::near::open(&d.display().to_string()); } } let _ = crate::near::open(&home::sub("developer")); }
@@ -66,7 +66,7 @@ impl Stage {
     fn ask(&mut self, id: u32, what: &str, w: Value) {
         let s = |v: &Value| v.as_str().unwrap_or("").to_string(); let r = match what {
             "confirm" => { let front = self.front().map(|f| f.n); match front.and_then(|n| self.at(n)) { Some(f) => { f.ask(Sheet::new(id, &w, f.theme)); return; } None => Ok(json!(false)) } }
-            "trash" => { let p = s(&w); let tell = &self.tell; tell(Said::Answer(id, trash::delete(&p).map(|_| json!(true)).map_err(|e| e.to_string()))); return; }
+            "trash" => { let p = s(&w); let tell = &self.tell; tell(Said::Answer(id, crate::near::trash(&p).map(|_| json!(true)))); return; }
             "open" | "url" => crate::near::open(&s(&w)).map(|_| json!(true)).map_err(|e| e.to_string()), "clip" => Ok((self.clip)().into()),
             "look" => Ok(json!({ "dark": self.theme.dark, "accent": "#ff0084" })), "refresh" | "sound" => Ok(json!(true)), "apps" => Ok(json!([])), "sign" => Ok(Value::Null), "notes" => Ok(json!(0)), "conf" => Ok(Value::Null),
             _ => Err("This is only on astraOS".into()),
@@ -78,7 +78,7 @@ impl Stage {
         let mut go = false; let (mods, bar) = (self.mods, self.bar); let mut say = vec![]; let mut want = vec![];
         for f in &mut self.frames {
             go |= f.tick(dt); let (n, g) = (f.n, f.gen_); say.extend(std::mem::take(&mut f.early).into_iter().map(|(ev, gen)| ToApp::Event { win: n, ev, gen, mods }));
-            for o in std::mem::take(&mut f.ui.out) { match o { Out::Event(ev) => say.push(ToApp::Event { win: n, ev, gen: g, mods }), Out::Menu(mut i, r, at) => { for i in &mut i { if ui::is_text(i.act) { i.title = tongue::t(&i.title); } } let (t, w, h) = (f.theme, f.w, f.h); f.menu.open(i, r, at, MenuFor::Win(g), t, w, h); go = true; } Out::Copy(s) => want.push(Want::Copy(s)), Out::Paste => want.push(Want::Paste(n)), Out::Say(s) => crate::near::aloud(&s), Out::Drag(..) | Out::Drop(_) => {} } }
+            for o in std::mem::take(&mut f.ui.out) { match o { Out::Event(ev) => say.push(ToApp::Event { win: n, ev, gen: g, mods }), Out::Menu(mut i, r, at) => { for i in &mut i { if ui::is_text(i.act) { i.title = tongue::t(&i.title); } } let (t, w, h) = (f.theme, f.glass.map_or(f.w, |g| g.right()), f.h); f.menu.open(i, r, at, MenuFor::Win(g), t, w, h); go = true; } Out::Copy(s) => want.push(Want::Copy(s)), Out::Paste => want.push(Want::Paste(n)), Out::Say(s) => crate::near::aloud(&s), Out::Drag(..) | Out::Drop(_) => {} } }
             for (act, who, val) in std::mem::take(&mut f.menu.done) { f.menu.close(); go = true; if ui::is_text(act) { f.ui.text_do(act); continue; } match who { MenuFor::App => say.push(ToApp::Command { act }), MenuFor::Win(g) => say.push(ToApp::Event { win: n, ev: ui::Event { act, val }, gen: g, mods }) } }
             for (id, v) in std::mem::take(&mut f.answers) { say.push(ToApp::Answer { id, ok: true, with: v }); } for act in std::mem::take(&mut f.commands) { say.push(ToApp::Command { act }); } want.append(&mut f.want);
         }

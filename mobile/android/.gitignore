@@ -1,4 +1,5 @@
 app/src/main/jniLibs/
+player/src/main/jniLibs/
 build/
 .gradle/
 local.properties

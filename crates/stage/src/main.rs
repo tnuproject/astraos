@@ -18,6 +18,10 @@ mod board {
         App, Win(u32) }
     pub const CTRL: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
 }
+/// What a window is painted on.
+fn canvas(w: i32, h: i32) -> std::sync::Arc<gfx::Image> { gfx::Image::new(w, h) }
+/// Where the screen of a phone is in the window that shows one.
+fn glass(w: f32, h: f32) -> gfx::Rect { lyra::phone::glass(w, h) }
 mod pane { #[derive(Default)] pub struct Acts; }
 mod lang { pub use tongue::t; }
 

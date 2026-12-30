@@ -1,0 +1,24 @@
+// An app for phones without the app: the program that runs what is written in Lyra (mobile/player, laid into src/main/jniLibs by
+// mobile/engine.sh), its letters and symbols. Astra Code puts the app of somebody into a copy of this (crates/apkg/src/phone.rs):
+// the names in the manifest, the picture and the files; it needs no kit of Android for it. Whoever changes the manifest here
+// looks there too.
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+
+android {
+    namespace = "it.astraos.player"
+    compileSdk = 36
+    defaultConfig { applicationId = "it.astraos.player.id"; minSdk = 30; targetSdk = 35; versionCode = 1; versionName = "LYRA-VERSION" }
+    buildTypes { release { isMinifyEnabled = false; isCrunchPngs = false } }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds = false; abortOnError = false }
+    dependenciesInfo { includeInApk = false; includeInBundle = false }
+    packaging { resources.excludes += listOf("META-INF/**", "kotlin/**", "**/*.kotlin_builtins", "DebugProbesKt.bin") }
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("astra"))
+}
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
+val astra by tasks.registering(Sync::class) {
+    from("../../../assets") { include("fonts/Inter.ttf", "fonts/Inter-Italic.ttf", "fonts/JetBrainsMono.ttf", "fonts/NotoSans.ttf", "fonts/NotoColorEmoji.ttf", "icons/png/*.png", "lang/*.txt", "symbols.txt", "signs.txt") }
+    into(layout.buildDirectory.dir("astra/astra"))
+}
+tasks.named("preBuild") { dependsOn(astra) }

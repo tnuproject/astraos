@@ -176,7 +176,8 @@ app.name	The name of the app
 app.version	The version of the app
 app.fits(version)	Whether this astraOS is as new as that: app.fits("27.1")
 app.site(part)	Where astraOS is on the web: app.site(), or app.site("market") for one of its parts
-app.system	Where it runs: "astraos", or "macos", "windows", "linux" when Astra Code shows it there
+app.system	Where it runs: "astraos", or "macos", "windows", "linux" when Astra Code shows it there; on a phone "android"
+app.phone	Whether this is an app for phones: every window is a page that fills the screen, the gesture back closes it
 app.env(name)	A value from outside
 app.type(words)	Puts words where one writes, as if they were typed
 app.program(name)	Where a program is that came with the app (bin/linux-x86_64/name, or bin/name), ready for process.start

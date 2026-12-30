@@ -894,3 +894,4 @@ This app is not made for this phone.
 This app cannot be fetched from Google Play.
 It expects Google's services, which astraOS does not have. Some parts, like notifications, may not work.
 It sells things inside the app.
+Rotate

@@ -54,9 +54,24 @@ pub fn pack(dir: &Path, key: &Path, to: &Path) -> Result<(), String> { pack_for(
 /// An app of the system itself has the version of that system, and runs on no older one.
 pub fn pack_for(dir: &Path, key: &Path, to: &Path, system: Option<&str>) -> Result<(), String> {
     let (f, mut m) = crate::run::Files::open(dir)?; if let Some(s) = system { m.version = s.into(); m.system = s.into(); } m.system = apkg::level(&m.system); if m.id.is_empty() || m.name.is_empty() || m.version.is_empty() { return Err("app.json needs id, name and version".into()); }
-    if m.phone() && f.read(apkg::ANDROID).is_none() { return Err(format!("an app for phones needs {} beside app.json", apkg::ANDROID)); } if !matches!(m.device.as_str(), "" | "computer" | apkg::PHONE) { return Err("device is \"phone\", \"computer\" or nothing".into()); }
-    let v = if m.run.is_empty() && !m.phone() { crate::run::check(&f.code()) } else { vec![] }; if !v.is_empty() { return Err(v.iter().map(|f| format!("{}:{}:{}: {}", f.file, f.line, f.col, f.what)).collect::<Vec<_>>().join("\n")); }
-    let files: Vec<(String, Vec<u8>)> = f.names().into_iter().filter(|n| n != "app.json").filter_map(|n| { let b = f.read(&n)?; Some((n, b)) }).collect(); if let Some(d) = key.parent() { let _ = std::fs::create_dir_all(d); } let k = apkg::key(key).map_err(|e| format!("{}: {e}", key.display()))?; if let Some(d) = to.parent() { let _ = std::fs::create_dir_all(d); } apkg::pack(&m, &files, &k, to).map_err(|e| e.to_string())
+    if !matches!(m.device.as_str(), "" | "computer" | apkg::PHONE) { return Err("device is \"phone\", \"computer\" or nothing".into()); }
+    let made = m.phone() && f.read(apkg::ANDROID).is_some(); let v = if m.run.is_empty() && !made { crate::run::check(&f.code()) } else { vec![] }; if !v.is_empty() { return Err(v.iter().map(|f| format!("{}:{}:{}: {}", f.file, f.line, f.col, f.what)).collect::<Vec<_>>().join("\n")); }
+    let mut files: Vec<(String, Vec<u8>)> = f.names().into_iter().filter(|n| n != "app.json").filter_map(|n| { let b = f.read(&n)?; Some((n, b)) }).collect(); if let Some(d) = key.parent() { let _ = std::fs::create_dir_all(d); } let k = apkg::key(key).map_err(|e| format!("{}: {e}", key.display()))?;
+    // (an app for phones is one of Android: the code goes into a copy of the player, and outside it stays what the Market shows)
+    if m.phone() && !made { let a = apk::make(&player()?, &apk::App { id: m.id.clone(), name: m.name.clone(), version: m.version.clone(), allow: m.allow.clone(), icon: picture(&f, &m.icon), files: files.iter().cloned().chain([("app.json".to_string(), serde_json::to_vec(&m).map_err(|e| e.to_string())?)]).collect() }, &k.to_bytes())?; files.retain(|(n, _)| !n.starts_with("src/") && !n.starts_with("lang/")); files.push((apkg::ANDROID.into(), a)); }
+    if let Some(d) = to.parent() { let _ = std::fs::create_dir_all(d); } apkg::pack(&m, &files, &k, to).map_err(|e| e.to_string())
+}
+/// The player for phones (`mobile/android/player`): it comes with Astra Code, or lies where somebody has put it.
+fn player() -> Result<Vec<u8>, String> {
+    let mut l: Vec<PathBuf> = std::env::var_os("ASTRA_PLAYER").map(PathBuf::from).into_iter().collect(); l.extend(gfx::assets::dir().parent().map(|d| d.join("phone/player.apk"))); l.push("/usr/share/astra/phone/player.apk".into()); l.push(Path::new(&crate::kit::home()).join(".local/share/astra/phone/player.apk"));
+    l.iter().find_map(|p| std::fs::read(p).ok()).ok_or_else(|| tongue::t("The part that apps for phones need is not here. It comes with the newest Astra Code."))
+}
+/// The picture of an app as a file of its own: one that it brings, or one of the system.
+fn picture(f: &crate::run::Files, icon: &str) -> Option<Vec<u8>> { let b = if icon.contains('.') { f.read(icon)? } else { std::fs::read(gfx::assets::dir().join("icons/png").join(format!("{}.png", if icon.is_empty() { "app" } else { icon }))).ok()? }; if b.starts_with(b"\x89PNG") { return Some(b); } Some(gfx::Image::decode(&b)?.cover(432, 432).png()) }
+/// astra platform-tools, for what is done with a phone at the cable.
+fn tools() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("ASTRA_TOOLS") { return Some(p.into()); } let n = if cfg!(windows) { "astra.exe" } else { "astra" }; let exe = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()); let d = exe.as_ref().and_then(|p| p.parent());
+    d.map(|d| d.join(n)).into_iter().chain(gfx::assets::dir().parent().map(|d| d.join("phone").join(n))).chain([Path::new("/System/Core").join(n), Path::new("/usr/bin").join(n)]).find(|p| p.is_file())
 }
 /// The key of whoever makes apps here: made the first time.
 pub fn key() -> PathBuf { std::env::var_os("APKG_KEY").map(PathBuf::from).unwrap_or_else(|| Path::new(&crate::kit::home()).join(".config/astra/maker.key")) }
@@ -66,6 +81,7 @@ pub const FUNS: &[(&str, fn(&mut Vm, &mut A) -> Res)] = &[
     ("code.check", |vm, a| { may(vm)?; let j = a.at(0).json(); js(move || { let f: Vec<(String, String)> = j.as_array().into_iter().flatten().filter_map(|p| Some((p[0].as_str()?.to_string(), p[1].as_str()?.to_string()))).collect(); if f.is_empty() { return Ok(json!([])); } Ok(crate::run::check(&f).iter().map(|f| json!({ "file": f.file, "line": f.line, "col": f.col, "what": f.what })).collect::<Vec<_>>().into()) }) }),
     ("code.words", |_, _| js(|| Ok(crate::words().iter().map(|w| json!({ "name": w.name, "form": w.form, "about": w.about, "part": w.part })).collect::<Vec<_>>().into()))),
     ("code.runner", |_, _| Ok(std::env::current_exe().map(|p| p.says()).unwrap_or("/System/Core/astra-run".into()).into())),
+    ("code.tools", |vm, _| { may(vm)?; Ok(tools().map_or(V::None, |p| p.says().into())) }),
     ("code.pack", |vm, a| { may(vm)?; let (d, t) = (reach(vm, &a.s("", 0))?, reach(vm, &a.s("", 1))?); js(move || { pack(&d, &key(), &t)?; Ok(t.says().into()) }) }),
     ("code.maker", |vm, _| { may(vm)?; js(|| { let p = key(); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let k = apkg::key(&p).map_err(|e| e.to_string())?; Ok(apkg::hex(k.verifying_key().as_bytes()).into()) }) }),
     ("code.versions", |vm, a| { may(vm)?; let d = reach(vm, &a.s("", 0))?; js(move || { let mut l = versions::all(&d); l.reverse(); Ok(l.into()) }) }),
