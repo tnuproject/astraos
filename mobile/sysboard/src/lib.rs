@@ -9,6 +9,7 @@ pub mod droid;
 pub mod host;
 pub mod live;
 pub mod me; pub mod mine;
+pub mod miria;
 pub mod real;
 pub mod notes;
 pub mod pages;

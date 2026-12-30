@@ -136,7 +136,7 @@ class Sys(private val sh: Shell) {
         "sleep" -> if (power.isInteractive) Hidden.call(power, "goToSleep", SystemClock.uptimeMillis())
         "tick" -> get(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(when (with) { "heavy" -> VibrationEffect.EFFECT_HEAVY_CLICK; "error" -> VibrationEffect.EFFECT_DOUBLE_CLICK; else -> VibrationEffect.EFFECT_TICK }))
         "back" -> back(); "code" -> code(with); "unlocked" -> open(); "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
-        "rom" -> sh.update.go(with); "wake" -> {} "ask" -> Log.i(Shell.TAG, "Miria is asked"); else -> Log.i(Shell.TAG, "not done yet: $what")
+        "rom" -> sh.update.go(with); "wake" -> {} "mind" -> sh.mind.act(with); "timer" -> sh.mind.timer(with); "alarm" -> sh.mind.alarm(with); "call" -> sh.mind.call(with); else -> Log.i(Shell.TAG, "not done yet: $what")
     } }
     private fun back() { val t = SystemClock.uptimeMillis(); val m = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance"); for (a in 0..1) Hidden.call(m, "injectInputEvent", android.view.KeyEvent(t, t, a, android.view.KeyEvent.KEYCODE_BACK, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, android.view.KeyEvent.FLAG_FROM_SYSTEM or android.view.KeyEvent.FLAG_VIRTUAL_HARD_KEY, android.view.InputDevice.SOURCE_KEYBOARD), 0) }
 

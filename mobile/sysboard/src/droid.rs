@@ -52,6 +52,7 @@ impl All {
         // whose phone it is, and where that is kept
         "place" => if let Some(p) = crate::me::Place::read(&v) { if a.place.is_none() { p.begin(); } { let s = a.host.real().sys_mut(); if let Some(m) = p.me() { s.who = m.name; s.mail = m.mail; } s.active = p.active(); } a.p.at_home = Some(p.clone()); if let Some(s) = &mut a.p.setup { s.door.at = Some(p.clone()); } a.place = Some(p); }
         "leave" => { if let Some(p) = a.place.clone() { std::thread::spawn(move || { let _ = p.leave(); }); } let s = a.host.real().sys_mut(); s.who.clear(); s.mail.clear(); }
+        "heard" => a.p.heard(v.as_str().unwrap_or("")), "looked" => a.p.looked(v.as_str().unwrap_or("").to_string()), "says" => a.p.says(v[0].as_str().unwrap_or(""), v[1].as_str().unwrap_or("")), "mic" => a.p.does(crate::acts::Msg::Go("miria".into(), "hear".into())),
         "guest" => a.p.guest(v[0].as_str().unwrap_or(""), v[1].as_str().unwrap_or("")),
         "first" => a.p.begin(&tongue::which(), a.place.clone()),
         _ => { let was = a.host.sys().online; if a.host.real().tell(&what, v).is_none() { log(&format!("not understood: {what}")); } if !was && a.host.sys().online && a.p.setup.is_none() { if let Some(p) = &a.place { p.catch_up(); } } } } });

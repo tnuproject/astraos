@@ -13,7 +13,7 @@ impl Real {
             "sys" => { let mut m = serde_json::to_value(&self.sys).ok()?; for (k, x) in v.as_object()? { if m.get(k).is_some() { m[k] = x.clone(); } } self.sys = serde_json::from_value(m).ok()?; }
             "apps" => { let s = |a: &Value, k: &str| a[k].as_str().unwrap_or("").to_string(); self.apps = v.as_array()?.iter().map(|a| App { id: s(a, "id"), name: if a["ours"] == true { tongue::t(&s(a, "name")) } else { s(a, "name") }, icon: s(a, "icon"), kind: kind(a["kind"].as_str().unwrap_or("android")), android: a["android"] == true, system: a["system"] == true }).filter(|a| !a.id.is_empty()).collect(); }
             "notes" => self.notes = serde_json::from_value(v).ok()?, "found" => { self.found = (v["words"].as_str()?.into(), serde_json::from_value(v["files"].clone()).ok()?); }
-            "drawn" => { let id = v.as_str()?.to_string(); self.drawn.retain(|d| *d != id); self.drawn.push(id); } "closed" => { let id = v.as_str()?; self.drawn.retain(|d| d != id); } "keeps" => self.keeps = v == true, _ => return None
+            "drawn" => { let id = v.as_str()?.to_string(); self.drawn.retain(|d| *d != id); self.drawn.push(id); } "closed" => { let id = v.as_str()?; self.drawn.retain(|d| d != id); } "keeps" => self.keeps = v == true, "loud" => self.sys.mind.loud = v.as_f64()? as f32, _ => return None
         } self.news = true; Some(())
     }
     fn say(&self, a: &str, b: &str) { self.out.borrow_mut().push([a.into(), b.into()]); }

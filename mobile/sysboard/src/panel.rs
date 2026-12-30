@@ -2,7 +2,7 @@
 //! made of views, as on the desktop.
 use crate::acts::{Acts, Msg};
 use crate::host::{App, Pack, Sys};
-use gfx::{black, hex, white, Color, Rec, Rect};
+use gfx::{hex, white, Color, Rec, Rect};
 use tongue::{t, tf};
 use ui::kit::pane::card;
 use ui::*;
@@ -88,5 +88,3 @@ pub fn code(n: usize, long: usize, word: &str, a: &mut Acts) -> View {
     let mut c = column().gap(15.0).align(Side::Center).fill_w(); for r in ["123", "456", "789"] { c = c.add(row().gap(24.0).kids(r.chars().map(|d| key(d, a)).collect::<Vec<_>>())); } c = c.add(row().gap(24.0).add(pile().size(z, z)).add(key('0', a)).add(if n == 0 && word.is_empty() { pile().size(z, z) } else { pile().size(z, z).round(z / 2.0).press(0.88).tap(a.on(if n > 0 { Msg::Erase } else { Msg::Cancel })).add(if n > 0 { symbol("backspace.fill", 28.0).col(white(1.0)) } else { text(t("Cancel"), 15.0).weight(500).col(white(1.0)) }) }));
     column().gap(22.0).align(Side::Center).fill_w().add(text(word, 18.0).weight(500).col(white(1.0)).center()).add(dots).add(space(6.0)).add(c)
 }
-/// Miria: words at the bottom, over what is there.
-pub fn miria(said: &str, a: &mut Acts) -> View { let mut f = field(said, t("Ask Miria"), a.text(Msg::Miria)).fill_w().focus(); if let Kind::Field { bare, size, .. } = &mut f.kind { *bare = true; *size = 16.5; } row().gap(12.0).fill_w().h(64.0).pad4(12.0, 0.0, 12.0, 0.0).round(32.0).glass(Glass::Panel).border(1.2, white(0.28)).shadow(40.0, 14.0, black(0.4)).add(app_icon("miria", 42.0)).add(f).add(pile().size(42.0, 42.0).round(21.0).bg(Tone::Bright).press(0.86).tap(a.on(Msg::Go("listen".into(), String::new()))).add(symbol("microphone.fill", 21.0).col(white(1.0)))) }

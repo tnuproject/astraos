@@ -2,6 +2,7 @@
 use crate::board::*;
 use crate::lang::{t, tf};
 use crate::pane::{Acts, Pane};
+pub use wits::{convert, number, plain, score, sum};
 use gfx::{black, rect};
 use std::sync::Mutex;
 use sysanim::Spring;
@@ -42,30 +43,6 @@ impl Spot {
 /// The names of the user's files; folders that begin with a point are not
 /// looked into.
 fn index() { let h = crate::conf::home(); let mut v = vec![]; let mut q = vec![(h, 0)]; while let Some((d, n)) = q.pop() { for e in std::fs::read_dir(&d).into_iter().flatten().flatten() { let name = e.file_name().to_string_lossy().into_owned(); if name.starts_with('.') || name == "node_modules" || name == "target" || n == 1 && name.ends_with(".desktop") && d.ends_with("Applications") { continue; } let p = e.path(); let dir = e.file_type().is_ok_and(|t| t.is_dir()); if dir && n < 7 && !name.ends_with(".apkg") { q.push((p.clone(), n + 1)); } v.push((name.to_lowercase(), p.display().to_string())); if v.len() > 60000 { q.clear(); break; } } } let mut g = FILES.lock().unwrap(); g.0 += 1; g.1 = v; crate::wake(); }
-
-/// How well does it match? Beginning of a word counts most.
-pub fn score(q: &str, s: &str) -> Option<i32> {
-    let s = plain(s); let q = plain(q); if q.is_empty() { return None; } if s == q { return Some(1000); } if s.starts_with(&q) { return Some(900 - s.len() as i32); } if let Some(i) = s.find(&q) { let word = s[..i].chars().last().is_none_or(|c| !c.is_alphanumeric()); return Some(if word { 700 } else { 400 } - s.len() as i32); }
-    if q.len() < 2 { return None; } let mut it = s.char_indices(); let (mut last, mut gaps) = (0, 0); for c in q.chars() { let (i, _) = it.by_ref().find(|x| x.1 == c)?; if i > last + 1 { gaps += 1; } last = i; } (gaps <= 1 && q.len() > 2).then(|| 200 - gaps * 60 - s.len() as i32)
-}
-pub fn plain(s: &str) -> String { s.to_lowercase().chars().map(|c| match c { 'à' | 'á' | 'â' | 'ã' | 'ä' => 'a', 'è' | 'é' | 'ê' | 'ë' => 'e', 'ì' | 'í' | 'î' | 'ï' => 'i', 'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o', 'ù' | 'ú' | 'û' | 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n', c => c }).collect() }
-
-/// Work out a sum: `12*(3+4)`, `15% of 80`, `sqrt(2)`, `2^10`.
-pub fn sum(s: &str) -> Option<f64> {
-    let s = plain(s).replace("% of ", "%*").replace("% di ", "%*").replace("% de ", "%*").replace("×", "*").replace("÷", "/").replace(':', "/"); if !s.chars().any(|c| c.is_ascii_digit() || c == 'π') || !s.chars().any(|c| "+-*/^%(".contains(c)) { return None; } let c: Vec<char> = s.chars().filter(|c| !c.is_whitespace()).map(|c| if c == ',' { '.' } else { c }).collect(); let mut i = 0;
-    fn add(c: &[char], i: &mut usize) -> Option<f64> { let mut a = mul(c, i)?; while *i < c.len() { match c[*i] { '+' => { *i += 1; a += mul(c, i)?; } '-' => { *i += 1; a -= mul(c, i)?; } _ => break } } Some(a) }
-    fn mul(c: &[char], i: &mut usize) -> Option<f64> { let mut a = pow(c, i)?; while *i < c.len() { match c[*i] { '*' => { *i += 1; a *= pow(c, i)?; } '/' => { *i += 1; a /= pow(c, i)?; } '(' => a *= pow(c, i)?, _ => break } } Some(a) }
-    fn pow(c: &[char], i: &mut usize) -> Option<f64> { if *i < c.len() && c[*i] == '-' { *i += 1; return Some(-pow(c, i)?); } let mut a = one(c, i)?; while *i < c.len() && c[*i] == '%' { *i += 1; a /= 100.0; } if *i < c.len() && c[*i] == '^' { *i += 1; a = a.powf(pow(c, i)?); } Some(a) }
-    fn one(c: &[char], i: &mut usize) -> Option<f64> { let s = *i; match *c.get(s)? { '(' => { *i += 1; let v = add(c, i)?; if c.get(*i) == Some(&')') { *i += 1; } Some(v) } 'π' => { *i += 1; Some(std::f64::consts::PI) } x if x.is_ascii_digit() || x == '.' => { while *i < c.len() && (c[*i].is_ascii_digit() || c[*i] == '.') { *i += 1; } c[s..*i].iter().collect::<String>().parse().ok() } x if x.is_alphabetic() => { while *i < c.len() && c[*i].is_alphabetic() { *i += 1; } let n: String = c[s..*i].iter().collect(); if n == "pi" { return Some(std::f64::consts::PI); } let v = one(c, i)?; Some(match n.as_str() { "sqrt" | "radice" => v.sqrt(), "sin" => v.to_radians().sin(), "cos" => v.to_radians().cos(), "tan" => v.to_radians().tan(), "ln" => v.ln(), "log" => v.log10(), "abs" => v.abs(), _ => return None }) } _ => None } }
-    let v = add(&c, &mut i)?; (i == c.len() && v.is_finite()).then_some(v)
-}
-pub fn number(v: f64) -> String { let s = if v != 0.0 && (v.abs() >= 1e15 || v.abs() < 1e-6) { format!("{v:e}") } else { let s = format!("{v:.8}"); s.trim_end_matches('0').trim_end_matches('.').to_string() }; let (a, b) = s.split_once('.').map_or((s.clone(), String::new()), |(a, b)| (a.into(), b.into())); if b.contains('e') || a.contains('e') { return s; } let neg = a.starts_with('-'); let d: Vec<char> = a.trim_start_matches('-').chars().rev().collect(); let mut o = String::new(); for (i, c) in d.iter().enumerate() { if i > 0 && i % 3 == 0 && d.len() > 4 { o.push('\u{202f}'); } o.push(*c); } format!("{}{}{}", if neg { "-" } else { "" }, o.chars().rev().collect::<String>(), if b.is_empty() { String::new() } else { format!(",{b}") }) }
-/// `10 km in mi`, `70 kg in lb`, `20 c in f`
-pub fn convert(q: &str) -> Option<String> {
-    const U: [(&str, u8, f64); 34] = [("mm", 0, 0.001), ("cm", 0, 0.01), ("m", 0, 1.0), ("km", 0, 1000.0), ("in", 0, 0.0254), ("inch", 0, 0.0254), ("pollici", 0, 0.0254), ("ft", 0, 0.3048), ("piedi", 0, 0.3048), ("yd", 0, 0.9144), ("mi", 0, 1609.344), ("miglia", 0, 1609.344), ("mg", 1, 1e-6), ("g", 1, 0.001), ("kg", 1, 1.0), ("t", 1, 1000.0), ("oz", 1, 0.0283495), ("lb", 1, 0.453592), ("libbre", 1, 0.453592), ("ml", 2, 0.001), ("cl", 2, 0.01), ("l", 2, 1.0), ("gal", 2, 3.785411), ("s", 3, 1.0), ("min", 3, 60.0), ("h", 3, 3600.0), ("ore", 3, 3600.0), ("d", 3, 86400.0), ("giorni", 3, 86400.0), ("kb", 4, 1e3), ("mb", 4, 1e6), ("gb", 4, 1e9), ("tb", 4, 1e12), ("gib", 4, 1073741824.0)];
-    let q = plain(q).replace("->", " in ").replace('°', " ").replace(" to ", " in ").replace(" a ", " in ").replace(',', "."); let w: Vec<&str> = q.split_whitespace().collect(); let (n, a, b) = match w.as_slice() { [n, a, "in", b] => (n.parse::<f64>().ok()?, *a, *b), [x, "in", b] => { let i = x.find(|c: char| c.is_alphabetic())?; (x[..i].parse().ok()?, &x[i..], *b) } _ => return None };
-    let temp = |s: &str| matches!(s, "c" | "f" | "k"); if temp(a) && temp(b) { let c = match a { "f" => (n - 32.0) / 1.8, "k" => n - 273.15, _ => n }; return Some(format!("{} °{}", number(match b { "f" => c * 1.8 + 32.0, "k" => c + 273.15, _ => c }), b.to_uppercase())); } let f = |s: &str| U.iter().find(|u| u.0 == s); let (x, y) = (f(a)?, f(b)?); (x.1 == y.1).then(|| format!("{} {b}", number((n * x.2 / y.2 * 1e6).round() / 1e6)))
-}
 
 impl Board {
     fn actions(&self) -> Vec<(&'static str, u32, String, &'static str, Msg)> {
@@ -109,4 +86,4 @@ impl Board {
 #[cfg(test)]
 mod tests { use super::*;
     #[test] fn pages_of_settings() { let p = pages(); assert!(p.len() >= 27, "{}", p.len()); let app = include_str!("../../apps/settings/src/main.lyra"); let inside = app.lines().find(|l| l.starts_with("let INSIDE")).unwrap(); for x in &p[p.len() - 11..] { assert!(inside.contains(&format!("{}: ", x.0)), "{}", x.0); } for x in p { assert!(gfx::symbol::exists(x.2), "{}", x.2); } assert!(among("updates", &p.iter().find(|x| x.0 == "update").unwrap().4).is_some()); }
-    #[test] fn sums() { assert_eq!(sum("12*(3+4)"), Some(84.0)); assert_eq!(sum("15% di 80"), Some(12.0)); assert_eq!(sum("2^10"), Some(1024.0)); assert_eq!(sum("2024"), None); assert_eq!(sum("ciao+"), None); assert_eq!(number(1234567.5), "1\u{202f}234\u{202f}567,5"); assert_eq!(convert("10 km in m").unwrap(), "10\u{202f}000 m"); assert_eq!(convert("100c in f").unwrap(), "212 °F"); } }
+}

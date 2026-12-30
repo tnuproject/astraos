@@ -53,6 +53,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     lateinit var packs: Packs
     lateinit var first: First
     lateinit var mine: Mine
+    lateinit var mind: Mind
     /** The system itself is a build for trying out. */
     val testing get() = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 || Hidden.static("android.os.SystemProperties", "get", "ro.debuggable") == "1"
 
@@ -61,8 +62,8 @@ class Shell : Application(), Choreographer.FrameCallback {
         wm = getSystemService(WindowManager::class.java); val b = wm.maximumWindowMetrics.bounds; w = b.width(); h = b.height()
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
-        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); mine = Mine(this)
-        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); update.begin(); kick() }
+        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); mine = Mine(this); mind = Mind(this)
+        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); update.begin(); kick() }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }
     fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!

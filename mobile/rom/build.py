@@ -85,11 +85,17 @@ class Rom:
             for n in z.namelist():
                 m = re.fullmatch(r"lib/(arm64-v8a|x86_64)/(lib\w+\.so)", n)
                 if m and m[1] == {"arm64": "arm64-v8a", "x86_64": "x86_64"}[s.arch]: s.put(f"/system/product/app/MeChat/lib/{s.arch}/{m[2]}", z.read(n))
+        # what Miria thinks and hears with (tools/miria.sh), in more than one make: the quickest that fits is taken
+        for l in {"arm64": ("a80", "a82"), "x86_64": ("v2", "v3")}[s.arch]:
+            for n, to in (("llama-server", "mind"), ("whisper-cli", "ear")):
+                f = s.apks / "miria" / l / n
+                if f.exists(): s.put(f"/system/system_ext/bin/miria/{l}-{to}", f, 0o755)
+                else: print("without", f)
         s.put("/system/system_ext/etc/sysconfig/astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<!-- their lines stay open while the phone rests: no message goes through another company that could wake them -->\n<config>\n    <allow-in-power-save package="it.astraos.beside"/>\n    <allow-in-power-save package="it.astraos.mechat"/>\n</config>\n')
         line = lambda k, x="": f'        <permission name="{k}"{x}/>\n'
         s.put("/system/system_ext/etc/permissions/privapp-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n' + "".join(f'    <privapp-permissions package="{n}">\n' + "".join(map(line, have[n])) + "    </privapp-permissions>\n" for n in ("it.astraos.sysboard", "it.astraos.beside")) + "</permissions>\n")
         # What a part of the system may do without a question. (Not the microphone: that is asked for. "fixed": it cannot be taken away, since the board would be blind.)
-        ask = {"it.astraos.sysboard": (r"LOCATION|NEARBY|BLUETOOTH_CONNECT|READ_PHONE_STATE|READ_CALENDAR|READ_MEDIA|POST_NOTIF", "true"), "it.astraos.beside": (r"CONTACTS|CALL_LOG|PHONE_CALLS|CALL_PHONE|READ_PHONE_STATE|READ_MEDIA|POST_NOTIF", "false"), "it.astraos.mechat": (r"POST_NOTIF|READ_CONTACTS", "false")}
+        ask = {"it.astraos.sysboard": (r"LOCATION|NEARBY|BLUETOOTH_CONNECT|READ_PHONE_STATE|READ_CALENDAR|READ_CONTACTS|READ_MEDIA|POST_NOTIF", "true"), "it.astraos.beside": (r"CONTACTS|CALL_LOG|PHONE_CALLS|CALL_PHONE|READ_PHONE_STATE|READ_MEDIA|POST_NOTIF", "false"), "it.astraos.mechat": (r"POST_NOTIF|READ_CONTACTS", "false")}
         some = {n: [line(p, f' fixed="{x[1]}"') for p in have[n] if re.search(x[0], p)] for n, x in ask.items()}; some["com.android.inputmethod.latin"] = [line("android.permission.READ_CONTACTS", ' fixed="false"')]
         s.put("/system/system_ext/etc/default-permissions/default-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<exceptions>\n' + "".join(f'    <exception package="{n}">\n' + "".join(v) + "    </exception>\n" for n, v in some.items()) + "</exceptions>\n")
         for f in sorted((H / "files").rglob("*")):

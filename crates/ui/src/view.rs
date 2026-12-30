@@ -110,12 +110,14 @@ pub enum Val { None, Bool(bool), Num(f64), Str(String), Pt(f32, f32), /// pulled
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Event { pub act: Act, pub val: Val }
 
+/// The number that a key becomes (`Ui::rect_of`).
+pub fn key_of(k: impl std::hash::Hash) -> u64 { use std::hash::*; let mut h = std::collections::hash_map::DefaultHasher::new(); k.hash(&mut h); h.finish() | 1 }
 impl View {
     pub fn new(kind: Kind) -> View { View { kind, m: Mods::default(), kids: vec![] } }
     pub fn kids(mut self, k: impl IntoIterator<Item = View>) -> View { self.kids.extend(k); self }
     pub fn add(mut self, k: View) -> View { self.kids.push(k); self }
     pub fn add_if(self, on: bool, k: impl FnOnce() -> View) -> View { if on { self.add(k()) } else { self } }
-    pub fn key(mut self, k: impl std::hash::Hash) -> View { use std::hash::*; let mut h = std::collections::hash_map::DefaultHasher::new(); k.hash(&mut h); self.m.key = h.finish() | 1; self }
+    pub fn key(mut self, k: impl std::hash::Hash) -> View { self.m.key = key_of(k); self }
     pub fn w(mut self, v: f32) -> View { self.m.w = Some(Len::Px(v)); self }
     pub fn h(mut self, v: f32) -> View { self.m.h = Some(Len::Px(v)); self }
     pub fn size(self, w: f32, h: f32) -> View { self.w(w).h(h) }

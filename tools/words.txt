@@ -819,3 +819,47 @@ Spanish
 French
 German
 Portuguese
+Wi-Fi is on.
+Wi-Fi is off.
+Bluetooth is on.
+Bluetooth is off.
+NFC is on.
+NFC is off.
+Mobile data is on.
+Mobile data is off.
+Airplane mode is on.
+Airplane mode is off.
+Battery saver is on.
+Battery saver is off.
+Night Light is on.
+Night Light is off.
+The flashlight is on.
+The flashlight is off.
+Dark mode is on.
+Light mode is on.
+Focus is on: I will keep things quiet.
+Focus is off.
+Done.
+Done: it is in your pictures.
+No results.
+Please confirm.
+The timer is running.
+The alarm is set for {}.
+You're welcome!
+This phone does not have it.
+I don't have the weather yet: check the connection and ask me again in a moment.
+I'm Miria, the assistant of astraOS. I live in this phone: what you tell me stays here.
+I'm Miria, the assistant of astraOS. I live on this computer: what you tell me stays here.
+I did not understand. Try again.
+Here is the number of {}.
+I found no {} in your contacts.
+For questions I need something to think with. It is downloaded once, and then I answer without the internet too.
+To hear you I need the microphone. I listen only while you see me, and what you say stays in this phone.
+Hold the side button for three seconds and say what you need. Miria thinks in this phone: nothing of what you ask is sent to us.
+For news and facts Miria sends a few words of the question to DuckDuckGo.
+Fast. For simple questions and commands.
+Balanced. Good understanding, but slower.
+Listening
+Understands what you say, without the internet.
+Use
+A text

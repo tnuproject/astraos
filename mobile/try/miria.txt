@@ -1,0 +1,41 @@
+# Miria: held power, what the phone does by itself, a question, the web, and nothing to think with yet
+unlock
+wait 1.4
+press power 3.2
+wait 1
+shot 01-hears
+sys keys 291
+go miria stop
+wait 0.1
+shot 01b-quiet
+type Accendi la torcia
+wait 0.4
+shot 02-words
+key enter
+wait 0.8
+shot 03-done
+type Perché il cielo è blu?
+key enter
+wait 0.3
+shot 04-thinks
+real 0.9
+wait 0.6
+shot 05-answer
+sys mind {"here":[],"best":"light","size":1281,"at":0,"goes":false,"ear":false}
+type Raccontami di Roma
+key enter
+wait 0.8
+shot 06-get
+sys mind {"here":[],"best":"light","size":1281,"at":0.42,"goes":true}
+sys keys 0
+wait 0.8
+shot 07-comes
+sys mind {"here":[],"best":"light","size":1281,"at":-2}
+wait 0.5
+shot 08-room
+key escape
+wait 0.6
+go page miria
+open settings
+wait 1.2
+shot 09-page

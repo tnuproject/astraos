@@ -13,6 +13,7 @@ gfx = { path = "../crates/gfx" }
 sysanim = { path = "../crates/sysanim" }
 ui = { path = "../crates/ui" }
 tongue = { path = "../crates/tongue" }
+wits = { path = "../crates/wits" }
 wire = { path = "../crates/wire" }
 apkg = { path = "../crates/apkg" }
 serde = { version = "1", features = ["derive"] }

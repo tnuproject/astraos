@@ -5,6 +5,7 @@ use crate::board::*;
 use crate::lang::{self, t, tf};
 use crate::miria::St;
 use crate::spot::plain;
+use wits::{after, clean, digits as number, facts, has};
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -12,10 +13,6 @@ pub struct Shared { pub loud: f32, pub stop: bool, pub run: u32, pub pid: u32, /
     pub said: String, /// what she is looking for on the web
     pub looks: String }
 
-/// First words that say what is wanted, in the languages of the system.
-fn has(q: &str, w: &[&str]) -> bool { w.iter().any(|w| q.contains(w)) }
-fn after<'a>(q: &'a str, w: &[&str]) -> Option<&'a str> { w.iter().filter_map(|w| q.find(w).map(|i| q[i + w.len()..].trim())).filter(|r| !r.is_empty()).min_by_key(|r| r.len()) }
-fn number(q: &str) -> Option<f32> { q.split(|c: char| !c.is_ascii_digit()).find(|s| !s.is_empty())?.parse().ok() }
 
 impl Board {
     fn order(&mut self, s: &str) -> Option<String> {
@@ -75,28 +72,13 @@ fn serve(want: &str, told: &Told) -> Result<(u16, String), String> {
 /// Where the words go while they are being written, unless nobody waits for them any more.
 pub struct Told<'a> { sh: &'a std::sync::Mutex<Shared>, run: u32 }
 impl Told<'_> { fn old(&self) -> bool { self.sh.lock().unwrap().run != self.run } fn say(&self, s: &str) { let mut g = self.sh.lock().unwrap(); if g.run == self.run { g.said = clean(s); g.looks.clear(); } drop(g); crate::wake(); } fn looks(&self, s: &str) { let mut g = self.sh.lock().unwrap(); if g.run == self.run { g.said.clear(); g.looks = s.into(); } drop(g); crate::wake(); } }
-/// Only what is meant for the person, without the signs of markdown.
-fn clean(s: &str) -> String { let s = match s.rfind("</think>") { Some(i) => &s[i + 8..], None if s.trim_start().starts_with("<think") => "", None => s }; s.trim().replace("**", "").replace("### ", "").replace("## ", "").replace('`', "") }
 /// One answer, read as it is written: the words, and what she wants looked up.
 fn call(at: &(u16, String), msgs: &[Value], tools: bool, told: &Told) -> Result<(String, Vec<Value>), String> {
-    let mut b = json!({ "messages": msgs, "stream": true, "temperature": 0.6, "top_p": 0.9, "max_tokens": 700, "chat_template_kwargs": { "enable_thinking": false } }); if tools { b["tools"] = json!([{ "type": "function", "function": { "name": "web_search", "description": "Search the web for news, facts, prices, people, anything recent or uncertain.", "parameters": { "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] } } }]); }
+    let mut b = json!({ "messages": msgs, "stream": true, "temperature": 0.6, "top_p": 0.9, "max_tokens": 700, "chat_template_kwargs": { "enable_thinking": false } }); if tools { b["tools"] = wits::tools(); }
     use std::io::{BufRead, Write}; let wrong = || t("Something went wrong. Try again."); let mut c = std::process::Command::new("curl").args(["-sN", "-m", "600", "-H", "Content-Type: application/json", "-H", &format!("Authorization: Bearer {}", at.1), "-d", "@-", &format!("http://127.0.0.1:{}/v1/chat/completions", at.0)]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().map_err(|_| wrong())?; c.stdin.take().unwrap().write_all(b.to_string().as_bytes()).map_err(|_| wrong())?;
-    let (mut s, mut asks, mut good) = (String::new(), Vec::<Value>::new(), false); for l in std::io::BufReader::new(c.stdout.take().unwrap()).lines().map_while(Result::ok) {
-        if told.old() { let _ = c.kill(); let _ = c.wait(); return Err(String::new()); } let Some(l) = l.strip_prefix("data: ") else { continue }; if l == "[DONE]" { break; } let Ok(v) = serde_json::from_str::<Value>(l) else { continue }; let d = &v["choices"][0]["delta"]; good |= v["choices"][0].is_object();
-        if let Some(x) = d["content"].as_str().filter(|x| !x.is_empty()) { s.push_str(x); told.say(&s); }
-        for k in d["tool_calls"].as_array().into_iter().flatten() { let i = k["index"].as_u64().unwrap_or(0) as usize; if i > 4 { continue; } while asks.len() <= i { asks.push(json!({ "id": "", "type": "function", "function": { "name": "", "arguments": "" } })); } for (p, x) in [("/id", &k["id"]), ("/function/name", &k["function"]["name"]), ("/function/arguments", &k["function"]["arguments"])] { if let (Some(x), Some(o)) = (x.as_str(), asks[i].pointer_mut(p)) { *o = json!(o.as_str().unwrap_or("").to_string() + x); } } }
-    } let _ = c.kill(); let _ = c.wait(); if good { Ok((s, asks)) } else { Err(wrong()) }
-}
-/// What to look up before she thinks. A small mind rather invents a name or a
-/// price than says that it does not know, so who, when, where and how much, and
-/// whatever changes from day to day, is looked up first.
-fn facts(turns: &[Value]) -> Option<String> {
-    let mine: Vec<&str> = turns.iter().filter(|x| x["role"] == "user").filter_map(|x| x["content"].as_str()).collect(); let s = mine.last()?.trim(); let q = format!(" {} ", plain(s).replace(['?', '!', '.', ',', ':', ';', '\'', '\u{2019}'], " ")); let words = q.split_whitespace().count(); if words > 30 { return None; }
-    // (about the two of them, or something to write: nothing the web knows)
-    if has(&q, &[" sei ", " ti chiami", " tuo ", " tua ", " mio ", " mia ", " miei ", " are you", " your ", " my ", " eres ", " mi ", " mein", " dein", " scrivi", " scrivimi", " write ", " traduci", " translate", " escribe", " ecris", " schreib", " escreve", " riassumi", " summar"]) { return None; }
-    let asks = [" chi ", " quando ", " dove ", " quanto costa", " quanti ", " quante ", " quanto e ", " who ", " when ", " where ", " how much ", " how many ", " how old ", " how tall ", " quien ", " cuando ", " donde ", " cuanto", " cuanta", " qui ", " quand ", " ou se ", " combien", " wer ", " wann ", " wo ", " wie viel", " quem ", " onde ", " quanto custa"]; let new = [" ultimo ", " ultima ", " ultimi ", " ultime ", " attuale", " oggi ", " ieri ", " domani ", " adesso ", " recente", " recenti", " notizie", " novita", " prezzo", " prezzi", " risultat", " classifica", " vinto", " vincitor", " presidente", " uscita", " latest", " last ", " current", " today", " yesterday", " tomorrow", " recent", " news", " price", " score", " won ", " winner", " president", " release", " actual", " hoy ", " ayer ", " noticias", " precio", " aujourd", " hier ", " prix ", " dernier", " aktuell", " heute", " gestern", " nachrichten", " preis", " hoje ", " ontem ", " preco"];
-    let year = q.split_whitespace().any(|w| w.len() == 4 && w.parse::<u32>().is_ok_and(|y| (2023..2100).contains(&y))); if !(has(&q, &asks) || has(&q, &new) || year) { return None; }
-    let s = s.trim_end_matches(['?', '!', '.', ' ']); Some(match mine.len().checked_sub(2).map(|i| mine[i]) { Some(b) if words < 4 => format!("{} {s}", b.trim_end_matches(['?', '!', '.', ' '])), _ => s.into() })
+    let mut say = wits::Said::default(); for l in std::io::BufReader::new(c.stdout.take().unwrap()).lines().map_while(Result::ok) {
+        if told.old() { let _ = c.kill(); let _ = c.wait(); return Err(String::new()); } match say.line(&l) { wits::Heard::End => break, wits::Heard::Words => told.say(&say.said), wits::Heard::More => {} }
+    } let _ = c.kill(); let _ = c.wait(); if say.good { Ok((say.said, say.asks)) } else { Err(wrong()) }
 }
 fn think(turns: Vec<Value>, lang: &str, web: bool, model: &str, city: &str, day: &str, told: &Told) -> Result<Value, String> {
     let mut links = vec![]; let mut look = |q: &str| -> String { told.looks(q); let r = search(q); links = r.iter().take(3).map(|x| json!({ "title": x.0, "url": x.1 })).collect(); if r.is_empty() { "No results.".into() } else { r.iter().take(6).map(|x| format!("{}\n{}", x.0, x.2)).collect::<Vec<_>>().join("\n\n") } }; let asked = |id: &str, q: &str| json!({ "id": id, "type": "function", "function": { "name": "web_search", "arguments": json!({ "query": q }).to_string() } });
@@ -108,12 +90,9 @@ fn think(turns: Vec<Value>, lang: &str, web: bool, model: &str, city: &str, day:
 /// Results of the web: name, address, a few words. Google answers programs
 /// without a browser rarely, so the list comes from DuckDuckGo when it does not.
 pub fn search(q: &str) -> Vec<(String, String, String)> {
-    let e: String = q.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect(); let ua = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"; let get = |u: &str| crate::host::run("curl", &["-sL", "-m", "12", "-A", ua, u]); let h = get(&format!("https://html.duckduckgo.com/html/?q={e}")); let mut v = vec![];
-    for p in h.split("class=\"result__a\"").skip(1) { let href = p.split("href=\"").nth(1).and_then(|x| x.split('"').next()).unwrap_or(""); let href = href.split("uddg=").nth(1).map_or(href.to_string(), |x| unesc(x.split('&').next().unwrap_or(""))); let name = strip(p.split('>').nth(1).unwrap_or("").split("</a").next().unwrap_or("")); let name = if name.is_empty() { strip(p.split_once('>').map_or("", |x| x.1).split("</a>").next().unwrap_or("")) } else { name }; let sn = p.split("result__snippet").nth(1).and_then(|x| x.split_once('>')).map_or(String::new(), |x| strip(x.1.split("</a>").next().unwrap_or(""))); if href.starts_with("http") && !href.contains("duckduckgo.com/y.js") { v.push((name, href, sn)); } if v.len() > 8 { break; } } v
+    let e: String = q.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect(); let ua = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"; let get = |u: &str| crate::host::run("curl", &["-sL", "-m", "12", "-A", ua, u]); let h = get(&format!("https://html.duckduckgo.com/html/?q={e}")); wits::results(&h)
 }
-fn unesc(s: &str) -> String { let b = s.as_bytes(); let mut o = vec![]; let mut i = 0; while i < b.len() { if b[i] == b'%' && i + 2 < b.len() { if let Ok(x) = u8::from_str_radix(&s[i + 1..i + 3], 16) { o.push(x); i += 3; continue; } } o.push(if b[i] == b'+' { b' ' } else { b[i] }); i += 1; } String::from_utf8_lossy(&o).into_owned() }
-fn strip(s: &str) -> String { let mut o = String::new(); let mut t = false; for c in s.chars() { match c { '<' => t = true, '>' => t = false, c if !t => o.push(c), _ => {} } } o.replace("&amp;", "&").replace("&quot;", "\"").replace("&#x27;", "'").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").trim().to_string() }
-/// Listen until it is quiet for a moment, then have the words written down.
+
 fn hear(sh: &std::sync::Mutex<Shared>, run: u32, lang: &str, any: bool) -> Result<Value, String> {
     use std::io::Read; let mut c = std::process::Command::new("pw-record").args(["--rate", "16000", "--channels", "1", "--format", "s16", "-"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().map_err(|_| t("I can't use the microphone."))?; let mut o = c.stdout.take().unwrap(); let mut pcm: Vec<i16> = vec![]; let mut b = [0u8; 1600]; let (mut quiet, mut spoke, mut floor) = (0.0f32, false, 0.02f32); let t0 = std::time::Instant::now();
     while o.read_exact(&mut b).is_ok() { let s: Vec<i16> = b.chunks(2).map(|p| i16::from_le_bytes([p[0], p[1]])).collect(); let rms = (s.iter().map(|v| (*v as f32 / 32768.0).powi(2)).sum::<f32>() / s.len() as f32).sqrt(); pcm.extend(&s); floor = (floor * 0.98 + rms * 0.02).min(rms * 1.5 + 0.004); let loud = rms > (floor * 2.4).max(0.010); if loud { spoke = true; quiet = 0.0; } else { quiet += 0.05; } { let mut g = sh.lock().unwrap(); g.loud = (rms * 7.0).min(1.0); if g.run != run { break; } if g.stop { break; } } crate::wake(); let n = t0.elapsed().as_secs_f32(); if spoke && quiet > 1.1 || !spoke && n > 7.0 || n > 28.0 { break; } }
@@ -123,5 +102,4 @@ fn hear(sh: &std::sync::Mutex<Shared>, run: u32, lang: &str, any: bool) -> Resul
 mod tests { use super::*;
     /// With a model and an engine at hand: ASTRA_ENGINE, HOME, ASTRA_ASK="question".
     #[test] #[ignore] fn talks() { let sh = std::sync::Mutex::new(Shared::default()); let t0 = std::time::Instant::now(); for q in std::env::var("ASTRA_ASK").unwrap().split('|') { let r = think(vec![json!({ "role": "user", "content": q })], &std::env::var("ASTRA_IN").unwrap_or("English".into()), true, &std::env::var("ASTRA_MODEL").unwrap_or("light".into()), "Milan", "Friday, December 25, 2026", &Told { sh: &sh, run: 0 }); println!("{:.1}s {q}\n   {r:?}", t0.elapsed().as_secs_f32()); } rest(); }
-    #[test] fn looks_up() { let u = |s: &str| json!({ "role": "user", "content": s }); for s in ["Chi ha vinto l'ultimo Gran Premio?", "When was the Eiffel Tower built?", "quanto costa un iPhone", "Notizie di oggi"] { assert!(facts(&[u(s)]).is_some(), "{s}"); } for s in ["Perché il cielo è blu?", "Chi sei?", "Scrivimi una poesia su chi parte", "Raccontami una barzelletta"] { assert!(facts(&[u(s)]).is_none(), "{s}"); } assert_eq!(facts(&[u("Parlami di Roma"), u("quanti abitanti?")]).as_deref(), Some("Parlami di Roma quanti abitanti")); }
-    #[test] fn links() { assert_eq!(strip("<b>a</b> &amp; b"), "a & b"); assert_eq!(unesc("https%3A%2F%2Fa.b%2Fc"), "https://a.b/c"); } }
+}

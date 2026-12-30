@@ -1,0 +1,10 @@
+[package]
+name = "wits"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "What Miria does with words before and after she thinks"
+
+[dependencies]
+serde_json = "1"
