@@ -1,0 +1,14 @@
+wait 1
+plug
+wait 0.5
+shot 30-charge-a
+wait 0.35
+shot 31-charge-b
+wait 0.5
+shot 32-charge-c
+wait 0.8
+shot 33-charge-d
+wait 0.95
+shot 34-charge-e
+wait 1.2
+shot 35-charge-lock

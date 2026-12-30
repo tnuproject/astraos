@@ -1,0 +1,25 @@
+unlock
+wait 1.4
+shot 40-home
+drag 100 400 330 400 0.15
+wait 1
+shot 41-left
+drag 200 700 200 250 0.3
+wait 1.5
+shot 42-left-low
+drag 330 400 60 400 0.15
+wait 1
+drag 330 400 60 400 0.15
+wait 1
+hold 200 640 0.6
+wait 0.4
+shot 43-arrange
+tap 48 28
+wait 1
+shot 44-shelf
+tap 100 480
+wait 1
+shot 45-laid
+tap 330 28
+wait 0.5
+shot 46-page2

@@ -11,9 +11,18 @@ pub struct Sys {
     /// title, who, whether it plays, where it is and how long it is (seconds)
     pub music: Option<(String, String, bool, f32, f32)>,
     pub finger: bool, pub face: bool, pub code: bool, /// how many digits it has
-    pub digits: usize, pub weather: (i32, u8, String), /// the computer that belongs to it (MyAstra)
+    pub digits: usize, pub sky: Sky, /// what comes next in the calendar, and when
+    pub next: Option<(String, String)>, /// the month and its year, in words
+    pub title: String, /// minutes until it is full (or empty), and how strong the charger is (watts)
+    pub left: u32, pub watts: f32, /// of the battery, in degrees
+    pub heat: f32, /// how much of the memory is in use (0 to 1)
+    pub memory: f32, /// all of it, apps, pictures, the rest: in GB
+    pub store: [f32; 4], /// the computer that belongs to it (MyAstra)
     pub computer: String,
 }
+/// The weather. `hours`: hour, degrees, what it is like, whether it is day.
+#[derive(Clone, PartialEq, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct Sky { pub known: bool, pub city: String, pub temp: i32, pub code: u8, pub day: bool, pub hi: i32, pub lo: i32, pub hours: Vec<(u32, i32, u8, bool)> }
 #[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Note { pub id: u32, pub app: String, pub title: String, pub text: String, pub when: String }
 /// An app that can be opened. `kind` says in which part of the App Gallery it stands; `android`: it is not one of ours (.apkg).
@@ -47,7 +56,7 @@ impl Demo {
     pub fn new() -> Demo {
         let note = |id: u32, app: &str, title: &str, text: &str, when: &str| Note { id, app: app.into(), title: title.into(), text: text.into(), when: when.into() };
         Demo { said: vec![], notes: vec![note(1, "mechat", "Giulia", "Ci vediamo alle otto? Porto io il dolce 🍰", "ora"), note(2, "calendar", "Dentista", "Domani, 09:30 · Via Roma 12", "12 min"), note(3, "market", "3 aggiornamenti", "Note, Meteo e Code sono pronti", "1 h"), note(4, "email", "Biblioteca", "Il libro che hai prenotato è arrivato", "2 h"), note(5, "mechat", "Marco", "Domani palestra?", "3 h"), note(6, "photos", "Un anno fa", "12 foto dalla montagna", "5 h"), note(7, "weather", "Milano", "Pioggia dalle 18", "6 h")],
-            sys: Sys { time: [9, 41], date: "mercoledì 30 dicembre".into(), day: 30, weekday: "mercoledì".into(), month: (2, 31), wifi: true, net: "Casa".into(), bars: 3, bt: true, dev: "Auricolari".into(), cell: true, cell_there: true, carrier: "astra".into(), cell_bars: 4, cell_kind: "5G".into(), plane: false, torch: false, torch_there: true, dark: true, focus: false, saver: false, turn: false, nfc: true, nfc_there: true, petal: true, night: false, volume: 0.55, light: 0.7, battery: 0.82, charging: false, music: Some(("Neon Foresta".into(), "Marea Lunga".into(), true, 74.0, 213.0)), finger: true, face: true, code: true, digits: 6, weather: (7, 2, "Milano".into()), computer: "Vivobook".into() } }
+            sys: Sys { time: [9, 41], date: "mercoledì 30 dicembre".into(), day: 30, weekday: "mercoledì".into(), month: (2, 31), wifi: true, net: "Casa".into(), bars: 3, bt: true, dev: "Auricolari".into(), cell: true, cell_there: true, carrier: "astra".into(), cell_bars: 4, cell_kind: "5G".into(), plane: false, torch: false, torch_there: true, dark: true, focus: false, saver: false, turn: false, nfc: true, nfc_there: true, petal: true, night: false, volume: 0.55, light: 0.7, battery: 0.82, charging: false, music: Some(("Neon Foresta".into(), "Marea Lunga".into(), true, 74.0, 213.0)), finger: true, face: true, code: true, digits: 6, sky: Sky { known: true, city: "Milano".into(), temp: 7, code: 2, day: true, hi: 9, lo: 1, hours: vec![(10, 7, 2, true), (11, 8, 1, true), (12, 9, 0, true), (13, 9, 2, true), (14, 8, 3, true), (15, 7, 61, true)] }, next: None, title: "Dicembre 2026".into(), left: 14 * 60, watts: 45.0, heat: 31.0, memory: 0.46, store: [256.0, 58.0, 74.0, 21.0], computer: "Vivobook".into() } }
     }
 }
 impl Host for Demo {

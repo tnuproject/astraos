@@ -6,7 +6,7 @@ use serde_json::Value;
 pub struct Real { sys: Sys, apps: Vec<App>, notes: Vec<Note>, found: (String, Vec<[String; 4]>), asked: std::cell::RefCell<String>, pub out: std::cell::RefCell<Vec<[String; 2]>>, news: bool, drawn: Vec<String>, keeps: bool }
 fn kind(s: &str) -> &'static str { crate::apps::KINDS.iter().find(|k| k.0 == s).map_or("android", |k| k.0) }
 impl Real {
-    pub fn new() -> Real { let sys = Sys { net: String::new(), dev: String::new(), carrier: String::new(), music: None, wifi: false, bt: false, cell_there: false, nfc_there: false, torch_there: false, petal: false, code: false, finger: false, face: false, computer: String::new(), ..crate::host::Demo::new().sys().clone() }; Real { sys, apps: vec![], notes: vec![], found: Default::default(), asked: Default::default(), out: Default::default(), news: true, drawn: vec![], keeps: true } }
+    pub fn new() -> Real { let sys = Sys { net: String::new(), dev: String::new(), carrier: String::new(), music: None, wifi: false, bt: false, cell_there: false, nfc_there: false, torch_there: false, petal: false, code: false, finger: false, face: false, computer: String::new(), sky: Default::default(), left: 0, title: String::new(), ..crate::host::Demo::new().sys().clone() }; Real { sys, apps: vec![], notes: vec![], found: Default::default(), asked: Default::default(), out: Default::default(), news: true, drawn: vec![], keeps: true } }
     /// News from the system. "sys": the fields that are different now, the others stay as they are.
     pub fn tell(&mut self, what: &str, v: Value) -> Option<()> {
         match what {

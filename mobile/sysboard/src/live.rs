@@ -1,0 +1,11 @@
+//! Two icons that are never the same: the calendar shows today, the clock the time. Drawn as on the desktop.
+use crate::host::Sys;
+use gfx::{black, hex, rect, white, Color, Image, Rec, Renderer};
+/// What they show now; if it is what they show already, nothing is drawn.
+#[derive(Default)] pub struct Live { day: (u32, String), time: [u32; 2] }
+impl Live { pub fn see(&mut self, s: &Sys) -> bool { let (d, t) = (self.day != (s.day, s.title.clone()), self.time != s.time || self.day.1.is_empty()); if !d && !t { return false; }
+    use gfx::{Align, Lay, Path, Style, Xf};  let make = |f: &dyn Fn(&mut Rec)| { let o = Image::new(256, 256); let mut c = Rec::new(256, 256, 1.0); c.fill(rect(0.0, 0.0, 256.0, 256.0), 90.0, white(1.0)); f(&mut c); Renderer::default().draw(&c.list, &o, &[], true); Image::from(256, 256, o.px().to_vec()) }; let lay = Lay { width: 256.0, align: Align::Center, lines: 1 };
+    if d { self.day = (s.day, s.title.clone()); gfx::assets::put("calendar", make(&|c| { let m = gfx::text(&tongue::short(&s.title).to_uppercase(), &Style::new(46.0, 700), &lay); c.text(&m, 0.0, 28.0, hex(0xff2d2d)); let d = gfx::text(&s.day.to_string(), &Style::new(136.0, 500), &lay); c.text(&d, 0.0, 142.0 - d.h / 2.0 + 14.0, black(1.0)); })); }
+    if t { self.time = s.time; gfx::assets::put("clock", make(&|c| { let h = |c: &mut Rec, a: f32, l: f32, b: f32, w: f32, k: Color| { let (s, q) = a.sin_cos(); let mut p = Path::new(); p.go(128.0 - s * b, 128.0 + q * b); p.line(128.0 + s * l, 128.0 - q * l); c.path(&p.stroke(w, 1.0), &Xf::ONE, k); }; let tau = std::f32::consts::TAU; for i in 0..12 { let (s, q) = (i as f32 / 12.0 * tau).sin_cos(); let mut p = Path::new(); let r = if i % 3 == 0 { 88.0 } else { 95.0 }; p.go(128.0 + s * r, 128.0 - q * r); p.line(128.0 + s * 104.0, 128.0 - q * 104.0); c.path(&p.stroke(if i % 3 == 0 { 6.0 } else { 4.0 }, 1.0), &Xf::ONE, if i % 3 == 0 { black(0.85) } else { black(0.35) }); } let m = s.time[1] as f32 / 60.0; h(c, ((s.time[0] % 12) as f32 + m) / 12.0 * tau, 54.0, 0.0, 12.0, black(1.0)); h(c, m * tau, 84.0, 0.0, 9.0, black(1.0)); h(c, 0.75 * tau, 92.0, 22.0, 4.5, hex(0xff2d2d)); c.fill(rect(119.0, 119.0, 18.0, 18.0), 9.0, black(1.0)); c.fill(rect(124.0, 124.0, 8.0, 8.0), 4.0, white(1.0)); })); }
+    true
+} }
