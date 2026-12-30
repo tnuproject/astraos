@@ -10,6 +10,7 @@ pub mod host;
 pub mod live;
 pub mod real;
 pub mod notes;
+pub mod pages;
 pub mod panel;
 pub mod phone;
 pub mod pic;

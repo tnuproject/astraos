@@ -2,10 +2,12 @@
 //!
 //!   astra-release key                     a new key (once in the life of the system)
 //!   astra-release make --version 27.0 --bundle FILE [--iso FILE or SIZE:SHA256] [--notes TEXT or FILE]
-//!                      [--channel linux] [--variant NAME] [--build ID] [--arch aarch64] --out FOLDER
+//!                      [--channel linux] [--variant NAME] [--build ID] [--arch aarch64] [--rom FILE] --out FOLDER
 //!
 //! --arch aarch64: the version for 64-bit ARM. Its files have -aarch64 in their
 //! names, and computers of that kind ask for linux-aarch64.manifest.
+//! --channel mobile: astraOS Mobile. Its bundle (.astrarom) has the system of a phone in it, and
+//! --rom FILE is the rom.json that was made with it: what is in the bundle once it is unpacked.
 //! --channel stable: what an astraOS from before 27.1 asks for, whose kernel was
 //! FreeTNU. Its bundle (.tnuup) makes it one on Linux.
 //!
@@ -36,13 +38,22 @@ fn main() {
             let k = key(); let pubs = std::fs::read_to_string(PUB).unwrap_or_default(); if std::env::var("ASTRA_OTA_KEY").is_err() && !pubs.contains(&hex(k.verifying_key().as_bytes())) { die(format!("this key does not belong to {PUB}: computers would refuse the version")); }
             let out = PathBuf::from(must("--out")); std::fs::create_dir_all(&out).unwrap_or_else(|e| die(e)); let v = must("--version"); let ch = get("--channel").unwrap_or("linux".into()); let var = get("--variant").unwrap_or_default(); let arch = get("--arch").unwrap_or("x86_64".into()); let tail = match arch.as_str() { "x86_64" => "", "aarch64" => "-aarch64", a => die(format!("--arch {a}?")) }; let line = if var.is_empty() { format!("{ch}{tail}") } else { format!("{ch}{tail}-{var}") };
             let put = |from: String, name: String| -> (String, u64, String) { let to = out.join(&name); let id = |p: &Path| { use std::os::unix::fs::MetadataExt; std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino())) }; if id(Path::new(&from)) != id(&to) { let _ = std::fs::remove_file(&to); std::fs::copy(&from, &to).unwrap_or_else(|e| die(format!("{from}: {e}"))); } let (n, s) = sum(&to); if n < if name.ends_with(".tnuup") { 1 << 16 } else { 1 << 20 } { die(format!("{name} has only {n} bytes")); } (name, n, s) };
-            let b = must("--bundle"); let end = Path::new(&b).extension().map(|e| e.to_string_lossy().to_string()).filter(|e| e == "tnuup" || e == "astraup").unwrap_or_else(|| die("a bundle ends in .astraup, or .tnuup for the astraOS of before")); let b = put(b, format!("astraOS-{v}{tail}.{end}")); let mut m = format!("Version: {v}\nCodename: {}\nReleased: {}\nChannel: {ch}\nBuild: {}\n", get("--codename").unwrap_or_default(), today(), get("--build").unwrap_or_default()); if !tail.is_empty() { m += &format!("Architecture: {arch}\n"); } if !var.is_empty() { m += &format!("Variant: {var}\n"); } m += &format!("Bundle: {}\nSize: {}\nSHA256: {}\n", b.0, b.1, b.2);
+            let b = must("--bundle"); let end = Path::new(&b).extension().map(|e| e.to_string_lossy().to_string()).filter(|e| if ch == "mobile" { e == "astrarom" } else { e == "tnuup" || e == "astraup" }).unwrap_or_else(|| die("a bundle ends in .astraup, in .tnuup for the astraOS of before, and in .astrarom for phones")); let b = put(b, if ch == "mobile" { format!("astraOS-mobile-{v}.{end}") } else { format!("astraOS-{v}{tail}.{end}") }); let mut m = format!("Version: {v}\nCodename: {}\nReleased: {}\nChannel: {ch}\nBuild: {}\n", get("--codename").unwrap_or_default(), today(), get("--build").unwrap_or_default()); if !tail.is_empty() { m += &format!("Architecture: {arch}\n"); } if !var.is_empty() { m += &format!("Variant: {var}\n"); } m += &format!("Bundle: {}\nSize: {}\nSHA256: {}\n", b.0, b.1, b.2);
+            if ch == "mobile" { m += &rom(&std::fs::read_to_string(must("--rom")).unwrap_or_else(|e| die(e)), &v).unwrap_or_else(|e| die(e)); }
             if let Some(i) = get("--iso") { let i = match known(&i) { Some((n, s)) => (format!("astraOS-{v}{tail}.iso"), n, s), None => put(i, format!("astraOS-{v}{tail}.iso")) }; m += &format!("ISO: {}\nISO-Size: {}\nISO-SHA256: {}\n", i.0, i.1, i.2); } m += &format!("Notes: {}\n", notes(&get("--notes").unwrap_or(format!("astraOS {v}"))));
             std::fs::write(out.join(format!("{line}.manifest")), &m).unwrap_or_else(|e| die(e)); std::fs::write(out.join(format!("{line}.manifest.sig")), format!("{}\n", hex(&k.sign(m.as_bytes()).to_bytes()))).unwrap_or_else(|e| die(e)); print!("{m}");
         }
         _ => die("key or make"),
     }
 }
+/// What a phone has to find in the bundle. One that is signed with the keys that everybody has goes to nobody:
+/// any app could say that it belongs to the system.
+fn rom(j: &str, v: &str) -> Result<String, String> {
+    let j: serde_json::Value = serde_json::from_str(j).map_err(|e| e.to_string())?; let g = |k: &str| j[k].as_str().unwrap_or("").to_string(); if g("version") != v { return Err(format!("the system says that it is {}, not {v}", g("version"))); } if g("arch") != "arm64" { return Err("phones are arm64".into()); }
+    if g("keys") != "astraos" { return Err("this system is signed with the keys for trying out: it is not for others".into()); } let (n, s) = (j["size"].as_u64().unwrap_or(0), g("sha256")); if n < 1 << 28 || s.len() != 64 { return Err("rom.json does not say what is in it".into()); }
+    Ok(format!("Image-Size: {n}\nImage-SHA256: {s}\nAndroid: {}\nPatch: {}\n", g("android"), g("patch")))
+}
+#[test] fn a_system_for_phones() { let j = |k: &str| format!("{{\"version\":\"27.1.3\",\"arch\":\"arm64\",\"keys\":\"{k}\",\"size\":2000000000,\"sha256\":\"{}\",\"android\":\"17\",\"patch\":\"2026-12-05\"}}", "0a".repeat(32)); assert!(rom(&j("astraos"), "27.1.3").unwrap().contains("Image-Size: 2000000000\n")); assert!(rom(&j("test"), "27.1.3").is_err() && rom(&j("astraos"), "27.1.4").is_err()); }
 /// SIZE:SHA256 of an image that lies elsewhere: it need not be fetched only to be named.
 fn known(i: &str) -> Option<(u64, String)> { let (n, s) = i.split_once(':')?; let n = n.parse().ok().filter(|n| *n >= 1 << 20)?; (s.len() == 64 && s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))).then(|| (n, s.to_string())) }
 #[test] fn an_image_elsewhere() { let s = "0a".repeat(32); assert_eq!(known(&format!("2000000:{s}")), Some((2_000_000, s.clone()))); for x in ["build/x.iso".to_string(), format!("12:{s}"), format!("2000000:{}", &s[1..]), format!("2000000:{}", s.to_uppercase())] { assert_eq!(known(&x), None); } }

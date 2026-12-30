@@ -10,6 +10,7 @@ description = "Signs versions of astraOS"
 sha2 = "0.10"
 ed25519-dalek = "2"
 getrandom = "0.3"
+serde_json = "1"
 
 [[bin]]
 name = "astra-release"

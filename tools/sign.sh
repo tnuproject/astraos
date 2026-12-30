@@ -25,6 +25,12 @@ for a in x86_64 aarch64; do
         files="$files $d/$line$tail.manifest $d/$line$tail.manifest.sig"
     done
 done
+# astraOS Mobile, when it was built with this version (.github/workflows/mobile.yml puts it there)
+if gh release view "v$t" --json assets -q '.assets[].name' | grep -qx "astraOS-mobile-$v.astrarom"; then
+    gh release download "v$t" -D "$d/new" --clobber -p "astraOS-mobile-$v.astrarom" -p "astraOS-mobile-$v.json"
+    cargo run -q --release -p release -- make --version "$v" --channel mobile --bundle "$d/new/astraOS-mobile-$v.astrarom" --rom "$d/new/astraOS-mobile-$v.json" --notes "docs/releases/$v.txt" --out "$d"
+    files="$files $d/mobile.manifest $d/mobile.manifest.sig"
+fi
 gh release upload "v$t" --clobber $files
 gh release edit "v$t" --draft=false --latest
 echo "astraOS $v is out: https://github.com/tnuproject/astraos/releases/tag/v$t"

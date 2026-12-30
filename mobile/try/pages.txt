@@ -1,13 +1,17 @@
 unlock
-wait 1.2
-drag 200 600 200 200 0.25
+wait 1.4
+page settings
 wait 1
-shot 08-drawer
-drag 200 100 200 700 0.2
+shot 50-settings
+drag 200 700 200 200 0.3
+wait 1.5
+shot 51-settings-low
+page update
 wait 1
-drag 300 400 60 400 0.15
+shot 52-update
+rom comes
+wait 0.5
+shot 53-comes
+page drivers
 wait 1
-shot 09-page2
-drag 300 400 60 400 0.15
-wait 1
-shot 10-gallery
+shot 54-drivers

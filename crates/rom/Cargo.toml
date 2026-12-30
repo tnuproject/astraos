@@ -1,0 +1,12 @@
+[package]
+name = "rom"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "New versions of astraOS Mobile: what is new, whether it is ours, and laying it down"
+
+[dependencies]
+ed25519-dalek = "2"
+sha2 = "0.10"
+ruzstd = "0.8"

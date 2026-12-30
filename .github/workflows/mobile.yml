@@ -3,7 +3,8 @@ name: mobile
 on:
   push:
     branches: [mobile]
-    paths: ["mobile/**", "crates/gfx/**", "crates/ui/**", "crates/sysanim/**", "crates/tongue/**", ".github/workflows/mobile.yml"]
+    tags: ["v*"]
+    paths: ["mobile/**", "crates/gfx/**", "crates/ui/**", "crates/sysanim/**", "crates/tongue/**", "crates/comet/**", "crates/rom/**", ".github/workflows/mobile.yml"]
   workflow_dispatch: { inputs: { rom: { description: "build the system too", type: boolean, default: true } } }
 concurrency: { group: "mobile-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read, actions: read }
@@ -29,7 +30,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --release --locked -p sysboard-mobile -p comet
+      - run: cargo test --release --locked -p sysboard-mobile -p comet -p rom
   apk:
     needs: engine
     runs-on: ubuntu-24.04
@@ -67,7 +68,8 @@ jobs:
           mkdir -p out; mke2fs -q -F -t ext4 -b 4096 -m 0 -O ^has_journal,^metadata_csum,^64bit,^orphan_file -L oem -d oem out/drivers-e3q.img 8M; ls -l out
       - run: sudo env "PATH=$PATH" "JAVA_HOME=$JAVA_HOME" python3 mobile/rom/build.py ${{ matrix.cpu }} base apk out ${{ matrix.cpu == 'x86_64' && '--oem oem' || '' }} && sudo chown -R $USER out && sudo rm -rf out/work && ls -l out
       - if: matrix.cpu == 'arm64'
-        run: zstd -T0 -12 --rm out/system.img && ls -l out
+        name: pack
+        run: V=$(python3 -c "import json;print(json.load(open('out/rom.json'))['version'])"); zstd -q -T0 -12 --rm out/system.img -o out/astraOS-mobile-$V.astrarom; mv out/rom.json out/astraOS-mobile-$V.json; (cd out && sha256sum *) | tee out/SUMS; ls -l out
       - if: matrix.cpu == 'arm64'
         uses: actions/upload-artifact@v4
         with: { name: "astraos-mobile-arm64", path: "out", retention-days: 7, compression-level: 0 }
@@ -78,9 +80,26 @@ jobs:
           B=$(python3 -c "import json;print(json.load(open('mobile/rom/base.json'))['build'])"); curl -fsSL --retry 5 --retry-all-errors -A "Mozilla/5.0 (compatible; build-script)" -o cvd.tgz "https://ci.android.com/builds/submitted/$B/aosp_cf_x86_64_only_phone-userdebug/latest/raw/cvd-host_package.tar.gz" &
           sudo curl -fsSL https://us-apt.pkg.dev/doc/repo-signing-key.gpg -o /etc/apt/trusted.gpg.d/artifact-registry.asc; echo "deb https://us-apt.pkg.dev/projects/android-cuttlefish-artifacts android-cuttlefish main" | sudo tee /etc/apt/sources.list.d/cuttlefish.list; sudo apt-get update -qq; sudo apt-get install -y -qq cuttlefish-base >/dev/null; wait
           mkdir -p base/cvd && tar xzf cvd.tgz -C base/cvd && rm cvd.tgz; mobile/rom/super.sh base out; rm out/system.img; df -h / | tail -1
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sudo usermod -aG kvm,cvdnetwork,render $USER; sudo modprobe vhost_vsock vhost_net || true; ls -l /dev/kvm /dev/vhost*
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sudo usermod -aG kvm,cvdnetwork,render $USER; sudo modprobe -a vhost_vsock vhost_net || true; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; sudo chmod 666 /dev/vhost-vsock /dev/vhost-net || true; ls -l /dev/kvm /dev/vhost*
       - if: matrix.cpu == 'x86_64'
         run: sudo -E su $USER -c "PATH='$PATH' sh mobile/rom/try.sh base out"
       - if: matrix.cpu == 'x86_64' && always()
         uses: actions/upload-artifact@v4
         with: { name: tried, path: "out/shots\nout/*.txt\nout/*.log\nout/logs\nout/rom.json", retention-days: 5 }
+  # A version for everybody has one number for computers and phones: the system for phones goes into the same draft.
+  # tools/sign.sh signs its list, mirror.yml puts it on the mirror. Not with the keys for trying out: those everybody has.
+  draft:
+    needs: rom
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: astraos-mobile-arm64, path: out }
+      - run: |
+          grep -q '"keys": "astraos"' out/astraOS-mobile-*.json || { echo "::notice::signed with the keys for trying out: not for a release"; exit 0; }
+          for i in $(seq 200); do gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; sleep 60; done
+          [ "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true ] || { echo "$GITHUB_REF_NAME is out already"; exit 1; }
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber out/astraOS-mobile-*

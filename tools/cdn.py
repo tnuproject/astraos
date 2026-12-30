@@ -41,7 +41,7 @@ def api(how, path, key):
 def clear(name, key):
     """A server that stopped before the parts were together knows the name and has no file: nobody
     can get it, and the name is taken. Only what this program puts there is taken away."""
-    if not re.fullmatch(r"astraOS-[0-9.]+(-aarch64)?\.(tnuup|iso)", name): return
+    if not re.fullmatch(r"astraOS-[0-9.]+(-aarch64)?\.(tnuup|astraup|iso)|astraOS-mobile-[0-9.]+\.astrarom", name): return
     n, j = api("GET", f"/api/user/files/{urllib.parse.quote(name)}", key)
     if n != 200 or not isinstance(j, dict) or j.get("name") != name or not j.get("id"): return
     if working(name, key) or there(name) is not None: return
