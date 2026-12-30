@@ -116,6 +116,10 @@ class Rom:
         for k, x in set_.items(): t = re.sub(rf"(?m)^{re.escape(k)}=.*$", f"{k}={x}", t)
         t += f"\n# astraOS\nro.astraos.version={v}\nro.astraos.base={n['build']}\nro.astraos.kind=mobile\nro.config.wallpaper=/product/media/astra/wallpaper.png\n# (what a pack of drivers says about its phone)\nimport /oem/oem.prop ro.astraos.*\n"
         p.write_text(t)
+        # glass over apps (a notice, the loudness) is blurred by the system; whatever the phone says of it comes before this
+        q = s.root / "system/product/etc/build.prop"
+        if q.exists(): q.write_text(q.read_text() + "\n# astraOS\nro.surface_flinger.supports_background_blur=1\n")
+        else: print("no build.prop of the product")
         # On a phone nobody gets root by asking for it: no su, no "adb root". (The pretended phone of try.sh needs it to look inside.)
         if s.arch == "arm64":
             for q in s.root.rglob("*.prop"):

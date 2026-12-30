@@ -52,22 +52,22 @@ impl Notes {
         let a = self.area; let sp = self.spread.val().clamp(0.0, 1.0); for (i, n) in self.cards.iter().enumerate().rev() { let (r, big) = self.seat(i, w); let deep = n.n.val(); let k = n.there.val() * mix(1.0 - ramp(deep, 2.2, 3.0), 1.0, sp); if k < 0.01 || r.bottom() < a.y - 30.0 || r.y > a.bottom() + 30.0 { continue; } c.with(|c| {
             // what goes over an end of the list fades away there
             let edge = if sp > 0.5 { ramp(r.bottom() - a.y, 6.0, H * 0.7) * ramp(a.bottom() + 6.0 - r.y, 6.0, H * 0.7) } else { 1.0 }; c.fade(k.clamp(0.0, 1.0) * edge * (1.0 - ramp(n.dx.val().abs(), w * 0.45, w * 1.0))); c.shift(n.dx.val(), 0.0); let z = big * (0.86 + 0.14 * n.there.val()) * (1.0 - 0.03 * n.press.val()) * mix(0.94, 1.0, edge); c.zoom(z, r.cx(), r.cy()); let g = n.gel.shape(r.w, r.h); let q = rect(r.x + g[0], r.y + g[1], g[2], g[3]);
-            glass(c, q, 28.0, dark); let words_in = mix(1.0 - ramp(deep, 0.1, 0.9), 1.0, ramp(sp, 0.15, 0.7)); if words_in < 0.01 { return; } c.fade(words_in); face(c, q, &n.note, &self.icons);
+            glass(c, q, 28.0, dark); let words_in = mix(1.0 - ramp(deep, 0.1, 0.9), 1.0, ramp(sp, 0.15, 0.7)); if words_in < 0.01 { return; } c.fade(words_in); face(c, q, &n.note, &self.icons, white(1.0), white(0.62));
         }); }
         if self.cards.is_empty() { word(c, &t("No notifications"), 16.5, 500, Align::Center, rect(0.0, a.y + 20.0, w, 24.0), white(0.55)); }
     }
 }
 
 /// What is written on a card.
-fn face(c: &mut Rec, q: Rect, n: &Note, icons: &[(String, String, String)]) {
+fn face(c: &mut Rec, q: Rect, n: &Note, icons: &[(String, String, String)], ink: gfx::Color, soft: gfx::Color) {
     let (name, ic) = icons.iter().find(|a| a.0 == n.app).map_or(("", "app"), |a| (a.1.as_str(), a.2.as_str())); let up = if q.h > 100.0 { q.y + 18.0 } else { q.cy() - ICON / 2.0 }; icon(c, ic, name, rect(q.x + 14.0, up, ICON, ICON)); let x = q.x + LEFT; let wide = q.right() - RIGHT - x;
-    let one = words_h(&n.text, TEXT, wide, LINES); let y = q.y + (q.h - 25.0 - one) / 2.0; let end = word_w(&n.when, 13.5); word(c, &n.title, 17.0, 650, Align::Start, rect(x, y, wide - end - 10.0, 24.0), white(1.0)); word(c, &n.when, 13.5, 500, Align::End, rect(q.right() - RIGHT - end - 4.0, y + 3.0, end + 4.0, 20.0), white(0.62)); words(c, &n.text, TEXT, 400, Align::Start, rect(x, y + 25.0, wide, 80.0), LINES, white(0.9));
+    let one = words_h(&n.text, TEXT, wide, LINES); let y = q.y + (q.h - 25.0 - one) / 2.0; let end = word_w(&n.when, 13.5); word(c, &n.title, 17.0, 650, Align::Start, rect(x, y, wide - end - 10.0, 24.0), ink); word(c, &n.when, 13.5, 500, Align::End, rect(q.right() - RIGHT - end - 4.0, y + 3.0, end + 4.0, 20.0), soft); words(c, &n.text, TEXT, 400, Align::Start, rect(x, y + 25.0, wide, 80.0), LINES, ink.fade(0.9));
 }
 
 /// A notice that has just come, at the upper edge over whatever is in front: for a few seconds, or until a finger decides.
 pub struct Pop { pub note: Option<Note>, y: Anim, pub dy: Anim, left: f32, seen: f64, h: f32, pub held: bool }
 impl Default for Pop { fn default() -> Self { Pop { note: None, y: Anim::at(0.0).with(Spring::new(0.5, 0.74)).eps(0.001), dy: Anim::at(0.0).with(Spring::new(0.36, 0.76)), left: 0.0, seen: 0.0, h: H, held: false } } }
-const TOP: f32 = 42.0;
+const TOP: f32 = 42.0; pub const RAD: f32 = 28.0;
 impl Pop {
     /// The newest one that wants to be seen.
     pub fn see(&mut self, v: &[Note], show: bool, w: f32) {
@@ -82,7 +82,10 @@ impl Pop {
     /// How much of the upper edge it needs.
     pub fn high(&self) -> f32 { if self.on() { TOP + self.h + 26.0 } else { 0.0 } }
     pub fn tick(&mut self, dt: f32) -> bool { if self.note.is_none() { return false; } if !self.held && self.left > 0.0 { self.left -= dt; if self.left <= 0.0 { self.hide(); } } let m = self.y.tick(dt) | self.dy.tick(dt); if self.y.goal() < 0.5 && self.y.val() < 0.004 { self.note = None; self.dy.snap(0.0); } let _ = m; true }
-    pub fn draw(&self, c: &mut Rec, w: f32, dark: bool, icons: &[(String, String, String)]) { let Some(n) = &self.note else { return }; let r = self.rect(w); let t = self.y.val(); c.with(|c| { c.fade(ramp(t, 0.0, 0.35)); c.zoom(0.9 + 0.1 * t, r.cx(), r.y); c.shadow(r, 28.0, 18.0, 6.0, gfx::black(0.3), true); c.fill(r, 28.0, gfx::Paint::down(gfx::hex(if dark { 0x2b2a33 } else { 0x3a3944 }).with_a(1.0), gfx::hex(if dark { 0x212027 } else { 0x2f2e38 }).with_a(1.0))); c.ring(r, 28.0, 1.0, white(0.13)); face(c, r, n, icons); }); }
+    /// Where it is just now, and how much of it is there: under it the system blurs what an app shows.
+    pub fn pane(&self, w: f32) -> Option<(Rect, f32)> { self.note.as_ref()?; let r = self.rect(w); let t = self.y.val(); let z = 0.9 + 0.1 * t; Some((rect(r.cx() - r.w * z / 2.0, r.y, r.w * z, r.h * z), ramp(t, 0.0, 0.35))) }
+    /// Glass as the notices of the computer have it.
+    pub fn draw(&self, c: &mut Rec, w: f32, th: &ui::Theme, icons: &[(String, String, String)]) { let Some(n) = &self.note else { return }; let r = self.rect(w); let t = self.y.val(); let f = c.fluid; c.fluid = self.y.moving || self.dy.moving || self.held; c.with(|c| { c.fade(ramp(t, 0.0, 0.35)); c.zoom(0.9 + 0.1 * t, r.cx(), r.y); c.shadow(r, RAD, 30.0, 11.0, gfx::black(0.3), true); c.glass(r, [RAD; 4], th.look(ui::Glass::Panel)); c.ring(r, RAD, 1.0, th.rim()); face(c, r, n, icons, th.tone(ui::Tone::Text), th.tone(ui::Tone::Text2)); }); c.fluid = f; }
 }
 
 #[cfg(test)]

@@ -84,7 +84,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     private fun windows() {
         // (added in this order, so that the strips lie above the large one and get the first touch)
         bigAt = params(w, h, Gravity.TOP or Gravity.START, "board"); wm.addView(big, bigAt)
-        topAt = params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar"); wm.addView(top, topAt); wm.addView(low, params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"))
+        topAt = params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar"); wm.addView(top, topAt); wm.addCrossWindowBlurEnabledListener { tell("flat", "${!it}") }; wm.addView(low, params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"))
     }
 
     fun tell(what: String, json: String) { board.post { Engine.tell(what, json); kick() } }
@@ -98,13 +98,20 @@ class Shell : Application(), Choreographer.FrameCallback {
     /** Draw from now on, until nothing moves any more. Only on the thread of the board. */
     fun kick() { if (running) return; running = true; last = 0; Choreographer.getInstance().postFrameCallback(this) }
     override fun doFrame(t: Long) {
-        val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
+        val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); glass(); Engine.paint(); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
         while (true) { val o = Engine.next() ?: break; val a = JSONArray(o); main.post { for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { act(p.getString(0), p.getString(1)) }.onFailure { Log.w(TAG, "${p.getString(0)}: $it") } } } }
         if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s
         // a notice that has just come needs more of the upper edge
         val b = s ushr 8; if (b != brow && b > 0) { brow = b; main.post { if (topAt.height != b) { topAt.height = b; wm.updateViewLayout(top, topAt) } } }
         if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else running = false
         if (frames >= 300 || !running) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "%d frames, %.1f ms each, %.1f at most".format(frames, spent / frames, longest)); frames = 0; spent = 0f; longest = 0f }
+    }
+    /** We do not see what is behind our surfaces when that is an app: the system blurs it there. (A name that Android keeps for its own parts.) */
+    private val blurs = runCatching { SurfaceControl.Transaction::class.java.getDeclaredMethod("setBlurRegions", SurfaceControl::class.java, Array<FloatArray>::class.java) }.onFailure { Log.w(TAG, "no glass over apps: $it") }.getOrNull()
+    private var lies = FloatArray(0)
+    private fun glass() {
+        val g = Engine.glass() ?: FloatArray(0); if (g.contentEquals(lies)) return; val all = (g.toList().chunked(11) + lies.toList().chunked(11)).map { it[0].toInt() }.toSet(); lies = g
+        for (n in all) { val v = if (n == 0) big else top; val sc = v.surfaceControl; if (!sc.isValid) continue; val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }.toTypedArray(); val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }; if (l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
     }
     private var frames = 0; private var spent = 0f; private var longest = 0f
     private var away = false; private var brow = 0
