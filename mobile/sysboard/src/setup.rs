@@ -79,7 +79,7 @@ impl Setup {
         let mut i = self.at; loop { if forth { if i + 1 >= ORDER.len() { break; } i += 1; } else { if i <= 1 { i = 0; break; } i -= 1; } if self.has(ORDER[i], h.sys()) { break; } }
         self.at = i; self.forth = forth; self.here = 0.0; self.find.clear(); self.typed.clear(); self.first.clear(); self.wrong.clear(); self.net.clear(); self.word.clear(); self.pan.ui.focus = 0; self.card.set((i > 0) as u8 as f32); self.stale = true;
         h.go("first", "still"); match ORDER[i] { St::Zone | St::Region => h.go("first", &format!("region {}", self.region)), St::Wifi => h.go("first", "nets"), St::Active if self.act != Act::Yes => self.activate(), St::Finger => h.go("first", "finger"), _ => {} }
-        h.go("tick", "light");
+        h.go("tick", "light"); h.go("first", &format!("page {:?}", ORDER[i]));
     }
     fn activate(&mut self) { self.act = Act::Asks(self.door.ask(json!({ "do": "activate", "lang": tongue::which() }))); self.stale = true; }
     fn digits(&self) -> usize { if self.short { 4 } else { 6 } }

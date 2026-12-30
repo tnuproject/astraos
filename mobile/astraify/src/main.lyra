@@ -1,0 +1,134 @@
+app "Astraify"
+// Puts astraOS on a phone. Five pages, one after the other: the phone, its drivers, the version, the last question, the work.
+state broken = ""
+state phones = []
+state page = "plug"          // plug · look · parts · build · sure · work · done
+state now_ = none            // the phone that is looked at: id, and what it said (device, name, parts…)
+state asks_ = false          // the phone has a question on its screen
+state wrong = ""
+state builds = []
+state build = none
+state looking = false
+state step = ""
+state far = 0
+state agreed = false
+state all_ = false
+
+on start { begin_(); spawn { let w = app.env("ASTRA_BUILDS") ?? ""; if w != "" { try { builds = ask_("builds", [at: w]).builds; build = builds[0] } catch e { none } }; try { builds = ask_("builds").builds } catch e { none }; pick_() } }
+on quit { leaving = true; if engine != none { engine.end() } }
+
+func pick_() { if build == none and not builds.empty { build = builds[0] } }
+/// A phone came or went.
+func plugged() {
+    if page == "work" or page == "done" { return }
+    if now_ != none and not phones.some({ it.id == now_.id }) { now_ = none; page = "plug"; asks_ = false; wrong = "" }
+    if now_ == none and page == "plug" { let l = phones.filter({ it.how != "mute" }); if l.count == 1 { spawn { look_(l[0]) } } }
+}
+func look_(p) {
+    now_ = [id: p.id, name: p.name, is: none]; page = "look"; wrong = ""; asks_ = p.how == "asks"; hears = { m in if m.asks == true { asks_ = true } }
+    try { let r = ask_("look", [phone: p.id, version: build?.version ?? ""]); if now_?.id == p.id { now_ = [id: p.id, name: r.phone.name, is: r.phone]; page = "parts" } } catch e { if now_?.id == p.id { wrong = str(e) } }
+    asks_ = false; hears = none
+}
+/// The phone once more, for the version that was chosen: whether something is in the way.
+func weigh_() { looking = true; wrong = ""; try { let r = ask_("look", [phone: now_.id, version: build.version]); now_ = [id: now_.id, name: r.phone.name, is: r.phone]; page = "sure" } catch e { wrong = str(e) }; looking = false }
+func folder_() { let d = files.pick(folder: true, title: "The folder with astraOS for phones"); if d == none { return }; if d.kind == "list" { d = d[0] }; wrong = ""; try { builds = ask_("builds", [at: d]).builds; build = builds[0] } catch e { wrong = str(e) } }
+func go_() {
+    page = "work"; step = "fetch"; far = 0; wrong = ""; hears = { m in if m.step != none { step = m.step; far = m.far }; if m.asks == true { asks_ = true } }
+    try { ask_("lay", [phone: now_.id, version: build.version]); page = "done" } catch e { wrong = str(e) }
+    hears = none; asks_ = false
+}
+func again_() { wrong = ""; agreed = false; page = "sure" }
+
+let STEPS = [["fetch", "The version is checked", "seal-check"], ["drivers", "The drivers are laid down", "sparkle"], ["app", "What starts astraOS", "rocket-launch"], ["image", "astraOS goes to the phone", "device-mobile"], ["check", "The phone checks it", "shield-check"]]
+let SIGNS = [gpu: "cube", display: "monitor", audio: "speaker-high", touch: "hand-tap", fingerprint: "fingerprint", camera: "camera", wifi: "wifi-high", bluetooth: "bluetooth", modem: "phone", nfc: "contactless-payment", battery: "battery-high", vibration: "vibrate", sensors: "compass", security: "lock-key", face: "scan-smiley"]
+let AGAINST = [phone: ["This version is not made for this phone", "Its drivers are not written yet."], old: ["The phone needs a newer Android first", "Update it in its own Settings, then come back."], new: ["The phone has a newer Android than this version knows", "It can be tried, but it may not start."], root: ["Root is missing", "astraOS is started beside the system of the maker, and only root may do that. Allow it to “Shell” in your root app."], battery: ["Charge the phone first", "It should have 40% or more."], room: ["The phone has too little room", "Free some space and try again."]]
+let WRONGS = ["there is no version of astraOS for phones in this folder": "There is no version of astraOS for phones in this folder", "stopped": "It was stopped. Nothing of astraOS runs on the phone.", "the phone does not let this computer in": "The phone did not let this computer in. Unplug it, plug it in again and say yes on its screen.", "the phone went away": "The phone went away in the middle. Check the cable and try again.", "the server does not answer": "The server does not answer", "there is no network, or no such server": "There is no way to the internet"]
+func plain(s) { return WRONGS[s] != none ? t(WRONGS[s]) : t(s) }
+func stage_() { return page == "plug" or page == "look" ? 0 : page == "parts" ? 1 : page == "build" ? 2 : page == "sure" ? 3 : 4 }
+
+// ---- the phone at the left
+component glass_() { let on = page == "done"; let w = 214; let h = 464
+    stack {
+        stack { gap() }.fill().background(gradient(#3b3b42, #1b1b1f)).round(26)
+        stack {
+            stack { gap() }.fill().background(#050507)
+            if on { photo("app:home.jpg").fill().enter(.fade) }
+            else if page == "work" { work_glass() }
+            else if now_ != none and now_.is != none { column(gap: 6, align: .center) { symbol("device-mobile", 40).color(#ffffffcc); gap(6); text((now_.name.after(" ") == "" ? now_.name : now_.name.after(" ")), 17).weight(650).color(#ffffff).center().lines(2); text((now_.is.chip), 11.5).color(#ffffff99).center().lines(2); text((now_.is.model), 11.5).color(#ffffff66) }.padding(16).id("is").enter(.pop) }
+            else { column(gap: 12, align: .center) { symbol(asks_ ? "hand-tap" : "usb", 46).color(#ffffff).id(asks_ ? "a" : "u").enter(.pop); if page == "look" and wrong == "" { ring(none, 20) } }.center() }
+        }.size(w - 12, h - 12).round(21).clip()
+        if not on { stack { gap() }.size(9, 9).round(5).background(#1d1d22).at(0.5, 0).offset(0, 14) }
+    }.size(w, h).shadow(34, 16).spring(1.2)
+}
+component work_glass() { column(gap: 0, align: .center) { gap()
+    stack { ring(step == "image" ? far : step == "fetch" ? far : none, 104); symbol((STEPS.find({ it[0] == step }) ?? STEPS[4])[2] + ".fill", 38).color(#ffffff).id(step).enter(.pop) }.size(104, 104)
+    gap(18); text(step == "image" or step == "fetch" ? str((far * 100).floor()) + "%" : " ", 22).weight(650).digits().color(#ffffff); gap() } }
+
+// ---- the pages at the right
+component head_(name, under) { column(gap: 7, align: .start) { text(name, 27).weight(700).lines(2).leading(1.15); if under != "" { text(under, 14).color(.text2).leading(1.42).lines(5) } } }
+component help_(n, s) { row(gap: 12, align: .start) { stack { text(str(n), 12.5).weight(700) }.size(24, 24).round(12).background(.field); text(s, 14).leading(1.38).lines(4).fillWidth().padding(0, 2) } }
+component fault_(s) { row(gap: 10, align: .start) { symbol("warning-circle.fill", 19).color(#ff9f0a); text((s), 13.5).leading(1.38).lines(6).fillWidth() }.padding(13, 11).round(14).background(#ff9f0a1f).enter(.pop) }
+component feet_(back, name, can, run) { row(gap: 10) { if back != none { button("Back") { let f = back; f() } }; gap(); button(name, style: .main) { let f = run; f() }.disabled(not can) } }
+
+component plug_() { let mute = phones.find({ it.how == "mute" }); column(gap: 20, align: .fill) {
+    if broken != "" { head_("Something is missing", t(broken)) }
+    else if page == "look" { head_(asks_ ? "Look at your phone" : "One moment…", asks_ ? t("It asks whether this computer may connect. Tick “Always allow” and say yes.") : t("Astraify looks at what your phone is made of.")); if wrong != "" { fault_(plain(wrong)); row { button("Try again", style: .main) { let p = phones.find({ it.id == now_.id }); if p != none { spawn { look_(p) } } else { page = "plug"; now_ = none } }; gap() } } }
+    else if mute != none { head_("There is your phone", t("It does not talk to computers yet. That is switched on once, on the phone:")); column(gap: 11, align: .fill) { help_(1, "Settings › About phone › Software information: tap “Build number” seven times"); help_(2, "Settings › Developer options: switch on “USB debugging”"); help_(3, "Leave it plugged in: Astraify goes on by itself") } }
+    else if phones.filter({ it.how != "mute" }).count > 1 { head_("Which phone?", t("More than one is connected.")); column(gap: 8, align: .fill) { for p in phones.filter({ it.how != "mute" }) { let x = p; row(gap: 12) { symbol("device-mobile", 20); column(gap: 1, align: .start) { text(((p.name ?? "") == "" ? t("Phone") : p.name), 14.5).weight(600); small((p.id)) }.fillWidth(); symbol("caret-right.bold", 13).color(.text3) }.padding(14, 11).round(14).background(.card).hover().press(0.98).onTap { spawn { look_(x) } }.id(p.id) } } }
+    else { head_("Connect your phone", t("With a USB cable, the one it is charged with. Astraify sees which phone it is and picks everything it needs.")); column(gap: 11, align: .fill) { note_("shield-check", "Your phone keeps its own system: astraOS comes beside it"); note_("cloud-arrow-up", "Make a backup first, as before every update"); note_("clock", "It takes about a quarter of an hour") } }
+    gap()
+}.fill() }
+component note_(sym, s) { row(gap: 12) { symbol(sym, 19).color(.accent); text(s, 14).lines(3).leading(1.36).fillWidth() } }
+
+let MARK = [yes: ["check-circle.fill", #30d158], soon: ["clock.fill", #ff9f0a], lacks: ["x-circle.fill", #ff453a]]
+component parts_() { let l = now_.is.parts.filter({ it.is != "none" }); let n = l.filter({ it.is == "yes" }).count; column(gap: 16, align: .fill) {
+    head_(now_.is.known ? "Astraify knows this phone" : l.empty ? "Astraify does not know this phone yet" : "Most of this phone is known", l.empty ? t("There are no drivers for it. On astraos.it you can see which phones are being worked on.") : t("{} of {} parts have their driver. The others are left out: what does not work is not shown.", n, l.count))
+    scroll { grid(columns: 3, gap: 9) { for p in l { let m = MARK[p.is]; column(gap: 8, align: .fill) {
+        row { symbol(SIGNS[p.part] ?? "sparkle", 20).color(p.is == "yes" ? .text : .text3); gap(); symbol(m[0], 16).color(m[1]) }
+        column(gap: 1, align: .start) { text((p.name), 14).weight(650).color(p.is == "yes" ? .text : .text2); text(t(p.words), 11.5).color(.text2).lines(1) }
+    }.padding(12, 11).round(15).background(.card).tip(p.is == "soon" ? t("Being written") : p.is == "lacks" ? t("Something it needs is not on this phone") : t("Ready")).id(p.name).enter(.pop) } } }.fill()
+    feet_({ page = "plug"; now_ = none }, "Continue", n > 0, { page = "build" })
+}.fill() }
+component build_() { column(gap: 16, align: .fill) {
+    head_("Choose the version", t("astraOS for phones has the same numbers as astraOS for computers."))
+    scroll { column(gap: 9, align: .fill) {
+        for b in builds { let x = b; let on = build?.version == b.version; row(gap: 13) { image("update").size(36, 36); column(gap: 2, align: .start) { text(("astraOS " + b.version), 15.5).weight(650); small(((b.app.size + b.image.size).bytes() + (b.at == "" ? "" : "  ·  " + t("on this computer")))) }.fillWidth(); symbol(on ? "check-circle.fill" : "circle", 21).color(on ? .accent : .text3) }.padding(15, 12).round(16).background(.card).border(.accent, on ? 1.5 : 0).hover().press(0.985).onTap { build = x }.id(b.version).enter(.pop) }
+        if builds.empty { row(gap: 12, align: .start) { symbol("cloud-slash", 20).color(.text2); text("No version for phones is out yet. If you have built one or were given one, open its folder.", 13.5).color(.text2).leading(1.4).lines(4).fillWidth() }.padding(14, 12).round(15).background(.card) }
+        row(gap: 9) { symbol("folder-open", 18); text("Open a folder…", 14).weight(600); gap() }.padding(15, 12).round(15).hover().press(0.98).onTap { spawn { folder_() } }
+        if wrong != "" { fault_(plain(wrong)) }
+    } }.fill()
+    feet_({ wrong = ""; page = "parts" }, looking ? "One moment…" : "Continue", build != none and not looking, { spawn { weigh_() } })
+}.fill() }
+component sure_() { let a = now_.is.against ?? []; let no = a.some({ it.can == false }); column(gap: 16, align: .fill) {
+    head_(no ? "Not yet" : t("astraOS {} for your {}", build.version, now_.name.after(" ") == "" ? now_.name : now_.name.after(" ")), no ? t("Something is in the way.") : t("The last question before it begins."))
+    scroll { column(gap: 10, align: .fill) {
+        for x in a { let m = AGAINST[x.what]; row(gap: 12, align: .start) { symbol(x.can ? "warning-circle.fill" : "x-circle.fill", 20).color(x.can ? #ff9f0a : #ff453a); column(gap: 3, align: .start) { text(m[0], 14.5).weight(650).lines(2); text(m[1], 13).color(.text2).lines(4).leading(1.38) }.fillWidth() }.padding(14, 12).round(15).background(.card).id(x.what) }
+        if not no { column(gap: 13, align: .fill) { note_("cloud-arrow-up", "I have a backup of what matters on this phone"); note_("lock-open", "Its screen lock is off for the first start"); note_("trash", "If astraOS was on it before, its data starts anew"); note_("plug", "The cable stays in until Astraify says that it is done") }.padding(16, 15).round(16).background(.card)
+            row(gap: 11) { check($agreed); text("I have read this", 14).weight(550) }.padding(6, 4).onTap { agreed = not agreed } }
+    } }.fill()
+    row(gap: 10) { button("Back") { agreed = false; page = "build" }; gap(); if no { button(looking ? "One moment…" : "Look again", style: .main) { spawn { weigh_() } }.disabled(looking) } else { button("Put astraOS on it", style: .main) { spawn { go_() } }.disabled(not agreed) } }
+}.fill() }
+component work_() { let at = STEPS.map({ it[0] }).index(step) ?? STEPS.count; column(gap: 18, align: .fill) {
+    head_(wrong != "" ? "It did not work" : "astraOS is on its way", wrong != "" ? "" : t("Leave the phone plugged in. You can do something else in the meantime."))
+    column(gap: 4, align: .fill) { for i, s in STEPS { let is_ = i < at ? 2 : i == at ? 1 : 0; row(gap: 13) { stack { if is_ == 2 { symbol("check-circle.fill", 21).color(#30d158).enter(.pop) } else if is_ == 1 and wrong == "" { ring(none, 18) } else if is_ == 1 { symbol("x-circle.fill", 21).color(#ff453a).enter(.pop) } else { symbol("circle", 19).color(.text3) } }.size(24, 24); text(s[1], 14.5).weight(is_ == 1 ? 650 : 500).color(is_ == 0 ? .text3 : .text).fillWidth(); if is_ == 1 and wrong == "" and (step == "image" or step == "fetch") { text(str((far * 100).floor()) + "%", 13).digits().color(.text2) } }.height(38).id(s[0]) } }
+    if asks_ { fault_(t("Look at your phone: it has a question.")) }
+    if wrong != "" { fault_(plain(wrong)) }
+    gap()
+    row(gap: 10) { gap(); if wrong != "" { button("Back") { again_() }; button("Try again", style: .main) { spawn { go_() } } } else { button("Stop") { spawn { if confirm("Stop?", "astraOS will not be on the phone. The phone stays as it is.", yes: "Stop") { try ask_("stop") } } } } }
+}.fill() }
+component done_() { column(gap: 18, align: .fill) {
+    head_("Go on, on your phone", t("Everything is there. The app that starts astraOS is open on the phone:"))
+    column(gap: 12, align: .fill) { help_(1, "Allow it root when it asks"); help_(2, "Choose “astraOS” and tap “Start”"); help_(3, "The first start takes a few minutes. Then astraOS says hello.") }
+    note_("arrow-u-up-left", "To go back to the system of the maker, restart the phone"); gap()
+    row(gap: 10) { gap(); button("Another phone") { page = "plug"; now_ = none; agreed = false; plugged() }; button("Done", style: .main) { app.quit() } }
+}.fill() }
+
+window "Astraify", width: 880, height: 620, minWidth: 780, minHeight: 600, frame: false {
+    row(gap: 0, align: .fill) {
+        stack { stack { gap() }.fill().background(gradient(#4a1a8f, #a3135f, kind: "slant")); glass_().at(0.5, 0.5) }.width(330)
+        column(gap: 0, align: .fill) {
+            row(gap: 7) { gap(); for i in 0..4 { stack { gap() }.size(i == stage_() ? 22 : 7, 7).round(4).background(i <= stage_() ? .accent : .field).spring(1.1) } }.height(52).padding(28, 0)
+            stack { if page == "plug" or page == "look" { plug_().id("plug").enter(.fade) } else if page == "parts" { parts_().id("parts").enter(.fade) } else if page == "build" { build_().id("build").enter(.fade) } else if page == "sure" { sure_().id("sure").enter(.fade) } else if page == "work" { work_().id("work").enter(.fade) } else { done_().id("done").enter(.fade) } }.fill().padding(34, 12).padding(bottom: 26)
+        }.fill()
+    }.fill().background(.window)
+}

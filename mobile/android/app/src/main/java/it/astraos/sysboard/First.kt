@@ -54,6 +54,7 @@ class First(private val sh: Shell) {
         "nets" -> { seeks = true; @Suppress("DEPRECATION") if (wifi?.isWifiEnabled == false) wifi.isWifiEnabled = true; nets(); seek() }
         "join" -> { val j = JSONObject(x); join(j.getString("name"), j.getString("word")) }
         "sim" -> Thread { safe("sim") { val r = Hidden.call(tel, "supplyIccLockPin", x); (Hidden.call(r, "getAttemptsRemaining") as? Int)?.let { sh.sys.say("sim_left" to it.coerceAtLeast(0)) }; sim() } }.start()
+        "page" -> Log.d(Shell.TAG, "page $x")
         "code" -> code(x); "finger" -> learn(); "still" -> { seeks = false; stop?.cancel(); stop = null }
         "place" -> Hidden.call(get(LocationManager::class.java), "setLocationEnabledForUser", x == "1", Process.myUserHandle())
         "done" -> { sh.store().edit().putBoolean("met", true).apply(); seeks = false; word = null; sh.sys.act("unlocked", "") }
@@ -65,7 +66,7 @@ class First(private val sh: Shell) {
     private val most = mapOf("US" to "America/New_York", "CA" to "America/Toronto", "BR" to "America/Sao_Paulo", "MX" to "America/Mexico_City", "AR" to "America/Argentina/Buenos_Aires", "CL" to "America/Santiago", "ES" to "Europe/Madrid", "PT" to "Europe/Lisbon", "RU" to "Europe/Moscow", "UA" to "Europe/Kiev", "AU" to "Australia/Sydney", "NZ" to "Pacific/Auckland", "CN" to "Asia/Shanghai", "ID" to "Asia/Jakarta", "KZ" to "Asia/Almaty", "MN" to "Asia/Ulaanbaatar", "DE" to "Europe/Berlin")
     private fun zones(region: String) {
         val v = android.icu.util.TimeZone.getAvailableIDs(android.icu.util.TimeZone.SystemTimeZoneType.CANONICAL_LOCATION, region, null).toList(); if (v.isEmpty()) return; val now = TimeZone.getDefault().id
-        val on = v.firstOrNull { it == now } ?: most[region]?.let { m -> v.firstOrNull { it == m || android.icu.util.TimeZone.getCanonicalID(it) == android.icu.util.TimeZone.getCanonicalID(m) } } ?: v[0]; if (on != now) clock(on)
+        val on = v.firstOrNull { it == now } ?: most[region.uppercase()]?.let { m -> v.firstOrNull { it == m || android.icu.util.TimeZone.getCanonicalID(it) == android.icu.util.TimeZone.getCanonicalID(m) } } ?: v[0]; if (on != now) clock(on)
         val names = TimeZoneNames.getInstance(android.icu.util.ULocale.getDefault()); val t = java.util.Date(); val f = android.text.format.DateFormat.getTimeFormat(sh)
         sh.sys.say("zones" to JSONArray(v.map { z -> JSONObject().put("id", z).put("name", names.getExemplarLocationName(z) ?: z.substringAfterLast('/').replace('_', ' ')).put("now", f.apply { timeZone = TimeZone.getTimeZone(z) }.format(t)).put("on", z == on) }.sortedBy { it.getString("name") }))
     }

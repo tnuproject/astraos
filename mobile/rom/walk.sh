@@ -4,11 +4,15 @@ p() { awk "BEGIN{printf \"%d\", $1*1.875}"; }
 tap() { a shell input tap $(p $1) $(p $2); sleep "${3:-1}"; }
 drag() { a shell input swipe $(p $1) $(p $2) $(p $3) $(p $4) "$5"; sleep "${6:-1.2}"; }
 digits() { for d in $(echo "$1" | sed 's/./& /g'); do case $d in 0) x=192; y=$(($2 + 273));; *) x=$((92 + (d - 1) % 3 * 100)); y=$(($2 + (d - 1) / 3 * 91));; esac; tap $x $y 0.7; done; }
-next() { tap 192 771 2.5; }; skip() { tap 325 75 2.5; }
+next() { tap 192 771 0.2; }; skip() { tap 325 75 0.2; }
+# until the page of that name is there and stands still: a phone that is only pretended is slow, and never as slow as the last time
+page() { for i in $(seq 60); do [ "$(a logcat -d -s SysBoard:D | tr -d '\r' | sed -n 's/.*: page //p' | tail -1)" = "$1" ] && { sleep 3; return; }; sleep 0.5; done; echo "walk: no page $1"; }
+keys() { for i in $(seq 40); do a shell dumpsys input_method | grep -q 'mInputShown=true' && { sleep 2; return; }; sleep 0.5; done; echo "walk: no keyboard"; }
 a shell settings put secure show_ime_with_hard_keyboard 1; a shell setprop log.tag.SysBoard DEBUG
 # the first meeting, page after page: the button is always at the same place
-sleep 14; a shell input keyevent 224; sleep 2; n 00-hello; next; n 00a-lang; next; n 00b-region; next; n 00c-zone; next; n 00d-sim; next; n 00e-wifi; next; n 00f-id; tap 192 338 3; n 00g-keys; a shell input keyevent 111; sleep 1; skip
-n 00h-code; digits 280419 434; sleep 2; n 00i-again; digits 280419 434; sleep 4; n 00j-finger; skip; n 00k-place; next; n 00l-terms; next; n 00m-moves; next; n 00n-done; next; sleep 2; n 01-first
+sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00a-lang; next; page Region; n 00b-region; next; page Zone; n 00c-zone; next; page Sim; n 00d-sim; next; page Wifi; sleep 6; n 00e-wifi; next; page Id; n 00f-id
+tap 192 338; keys; n 00g-keys; a shell input text anna; sleep 2; n 00g-typed; a shell input keyevent 4; sleep 3; skip
+page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; digits 280419 434; page Finger; n 00j-finger; skip; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
 # dark and lit again: now the code is asked for
 a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 280419 317; sleep 3; n 03-home; a shell dumpsys trust | head -12
 drag 300 10 300 600 250; n 04-control; drag 192 820 192 400 150; drag 80 10 80 600 250; n 05-notes; drag 192 820 192 400 150
@@ -19,3 +23,5 @@ a shell cmd battery unplug >/dev/null; sleep 2; a shell cmd battery set ac 1 >/d
 # an app of astraOS is opened, put there and started
 if [ -s "$B/orbita.apkg" ]; then a push "$B/orbita.apkg" /data/local/tmp/orbita.apkg >/dev/null; a shell chmod 644 /data/local/tmp/orbita.apkg; a shell am start -n it.astraos.sysboard/.Unpack -d file:///data/local/tmp/orbita.apkg >/dev/null; sleep 4; n 16-pack; tap 192 691 6; n 17-packed; tap 192 691 4; n 18-opened; a shell pm list packages it.astraos; a shell input keyevent 3; sleep 2; fi
 a shell dumpsys SurfaceFlinger --list | grep -i sysboard | head; a shell dumpsys gfxinfo it.astraos.sysboard | head -20; a shell dumpsys meminfo it.astraos.sysboard | grep -E "TOTAL PSS|TOTAL:" 
+# astra platform-tools: without adb, over the line of their own
+if [ -x "$B/astra" ]; then A="$B/astra -p 127.0.0.1:6520"; export ASTRA_KEY="$B/astra.key"; { $A look; $A drivers; head -c 3000000 /dev/urandom > "$B/some"; $A put "$B/some" /data/local/tmp/; $A get /data/local/tmp/some "$B/back"; cmp "$B/some" "$B/back" && echo "a file there and back: the same"; $A shell "echo said; exit 7"; echo "and it ended with $?"; $A install "$B/orbita.apkg"; } 2>&1 | tee "$O/astra.txt"; fi

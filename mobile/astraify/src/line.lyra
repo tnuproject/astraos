@@ -1,0 +1,29 @@
+// The way to the phone: a small program beside the app (crates/bridge) that is asked and answers, a line of JSON each.
+var engine = none
+var asks = [:]
+var nth = 0
+var falls = 0
+var leaving = false
+/// What a long answer says on its way.
+var hears = none
+
+func ours_(n) { try { return app.program(n) } catch e { return none } }
+func begin_() {
+    let p = ours_("astra") ?? ours_("astra.exe") ?? app.env("ASTRA_ENGINE")
+    if p == none or p == "" { broken = "Astraify does not run on this kind of computer"; return }
+    let l = [p, "serve"]; let d = ours_("drivers.tar"); if d != none { l.add("--drivers"); l.add(d) }; let w = app.env("ASTRA_PRETEND"); if (w ?? "") != "" { l.add("--pretend"); l.add(w) }
+    try { engine = process.start(l, onEnd: { c in ended() }) { s in hear(s) } } catch e { broken = str(e) }
+}
+func ended() { engine = none; let l = asks; asks = [:]; for k, g in l { g.open([error: "The part that speaks with the phone has stopped"]) }; if leaving { return }; falls += 1; if falls > 4 { broken = "The part that speaks with the phone has stopped"; return }; spawn { sleep(falls); if engine == none { begin_() } } }
+func hear(s) {
+    let m = try s.json(); if m == none { return }
+    if m.id == none { if m.phones != none { phones = m.phones; plugged() }; return }
+    if m.end != true { if hears != none { let f = hears; f(m) }; return }
+    let g = asks[str(m.id)]; if g != none { asks.remove(str(m.id)); g.open(m) }
+}
+/// Asks one thing and waits for the answer.
+func ask_(what, with = [:]) {
+    if engine == none { throw t("The part that speaks with the phone has stopped") }
+    nth += 1; let k = str(nth); let g = gate(); asks[k] = g; let q = with.copy(); q["do"] = what; q["id"] = nth; engine.write(json(q, line: true) + "\n")
+    let r = g.wait(); if (r.error ?? "") != "" { throw r.error }; return r
+}

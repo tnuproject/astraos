@@ -1,0 +1,12 @@
+{
+  "id": "astraify",
+  "name": "Astraify",
+  "version": "1.0",
+  "author": "astraOS",
+  "about": "Puts astraOS on your phone. Connect it by USB: Astraify sees which phone it is, picks its drivers, and does the rest.",
+  "icon": "icon.png",
+  "category": "tools",
+  "words": ["phone", "android", "rom", "flash", "galaxy", "astraos mobile", "drivers", "telefono", "driver"],
+  "allow": ["programs", "files", "network"],
+  "system": "27.1"
+}
