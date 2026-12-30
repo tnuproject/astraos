@@ -4,7 +4,7 @@
 name: oneos
 on:
   push: { branches: [mobile], paths: ["mobile/oneos/**", ".github/workflows/oneos.yml"] }
-  workflow_dispatch:
+  workflow_dispatch: { inputs: { system: { description: "the run of mobile.yml whose system is taken (empty: the last one)", default: "" } } }
 concurrency: { group: "oneos-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read, actions: read, packages: read }
 jobs:
@@ -21,8 +21,9 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup & sudo apt-get update -qq; sudo apt-get install -y -qq e2fsprogs erofs-utils pigz zstd >/dev/null; wait
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37" "build-tools;37.0.0" >/dev/null || ls $ANDROID_HOME/platforms $ANDROID_HOME/build-tools; df -h / | tail -1
       - name: the last system
+        env: { SYSTEM: "${{ inputs.system }}" }
         run: |
-          I=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=astraos-mobile-arm64&per_page=1" --jq '.artifacts[0].id'); gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$I/zip" > rom.zip; mkdir rom oem out; unzip -q rom.zip -d rom; rm rom.zip; ls -l rom
+          I=$(gh api "repos/$GITHUB_REPOSITORY/actions/${SYSTEM:+runs/$SYSTEM/}artifacts?name=astraos-mobile-arm64&per_page=1" --jq '.artifacts[0].id'); gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$I/zip" > rom.zip; mkdir rom oem out; unzip -q rom.zip -d rom; rm rom.zip; ls -l rom
           zstd -q -d --rm rom/*.astrarom -o out/system.img; cp rom/astraOS-mobile-*.json out/rom.json; V=$(python3 -c "import json;print(json.load(open('out/rom.json'))['version'])"); echo "V=$V" >> $GITHUB_ENV
           sudo debugfs -R "rdump / oem" rom/drivers-e3q.img; sudo chown -R $USER oem; find oem -type f | sort; pigz -n -9 -k -c out/system.img > "out/astraOS-mobile-$V.img.gz"; ls -l out
       # (a debug build asks for one and the same key each time, or the phone would not take the next one over the last)
@@ -44,16 +45,22 @@ jobs:
         working-directory: ${{ runner.temp }}/oneos
       - run: python3 -I mobile/oneos/port.py sets "$RUNNER_TEMP/oneos" out/system.img "out/astraOS-mobile-$V.img.gz" out/rom.json oem "$RUNNER_TEMP/oneos/out/overlays_astraos"; rm out/system.img
       - run: python3 -I mobile/oneos/port.py only "$RUNNER_TEMP/oneos" e3q
-      - run: cd app-android && ./gradlew --no-daemon -q :app:assembleFullDebug -Poneos.series=astraos -Poneos.packSets=true && ls -l app/build/outputs/apk/full/debug
+      - run: cd app-android && ./gradlew -q :app:assembleFullDebug -Poneos.series=astraos -Poneos.packSets=true && ls -l app/build/outputs/apk/full/debug
+        working-directory: ${{ runner.temp }}/oneos
+      # setting it up and starting it on a pretended phone, with the lists that have just gone into the app
+      - run: sudo apt-get install -y -qq busybox mksh >/dev/null; export ASTRA_ASSETS="$PWD/app-android/app/build/generated/oneos/assets"; ls "$ASTRA_ASSETS/oneos"; cd app-android && ./gradlew -q :core:root:test --tests '*AstraTest' || { python3 -c "import glob,re;[print(m[:3000]) for f in glob.glob('core/root/build/test-results/**/*AstraTest*.xml',recursive=True) for m in re.findall(r'<failure message=.(.*?)type=',open(f).read(),re.S)]"; exit 1; }
         working-directory: ${{ runner.temp }}/oneos
       - name: one file with all of it
         run: |
-          B=$(ls -d $ANDROID_HOME/build-tools/37* | tail -1); N="astraOS-Mobile-$V-s24-ultra.apk"; mkdir -p keep box/assets; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk t.apk; mv out/*.img.gz box/assets/astraos.img.gz
+          B=$(ls -d $ANDROID_HOME/build-tools/37* | tail -1); N="astraOS-Mobile-$V-s24-ultra.apk"; mkdir -p keep around box/assets; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk t.apk; mv out/*.img.gz box/assets/astraos.img.gz
           (cd box && zip -q -0 ../t.apk assets/astraos.img.gz); rm -r box; $B/zipalign -P 16 4 t.apk a.apk; rm t.apk; $B/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android --v4-signing-enabled false --out "$N" a.apk; rm a.apk
           $B/apksigner verify "$N"; ls -l "$N"; sha256sum "$N"; $B/aapt2 dump badging "$N" | grep -E "^package|^application-label:|^launchable"; python3 -I mobile/oneos/port.py card "$N" out/rom.json e3q keep/build.json
           openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "$N" -out "keep/$N.cms" mobile/oneos/try.pem
+          python3 -I mobile/oneos/port.py around "$N" around.bin; openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in around.bin -out "around/$N.around.cms" mobile/oneos/try.pem; cp keep/build.json around/; ls -l around
       - uses: actions/upload-artifact@v4
         with: { name: oneos-try, path: keep, retention-days: 7, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: oneos-around, path: around, retention-days: 7, compression-level: 0 }
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: oneos-log, path: "out/*.txt", retention-days: 7 }
