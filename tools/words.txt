@@ -864,13 +864,11 @@ Understands what you say, without the internet.
 Use
 A text
 Made for astraOS
-Free Android apps
 Recently updated
 Rating
 Nothing found
 Show more
 The Market cannot be reached. Check the connection.
-The apps for Android come from F-Droid: free programs whose source everybody can read.
 It shows advertising.
 It reports what you do in it, without being asked.
 It needs a service on the internet that is not free software.
@@ -886,3 +884,13 @@ This message is not here any more
 MeChat may not write to the messages of this phone
 Text messages
 Read and write the SMS of this phone in MeChat on the computer.
+Popular on Google Play
+Popular games
+Free software from F-Droid
+The apps for Android come from Google Play and F-Droid. No Google account is used; what you search for is sent to both.
+This app costs money. What is bought needs Google's own store, which astraOS does not have.
+This app is not offered in your country.
+This app is not made for this phone.
+This app cannot be fetched from Google Play.
+It expects Google's services, which astraOS does not have. Some parts, like notifications, may not work.
+It sells things inside the app.

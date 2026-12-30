@@ -180,7 +180,7 @@ component talk_() { let k = talk; let c = k.room; let W = max(220, min(540, (wid
             scroll(end: true, to: aim, onEnd: { x in below = x; if x { fresh = 0; if aim == "end" { aim = "" } } }) { column(gap: 0, align: .fill) {
                 gap(12)
                 if k.more { row { gap(); ring(none, 18); gap() }.height(40).id("older").onShow { older() } }
-                else { row { gap(); column(gap: 7, align: .center) { chatFace(c, 74); text(title_(c), 17).weight(600).lines(1); row(gap: 6) { symbol("lock-simple.fill", 11).color(.text3); text(t("Only the people here can read what you write."), 11.5).color(.text2) } }; gap() }.padding(0, 14) }
+                else { row { gap(); column(gap: 7, align: .center) { chatFace(c, 74); text(title_(c), 17).weight(600).lines(1); row(gap: 6) { symbol(tel_(c) ? "info.fill" : "lock-simple.fill", 11).color(.text3); text(tel_(c) ? t("Text messages are sent by your phone, over its network. They are not encrypted from end to end.") : t("Only the people here can read what you write."), 11.5).color(.text2).center() } }; gap() }.padding(0, 14) }
                 let l = k.msgs; let n = l.count; var was = none; let mineLast = l.filter({ it.mine and not (it.t in ["sys", "named", "gone"]) }).last
                 for i in 0..n { let m = l[i]; let after = i + 1 < n ? l[i + 1] : none
                     let pause = was == none or m.time - was.time > 3600 or not same(was.time, m.time)

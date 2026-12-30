@@ -27,4 +27,11 @@ Miria sees a conversation only when she is asked there, and she runs on this com
 - The server takes it for an app and not for a device: nothing is sent to it with PetalDrop.
 - What it does not have: Miria, and the cards of the other apps of the computer (weather, song, note). It shows them when they come.
 
+**The messages of the phone's number** (SMS and MMS) are there too, once MeChat is the app for them: beside the others, in blue, with
+a sign, because they are not closed: every network on the way can read them. They stay in the store of Android; a computer sees them
+over the phone ([phone.md](phone.md)). RCS is not there: Android gives it to no app but Google's own.
+
+There are two builds, for the reason in [phone.md](phone.md): **web**, from the site, without the rights for text messages, and
+**full** (`MeChat-full-V.apk`), with them, which is in astraOS for phones and otherwise installed with a cable.
+
 `phone/engine/examples/talk.rs` is the engine without a phone, to try things out.

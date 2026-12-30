@@ -53,6 +53,8 @@ impl Home {
         self.apps = apps; if self.apps.is_empty() || self.held.is_some() { return false; } let old = self.save(); let ids: Vec<String> = self.apps.iter().map(|a| a.id.clone()).collect(); let there = |id: &String| ids.contains(id);
         for p in self.pages.iter_mut().chain([&mut self.dock]) { p.retain_mut(|s| match &mut s.what { Thing::App(a) => there(a), Thing::Folder { apps, .. } => { apps.retain(there); !apps.is_empty() } _ => true }); }
         let n = self.pages.len(); self.pages.retain(|p| !p.is_empty()); if self.pages.is_empty() { self.pages.push(vec![]); } if self.pages.len() < n { let n = self.pages.len() as f32; self.at.set(self.at.goal().min(n)); }
+        // (the first time: what this phone does not have in the dock makes room for something that it has)
+        if self.known.is_empty() { for id in ["camera", "photos", "settings", "files"] { if self.dock.len() >= 4 { break; } let is = |s: &Spot| matches!(&s.what, Thing::App(a) if a == id); if ids.iter().any(|i| i == id) && !self.dock.iter().any(is) { for p in &mut self.pages { p.retain(|s| !is(s)); } self.dock.push(Spot::new(Thing::App(id.into()))); } } }
         if !self.known.is_empty() { let new: Vec<String> = ids.iter().filter(|i| !self.known.contains(i)).cloned().collect(); for id in new { self.place(Thing::App(id)); } } self.known = ids; self.settle(); self.save() != old
     }
     /// How many pages there are, with the widgets on the left and the gallery on the right.
@@ -141,7 +143,7 @@ mod tests {
     #[test] fn what_is_large_is_square() { for (w, h) in [(384.0, 832.0), (411.0, 891.0), (360.0, 740.0), (673.0, 841.0)] { let g = Grid::new(w, h); let a = g.face(g.cell(0, 0, 2, 2), false); assert!((a.w - a.h).abs() < 0.01, "{a:?}"); let b = g.face(g.cell(0, 0, 4, 2), false); assert!((b.h - a.h).abs() < 0.01); let q = big_cell(a, 0); assert!((q.w - q.h).abs() < 0.01 && a.has(big_cell(a, 3).right() - 0.1, big_cell(a, 3).bottom() - 0.1)); } }
     #[test] fn only_what_is_there() {
         let app = |id: &str| App { id: id.into(), name: id.into(), icon: id.into(), kind: "tools", android: false, system: true }; let mut h = Home::new(384.0, 832.0, vec![]); let has = |h: &Home, id: &str| h.pages.iter().chain([&h.dock]).flatten().any(|s| match &s.what { Thing::App(a) => a == id, Thing::Folder { apps, .. } => apps.iter().any(|a| a == id), _ => false });
-        assert!(h.news(["phone", "photos", "settings"].map(app).to_vec())); assert!(has(&h, "photos") && !has(&h, "maps") && !has(&h, "chess") && h.dock.len() == 1); assert!(!h.news(["phone", "photos", "settings"].map(app).to_vec()));
+        assert!(h.news(["phone", "photos", "settings"].map(app).to_vec())); assert!(has(&h, "photos") && !has(&h, "maps") && !has(&h, "chess") && h.dock.len() == 3 && !h.pages.iter().flatten().any(|s| matches!(&s.what, Thing::App(a) if a == "photos"))); assert!(!h.news(["phone", "photos", "settings"].map(app).to_vec()));
         assert!(h.news(["phone", "photos", "settings", "orbita"].map(app).to_vec())); assert!(has(&h, "orbita")); assert!(h.news(["phone", "settings"].map(app).to_vec())); assert!(!has(&h, "orbita") && !h.pages.iter().flatten().any(|s| matches!(s.what, Thing::Folder { .. })));
     }
     #[test] fn what_is_kept_comes_back() { let h = Home::new(384.0, 832.0, vec![]); let s = h.save(); let mut g = Home::new(384.0, 832.0, vec![]); g.pages.clear(); g.load(&s).unwrap(); assert_eq!(g.save(), s); assert!(g.load("{}").is_none()); assert!(g.load("nonsense").is_none()); assert_eq!(g.save(), s); }

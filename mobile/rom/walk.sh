@@ -4,6 +4,9 @@ p() { awk "BEGIN{printf \"%d\", $1*1.875}"; }
 tap() { a shell input tap $(p $1) $(p $2); sleep "${3:-1}"; }
 drag() { a shell input swipe $(p $1) $(p $2) $(p $3) $(p $4) "$5"; sleep "${6:-1.2}"; }
 digits() { for d in $(echo "$1" | sed 's/./& /g'); do case $d in 0) x=192; y=$(($2 + 273));; *) x=$((92 + (d - 1) % 3 * 100)); y=$(($2 + (d - 1) / 3 * 91));; esac; tap $x $y 0.7; done; }
+# back until Android's picker is gone; and the power button as a finger holds it, which "input" does not do
+back() { for i in 1 2 3 4 5; do a shell input keyevent 4; sleep 3; a shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q documentsui || return; done; echo "walk: the picker stays"; }
+power() { d=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_POWER/{print d; exit}'); [ -n "$d" ] || { echo "walk: no power button"; return; }; a shell "sendevent $d 1 116 1; sendevent $d 0 0 0; sleep $1; sendevent $d 1 116 0; sendevent $d 0 0 0"; }
 next() { tap 192 771 0.2; }; skip() { tap 325 75 0.2; }
 # until the page of that name is there and stands still: a phone that is only pretended is slow, and never as slow as the last time
 page() { for i in $(seq 60); do [ "$(a logcat -d -s SysBoard:D | tr -d '\r' | sed -n 's/.*: page //p' | tail -1)" = "$1" ] && { sleep 3; return; }; sleep 0.5; done; echo "walk: no page $1"; }
@@ -26,7 +29,7 @@ a shell cmd battery unplug >/dev/null; sleep 2; a shell cmd battery set ac 1 >/d
 if [ -s "$B/orbita.apkg" ]; then a push "$B/orbita.apkg" /data/local/tmp/orbita.apkg >/dev/null; a shell chmod 644 /data/local/tmp/orbita.apkg; a shell am start -n it.astraos.sysboard/.Unpack -d file:///data/local/tmp/orbita.apkg >/dev/null; sleep 4; n 16-pack; tap 192 691 6; n 17-packed; tap 192 691 4; n 18-opened; a shell pm list packages it.astraos; a shell input keyevent 3; sleep 2; fi
 # MyAstra, PetalDrop and MeChat, which are parts of the system: words from another app wait in PetalDrop for a device; a picker
 # gets a window like an app, and gives it back; who is not signed in is asked to, in both
-a shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT Orbita -n it.astraos.beside/it.astraos.my.Share >/dev/null; sleep 6; n 20-petal; tap 280 528 6; n 21-files; a shell input keyevent 4; sleep 4; n 22-back
+a shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT Orbita -n it.astraos.beside/it.astraos.my.Share >/dev/null; sleep 6; n 20-petal; tap 280 528 6; n 21-files; back; n 22-back
 tap 28 80 2; n 23-settings; tap 120 427 2; n 24-myastra; tap 192 363 4; n 25-signin; tap 36 76 3; n 26-away; a shell input keyevent 3; sleep 2
 a shell am start -n it.astraos.mechat/.Main >/dev/null; sleep 9; n 27-mechat; a shell input keyevent 3; sleep 1
 # messages of the phone's number: who has them, one that was there, one written to oneself (the pretended network brings it back), one with a code
@@ -37,16 +40,17 @@ a shell input tap $(cat "$O/at.txt"); sleep 8; n 28a-sent; a shell input keyeven
 a shell dumpsys SurfaceFlinger --list | grep -i sysboard | head; a shell dumpsys gfxinfo it.astraos.sysboard | head -20; a shell dumpsys meminfo it.astraos.sysboard | grep -E "TOTAL PSS|TOTAL:" 
 # Miria, who comes when the button is held: what the phone does itself, that she has nothing to think with yet, and then a mind of
 # one megabyte that only knows children's stories: enough to see that her programs run here
-a shell settings put secure astra_miria_web 0; a shell input keyevent --duration 3600 26; sleep 4; n 30-miria; a shell input text "what%stime%sis%sit"; a shell input keyevent 66; sleep 2; n 31-time
+a shell settings put secure astra_miria_web 0; power 3.6; sleep 4; n 30-miria; a shell input text "what%stime%sis%sit"; a shell input keyevent 66; sleep 2; n 31-time
 a shell input text "tell%sme%sa%sstory"; a shell input keyevent 66; sleep 2; n 32-get; a shell input keyevent 4; a shell input keyevent 4; sleep 2
 if [ -s "$B/tiny.gguf" ]; then a push "$B/tiny.gguf" /data/local/tmp/light.gguf >/dev/null; a shell 'd=/data/user_de/0/it.astraos.sysboard/files/mind; ls -Zd $d; cp /data/local/tmp/light.gguf $d/light.gguf; chown $(stat -c %u:%g $d) $d/light.gguf; chcon "$(ls -Zd $d | cut -d" " -f1)" $d/light.gguf; ls -lZ $d; ls -lZ /system/system_ext/bin/miria'
-  a shell input keyevent --duration 3600 26; sleep 4; a shell input text "tell%sme%sa%sstory"; a shell input keyevent 66; sleep 3; n 33-thinks; sleep 22; n 34-story; a shell ps -A -o PID,PPID,RSS,ARGS | grep -i "miria/" | grep -v grep; a logcat -d | grep -iE "seccomp|SIGSYS|avc: .*(mind|miria)|signal 31" | tail -5; a shell input keyevent 4; a shell input keyevent 4; sleep 1; fi
+  power 3.6; sleep 4; a shell input text "tell%sme%sa%sstory"; a shell input keyevent 66; sleep 3; n 33-thinks; sleep 22; n 34-story; a shell ps -A -o PID,PPID,RSS,ARGS | grep -i "miria/" | grep -v grep; a logcat -d | grep -iE "seccomp|SIGSYS|avc: .*(mind|miria)|signal 31" | tail -5; a shell input keyevent 4; a shell input keyevent 4; sleep 1; fi
 # the Market: a small server on this computer in the place of ours, over the cable, and an account that only this phone knows. An app of
-# astraOS is fetched and opened, taken away, and the same package comes as an app for Android; what is not what it says does not
+# astraOS is fetched and opened, taken away, and the same package comes in two parts as Google Play has them; what is not what it says does not
 if [ -s "$B/orbita.apkg" ]; then python3 "$H/../try/market.py" "$B/orbita.apkg" 8791 > "$O/market.txt" 2>&1 & M=$!; a reverse tcp:8791 tcp:8791; a shell pm uninstall it.astraos.orbita
   a shell 'd=/data/user_de/0/it.astraos.sysboard/files/me; mkdir -p $d; echo "{\"base\":\"http://localhost:8791\",\"token\":\"t\",\"id\":\"anna\",\"name\":\"Anna\",\"mail\":\"anna@example.com\",\"device\":\"d\"}" > $d/astraid.json; f=$(dirname $d); chown -R $(stat -c %u:%g $f) $d; chcon -R "$(ls -Zd $f | cut -d" " -f1)" $d; kill $(pidof it.astraos.sysboard)'; sleep 16
   a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; drag 192 700 192 200 180 2; digits 280419 317; sleep 4; a shell am start -n it.astraos.sysboard/.Goods >/dev/null; sleep 5; n 35-updates; tap 36 76 5; n 36-market
-  tap 337 265 1; n 37-comes; sleep 14; n 38-here; tap 337 265 7; n 39-open; a shell input keyevent 3; sleep 2; a shell pm uninstall it.astraos.orbita; sleep 3; a shell am start -n it.astraos.sysboard/.Goods >/dev/null; sleep 4; tap 36 76 4
-  tap 337 461 12; tap 337 391 14; n 40-android; tap 150 391 5; n 41-page; a shell pm list packages -i | grep orbita; a shell input keyevent 4; a shell input keyevent 3; sleep 2; kill $M; cat "$O/market.txt"; a logcat -d -s SysBoard:* | grep -i "market" | tail -12; fi
+  tap 314 410 1; n 37-comes; sleep 14; n 38-here; tap 314 410 7; n 39-open; a shell input keyevent 3; sleep 2; a shell pm uninstall it.astraos.orbita; sleep 3; a shell am start -n it.astraos.sysboard/.Goods >/dev/null; sleep 4; tap 36 76 4
+  # from "Google Play": the app in two parts, then its page; at the end of the first page the one of F-Droid that is not what it says
+  tap 294 526 16; n 40-play; a shell pm path it.astraos.orbita; tap 100 526 5; n 41-page; tap 36 76 3; for i in 1 2 3; do drag 192 700 192 200 200; done; sleep 2; tap 330 323 10; n 42-other; a shell pm list packages -i | grep orbita; a shell input keyevent 4; a shell input keyevent 3; sleep 2; kill $M; cat "$O/market.txt"; a logcat -d -s SysBoard:* | grep -i "market" | tail -12; fi
 # astra platform-tools: without adb, over the line of their own
 if [ -x "$B/astra" ]; then A="$B/astra -p 127.0.0.1:6520"; export ASTRA_KEY="$B/astra.key"; { $A look; $A drivers; head -c 3000000 /dev/urandom > "$B/some"; $A put "$B/some" /data/local/tmp/; $A get /data/local/tmp/some "$B/back"; cmp "$B/some" "$B/back" && echo "a file there and back: the same"; $A shell "echo said; exit 7"; echo "and it ended with $?"; $A install "$B/orbita.apkg"; } 2>&1 | tee "$O/astra.txt"; fi

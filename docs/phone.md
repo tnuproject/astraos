@@ -37,7 +37,9 @@ say "answer the call" a second time.
 `answer`, `decline`, `hangup`, `mute {on}`, `dial {number}`, `calls {most}`, `ring` and `quiet` (where is
 my phone?), `photos {since, after}`, `photo {id, small}`, `screen {most, fps, sound}`, `sound {}`,
 `touch {k, x, y, x2, y2, ms}` (`tap`, `hold`, `swipe`), `key {k}` (`back`, `home`, `recents`, `notes`, `lock`),
-`type {text}`, `clip {text}`, `far {x}`, `got {x, n}`, `stop {x}`.
+`type {text}`, `clip {text}`, `far {x}`, `got {x, n}`, `stop {x}`,
+`sms {what, with}` (the messages of the phone's number, in the words of MeChat's engine: `state`, `talk`, `say`, …) and
+`smsfile {id, i}` (a picture out of one: a stream).
 What wants an answer has a number `re`, which the answer carries.
 
 ## Streams
@@ -86,6 +88,14 @@ there are two builds of the same app, with the same name and key:
 The web one never loads the full one by itself: that would be going around the
 protection of somebody's phone. `tools/phone.py` does not sign a web build that
 has one of the four.
+
+## Text messages
+
+The SMS and MMS of the phone are in MeChat there (`phone/mechat/.../Sms.kt`), as long as it is the app for them. MyAstra has no
+right to read them and asks for none: it asks MeChat at its door (`Door.kt`, a ContentProvider), which opens only for our own
+apps with our own signature. When one comes, MeChat knocks at MyAstra with nothing but its number, and MyAstra tells the computer.
+It says `can: sms` only while its switch "Text messages" is on. On the computer `crates/link/src/texts.rs` puts them beside the
+other conversations; nothing of them is kept there, only pictures that were looked at, in the cache.
 
 ## The sound of the phone
 

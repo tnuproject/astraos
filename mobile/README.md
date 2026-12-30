@@ -22,6 +22,13 @@ these chips.
 beside One UI, with OneOS. `tools/code.py astraify SYSTEM OUT ENGINE DRIVERS` packs it; `.github/workflows/astraify.yml` does so for
 every system and walks through it with a pretended phone. It has not met a real phone yet.
 
+**The Market** (`sysboard/src/shop.rs`, `Shop.kt`) puts the apps made for astraOS (`.apkg`) in front. Behind them are the apps of
+Google Play and the free ones of F-Droid. Google Play is asked by the phone itself, without an account and without any server in
+between, with [gplayapi](https://gitlab.com/AuroraOSS/gplayapi) of the Aurora project (GPL-3.0-or-later); see `Play.kt`. This is no
+interface that Google offers to others: it can stop working any day, and Google's terms do not allow for it. What costs money cannot
+be fetched, and nothing pretends to be a certified phone. Every file has to have the sum that was told before, and a part of the
+system is never replaced from there.
+
 **Who has which phone** and what works on it: [astraos.it/phones](https://astraos.it/phones), told by the people who use it.
 
 **Updates**: `astraOS-mobile-VERSION.astrarom` with a signed list, from the mirror first, then from the releases here. If the new
