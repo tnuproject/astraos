@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""astraOS as one more system in OneOS: port.py [vold|sets|only|card] ONEOS ...
+"""astraOS as one more system in OneOS: port.py [vold|inside|sets|only|card] ONEOS ...
 
 OneOS (https://github.com/fahadalijaved/OneOS, Apache-2.0) starts a second Android on a Galaxy, beside One UI and on its
 kernel and drivers. Nothing of it is kept here: get.sh fetches it as it was published, and this puts in what is astraOS's:
@@ -8,11 +8,12 @@ Parts of its session scripts come from OneLineage, whose author allowed OneOS al
 this is for trying on one's own phone, and is not handed on (README.md).
 
   port.py vold  ONEOS SYSTEM.IMG            before scripts/make-overlays.sh: our build of vold, and what this Android has different
+  port.py inside ONEOS                      before OneOS's part for the other system is built: what of it is astraOS's
   port.py sets  ONEOS SYSTEM.IMG GZ ROM.JSON OEM_DIR OVERLAYS     after it: everything else
   port.py only  ONEOS DEVICE                       after "sets": this one system and this one phone, and nothing else
   port.py card  APP.APK ROM.JSON DEVICE TO         build.json, for Astraify (the image is in the app)
 """
-import hashlib, json, os, re, subprocess, sys, tarfile
+import glob, hashlib, json, os, re, shutil, subprocess, sys, tarfile
 H = os.path.dirname(os.path.abspath(__file__)); BASE = json.load(open(f"{H}/base.json"))
 CORE = "app-android/core/model/src/main/kotlin/com/fahadali/oneos/core/model/"; ROOT = "app-android/core/root/src/main/kotlin/com/fahadali/oneos/core/root/"; UI = "app-android/app/src/full/kotlin/com/fahadali/oneos/ui/"; SH = "app-android/app/src/full/assets/root/oneos_root.sh"
 
@@ -138,10 +139,41 @@ def sets(top, img, gz, rom, oem, over):
     b = Text(top, "app-android/app/build.gradle.kts"); b.sub('    // One UI 9.5 (0.5.22, untested): the Galaxy S26 Ultra build', f'    "{SET}" to (File(repoRoot, "{src}") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),\n    // One UI 9.5 (0.5.22, untested): the Galaxy S26 Ultra build').sub('    "host_installd.txt" to File(repoRoot, "switcher/patches/host_installd.txt"),\n', '    "host_installd.txt" to File(repoRoot, "switcher/patches/host_installd.txt"),\n' + "".join(f'    "{n}" to File(repoRoot, "switcher/assets/{n}"),\n' for n in more)).save()
     print(f"astraOS {ver} for {dev} ({prof}): {len(names)} files, {size >> 20} MB")
 
+def named(top, module):
+    """Names and pictures of one of its two apps."""
+    for f in glob.glob(os.path.join(top, f"app-android/{module}/src/**/res/values*/strings*.xml"), recursive=True):
+        if "/probe/" in f: continue
+        t = open(f, encoding="utf-8").read(); n = "\n".join(l if re.search(r'name="(?:about_|contributors?_|credit)', l) else re.sub(r"(?:(?<=\\n)|\b)OneOS\b", "astraOS", l) for l in t.split("\n"))
+        if n != t: open(f, "w", encoding="utf-8").write(n)
+    d = {"app": "app-android/app/src/full/res/", "guest": "app-android/guest/src/main/res/"}[module]
+    for old in ("drawable/ic_launcher_foreground.xml", "drawable/ic_launcher_background.xml"): p = os.path.join(top, d, old); os.path.exists(p) and os.remove(p)
+    os.makedirs(os.path.join(top, d, "drawable-nodpi"), exist_ok=True); shutil.copy(f"{H}/logo.png", os.path.join(top, d, "drawable-nodpi/ic_launcher_foreground.png"))
+    open(os.path.join(top, d, "drawable/ic_launcher_background.xml"), "w").write('<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#08080C" /></shape>\n')
+
+
+def inside(top):
+    """The part of it that runs in astraOS (built first: the sets take it along)."""
+    G = "app-android/guest/src/main/"; named(top, "guest")
+    # ---- in astraOS there is no app of it to be seen: Settings of astraOS leads to "Return to One UI", and root is not for apps
+    m = Text(top, G + "AndroidManifest.xml"); m.sub("""            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+""", "").sub('        <activity android:name=".ModuleWebActivity" android:exported="false" />\n        <activity android:name=".GuestModulesActivity" android:exported="false" />\n', "")
+    m.sub('<activity android:name=".ReturnSplashActivity" android:exported="false"', '<activity android:name=".ReturnSplashActivity" android:exported="true" android:permission="it.astraos.permission.OURS"')
+    m.sub(r'            <intent-filter android:priority="100">\n(?:.*\n){3}', "", rx=True).save()
+
+def card(app, rom, dev, to):
+    """The card that Astraify reads (crates/bridge/src/shelf.rs): what this version is made of."""
+    import datetime; r = json.load(open(rom)); part = lambda p: {"file": os.path.basename(p), "size": os.path.getsize(p), "sha256": sha(p)}
+    j = {"version": r["version"], "released": datetime.date.today().isoformat(), "notes": "", "way": "oneos", "phones": [dev], "sdk": BASE["sdk"], "app": part(app), "image": {"file": "", "size": 0, "sha256": ""}, "raw": r["size"]}
+    open(to, "w").write(json.dumps(j, indent=2) + "\n"); print(json.dumps(j))
+
+
 def only(top, dev):
     """One system and one phone: what is left of OneOS's app is the way into astraOS and back. Nobody is told anything of
     the phone, and nothing comes from OneOS's servers that was not looked at here. Who made it stays written in "About"."""
-    A = "app-android/app/src/full/"; SES = "app-android/app/src/full/kotlin/com/fahadali/oneos/session/"; G = "app-android/guest/src/main/"
+    A = "app-android/app/src/full/"; SES = "app-android/app/src/full/kotlin/com/fahadali/oneos/session/"
     prof = BASE["phones"].get(dev) or sys.exit(f"OneOS has no profile for {dev}")
     Text(top, CORE + "Profiles.kt").sub("aospOnA16: Boolean): List<PhoneProfile> = when {\n", f'aospOnA16: Boolean): List<PhoneProfile> = STABLE.filter {{ it.id == "{prof}" }}.map {{ it.copy(choices = listOf(ASTRAOS_CHOICE)) }}\n\n    private fun others(a17OnA16: Boolean, colorOsOnA16: Boolean, aospOnA16: Boolean): List<PhoneProfile> = when {{\n').save()
     # ---- the first page is the one with the one button; there is nothing to choose
@@ -180,38 +212,17 @@ def only(top, dev):
         brought(a); unpack(a)
 """).save()
     Text(top, UI + "SystemsActivity.kt").sub("        super.onCreate(savedInstanceState)\n        ArtworkTransitions.prepare(this)\n        toolbarLayout.setAdaptive", "        super.onCreate(savedInstanceState)\n        EditionHome.unpack(this, true)\n        ArtworkTransitions.prepare(this)\n        toolbarLayout.setAdaptive").save()
-    # ---- names and pictures
-    import glob, shutil
-    for f in glob.glob(os.path.join(top, "app-android/*/src/**/res/values*/strings*.xml"), recursive=True):
-        if "/probe/" in f: continue
-        t = open(f, encoding="utf-8").read(); n = "\n".join(l if re.search(r'name="(?:about_|contributors?_|credit)', l) else re.sub(r"(?:(?<=\\n)|\b)OneOS\b", "astraOS", l) for l in t.split("\n"))
-        if n != t: open(f, "w", encoding="utf-8").write(n)
-    for d in (A + "res/", G + "res/"):
-        for old in ("drawable/ic_launcher_foreground.xml", "drawable/ic_launcher_background.xml"): p = os.path.join(top, d, old); os.path.exists(p) and os.remove(p)
-        os.makedirs(os.path.join(top, d, "drawable-nodpi"), exist_ok=True); shutil.copy(f"{H}/logo.png", os.path.join(top, d, "drawable-nodpi/ic_launcher_foreground.png"))
-        open(os.path.join(top, d, "drawable/ic_launcher_background.xml"), "w").write('<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#08080C" /></shape>\n')
-    p = os.path.join(top, A, "res/drawable-nodpi/oneos_boot_icon.webp"); os.remove(p); shutil.copy(f"{H}/logo.png", p[:-5] + ".png"); shutil.copy(f"{H}/logo.png", os.path.join(top, "switcher/assets/oneos_boot_icon.png"))
+    named(top, "app"); A2 = os.path.join(top, A)
+    p = os.path.join(A2, "res/drawable-nodpi/oneos_boot_icon.webp"); os.remove(p); shutil.copy(f"{H}/logo.png", p[:-5] + ".png"); shutil.copy(f"{H}/logo.png", os.path.join(top, "switcher/assets/oneos_boot_icon.png"))
     # ---- without root there is no "su" in astraOS at all: a copy of the maker's side's is not laid in
     g = Text(top, "switcher/assets/guest_prepare.sh"); g.sub('        [ -f "$SU_SRC" ] && cp "$SU_SRC" "$ROOTFS/system/xbin/su" && chmod 755 "$ROOTFS/system/xbin/su"\n', '        echo "no root in astraOS: its owner puts it on from a computer (astra root on)"\n').save()
-    # ---- in astraOS there is no app of it to be seen: Settings of astraOS leads to "Return to One UI", and root is not for apps
-    m = Text(top, G + "AndroidManifest.xml"); m.sub("""            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-""", "").sub('        <activity android:name=".ModuleWebActivity" android:exported="false" />\n        <activity android:name=".GuestModulesActivity" android:exported="false" />\n', "")
-    m.sub('<activity android:name=".ReturnSplashActivity" android:exported="false"', '<activity android:name=".ReturnSplashActivity" android:exported="true" android:permission="it.astraos.permission.OURS"')
-    m.sub(r'            <intent-filter android:priority="100">\n(?:.*\n){3}', "", rx=True).save()
 
-def card(app, rom, dev, to):
-    """The card that Astraify reads (crates/bridge/src/shelf.rs): what this version is made of."""
-    import datetime; r = json.load(open(rom)); part = lambda p: {"file": os.path.basename(p), "size": os.path.getsize(p), "sha256": sha(p)}
-    j = {"version": r["version"], "released": datetime.date.today().isoformat(), "notes": "", "way": "oneos", "phones": [dev], "sdk": BASE["sdk"], "app": part(app), "image": {"file": "", "size": 0, "sha256": ""}, "raw": r["size"]}
-    open(to, "w").write(json.dumps(j, indent=2) + "\n"); print(json.dumps(j))
 
 if __name__ == "__main__":
     c, a = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
     if c == "vold" and len(a) == 2: (newer(a[0]), vold(*a))
     elif c == "sets" and len(a) == 6: sets(*a)
+    elif c == "inside" and len(a) == 1: inside(*a)
     elif c == "only" and len(a) == 2: only(*a)
     elif c == "card" and len(a) == 4: card(*a)
     else: sys.exit(__doc__)

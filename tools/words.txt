@@ -897,3 +897,158 @@ It sells things inside the app.
 Rotate
 Back to {}
 astraOS stays as it is, with all your things. You come back to it from its app.
+Networks
+Looking for networks…
+Connect automatically
+IP address
+Router
+Band
+Security
+Forget this network
+The phone does not connect to it any more, and its password is deleted.
+Other devices can see this phone while this page is open.
+“{}” wants to connect
+Is this number on the other device, too?
+Its code
+Nearby
+Looking for devices…
+Name of this phone
+Connected · {} %
+Forget this device
+To use it again, it has to be paired once more.
+Mobile network
+No SIM card
+Put one in to call, to write and to go online anywhere.
+Data abroad
+Outside of your country this can cost more.
+Older networks are easier to listen to. Without 2G some calls in remote places may not go through.
+Network type
+Allow 2G
+Personal hotspot
+SIM card
+Provider
+Roaming
+The phone uses the fastest one that is there, up to the one chosen here.
+Other devices go online with the mobile data of this phone.
+Share the connection
+Passcode
+With a passcode nobody else opens your phone, and what is on it stays encrypted.
+Change the passcode
+Turn the passcode off
+Set a passcode
+A finger opens the phone, and confirms who you are in apps.
+Finger {}
+It does not open the phone any more.
+Add a fingerprint
+Ringtone
+Media
+Ring
+Vibrate
+Silent
+Notification sound
+Alarm sound
+Vibrate when it rings
+Vibrate on touch
+Sounds on touch
+Sounds of the number pad
+Sound when charging starts
+Nothing rings and no notification lights up the screen, except for what is allowed here.
+Calls and messages from
+Everybody
+My contacts
+My favourites
+Nobody
+Whoever calls twice
+A second call within 15 minutes comes through.
+Reminders and events
+Adjust automatically
+Fewer blue tones are easier on the eyes in the evening.
+From sunset to sunrise
+Turn the screen off after
+Smooth motion
+Up to {} pictures a second. Without it the battery lasts longer.
+Rotate automatically
+Apps follow it as well.
+Choose a photo
+Choose a photo…
+What you take with the camera appears here.
+Weak red
+Weak green
+Weak blue
+Bold text
+Seeing
+Text with more contrast
+Inverted colours
+Colour filters
+Less motion in apps
+Both sides the same
+Left and right play the same, for whoever hears with one ear.
+Balance
+How long a touch is held
+Short
+Long
+Helpers
+They read what is on the screen and can act for you. Turn on only those you trust.
+For whoever tells some colours apart with difficulty.
+About
+For developers
+Model
+Chip
+Serial number
+Security of
+Kernel
+On since
+{} days
+{} hours
+{} minutes
+Set the time automatically
+Set the time zone automatically
+A computer on the cable can try apps, copy files and read what the system writes. Only for computers you trust.
+Computers on the cable
+Stay on while charging
+Show touches
+Part of astraOS
+Location
+Location, also when closed
+Photos and media
+List of calls
+Devices nearby
+Movement
+Body sensors
+Draw over other apps
+Install apps
+All files
+Change settings
+Alarms on the minute
+Small window over others
+See which apps are used
+Fill the screen when something comes
+May use
+Also
+Read notifications
+Work in the background without limits
+It uses more of the battery.
+Its data
+Empty the cache
+Delete its data
+Everything that this app has saved on the phone is deleted.
+Stop it now
+Uninstall
+The app and its data are removed from the phone.
+Whoever may not send any stays silent, too.
+Full
+Charging · full in about {} hours
+Charging · full in {} minutes
+About {} hours left
+About {} minutes left
+Apps rest in the background, and the screen gets a little darker.
+Power saving
+Let apps that are rarely used rest
+Since the last charge
+Charged so often
+The largest apps
+Switched off here, no app at all can use it.
+Who may use what
+These apps open when you tap a link, a number or a message.
+Low battery
+{} % left

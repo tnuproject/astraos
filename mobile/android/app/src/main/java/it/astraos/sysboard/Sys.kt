@@ -99,9 +99,9 @@ class Sys(private val sh: Shell) {
     private fun cell() = safe("sim") { val there = tel != null && tel.simState == TelephonyManager.SIM_STATE_READY; say("cell_there" to there, "carrier" to if (there) tel!!.networkOperatorName.orEmpty() else "", "cell" to (there && tel!!.isDataEnabled)) }
     fun time() { val c = Calendar.getInstance(); val l = Locale.getDefault(); val h = if (DateFormat.is24HourFormat(sh)) c[Calendar.HOUR_OF_DAY] else c[Calendar.HOUR].let { if (it == 0) 12 else it }; val f = c.clone() as Calendar; f[Calendar.DAY_OF_MONTH] = 1; say("time" to JSONArray(listOf(h, c[Calendar.MINUTE])), "date" to DateFormat.format(DateFormat.getBestDateTimePattern(l, "EEEEdMMMM"), c).toString(), "day" to c[Calendar.DAY_OF_MONTH], "weekday" to c.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, l).orEmpty(), "month" to JSONArray(listOf(f[Calendar.DAY_OF_WEEK] - 1, c.getActualMaximum(Calendar.DAY_OF_MONTH))), "title" to "${c.getDisplayName(Calendar.MONTH, Calendar.LONG_STANDALONE, l).orEmpty().replaceFirstChar { it.titlecase(l) }} ${c[Calendar.YEAR]}"); rest(); sky() }
     private fun heard(i: Intent) { when (i.action) {
-        Intent.ACTION_BATTERY_CHANGED -> say("battery" to i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1).toFloat(), "charging" to (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0), "heat" to i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 250) / 10f,
+        Intent.ACTION_BATTERY_CHANGED -> { low(i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1), i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0); say("battery" to i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1).toFloat(), "charging" to (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0), "heat" to i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 250) / 10f,
             // (the strength of the charger comes in millionths of ampere and volt)
-            "watts" to i.getIntExtra("max_charging_current", 0) / 1e6f * i.getIntExtra("max_charging_voltage", 0) / 1e6f, "left" to left(i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0))
+            "watts" to i.getIntExtra("max_charging_current", 0) / 1e6f * i.getIntExtra("max_charging_voltage", 0) / 1e6f, "left" to left(i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)) }
         Intent.ACTION_SCREEN_OFF -> sh.tell("sleep", "true"); Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock() }
         // (the finger, or the face: Android opened its lock by itself)
         Intent.ACTION_USER_PRESENT -> sh.tell("unlock", "null")
@@ -109,6 +109,10 @@ class Sys(private val sh: Shell) {
         Intent.ACTION_USER_UNLOCKED -> sh.board.post { sh.apps.begin() }
         Intent.ACTION_LOCALE_CHANGED -> { time(); sh.say("lang", sh.language()) }
         else -> look() } }
+    /** Said once at a fifth and once at a tenth; gone when the cable comes. */
+    private var warned = 100
+    private fun low(l: Int, plugged: Boolean) = safe("low") { val m = get(NotificationManager::class.java)!!; if (plugged || l > 22) { if (warned < 100) m.cancel(3); warned = 100; return@safe }; val at = if (l <= 10) 10 else if (l <= 20) 20 else return@safe; if (at >= warned) return@safe; warned = at
+        m.createNotificationChannel(android.app.NotificationChannel("battery", Rom.word("Battery"), NotificationManager.IMPORTANCE_DEFAULT)); m.notify(3, android.app.Notification.Builder(sh, "battery").setSmallIcon(android.R.drawable.ic_lock_idle_low_battery).setContentTitle(Rom.word("Low battery")).setContentText(Rom.word("{} % left").replace("{}", "$l")).setContentIntent(android.app.PendingIntent.getActivity(sh, 3, Intent(sh, Door::class.java).setAction(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build()) }
     fun look() = safe("look") {
         val s = sh.contentResolver; val max = audio!!.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         say("wifi" to (wifi?.isWifiEnabled == true), "bt" to (bt?.isEnabled == true), "volume" to audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat(), "saver" to power.isPowerSaveMode, "nfc_there" to (nfc != null), "nfc" to (nfc?.isEnabled == true),

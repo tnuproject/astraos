@@ -19,6 +19,8 @@
     <bool name="config_unfoldTransitionEnabled">false</bool>
     <string name="config_defaultTrustAgent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.Trust</string>
     <string name="config_defaultListenerAccessPackages" translatable="false">it.astraos.sysboard:it.astraos.beside</string>
+    <!-- whoever speaks for the system has its name -->
+    <string name="android_system_label" translatable="false">astraOS</string>
     <!-- MeChat has the messages of the phone's number, too -->
     <string name="config_defaultSms" translatable="false">it.astraos.mechat</string>
     <string name="config_recentsComponentName" translatable="false">it.astraos.sysboard/.Home</string>

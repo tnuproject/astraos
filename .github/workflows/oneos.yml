@@ -40,7 +40,7 @@ jobs:
         working-directory: ${{ runner.temp }}/oneos
       - name: the part of OneOS that runs in the other system
         # (one library of its lies on GitHub's own shelf, which wants a name even for what everybody may have: this run's own, that can only read)
-        run: sh scripts/build-guest-manager.sh debug
+        run: python3 -I "$GITHUB_WORKSPACE/mobile/oneos/port.py" inside . && sh scripts/build-guest-manager.sh debug
         working-directory: ${{ runner.temp }}/oneos
       - run: python3 -I mobile/oneos/port.py sets "$RUNNER_TEMP/oneos" out/system.img "out/astraOS-mobile-$V.img.gz" out/rom.json oem "$RUNNER_TEMP/oneos/out/overlays_astraos"; rm out/system.img
       - run: python3 -I mobile/oneos/port.py only "$RUNNER_TEMP/oneos" e3q
@@ -48,8 +48,8 @@ jobs:
         working-directory: ${{ runner.temp }}/oneos
       - name: one file with all of it
         run: |
-          B=$(ls -d $ANDROID_HOME/build-tools/37* | tail -1); N="astraOS-Mobile-$V-s24-ultra.apk"; mkdir keep assets; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk t.apk; mv out/*.img.gz assets/astraos.img.gz
-          zip -q -0 t.apk assets/astraos.img.gz; rm assets/astraos.img.gz; $B/zipalign -P 16 4 t.apk a.apk; rm t.apk; $B/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android --v4-signing-enabled false --out "$N" a.apk; rm a.apk
+          B=$(ls -d $ANDROID_HOME/build-tools/37* | tail -1); N="astraOS-Mobile-$V-s24-ultra.apk"; mkdir -p keep box/assets; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk t.apk; mv out/*.img.gz box/assets/astraos.img.gz
+          (cd box && zip -q -0 ../t.apk assets/astraos.img.gz); rm -r box; $B/zipalign -P 16 4 t.apk a.apk; rm t.apk; $B/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android --v4-signing-enabled false --out "$N" a.apk; rm a.apk
           $B/apksigner verify "$N"; ls -l "$N"; sha256sum "$N"; $B/aapt2 dump badging "$N" | grep -E "^package|^application-label:|^launchable"; python3 -I mobile/oneos/port.py card "$N" out/rom.json e3q keep/build.json
           openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "$N" -out "keep/$N.cms" mobile/oneos/try.pem
       - uses: actions/upload-artifact@v4
