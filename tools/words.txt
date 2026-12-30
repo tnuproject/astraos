@@ -1052,3 +1052,78 @@ Who may use what
 These apps open when you tap a link, a number or a message.
 Low battery
 {} % left
+Page
+Search privately
+Search or enter an address
+Reload
+Share
+Tabs
+Private Tab
+Planet keeps no history, cookies or data of the pages you open here once the last private tab is closed.
+Planet keeps no history of the pages you open here. Cookies are shared with the other tabs on this phone.
+Planet Browser
+Powered by astraOS
+Based on Chromium {}
+This connection is not private
+The page stopped unexpectedly
+The page cannot be opened
+The certificate of “{}” is not valid. Someone could read or change what you send, so Planet has not opened the page.
+There is no site called “{}”. Check the address.
+“{}” takes too long to answer.
+Open it again to continue.
+Check your internet connection and try again.
+Search {} for “{}”
+Go to {}
+{} Tabs
+No private tabs
+What you open in a private tab is not added to the history.
+Close all?
+Close All
+Open a page and choose “Add to Favourites”.
+No history yet
+Delete the whole history?
+Delete History
+No downloads yet
+What you download is in the Downloads folder.
+It could not be downloaded
+Find on this page
+1 tracker blocked on this page
+{} trackers blocked on this page
+Remove from Favourites
+Add to Favourites
+Find on Page…
+Mobile Site
+Desktop Site
+New Private Tab
+Search with
+Delete everything?
+Delete Website Data
+History, cookies and stored data were deleted.
+Deletes the history, cookies and what websites have stored. You will be signed out of websites.
+Planet blocks known trackers and cookies of other sites on every page.
+Open in New Tab
+Open in Private Tab
+Copy Link
+Share…
+Save Picture
+“{}” wants to know where you are
+“{}” wants to use the camera
+“{}” wants to use the microphone
+“{}” wants to use the camera and the microphone
+Open “{}”?
+Leave this page?
+What you have entered may not be saved.
+“{}” wants to open another app.
+Don't Allow
+Stay
+No events
+On hold
+Speaker
+Hold
+Merge
+Add Call
+Select
+This Phone
+Write a note here.
+This is only on a phone
+The phone does not answer
