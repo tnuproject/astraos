@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts the system in a pretended phone and looks at it: try.sh BASE OUT. Needs /dev/kvm and Cuttlefish's host package in BASE/cvd.
+B=$(cd "$1" && pwd); O=$(cd "$2" && pwd); H=$(cd "$(dirname "$0")" && pwd); S=$O/shots; mkdir -p "$S"; cd "$B/cvd" || exit 1; export HOME=$PWD
+cp -l "$B"/img/* . 2>/dev/null || cp "$B"/img/* .
+yes Y | timeout 420 ./bin/launch_cvd --daemon --gpu_mode=guest_swiftshader --cpus 4 --memory_mb 9216 --x_res 1080 --y_res 2340 --dpi 450 --refresh_rate_hz 60 --report_anonymous_usage_stats=n --enable_audio=false --start_webrtc=false > "$O/launch.txt" 2>&1; echo "launch: $?"
+a() { timeout 40 ./bin/adb -s 0.0.0.0:6520 "$@"; }; ./bin/adb connect 0.0.0.0:6520 >/dev/null 2>&1
+L=cuttlefish_runtime
+# (it is started when it says so; what it says until then is kept)
+ok=0; for i in $(seq 60); do [ "$(a shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { ok=1; break; }; sleep 4; done; echo "boot_completed: $ok"
+a root >/dev/null 2>&1; sleep 3; ./bin/adb connect 0.0.0.0:6520 >/dev/null 2>&1; sleep 1
+n() { a exec-out screencap -p > "$S/$1.png" 2>/dev/null; }
+a shell getprop > "$O/props.txt"; a shell 'getprop ro.astraos.version; getprop ro.build.display.id; pidof it.astraos.sysboard; dumpsys window | grep -m4 -E "mCurrentFocus|SysBoard"'
+if [ $ok = 1 ]; then . "$H/walk.sh"; fi
+a logcat -d -b all > "$O/logcat.txt" 2>/dev/null; cp $L/kernel.log $L/launcher.log "$O/" 2>/dev/null; cp -r $L/instances/cvd-1/logs "$O/" 2>/dev/null
+grep -E "SysBoard|it.astraos|AndroidRuntime|FATAL|avc:.*sysboard" "$O/logcat.txt" | tail -60
+./bin/stop_cvd >/dev/null 2>&1; ls -l "$S"; [ $ok = 1 ]

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config>
+    <!-- SysBoard is always there, also while the phone saves power -->
+    <allow-in-power-save package="it.astraos.sysboard" />
+    <allow-in-data-usage-save package="it.astraos.sysboard" />
+    <hidden-api-whitelisted-app package="it.astraos.sysboard" />
+</config>

@@ -1,0 +1,7 @@
+{
+  "what": "Android as Google builds it, without anything of Google's in it (AOSP). Everything else is laid on top by build.py.",
+  "from": "https://ci.android.com/builds/submitted/{build}/{target}-userdebug/latest/raw/{file}",
+  "branch": "aosp-android-latest-release", "build": "17174557", "android": "17", "sdk": 37, "patch": "2026-12-05",
+  "arm64": { "target": "aosp_cf_arm64_only_phone", "img": "aosp_cf_arm64_only_phone-img-17174557.zip" },
+  "x86_64": { "target": "aosp_cf_x86_64_only_phone", "img": "aosp_cf_x86_64_only_phone-img-17174557.zip" }
+}

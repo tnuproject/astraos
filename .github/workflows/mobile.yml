@@ -47,3 +47,36 @@ jobs:
       - run: mkdir out && for m in app look; do n=$(echo $m | tr / -); cp $(find mobile/android/$m/build/outputs/apk/release -name '*.apk' | head -1) out/$n.apk; done; ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, retention-days: 5 }
+  rom:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { cpu: [x86_64, arm64] } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: room, and what builds it
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup & sudo apt-get update -qq; sudo apt-get install -y -qq e2fsprogs erofs-utils >/dev/null; sudo modprobe erofs || sudo apt-get install -y -qq linux-modules-extra-$(uname -r) >/dev/null; sudo modprobe erofs || true; wait; df -h / | tail -1
+          echo "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)" >> $GITHUB_PATH
+      - run: mobile/rom/get.sh ${{ matrix.cpu }} base
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: apk }
+      - run: mkdir -p out && sudo env "PATH=$PATH" "JAVA_HOME=$JAVA_HOME" python3 mobile/rom/build.py ${{ matrix.cpu }} base apk out && sudo chown -R $USER out && sudo rm -rf out/work && ls -l out
+      - if: matrix.cpu == 'arm64'
+        run: zstd -T0 -12 --rm out/system.img && ls -l out
+      - if: matrix.cpu == 'arm64'
+        uses: actions/upload-artifact@v4
+        with: { name: "astraos-mobile-arm64", path: "out", retention-days: 7, compression-level: 0 }
+      # the same system, for the processor of this computer, in a pretended phone
+      - if: matrix.cpu == 'x86_64'
+        name: Cuttlefish
+        run: |
+          B=$(python3 -c "import json;print(json.load(open('mobile/rom/base.json'))['build'])"); curl -fsSL --retry 5 --retry-all-errors -A "Mozilla/5.0 (compatible; build-script)" -o cvd.tgz "https://ci.android.com/builds/submitted/$B/aosp_cf_x86_64_only_phone-userdebug/latest/raw/cvd-host_package.tar.gz" &
+          sudo curl -fsSL https://us-apt.pkg.dev/doc/repo-signing-key.gpg -o /etc/apt/trusted.gpg.d/artifact-registry.asc; echo "deb https://us-apt.pkg.dev/projects/android-cuttlefish-artifacts android-cuttlefish main" | sudo tee /etc/apt/sources.list.d/cuttlefish.list; sudo apt-get update -qq; sudo apt-get install -y -qq cuttlefish-base >/dev/null; wait
+          mkdir -p base/cvd && tar xzf cvd.tgz -C base/cvd && rm cvd.tgz; mobile/rom/super.sh base out; rm out/system.img; df -h / | tail -1
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sudo usermod -aG kvm,cvdnetwork,render $USER; sudo modprobe vhost_vsock vhost_net || true; ls -l /dev/kvm /dev/vhost*
+      - if: matrix.cpu == 'x86_64'
+        run: sudo -E su $USER -c "PATH='$PATH' sh mobile/rom/try.sh base out"
+      - if: matrix.cpu == 'x86_64' && always()
+        uses: actions/upload-artifact@v4
+        with: { name: tried, path: "out/*", retention-days: 5 }
