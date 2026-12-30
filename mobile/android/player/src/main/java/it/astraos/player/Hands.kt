@@ -59,7 +59,11 @@ object Hands {
         "place" -> Place.now(app)
         "me" -> Me.look(app)
         "calls" -> Calls.all(app)
-        "conf" -> JSONObject()
+        "pdf" -> Paper.about(w as String)
+        "pdf.page" -> { val j = w as JSONObject; Paper.page(j.getString("path"), j.getInt("at"), j.getString("to"), j.optInt("wide", 1400)) }
+        "zip" -> { val j = w as JSONObject; Paper.pack(j.getJSONArray("of").let { l -> List(l.length()) { File(l.getString(it)) } }, File(j.getString("to"))); true }
+        "unzip" -> { val j = w as JSONObject; Paper.unpack(File(j.getString("path")), File(j.getString("to"))); true }
+        "m4a" -> { val j = w as JSONObject; Ear.press(j.getString("path"), j.getString("to")); true }
         else -> throw Exception("This is only on astraOS for computers")
     }
 

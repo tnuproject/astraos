@@ -17,10 +17,8 @@ func walk(d, o, deep) { for f in try files.list(d) ?? [] { if f.dir { if deep < 
 /// Reads the folder; what is new is asked who it is.
 func gather() { let o = []; walk(files.folder("Music"), o, 0); let there = [:]; for f in o { there[f.path] = true }; for p in songs.keys() { if there[p] == none and not files.exists(p) { songs.remove(p) } }; for f in o { let s = songs[f.path]; if s == none or s.time != f.time { learn(f.path, f.time) } }; reading = false }
 func learn(p, stamp = 0) {
-    let r = try process.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", p]) ?? none; let j = r != none and r.ok ? (try r.text.json() ?? [:]) : [:]
-    let tags = [:]; for x in [j.format?.tags] + (j.streams ?? []).map({ it.tags }) { for k, v in x ?? [:] { if tags[k.lower()] == none { tags[k.lower()] = v } } }
-    let s = [path: p, time: stamp, title: tags.title ?? p.stem, artist: tags.artist ?? tags.album_artist ?? "", album: tags.album ?? "", no: (tags.track ?? "0").split("/")[0].number() ?? 0, year: (tags.date ?? tags.year ?? "").slice(0, 4), len: (j.format?.duration ?? "0").number() ?? 0, cover: ""]
-    if (j.streams ?? []).any({ it.codec_type == "video" }) { let c = files.path("app:covers/" + (s.album + s.artist + (s.album == "" ? p : "")).base64().replace("/", "_").slice(0, 60) + ".jpg"); files.make(files.path("app:covers")); if not files.exists(c) { try process.run(["ffmpeg", "-v", "quiet", "-y", "-i", p, "-an", "-vf", "scale=600:-1", "-frames:v", "1", c]) }; if files.exists(c) { s.cover = c } }
+    let a = try media.about(p) ?? none; let s = [path: p, time: stamp, title: (a?.title ?? "") == "" ? p.stem : a.title, artist: a?.artist ?? "", album: a?.album ?? "", no: a?.no ?? 0, year: a?.year ?? "", len: a?.len ?? 0, cover: ""]
+    if a?.picture ?? false { let c = files.path("app:covers/" + (s.album + s.artist + (s.album == "" ? p : "")).base64().replace("/", "_").slice(0, 60) + ".jpg"); files.make(files.path("app:covers")); if not files.exists(c) { try media.picture(p, c, 0, wide: 600) }; if files.exists(c) { s.cover = c } }
     songs[p] = s
 }
 func all_() { let l = songs.values(); return find.trim().empty ? l : l.filter({ s in s.title.like(find) or s.artist.like(find) or s.album.like(find) }) }

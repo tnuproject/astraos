@@ -18,6 +18,7 @@ func album(l) {
 }
 func look(d) { let p = d.pages[d.at]; d.name = p.name; let a = try pictures.about(p) ?? none; d.w = a?.w ?? 800; d.h = a?.h ?? 600; d.about = a; d.zoom = 0 }
 func pdf(f) {
+    if app.phone { try { let a = board.ask("pdf", f); let k = fresh(f.name, "pdf"); let d = docs[k]; d.path = f; d.title = ""; d.w = a.w; d.h = a.h; d.count = a.count; d.pages = (0..d.count).map { "" }; d.dir = files.path("app:pages/" + uuid()); files.make(d.dir); open("doc", k); for i in 0..min(d.count, 3) { page(d, i) } } catch e { alert("The file could not be opened", e.lower().has("password") ? "It is protected by a password." : e) }; return }
     let r = try process.run(["pdfinfo", f]) ?? none; if r == none { alert("The file could not be opened", "PDF support is not installed."); return }
     if not r.ok { let w = r.error.lower().has("password"); alert("The file could not be opened", w ? "It is protected by a password." : r.error.lines()[0] ?? ""); return }
     let g = { k in for l in r.text.lines() { if l.starts(k + ":") { return l.after(":").trim() } }; "" }
@@ -25,7 +26,7 @@ func pdf(f) {
     for i in 0..min(d.count, 3) { page(d, i) }
 }
 /// Draws a page, when it is needed.
-func page(d, i) { if i < 0 or i >= d.count or d.pages[i] != "" { return }; d.pages[i] = "…"; spawn { let o = d.dir + "/" + i; let r = try process.run(["pdftoppm", "-r", "150", "-f", str(i + 1), "-l", str(i + 1), "-singlefile", "-png", d.path, o]) ?? none; d.pages[i] = r != none and r.ok ? o + ".png" : "!" } }
+func page(d, i) { if i < 0 or i >= d.count or d.pages[i] != "" { return }; d.pages[i] = "…"; spawn { let o = d.dir + "/" + i; if app.phone { let ok = try board.ask("pdf.page", [path: d.path, at: i, to: o + ".png", wide: 1400]) ?? false; d.pages[i] = ok ? o + ".png" : "!"; return }; let r = try process.run(["pdftoppm", "-r", "150", "-f", str(i + 1), "-l", str(i + 1), "-singlefile", "-png", d.path, o]) ?? none; d.pages[i] = r != none and r.ok ? o + ".png" : "!" } }
 func turnTo(d, i) { if i < 0 or i >= d.pages.count { return }; d.at = i; if d.kind == "pdf" { for k in -1..=2 { page(d, i + k) } } else { look(d) } }
 func front() { for k, d in docs { if d.win == focus_ { return d } }; return docs.values()[0] }
 func rotate(d) { let p = d.pages[d.at]; if d.kind == "pdf" { d.turn = (d.turn + 1) % 4; return }; if not (p.ext.lower() in ["png", "jpg", "jpeg", "webp", "bmp"]) { return }; try { pictures.edit(p, to: p, turn: 1); d.stamp += 1; look(d) } catch e { alert("Something went wrong", e) } }

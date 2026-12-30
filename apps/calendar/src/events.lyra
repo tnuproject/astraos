@@ -21,9 +21,11 @@ struct Event {
 save calendars = [[id: "home", name: "Home", color: "#0a84ff", on: true], [id: "work", name: "Work", color: "#ff9f0a", on: true], [id: "family", name: "Family", color: "#30d158", on: true]]
 state events = []
 
-func load() { events = (try files.read(FILE).json() ?? []).map { e in let v = Event(id: e.id ?? uuid()); for k in ["title", "y", "mon", "d", "h", "m", "len", "all", "repeat", "until", "place", "note", "cal", "alert"] { if e[k] != none and kind(e[k]) == kind(v[k]) { v[k] = e[k] } }; v } }
+/// What stands in the calendars of an account of the phone: only looked at.
+state others = []
+func load() { if app.phone { spawn { others = (try board.ask("days") ?? []).map { e in let v = Event(id: e.id); for k in ["title", "y", "mon", "d", "h", "m", "len", "all", "place"] { v[k] = e[k] }; v.cal = "sys"; v.note = e.from; v } } }; events = (try files.read(FILE).json() ?? []).map { e in let v = Event(id: e.id ?? uuid()); for k in ["title", "y", "mon", "d", "h", "m", "len", "all", "repeat", "until", "place", "note", "cal", "alert"] { if e[k] != none and kind(e[k]) == kind(v[k]) { v[k] = e[k] } }; v } }
 func store() {
-    files.write(FILE, events.map({ e in [id: e.id, title: e.title, y: e.y, mon: e.mon, d: e.d, h: e.h, m: e.m, len: e.len, all: e.all, repeat: e.repeat, until: e.until, place: e.place, note: e.note, cal: e.cal, alert: e.alert] }).json()); tell()
+    files.write(FILE, events.map({ e in [id: e.id, title: e.title, y: e.y, mon: e.mon, d: e.d, h: e.h, m: e.m, len: e.len, all: e.all, repeat: e.repeat, until: e.until, place: e.place, note: e.note, cal: e.cal, alert: e.alert] }).json()); tell(); if app.phone { spawn { try board.ask("days.keep", files.read(FILE).json()) } }
 }
 func tell() {
     // what is to be told, a year ahead
@@ -34,7 +36,7 @@ func tell() {
     } }
     board.due(l)
 }
-func on(t) { let off = calendars.filter({ not it.on }).map({ it.id }); return events.filter({ e in not (e.cal in off) and e.on(t) }).sortBy({ e in e.all ? -1 : e.h * 60 + e.m }) }
+func on(t) { let off = calendars.filter({ not it.on }).map({ it.id }); return (events + others).filter({ e in not (e.cal in off) and e.on(t) }).sortBy({ e in e.all ? -1 : e.h * 60 + e.m }) }
 func soon(n) { let l = []; for i in 0..60 { if l.count >= n { break }; let t = dayPlus(now(), i); for e in on(t) { if l.count < n and (i > 0 or e.all or e.h * 60 + e.m >= date(now()).hour * 60 + date(now()).minute) { l.add([e: e, t: t]) } } }; return l }
 /// Side by side where they overlap.
 func placed(t) {

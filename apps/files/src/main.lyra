@@ -98,6 +98,7 @@ func duplicate(p) { act { let new = []; for f in p.sel { new.add(files.copy(f, f
 func pack(p) {
     let l = p.sel.map { it.name() }; let n = l.count == 1 ? l[0].stem() : t("Archive")
     let to = files.free(p.path + "/" + n + ".zip")
+    if app.phone { try { board.ask("zip", [of: p.sel, to: to]); read(p); p.sel = [to] } catch e { alert("Something went wrong", e, symbol: "warning-circle") }; return }
     let r = process.run(["zip", "-r", "-q", to] + l, in: p.path)
     if r.ok { read(p); p.sel = [to] } else { alert("Something went wrong", r.error, symbol: "warning-circle") }
 }
@@ -105,6 +106,7 @@ func unpack(p) {
     for f in p.sel {
         let to = files.make(files.free(p.path + "/" + f.stem().replace(".tar", "")))
         let e = f.ext()
+        if app.phone and e in ["zip", "apkx"] { try { board.ask("unzip", [path: f, to: to]) } catch x { alert("Something went wrong", x, symbol: "warning-circle") }; read(p); p.sel = [to]; continue }
         let r = process.run(e in ["zip", "apkx"] ? ["unzip", "-q", f, "-d", to] : e in ["7z", "rar"] ? ["7z", "x", "-y", "-o" + to, f] : ["tar", "-xf", f, "-C", to])
         if not r.ok { alert("Something went wrong", r.error, symbol: "warning-circle") }
         read(p); p.sel = [to]

@@ -13,7 +13,7 @@ func finish() { let r = rec; let len = span(); rec = none; r.h.stop(); if len < 
 func drop() { let r = rec; rec = none; app.go(0); r.h.stop(); try files.delete(r.file) }
 every 0.08 { if rec != none and not paused { levels.add(sound.level(rec.file)); if levels.count > 110 { levels.shift() } } }
 func away(m) { if confirm(t("Delete “{}”?", m.name), "This cannot be undone.", yes: "Delete", red: true) { if player.path == m.file { player.stop() }; try files.delete(m.file); memos.remove(m); if chosen == m.id { chosen = "" }; app.go(0) } }
-func export_(m) { let to = files.save(m.name.replace("/", "-") + ".m4a", from: files.folder("Music")); if to == none { return }; if to.ext.lower() == "wav" { files.copy(m.file, to); return }; let r = try process.run(["ffmpeg", "-v", "error", "-y", "-i", m.file, "-b:a", "128k", to]) ?? none; if r == none or not r.ok { alert("It could not be exported", r?.error ?? "") } }
+func export_(m) { let to = files.save(m.name.replace("/", "-") + ".m4a", from: files.folder("Music")); if to == none { return }; if to.ext.lower() == "wav" { files.copy(m.file, to); return }; if app.phone { try { board.ask("m4a", [path: m.file, to: to]) } catch e { alert("It could not be exported", e) }; return }; let r = try process.run(["ffmpeg", "-v", "error", "-y", "-i", m.file, "-b:a", "128k", to]) ?? none; if r == none or not r.ok { alert("It could not be exported", r?.error ?? "") } }
 func toggle_(m) { if player.path != m.file { player.load(m.file) } else { player.toggle() } }
 
 window "Voice Memos", width: 780, height: 540, minWidth: 560, minHeight: 380 { let l = memos.filter({ m in find.trim().empty or m.name.like(find) }); let m = memos.find({ it.id == chosen })

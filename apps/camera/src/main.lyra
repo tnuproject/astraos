@@ -7,19 +7,23 @@ state player = Player(picture: "live:camera")
 on start { look() }
 on reopen { look() }
 on quit { if film != none { endFilm() }; player.close() }
+/// The camera of the phone itself, which writes photos and films without the help of other programs.
+func real() { return cam.starts("camera:") }
+state zoom = 1
 /// The cameras there are, by name.
 func look() {
+    if app.phone { let l = try board.ask("cameras") ?? none; if l != none { cams = l; if l.empty { wrong = "none"; return }; if not l.any({ it.path == cam }) { cam = l[0].path }; wrong = ""; begin(); gather(); return } }
     let o = []; for f in try files.list("/dev") ?? [] { if f.name.starts("video") { let n = (try files.read("/sys/class/video4linux/" + f.name + "/name") ?? f.name).trim(); let i = (try files.read("/sys/class/video4linux/" + f.name + "/index") ?? "0").trim(); if i == "0" { o.add([path: f.path, name: n]) } } }; cams = o
     if o.empty { wrong = "none"; return }; if not o.any({ it.path == cam }) { cam = o[0].path }; wrong = ""; begin(); gather()
 }
-func begin() { player.load("av://v4l2:" + cam); player.set("vf", mirror ? "hflip" : ""); player.set("mute", true) }
+func begin() { zoom = 1; if real() { player.load(cam); player.set("mute", true); return }; player.load("av://v4l2:" + cam); player.set("vf", mirror ? "hflip" : ""); player.set("mute", true) }
 func gather() { shots = (try files.list(folder()) ?? []).filter({ f in f.ext in ["jpg", "mp4"] }).sorted(by: "time", down: true).slice(0, 24) }
 func folder() { return files.folder("Pictures") + "/Camera" }
 func name_(e) { files.make(folder()); return files.free(folder() + "/" + when(now(), as: "yyyy-MM-dd HH.mm.ss") + "." + e) }
 func press_() { if left > 0 { left = 0; return }; if film != none { endFilm(); return }; if wait > 0 { left = wait; while left > 0 { sleep(1); if left == 0 { return }; left -= 1; if left > 0 { board.ask("sound", "note") } } }; if mode == "photo" { shoot() } else { beginFilm() } }
-func shoot() { let to = name_("jpg"); flash = true; board.ask("sound", "shot"); player.engine.do("screenshot-to-file", to, "video"); sleep(0.12); flash = false; for i in 0..20 { sleep(0.1); if files.exists(to) { break } }; gather() }
-func beginFilm() { let k = "/tmp/astra-camera/" + uuid(); files.make("/tmp/astra-camera"); film = [at: now(), raw: k + ".mkv", wav: k + ".wav", rec: none]; player.set("stream-record", film.raw); film.rec = try sound.record(film.wav) ?? none }
-func endFilm() { let f = film; film = none; player.set("stream-record", ""); if f.rec != none { f.rec.stop() }; making = true; let to = name_("mp4"); let a = f.rec != none and files.exists(f.wav) ? ["-i", f.wav] : []; let r = try process.run(["ffmpeg", "-v", "error", "-y", "-i", f.raw] + a + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"] + (mirror ? ["-vf", "hflip"] : []) + [to]) ?? none; making = false; if r == none or not r.ok { alert("The video could not be made", r?.error ?? "") } else { try files.delete(f.raw); try files.delete(f.wav) }; gather() }
+func shoot() { let to = name_("jpg"); if real() { flash = true; board.ask("sound", "shot"); player.engine.do("screenshot-to-file", to, "video"); sleep(0.12); flash = false; for i in 0..60 { sleep(0.1); if files.exists(to) { break } }; gather(); return }; flash = true; board.ask("sound", "shot"); player.engine.do("screenshot-to-file", to, "video"); sleep(0.12); flash = false; for i in 0..20 { sleep(0.1); if files.exists(to) { break } }; gather() }
+func beginFilm() { if real() { film = [at: now(), to: name_("mp4"), rec: none]; player.set("stream-record", film.to); return }; let k = "/tmp/astra-camera/" + uuid(); files.make("/tmp/astra-camera"); film = [at: now(), raw: k + ".mkv", wav: k + ".wav", rec: none]; player.set("stream-record", film.raw); film.rec = try sound.record(film.wav) ?? none }
+func endFilm() { let f = film; film = none; player.set("stream-record", ""); if real() { for i in 0..30 { sleep(0.1); if files.exists(f.to) { break } }; gather(); return }; if f.rec != none { f.rec.stop() }; making = true; let to = name_("mp4"); let a = f.rec != none and files.exists(f.wav) ? ["-i", f.wav] : []; let r = try process.run(["ffmpeg", "-v", "error", "-y", "-i", f.raw] + a + ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"] + (mirror ? ["-vf", "hflip"] : []) + [to]) ?? none; making = false; if r == none or not r.ok { alert("The video could not be made", r?.error ?? "") } else { try files.delete(f.raw); try files.delete(f.wav) }; gather() }
 every 0.5 { if film != none { film.now = now() } }
 
 state lamp = false

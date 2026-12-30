@@ -4,6 +4,7 @@ save shifts = [:]     // how far each zone is from Greenwich, in minutes
 
 func offsets() {
     for c in cities + [[id: "", city: ""]] {
+        if app.phone { let m = try board.ask("offset", c.id) ?? none; if m != none { shifts[c.id] = m; continue } }
         let r = try process.run(c.id.empty ? ["date", "+%z"] : ["env", "TZ=" + c.id, "date", "+%z"])
         if r != none and r.ok { let s = r.text.trim(); let m = (s.slice(1, 3).number() ?? 0) * 60 + (s.slice(3, 5).number() ?? 0); shifts[c.id] = s.starts("-") ? -m : m }
     }

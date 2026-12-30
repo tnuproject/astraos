@@ -10,8 +10,10 @@ on active { load() }
 on news(what) { if what == "contacts" { load() } }
 on open(l) { for f in l { if f.ext.lower() == "vcf" { bring(f) } else if f == "new" { create() } } }
 // (cards from elsewhere may lack a line or two)
-func load() { try { all = files.read(PLACE).json().map({ c in let b = blank_(); for k, v in c { if v != none { b[k] = v } }; b }) } catch e { } }
-func save_() { files.write(PLACE, all.json()) }
+/// On a phone they are those of the phone, which every app sees; on a computer they are kept here.
+func there() { return app.phone ? (try board.ask("people") ?? none) : none }
+func load() { try { all = (there() ?? files.read(PLACE).json()).map({ c in let b = blank_(); for k, v in c { if v != none { b[k] = v } }; b }) } catch e { } }
+func save_() { if app.phone { let ok = try board.ask("people.keep", all) ?? false; if ok { load(); return } }; files.write(PLACE, all.json()) }
 func full(c) { let n = (c.first + " " + c.last).trim(); return n != "" ? n : c.company != "" ? c.company : c.phones.count > 0 ? c.phones[0].v : c.mails.count > 0 ? c.mails[0].v : t("No name") }
 func key_(c) { return (c.last != "" ? c.last + " " + c.first : full(c)).lower() }
 func shown() { let q = find.trim(); return all.filter({ c in (group_ == "all" or c.star) and (q.empty or full(c).like(q) or c.company.like(q) or c.phones.some({ it.v.replace(" ", "").has(q.replace(" ", "")) }) or c.mails.some({ it.v.like(q) })) }).sortBy({ key_(it) }) }
