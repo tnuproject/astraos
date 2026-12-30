@@ -34,9 +34,10 @@ class First(private val sh: Shell) {
     fun begin() { place(); sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { when (i.action) { WifiManager.SCAN_RESULTS_AVAILABLE_ACTION -> nets(); "android.net.wifi.supplicant.STATE_CHANGE" -> if (i.getIntExtra("supplicantError", 0) == 1) refused(); "android.intent.action.SIM_STATE_CHANGED" -> sim() } } }, IntentFilter().apply { addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION); addAction("android.net.wifi.supplicant.STATE_CHANGE"); addAction("android.intent.action.SIM_STATE_CHANGED") }, Context.RECEIVER_EXPORTED); sim(); if (!done) sh.tell("first", "null") }
 
     /** Where the account and the key of this phone are kept, and what its maker numbered (only sums of that leave the phone). */
+    private var whole = false
     fun place() = safe("place") {
         val parts = JSONObject(); val no = runCatching { Build.getSerial() }.getOrNull(); if (!no.isNullOrEmpty() && no != Build.UNKNOWN) parts.put("product", no)
-        (Hidden.call(wifi, "getFactoryMacAddresses") as? Array<*>)?.firstOrNull()?.let { parts.put("mac", it.toString()) }
+        (Hidden.call(wifi, "getFactoryMacAddresses") as? Array<*>)?.firstOrNull()?.let { parts.put("mac", it.toString()); whole = true }
         val dir = File(sh.createDeviceProtectedStorageContext().filesDir, "me").apply { mkdirs(); setReadable(false, false); setReadable(true); setExecutable(false, false); setExecutable(true) }
         // (another server only where the system itself is a test)
         val base = if (sh.testing) android.provider.Settings.Global.getString(sh.contentResolver, "astra_server").orEmpty() else ""
@@ -74,6 +75,8 @@ class First(private val sh: Shell) {
     @Volatile private var seeks = false; private var wants = ""; private var before = 0
     private fun seek() { if (!seeks) return; @Suppress("DEPRECATION") safe("scan") { wifi?.startScan() }; sh.main.postDelayed({ if (seeks) { nets(); seek() } }, 8000) }
     @Suppress("DEPRECATION") private fun nets() = safe("networks") {
+        // (the number of the radio is known only while it is on)
+        if (!whole) place()
         val w = wifi ?: return@safe; val here = w.connectionInfo?.takeIf { it.networkId >= 0 && it.supplicantState == android.net.wifi.SupplicantState.COMPLETED }?.ssid?.trim('"'); val known = w.configuredNetworks.orEmpty().map { it.SSID.trim('"') }.toSet()
         val v = w.scanResults.filter { !it.wifiSsid?.toString().isNullOrEmpty() }.map { it.wifiSsid.toString().trim('"') to it }.filter { it.first.isNotEmpty() }.groupBy { it.first }.map { (n, r) -> val b = r.maxBy { it.second.level }.second; Triple(n, b, n == here) }.sortedWith(compareBy({ !it.third }, { it.first !in known }, { -it.second.level })).take(24)
         sh.sys.say("nets" to JSONArray(v.map { (n, r, on) -> JSONObject().put("name", n).put("bars", when { r.level > -60 -> 3; r.level > -72 -> 2; else -> 1 }).put("locked", listOf("WPA", "WEP", "SAE", "PSK").any { it in r.capabilities }).put("known", n in known).put("on", on) }))
