@@ -1,0 +1,17 @@
+unlock
+wait 1.2
+tap 131 492
+wait 0.12
+shot 17-folder-opens
+wait 1
+shot 18-folder
+tap 190 780
+wait 1
+drag 60 400 320 400 0.15
+wait 1
+shot 19-widgets
+drag 320 400 60 400 0.15
+wait 1
+hold 200 640 0.6
+wait 0.3
+shot 20-edit

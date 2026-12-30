@@ -1,0 +1,13 @@
+unlock
+wait 1.2
+drag 200 600 200 200 0.25
+wait 1
+shot 08-drawer
+drag 200 100 200 700 0.2
+wait 1
+drag 300 400 60 400 0.15
+wait 1
+shot 09-page2
+drag 300 400 60 400 0.15
+wait 1
+shot 10-gallery

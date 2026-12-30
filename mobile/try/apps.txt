@@ -1,0 +1,31 @@
+unlock
+wait 1.2
+tap 340 330
+wait 0.09
+shot 11-opening
+wait 1
+shot 12-open
+from 190 826
+to 200 500 0.12
+wait 0.01
+shot 13-lifted
+to 200 420 0.1
+wait 0.3
+off
+wait 0.8
+shot 14-cards
+tap 20 100
+wait 1
+open notes
+wait 1
+open mechat
+wait 1
+from 190 826
+to 190 560 0.2
+wait 0.3
+off
+wait 0.8
+shot 15-cards
+drag 190 400 190 100 0.1
+wait 0.8
+shot 16-thrown

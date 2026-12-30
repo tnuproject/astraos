@@ -1,0 +1,13 @@
+unlock
+wait 1.2
+drag 60 10 60 500 0.25
+wait 1
+shot 05-notes
+drag 200 700 200 200 0.2
+wait 1
+drag 200 300 200 600 0.25
+wait 1
+shot 06-search
+type mu
+wait 0.6
+shot 07-found

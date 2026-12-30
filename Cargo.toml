@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "sysboard", "astrad"]
+members = ["crates/*", "sysboard", "astrad", "mobile/sysboard"]
 exclude = ["server", "freetnu"]
 
 [workspace.package]

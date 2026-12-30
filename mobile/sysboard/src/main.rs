@@ -1,0 +1,33 @@
+//! The phone without a phone: a script presses and pulls, and pictures come out. For tests, and to look at.
+//!     sysboard-phone [--size 1440x3120] [--scale 3.75] [--lang it] [--light] [--out DIR] [--script FILE]
+//! In a script: wait S · tap X Y · hold X Y S · drag X Y X Y S · from X Y / to X Y S / off · type WORDS · key NAME · press power|up|down S · open ID · light · dark · unlock · shot NAME · film NAME FPS S · speed
+use gfx::{Image, Rec, Renderer};
+use std::{path::PathBuf, sync::Arc, time::Instant};
+use sysboard::{host::Demo, Button, Phone, Touch};
+
+struct Run { p: Phone, out: PathBuf, r: Renderer, img: Arc<Image>, film: Option<(String, f32, f32, u32)>, at: [f32; 2], took: Vec<f32> }
+impl Run {
+    fn draw(&mut self) { let mut c = Rec::new(self.img.w, self.img.h, self.p.scale); let t = Instant::now(); self.p.draw(&mut c); self.r.draw(&c.list, &self.img, &[], true); self.took.push(t.elapsed().as_secs_f32() * 1000.0); }
+    fn shot(&mut self, n: &str) { self.draw(); let f = self.out.join(format!("{n}.png")); std::fs::write(&f, self.img.png()).unwrap(); println!("{}", f.display()); }
+    fn pass(&mut self, s: f32) { let mut left = s; while left > 0.0 { let dt = left.min(1.0 / 120.0); self.p.tick(dt); left -= dt; if let Some((n, every, next, i)) = &mut self.film { *next -= dt; if *next <= 0.0 { *next += *every; let n = format!("{n}-{:04}", *i); *i += 1; self.shot(&n); } } } }
+    fn go(&mut self, x: f32, y: f32, s: f32) { let n = (s * 120.0).ceil().max(1.0) as usize; let [a, b] = self.at; for i in 1..=n { let k = i as f32 / n as f32; self.p.touch(Touch::Move, a + (x - a) * k, b + (y - b) * k); self.pass(s / n as f32); } self.at = [x, y]; }
+    fn line(&mut self, l: &str) {
+        let w: Vec<&str> = l.split_whitespace().collect(); let n = |i: usize| w.get(i).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
+        match w.first().copied().unwrap_or("#") {
+            "#" => {} "wait" => self.pass(n(1)), "tap" => { self.p.touch(Touch::Down, n(1), n(2)); self.pass(0.05); self.p.touch(Touch::Up, n(1), n(2)); self.pass(0.01); }
+            "hold" => { self.p.touch(Touch::Down, n(1), n(2)); self.pass(n(3)); self.p.touch(Touch::Up, n(1), n(2)); } "drag" => { self.at = [n(1), n(2)]; self.p.touch(Touch::Down, n(1), n(2)); self.go(n(3), n(4), n(5).max(0.02)); self.p.touch(Touch::Up, n(3), n(4)); }
+            "from" => { self.at = [n(1), n(2)]; self.p.touch(Touch::Down, n(1), n(2)); } "to" => self.go(n(1), n(2), n(3).max(0.01)), "off" => { let [x, y] = self.at; self.p.touch(Touch::Up, x, y); }
+            "type" => for c in l[5..].chars() { self.p.key(&ui::Key { name: c.to_string(), text: c.to_string(), ..Default::default() }); self.pass(0.03); }, "key" => self.p.key(&ui::Key::plain(w[1])),
+            "press" => { let b = match w[1] { "up" => Button::Up, "down" => Button::Down, _ => Button::Power }; self.p.button(b, true); self.pass(n(2).max(0.05)); self.p.button(b, false); } "both" => { self.p.button(Button::Down, true); self.p.button(Button::Power, true); self.pass(n(1)); self.p.button(Button::Power, false); self.p.button(Button::Down, false); }
+            "open" => self.p.launch(w[1]), "unlock" => { self.p.known(); self.p.unlock(); } "known" => self.p.known(), "light" => { self.p.host.sys_mut().dark = false; self.p.fresh(); } "dark" => { self.p.host.sys_mut().dark = true; self.p.fresh(); }
+            "shot" => self.shot(w[1]), "film" => { self.film = Some((w[1].into(), 1.0 / n(2).max(1.0), 0.0, 0)); self.pass(n(3)); self.film = None; } "speed" => { let mut t = std::mem::take(&mut self.took); t.sort_by(f32::total_cmp); if !t.is_empty() { println!("{} pictures, middle {:.1} ms, longest {:.1} ms", t.len(), t[t.len() / 2], t[t.len() - 1]); } }
+            x => { eprintln!("what is \"{x}\"?"); std::process::exit(2); }
+        }
+    }
+}
+fn main() {
+    let (mut size, mut scale, mut lang, mut light, mut out, mut script) = ((1440, 3120), 3.75, "it".to_string(), false, PathBuf::from("."), None); let mut a = std::env::args().skip(1);
+    while let Some(k) = a.next() { let mut v = || a.next().unwrap_or_default(); match k.as_str() { "--size" => { let s = v(); let (w, h) = s.split_once('x').expect("WxH"); size = (w.parse().unwrap(), h.parse().unwrap()); } "--scale" => scale = v().parse().unwrap(), "--lang" => lang = v(), "--light" => light = true, "--out" => out = v().into(), "--script" => script = Some(v()), k => { eprintln!("what is {k}?"); std::process::exit(2); } } }
+    tongue::set(&lang); let _ = std::fs::create_dir_all(&out); let img = Image::new(size.0, size.1); let mut p = Phone::new(size.0 as f32 / scale, size.1 as f32 / scale, scale, Box::new(Demo::new())); let wall = if light { "wallpapers/wallpaper_light.png" } else { "wallpapers/wallpaper_dark.png" }; p.wall = gfx::assets::picture(wall).map(|i| i.ground(size.0, size.1)); if light { p.host.sys_mut().dark = false; }
+    let mut r = Run { p, out, r: Renderer::default(), img, film: None, at: [0.0; 2], took: vec![] }; r.pass(0.1); let s = script.map_or("shot lock\nunlock\nwait 1.5\nshot home".into(), |f| std::fs::read_to_string(f).expect("no script")); for l in s.lines() { r.line(l.trim()); }
+}

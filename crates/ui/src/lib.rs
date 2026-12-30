@@ -224,6 +224,8 @@ impl Ui {
     }
     pub fn says(&self) -> Vec<String> { fn f(n: &Node, o: &mut Vec<String>) { match &n.kind { Kind::Text(t) => o.push(t.s.clone()), Kind::Field { hint, .. } => o.push(hint.clone()), Kind::Segment { items, .. } => o.extend(items.iter().cloned()), _ => {} } if !n.m.tip.is_empty() { o.push(n.m.tip.clone()); } for k in &n.kids { f(k, o); } } let mut o = vec![]; if let Some(r) = &self.root { f(r, &mut o); } o }
     pub fn grabbed(&self) -> bool { self.grab != Grab::None }
+    /// Something is held that goes with the finger (a slider, a choice, a text, a switch): it is not the page that is moved.
+    pub fn holds(&self) -> bool { matches!(self.grab, Grab::Slide(_) | Grab::Segment(_) | Grab::Edit(..) | Grab::Pull(..) | Grab::Bar(..)) }
     fn scroller(&mut self, x: f32, y: f32, across: bool, d: f32) -> Option<u32> {
         let p = self.path(x, y); let r = self.root.as_mut()?; let mut any = None;
         for i in p.iter().rev() { if let Some(n) = r.find(*i) { if let Kind::Term { .. } = n.kind { return Some(*i); } if let (Ex::Edit(e), Kind::Editor { .. }) = (&n.ex, &n.kind) { if if across { matches!(n.kind, Kind::Editor { grow: 0, mono: true, .. }) } else { e.height > n.r.h + 1.0 } { return Some(*i); } } if let (Ex::Scroll(s), Kind::Scroll { across: a, .. }) = (&n.ex, &n.kind) { if *a == across && s.s.max > 0.5 { if any.is_none() { any = Some(*i); } if (d < 0.0 && s.s.at > 0.5) || (d > 0.0 && s.s.at < s.s.max - 0.5) { return Some(*i); } } } } } any

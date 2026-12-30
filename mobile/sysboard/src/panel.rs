@@ -1,0 +1,74 @@
+//! What lies over the home screen: control centre, search, all apps, the code, the power menu, Miria. All of it is
+//! made of views, as on the desktop.
+use crate::acts::{Acts, Msg};
+use crate::host::{App, Sys};
+use gfx::{black, hex, white, Color, Rec, Rect};
+use tongue::t;
+use ui::kit::pane::card;
+use ui::*;
+
+/// Views on a part of the screen, moved by a finger: a press presses, a pull scrolls.
+pub struct Pan { pub ui: Ui, pub acts: Acts, pub r: Rect, from: [f32; 2], last: [f32; 2], pub state: u8 }
+impl Pan {
+    pub fn new(t: Theme) -> Pan { Pan { ui: Ui::new(100.0, 100.0, t), acts: Acts::default(), r: Rect::default(), from: [0.0; 2], last: [0.0; 2], state: 0 } }
+    pub fn view(&mut self, r: Rect, fresh: bool, f: impl FnOnce(&mut Acts) -> View) { let mut a = Acts::default(); let v = f(&mut a); self.acts = a; if fresh { self.ui.root = None; } self.ui.resize(r.w, r.h, !fresh); self.ui.set(v); self.r = r; }
+    pub fn down(&mut self, x: f32, y: f32) { self.from = [x, y]; self.last = [x, y]; self.state = 1; self.ui.down(x - self.r.x, y - self.r.y, 0, false); }
+    /// True: the page does not want this pull (it is at its end, or cannot be scrolled), so it is meant for the panel.
+    pub fn moved(&mut self, x: f32, y: f32) -> bool {
+        let (px, py) = (x - self.r.x, y - self.r.y); match self.state {
+            1 => { let (dx, dy) = (x - self.from[0], y - self.from[1]); if !self.ui.holds() && dx.hypot(dy) > 9.0 { self.ui.cancel(); self.ui.leave(); let goes = self.ui.wheel(px, py, 0.0, 0.0001f32.copysign(-dy), false); self.state = if dy.abs() >= dx.abs() && goes { 2 } else { 3 }; self.last = [x, y]; return self.state == 3; } self.ui.moved(px, py); false }
+            2 => { self.ui.wheel(px, py, 0.0, self.last[1] - y, false); self.last = [x, y]; false } 3 => true, _ => false }
+    }
+    pub fn up(&mut self, x: f32, y: f32) { match self.state { 1 => { self.ui.up(x - self.r.x, y - self.r.y); self.ui.leave(); } 2 => self.ui.wheel_end(), _ => {} } self.state = 0; }
+    pub fn cancel(&mut self) { self.ui.cancel(); self.ui.leave(); if self.state == 2 { self.ui.wheel_end(); } self.state = 0; }
+    pub fn take(&mut self) -> Vec<Msg> { let mut m = vec![]; for o in std::mem::take(&mut self.ui.out) { if let Out::Event(e) = o { m.extend(self.acts.msg(e.act, e.val)); } } m }
+    pub fn draw(&mut self, c: &mut Rec) { let r = self.r; c.with(|c| { c.shift(r.x, r.y); self.ui.draw(c, None); }); }
+}
+
+fn knob(sym: &str, on: bool, c: Color, name: &str, z: f32, act: u32) -> View { column().gap(6.0).align(Side::Center).fill_w().key(("knob", name)).add(pile().size(z, z).round(z / 2.0).bg(if on { Fill::Down(c.lighter(0.1).into(), c.into()) } else { Fill::One(white(0.13).into()) }).border(1.0, white(0.1)).press(0.88).light().tap(act).add(symbol(if on { format!("{sym}.fill") } else { sym.into() }, z * 0.44).col(if on { c.ink() } else { white(1.0) }))).add_if(!name.is_empty(), || text(name, 11.5).weight(500).col(white(0.8)).fits().center()) }
+fn pill(sym: &str, on: bool, a: &str, b: &str, act: u32) -> View { row().gap(11.0).fill_w().h(66.0).pad4(11.0, 0.0, 10.0, 0.0).round(33.0).bg(if on { Col::from(Tone::Bright) } else { white(0.13).into() }).border(1.0, white(0.1)).key(("pill", a)).press(0.96).light().tap(act).add(pile().size(44.0, 44.0).round(22.0).bg(white(if on { 0.22 } else { 0.12 })).add(symbol(sym, 23.0).col(white(1.0)))).add(column().gap(1.0).fill_w().add(text(a, 14.5).weight(600).lines(1).col(white(1.0))).add(text(b, 12.0).lines(1).col(white(0.72)))) }
+fn tall(sym: &str, v: f32, act: u32) -> View { View::new(Kind::Slider { v, act, fat: true, up: true, symbol: sym.into(), marks: 0 }).fill_w().fill_h().round(32.0).key(("tall", sym.split('-').next())) }
+fn block(v: View) -> View { card(v).bg(white(0.11)).border(1.0, white(0.1)).round(32.0) }
+
+/// The control centre: what the one of the desktop has, over the whole screen.
+pub fn control(s: &Sys, h: f32, a: &mut Acts) -> View {
+    let on = |a: &mut Acts, k: &'static str| a.on(Msg::Flip(k)); let gold = hex(0xffc93c); let accent = hex(0xff0084); let side = 163.0;
+    let mut net = columns(2).gap(11.0).fill_w(); net = net.add(knob("airplane", s.plane, hex(0xff9f0a), "", 60.0, on(a, "plane"))); if s.cell_there { net = net.add(knob("cell-signal-full", s.cell && !s.plane, hex(0x32c75a), "", 60.0, on(a, "cell"))); } net = net.add(knob("wifi-high", s.wifi, accent, "", 60.0, on(a, "wifi"))).add(knob("bluetooth", s.bt, hex(0x2f8bf0), "", 60.0, on(a, "bt")));
+    let music = { let (n, who, on) = s.music.as_ref().map_or((t("Not playing"), String::new(), false), |m| (m.0.clone(), m.1.clone(), m.2)); let k = |s: &str, z: f32, m: u32| pile().size(42.0, 42.0).round(21.0).press(0.84).tap(m).add(symbol(s, z).col(white(1.0))); column().gap(0.0).align(Side::Fill).spread(Spread::Between).fill().add(row().gap(10.0).fill_w().add(pile().size(44.0, 44.0).round(12.0).bg(Fill::Slant(hex(0xff4fa0).into(), hex(0x7a3cff).into())).add(symbol("music-note.fill", 22.0).col(white(1.0)))).add(column().gap(0.0).fill_w().add(text(n, 13.5).weight(600).lines(1).col(white(1.0))).add(text(who, 12.0).lines(1).col(white(0.65))))).add(row().gap(0.0).fill_w().spread(Spread::Between).add(k("skip-back.fill", 21.0, a.on(Msg::Media("prev")))).add(k(if on { "pause.fill" } else { "play.fill" }, 28.0, a.on(Msg::Media("play")))).add(k("skip-forward.fill", 21.0, a.on(Msg::Media("next"))))) };
+    let top = row().gap(12.0).align(Side::Fill).h(side).fill_w().add(block(net).pad(15.0).fill_w()).add(block(music).pad(15.0).fill_w());
+    let mid = row().gap(12.0).align(Side::Fill).h(side).fill_w().add(column().gap(12.0).align(Side::Fill).fill_w().add(pill("moon.fill", s.focus, &t("Focus"), &t(if s.focus { "On" } else { "Off" }), on(a, "focus")).h(75.0)).add(row().gap(12.0).fill_w().align(Side::Fill).h(76.0).add(block(pile().fill().add(symbol(if s.turn { "device-rotate.fill" } else { "lock-key.fill" }, 28.0).col(white(1.0)))).round(28.0).fill_w().press(0.92).tap(on(a, "turn")).key("turn")).add(block(pile().fill().add(symbol(if s.dark { "moon-stars.fill" } else { "sun.fill" }, 28.0).col(if s.dark { white(1.0) } else { gold }))).round(28.0).fill_w().press(0.92).tap(on(a, "dark")).key("dark"))))
+        .add(row().gap(12.0).align(Side::Fill).fill_w().add(tall("sun.fill", s.light, a.num("light"))).add(tall(if s.volume < 0.01 { "speaker-x.fill" } else { "speaker-high.fill" }, s.volume, a.num("volume"))));
+    let mut k = columns(4).gap(16.0).fill_w(); if s.torch_there { k = k.add(knob("flashlight", s.torch, white(0.96), &t("Torch"), 64.0, on(a, "torch"))); } k = k.add(knob("leaf", s.saver, hex(0x32c75a), &t("Saver"), 64.0, on(a, "saver"))).add(knob("sun-horizon", s.night, hex(0xff9f0a), &t("Night Light"), 64.0, on(a, "night"))); if s.nfc_there { k = k.add(knob("contactless-payment", s.nfc, hex(0x2f8bf0), "NFC", 64.0, on(a, "nfc"))); }
+    k = k.add(knob("calculator", false, accent, &t("Calculator"), 64.0, a.on(Msg::Launch("calculator".into())))).add(knob("camera", false, accent, &t("Camera"), 64.0, a.on(Msg::Launch("camera".into())))).add(knob("timer", false, accent, &t("Timer"), 64.0, a.on(Msg::Launch("clock".into())))).add(knob("record", false, accent, &t("Record"), 64.0, a.on(Msg::Go("record".into(), String::new()))));
+    let two = row().gap(12.0).fill_w().add(pill("flower-lotus.fill", s.petal, "PetalDrop", &t(if s.petal { "Everyone nearby" } else { "Off" }), on(a, "petal"))).add(pill("laptop.fill", false, "MyAstra", if s.computer.is_empty() { "—" } else { &s.computer }, a.on(Msg::Go("settings".into(), "myastra".into()))));
+    let head = row().fill_w().pad4(8.0, 0.0, 4.0, 6.0).add(text(if s.wifi && !s.net.is_empty() { s.net.clone() } else { s.carrier.clone() }, 13.5).weight(600).col(white(0.85))).add(gap()).add(pile().size(40.0, 40.0).round(20.0).bg(white(0.13)).press(0.86).tap(a.on(Msg::Launch("settings".into()))).add(symbol("gear-six.fill", 20.0).col(white(1.0)))).add(space(10.0)).add(pile().size(40.0, 40.0).round(20.0).bg(white(0.13)).press(0.86).tap(a.on(Msg::Go("power".into(), String::new()))).add(symbol("power", 20.0).col(white(1.0))));
+    column().gap(14.0).align(Side::Fill).fill_w().min_h(h).pad4(22.0, 56.0, 22.0, 30.0).add(head).add(top).add(mid).add(two).add(space(2.0)).add(k)
+}
+fn app_cell(p: &App, z: f32, a: &mut Acts) -> View { column().gap(6.0).align(Side::Center).fill_w().key(("a", &p.id)).press(0.9).tap(a.on(Msg::Launch(p.id.clone()))).add(app_icon(&p.icon, z)).add(text(p.name.clone(), 11.5).weight(500).lines(1).col(white(1.0)).center()) }
+fn bar(words: &str, hint: String, a: &mut Acts) -> View { let mut f = field(words, hint, a.text(Msg::Find)).fill_w().focus(); if let Kind::Field { bare, size, done, .. } = &mut f.kind { *bare = true; *size = 16.0; *done = a.on(Msg::Enter); } row().gap(9.0).fill_w().h(46.0).pad4(15.0, 0.0, 12.0, 0.0).round(23.0).bg(white(0.16)).border(1.0, white(0.14)).key("bar").add(symbol("magnifying-glass.bold", 17.0).col(white(0.7))).add(f).add_if(!words.is_empty(), || symbol("x-circle.fill", 19.0).col(white(0.6)).press(0.8).tap(0)) }
+fn found(p: &App, w: &str) -> bool { let n = p.name.to_lowercase(); n.starts_with(w) || n.split(' ').any(|x| x.starts_with(w)) || w.chars().count() > 2 && n.contains(w) }
+/// Search: apps, files and the web, as Win+Space on the desktop.
+pub fn search(words: &str, apps: &[App], files: &[[String; 4]], recent: &[String], h: f32, a: &mut Acts) -> View {
+    let low = words.trim().to_lowercase(); let head = |s: &str| text(t(s), 13.0).weight(600).col(white(0.6)).pad4(6.0, 8.0, 0.0, 0.0); let mut c = column().gap(10.0).align(Side::Fill).fill_w().pad4(20.0, 58.0, 20.0, 30.0).add(bar(words, t("Search"), a));
+    let four = |v: Vec<&App>, a: &mut Acts| columns(4).gap(12.0).fill_w().kids(v.into_iter().map(|p| app_cell(p, 60.0, a)).collect::<Vec<_>>());
+    if low.is_empty() { let mut v: Vec<&App> = recent.iter().rev().filter_map(|i| apps.iter().find(|p| p.id == *i)).take(4).collect(); for p in apps { if v.len() >= 8 { break; } if !v.iter().any(|q| q.id == p.id) { v.push(p); } } c = c.add(head("Suggestions")).add(block(four(v, a)).pad2(8.0, 16.0).fill_w()); }
+    else {
+        let v: Vec<&App> = apps.iter().filter(|p| found(p, &low)).take(8).collect(); if !v.is_empty() { c = c.add(head("Apps")).add(block(four(v, a)).pad2(8.0, 16.0).fill_w()); }
+        let line = |sym: &str, one: &str, two: &str, act: u32| row().gap(12.0).fill_w().pad2(14.0, 9.0).min_h(54.0).press(0.98).tap(act).key(("l", one, two)).add(pile().size(36.0, 36.0).round(11.0).bg(white(0.14)).add(symbol(sym, 20.0).col(white(1.0)))).add(column().gap(0.0).fill_w().add(text(one, 14.5).weight(500).lines(1).col(white(1.0))).add_if(!two.is_empty(), || text(two, 12.0).col(white(0.6)).lines(1)));
+        if !files.is_empty() { c = c.add(head("Files")).add(block(column().gap(0.0).align(Side::Fill).kids(files.iter().take(5).map(|f| line(&f[2], &f[0], &f[1], a.on(Msg::Go("file".into(), f[3].clone())))).collect::<Vec<_>>())).round(24.0).pad2(0.0, 5.0).fill_w()); }
+        c = c.add(head("Web")).add(block(column().gap(0.0).align(Side::Fill).add(line("globe", words.trim(), &t("Search the web"), a.on(Msg::Go("web".into(), words.trim().into())))).add(line("sparkle.fill", words.trim(), &t("Ask Miria"), a.on(Msg::Miria(words.trim().into()))))).round(24.0).pad2(0.0, 5.0).fill_w());
+    } scroll(c.min_h(h)).fill()
+}
+/// All apps by their names, pulled up from the lower edge.
+pub fn drawer(words: &str, apps: &[App], a: &mut Acts) -> View { let low = words.trim().to_lowercase(); let mut v: Vec<&App> = apps.iter().filter(|p| low.is_empty() || found(p, &low)).collect(); v.sort_by_key(|p| p.name.to_lowercase()); column().gap(14.0).align(Side::Fill).fill().pad4(20.0, 12.0, 20.0, 0.0).add(pile().fill_w().h(5.0).add(pile().size(40.0, 5.0).round(2.5).bg(white(0.4)))).add(bar(words, t("Search apps"), a)).add(scroll(columns(4).gap(18.0).fill_w().pad4(0.0, 8.0, 0.0, 50.0).kids(v.into_iter().map(|p| app_cell(p, 60.0, a)).collect::<Vec<_>>())).fill()) }
+/// The apps of a folder, or of a part of the gallery.
+pub fn folder(name: &str, apps: &[&App], w: f32, a: &mut Acts) -> View { column().gap(18.0).align(Side::Fill).fill_w().add(text(name, 28.0).weight(600).col(white(1.0)).center()).add(columns(3).gap(20.0).w(w).pad2(18.0, 24.0).round(38.0).bg(white(0.14)).border(1.0, white(0.16)).kids(apps.iter().map(|p| app_cell(p, 64.0, a)).collect::<Vec<_>>())) }
+/// The code: as many dots as there are digits, and the digits.
+pub fn code(n: usize, long: usize, word: &str, a: &mut Acts) -> View {
+    let dots = row().gap(20.0).spread(Spread::Center).fill_w().h(16.0).kids((0..long).map(|i| pile().size(13.0, 13.0).round(6.5).border(1.4, white(1.0)).bg(if i < n { white(1.0) } else { white(0.0) }).key(("dot", i)))); let z = 76.0;
+    let key = |d: char, a: &mut Acts| { let l = match d { '2' => "A B C", '3' => "D E F", '4' => "G H I", '5' => "J K L", '6' => "M N O", '7' => "P Q R S", '8' => "T U V", '9' => "W X Y Z", _ => "" }; column().gap(0.0).align(Side::Center).spread(Spread::Center).size(z, z).round(z / 2.0).bg(white(0.17)).press(0.9).light().tap(a.on(Msg::Digit(d))).key(("d", d)).add(text(d.to_string(), 33.0).weight(400).col(white(1.0)).lead(1.05)).add_if(!l.is_empty() || d == '1', || text(l, 9.5).weight(700).col(white(0.9)).lead(1.0)) };
+    let mut c = column().gap(15.0).align(Side::Center).fill_w(); for r in ["123", "456", "789"] { c = c.add(row().gap(24.0).kids(r.chars().map(|d| key(d, a)).collect::<Vec<_>>())); } c = c.add(row().gap(24.0).add(pile().size(z, z)).add(key('0', a)).add(pile().size(z, z).round(z / 2.0).press(0.88).tap(a.on(if n > 0 { Msg::Erase } else { Msg::Cancel })).add(if n > 0 { symbol("backspace.fill", 28.0).col(white(1.0)) } else { text(t("Cancel"), 15.0).weight(500).col(white(1.0)) })));
+    column().gap(22.0).align(Side::Center).fill_w().add(text(word, 18.0).weight(500).col(white(1.0)).center()).add(dots).add(space(6.0)).add(c)
+}
+/// Miria: words at the bottom, over what is there.
+pub fn miria(said: &str, a: &mut Acts) -> View { let mut f = field(said, t("Ask Miria"), a.text(Msg::Miria)).fill_w().focus(); if let Kind::Field { bare, size, .. } = &mut f.kind { *bare = true; *size = 16.5; } row().gap(12.0).fill_w().h(64.0).pad4(12.0, 0.0, 12.0, 0.0).round(32.0).glass(Glass::Panel).border(1.2, white(0.28)).shadow(40.0, 14.0, black(0.4)).add(app_icon("miria", 42.0)).add(f).add(pile().size(42.0, 42.0).round(21.0).bg(Tone::Bright).press(0.86).tap(a.on(Msg::Go("listen".into(), String::new()))).add(symbol("microphone.fill", 21.0).col(white(1.0)))) }

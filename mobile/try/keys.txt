@@ -1,0 +1,14 @@
+unlock
+wait 1.2
+press up 0.1
+wait 0.3
+shot 21-volume
+wait 2
+both 3.2
+wait 1
+shot 22-power
+tap 192 715
+wait 1
+press power 3.2
+wait 1.2
+shot 23-miria

@@ -1,0 +1,11 @@
+wait 0.5
+shot 01-lock
+drag 190 700 190 300 0.2
+wait 0.8
+shot 02-code
+unlock
+wait 1.5
+shot 03-home
+drag 340 10 340 500 0.25
+wait 1
+shot 04-control

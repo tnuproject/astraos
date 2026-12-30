@@ -2562,6 +2562,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sysboard-mobile"
+version = "27.1.2"
+dependencies = [
+ "gfx",
+ "libc",
+ "serde_json",
+ "sysanim",
+ "tongue",
+ "ui",
+]
+
+[[package]]
 name = "tar"
 version = "0.4.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"

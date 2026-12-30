@@ -1,0 +1,23 @@
+[package]
+name = "sysboard-mobile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "SysBoard for phones: the home screen, the panels and the lock of astraOS Mobile"
+
+[lib]
+name = "sysboard"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "sysboard-phone"
+path = "src/main.rs"
+
+[dependencies]
+gfx = { path = "../../crates/gfx" }
+sysanim = { path = "../../crates/sysanim" }
+ui = { path = "../../crates/ui" }
+tongue = { path = "../../crates/tongue" }
+serde_json = "1"
+libc = "0.2"
