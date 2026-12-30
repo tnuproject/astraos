@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the power button held for three seconds asks for the assistant: that is Miria, and with the lower volume button the menu -->
+    <integer name="config_longPressOnPowerBehavior">5</integer>
+    <integer name="config_longPressOnPowerDurationMs">3000</integer>
+    <integer name="config_veryLongPressTimeout">9000</integer>
+    <integer name="config_doublePressOnPowerBehavior">0</integer>
+    <!-- the bars are drawn by SysBoard; what they take of the screen is as high as they are -->
+    <dimen name="status_bar_height_default">40dp</dimen>
+    <dimen name="status_bar_height">40dp</dimen>
+    <bool name="config_showNavigationBar">false</bool>
+    <!-- light and dark, the screen that lights up when the cable comes -->
+    <bool name="config_unplugTurnsOnScreen">true</bool>
+    <integer name="config_defaultNightMode">2</integer>
+    <!-- windows come and go with our own springs -->
+    <bool name="config_unfoldTransitionEnabled">false</bool>
+    <string name="config_defaultTrustAgent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.Trust</string>
+    <string name="config_defaultListenerAccessPackages" translatable="false">it.astraos.sysboard</string>
+    <string name="config_recentsComponentName" translatable="false">it.astraos.sysboard/.Home</string>
+</resources>

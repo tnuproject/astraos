@@ -22,6 +22,8 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
+dependencies { compileOnly(project(":stubs")) }
+
 // the pictures, letters and words of astraOS, as many of them as a phone needs
 val astra by tasks.registering(Sync::class) {
     from("../../../assets") { include("fonts/*.ttf", "icons/png/*.png", "lang/*.txt", "symbols.txt", "signs.txt", "wallpapers/wallpaper_*.png", "faces/*.jpg") }
