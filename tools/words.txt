@@ -1412,4 +1412,3 @@ Buy at Google Play
 Looking for {} on the map.
 “{}” has closed
 Copy the error
-Looking for {} on the map.
