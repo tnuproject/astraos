@@ -76,13 +76,35 @@ mod wire {
     /// How PipeWire writes values down: a length and a kind, then the value, always up to eight.
     pub fn pod(kind: u32, body: &[u8]) -> Vec<u8> { let mut o = (body.len() as u32).to_ne_bytes().to_vec(); o.extend(kind.to_ne_bytes()); o.extend(body); while o.len() % 8 != 0 { o.push(0); } o }
     fn n(v: &[u32]) -> Vec<u8> { v.iter().flat_map(|x| x.to_ne_bytes()).collect() }
-    fn object(kind: u32, id: u32, l: &[(u32, Vec<u8>)]) -> Vec<u8> { let mut b = n(&[kind, id]); for (k, v) in l { b.extend(n(&[*k, 0])); b.extend(v); } pod(15, &b) }
+    fn object(kind: u32, id: u32, l: &[(u32, Vec<u8>)]) -> Vec<u8> { let mut b = n(&[kind, id]); for (k, v) in l { b.extend(n(&[*k, if *k == ORDER { 1 << 3 } else { 0 }])); b.extend(v); /* (who does not know modifiers must not take this one) */ } pod(15, &b) }
     fn choice(how: u32, kind: u32, size: u32, v: &[u32]) -> Vec<u8> { let mut b = n(&[how, 0, size, kind]); b.extend(n(v)); pod(19, &b) }
-    pub fn format(w: u32, h: u32) -> Vec<u8> { object(0x40003, 3, &[(1, pod(3, &n(&[2]))), (2, pod(3, &n(&[1]))), (0x20001, pod(3, &n(&[8]))), (0x20003, pod(10, &n(&[w, h]))), (0x20004, pod(11, &n(&[0, 1]))), (0x20005, choice(1, 11, 8, &[30, 1, 1, 1, 60, 1]))]) }
-    /// (memory that is shared by its file, or that of the process: 1 << 2, 1 << 1)
-    pub fn buffers(w: u32, h: u32) -> Vec<u8> { object(0x40004, 5, &[(1, choice(1, 4, 4, &[4, 2, 8])), (2, pod(4, &n(&[1]))), (3, pod(4, &n(&[w * h * 4]))), (4, pod(4, &n(&[w * 4]))), (6, choice(4, 4, 4, &[6]))]) }
+    /// `order`: how the dots lie in memory of the graphics card (a modifier of DRM); without it, memory everybody can read.
+    pub fn format(w: u32, h: u32, order: Option<u64>) -> Vec<u8> { let mut l = vec![(1, pod(3, &n(&[2]))), (2, pod(3, &n(&[1]))), (0x20001, pod(3, &n(&[8])))]; if let Some(o) = order { l.push((ORDER, pod(5, &o.to_ne_bytes()))); } l.extend([(0x20003, pod(10, &n(&[w, h]))), (0x20004, pod(11, &n(&[0, 1]))), (0x20005, choice(1, 11, 8, &[30, 1, 1, 1, 60, 1]))]); object(0x40003, 3, &l) }
+    const ORDER: u32 = 0x20002;
+    /// Is there a modifier in the format both have agreed on? Then the pictures go in memory of the card.
+    unsafe fn ordered(p: *const u8) -> bool { let u = |at: usize| unsafe { (p.add(at) as *const u32).read_unaligned() } as usize; let end = 8 + u(0); let mut at = 16; while at + 16 <= end { if u(at) == ORDER as usize { return true; } at += 16 + u(at + 8).next_multiple_of(8); } false }
+    /// (memory that is shared by its file, 1 << 2, or that of the card, 1 << 3: its rows are as long as its driver wants)
+    pub fn buffers(w: u32, h: u32, card: bool) -> Vec<u8> { let mut l = vec![(1, choice(1, 4, 4, &[4, 2, 8])), (2, pod(4, &n(&[1])))]; if !card { l.extend([(3, pod(4, &n(&[w * h * 4]))), (4, pod(4, &n(&[w * 4])))]); } l.push((6, choice(4, 4, 4, &[if card { 8 } else { 4 }]))); object(0x40004, 5, &l) }
 
-    #[repr(C)] struct Events { version: u32, destroy: P, state: Option<extern "C" fn(P, c_int, c_int, *const c_char)>, control: P, io: P, param: Option<extern "C" fn(P, u32, *const c_void)>, add: P, remove: P, process: Option<extern "C" fn(P)>, drained: P, command: P, trigger: P }
+    /// The graphics card the desktop is on (what linux.rs has opened): some
+    /// programs only take pictures that lie in memory of a card.
+    pub static CARD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+    /// Memory for one picture.
+    struct Mem { at: *mut u8, size: usize, pitch: usize, fd: c_int }
+    impl Mem {
+        fn new(w: usize, h: usize, card: bool) -> Option<Mem> { unsafe {
+            if !card { let fd = libc::memfd_create(c"astra-cast".as_ptr(), 1); if fd < 0 { return None; } let size = w * h * 4; if libc::ftruncate(fd, size as _) < 0 { libc::close(fd); return None; } return Mem::map(fd, fd, 0, size, w * 4); }
+            let c = CARD.load(std::sync::atomic::Ordering::Relaxed); if c < 0 { return None; }
+            // (made, mapped and handed out as a file; that holds it, its number is not needed any more)
+            let mut d = [h as u32, w as u32, 32, 0, 0, 0, 0, 0]; if libc::ioctl(c, 0xc020_64b2_u32 as _, d.as_mut_ptr()) < 0 { return None; } let (handle, pitch, size) = (d[4], d[5] as usize, (d[6] as u64 | (d[7] as u64) << 32) as usize);
+            let mut m = [handle as u64, 0]; let mut out = [handle as i32, libc::O_CLOEXEC | libc::O_RDWR, -1]; let r = if libc::ioctl(c, 0xc010_64b3_u32 as _, m.as_mut_ptr()) >= 0 && libc::ioctl(c, 0xc00c_642d_u32 as _, out.as_mut_ptr()) >= 0 { Mem::map(c, out[2], m[1], size, pitch) } else { None };
+            let mut e = handle; libc::ioctl(c, 0xc004_64b4_u32 as _, &mut e); r
+        } }
+        unsafe fn map(of: c_int, fd: c_int, off: u64, size: usize, pitch: usize) -> Option<Mem> { unsafe { let at = libc::mmap(std::ptr::null_mut(), size, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_SHARED, of, off as _); if at == libc::MAP_FAILED { libc::close(fd); return None; } Some(Mem { at: at as *mut u8, size, pitch, fd }) } }
+    }
+    impl Drop for Mem { fn drop(&mut self) { unsafe { libc::munmap(self.at as _, self.size); libc::close(self.fd); } } }
+
+    #[repr(C)] struct Events { version: u32, destroy: P, state: Option<extern "C" fn(P, c_int, c_int, *const c_char)>, control: P, io: P, param: Option<extern "C" fn(P, u32, *const c_void)>, add: Option<extern "C" fn(P, *mut Buffer)>, remove: Option<extern "C" fn(P, *mut Buffer)>, process: Option<extern "C" fn(P)>, drained: P, command: P, trigger: P }
     unsafe impl Sync for Events {}
     #[repr(C)] struct Chunk { offset: u32, size: u32, stride: i32, flags: i32 }
     #[repr(C)] struct Data { kind: u32, flags: u32, fd: i64, at: u32, most: u32, data: P, chunk: *mut Chunk }
@@ -98,44 +120,50 @@ mod wire {
     }).as_ref() }
 
     type Ready = Box<dyn FnOnce(Result<u32, String>) + Send>;
-    struct Own { stream: P, size: (i32, i32), state: c_int, ready: Option<Ready> }
+    struct Own { stream: P, size: (i32, i32), state: c_int, ready: Option<Ready>, card: bool, mem: Vec<(usize, Mem)> }
     pub struct Wire { thread: P, context: P, stream: P, _hook: Box<[P; 8]>, own: *mut Mutex<Own>, size: (i32, i32) }
     // (its thread is stopped before anything of it is let go, and the lock of its loop is held for all calls)
     unsafe impl Send for Wire {}
-    static EVENTS: Events = Events { version: 2, destroy: std::ptr::null_mut(), state: Some(state), control: std::ptr::null_mut(), io: std::ptr::null_mut(), param: Some(param), add: std::ptr::null_mut(), remove: std::ptr::null_mut(), process: None, drained: std::ptr::null_mut(), command: std::ptr::null_mut(), trigger: std::ptr::null_mut() };
+    static EVENTS: Events = Events { version: 2, destroy: std::ptr::null_mut(), state: Some(state), control: std::ptr::null_mut(), io: std::ptr::null_mut(), param: Some(param), add: Some(add), remove: Some(remove), process: None, drained: std::ptr::null_mut(), command: std::ptr::null_mut(), trigger: std::ptr::null_mut() };
     extern "C" fn state(d: P, _: c_int, new: c_int, why: *const c_char) {
         let o = unsafe { &*(d as *const Mutex<Own>) }; let mut g = o.lock().unwrap(); g.state = new; let s = g.stream; let r = if new == -1 || new >= 2 && !s.is_null() { g.ready.take() } else { None }; drop(g);
         if let Some(r) = r { if new == -1 { r(Err(if why.is_null() { "PipeWire".into() } else { unsafe { CStr::from_ptr(why) }.to_string_lossy().into_owned() })) } else { r(Ok((lib().unwrap().node)(s))) } } crate::wake();
     }
-    extern "C" fn param(d: P, id: u32, p: *const c_void) { if id != 4 || p.is_null() { return; } let o = unsafe { &*(d as *const Mutex<Own>) }; let (s, z) = { let g = o.lock().unwrap(); (g.stream, g.size) }; let b = whole(&buffers(z.0 as u32, z.1 as u32)); let l = [b.as_ptr() as *const c_void]; (lib().unwrap().params)(s, l.as_ptr(), 1); }
+    extern "C" fn param(d: P, id: u32, p: *const c_void) { if id != 4 || p.is_null() { return; } let o = unsafe { &*(d as *const Mutex<Own>) }; let (s, z, card) = { let mut g = o.lock().unwrap(); g.card = unsafe { ordered(p as *const u8) }; (g.stream, g.size, g.card) }; let b = whole(&buffers(z.0 as u32, z.1 as u32, card)); let l = [b.as_ptr() as *const c_void]; (lib().unwrap().params)(s, l.as_ptr(), 1); }
+    /// The stream wants one more picture's worth of memory: we bring it.
+    extern "C" fn add(d: P, b: *mut Buffer) { let o = unsafe { &*(d as *const Mutex<Own>) }; let mut g = o.lock().unwrap(); let Some(m) = Mem::new(g.size.0 as usize, g.size.1 as usize, g.card) else { return }; unsafe { let q = (*b).buffer; if (*q).datas == 0 { return; } let d = &mut *(*q).data; (d.kind, d.flags, d.fd, d.at, d.most, d.data) = (if g.card { 3 } else { 2 }, if g.card { 3 } else { 1 | 2 | 8 }, m.fd as i64, 0, m.size as u32, m.at as P); if !d.chunk.is_null() { *d.chunk = Chunk { offset: 0, size: 0, stride: m.pitch as i32, flags: 0 }; } } g.mem.push((b as usize, m)); }
+    extern "C" fn remove(d: P, b: *mut Buffer) { let o = unsafe { &*(d as *const Mutex<Own>) }; o.lock().unwrap().mem.retain(|m| m.0 != b as usize); }
     /// (they are read as numbers of eight bytes)
     fn whole(b: &[u8]) -> Vec<u64> { b.chunks_exact(8).map(|c| u64::from_ne_bytes(c.try_into().unwrap())).collect() }
     impl Wire {
         pub fn new(size: (i32, i32), ready: Ready) -> Result<Wire, String> {
             let l = lib().ok_or("no PipeWire")?; let thread = (l.loop_new)(c"astra-cast".as_ptr(), std::ptr::null_mut()); if thread.is_null() { return Err("no loop".into()); }
-            let own = Box::into_raw(Box::new(Mutex::new(Own { stream: std::ptr::null_mut(), size, state: 0, ready: Some(ready) })));
+            let own = Box::into_raw(Box::new(Mutex::new(Own { stream: std::ptr::null_mut(), size, state: 0, ready: Some(ready), card: false, mem: vec![] })));
             // (its module for real time would put a limit of 200 ms on the whole process, and the desktop, which runs in real time itself, would be killed by it)
             let mut w = Wire { thread, context: (l.context)((l.loop_get)(thread), (l.props)(c"module.rt=false".as_ptr()), 0), stream: std::ptr::null_mut(), _hook: Box::new([std::ptr::null_mut(); 8]), own, size }; if w.context.is_null() { return Err("no context".into()); } let core = (l.core)(w.context, std::ptr::null_mut(), 0); if core.is_null() { return Err("PipeWire does not answer".into()); }
             let p = (l.props)(c"media.type=Video media.category=Capture media.role=Screen media.class=Video/Source node.name=astra-screen node.description=astraOS".as_ptr()); let stream = (l.stream)(core, c"astra-screen".as_ptr(), p); if stream.is_null() { return Err("no stream".into()); }
             w.stream = stream; unsafe { (*own).lock().unwrap().stream = stream; } (l.hear)(stream, w._hook.as_mut_ptr() as P, &EVENTS, own as P);
-            let f = whole(&format(size.0 as u32, size.1 as u32)); let v = [f.as_ptr() as *const c_void];
-            // towards others; we say when there is a picture (1 << 3), and get the memory in our reach (1 << 2)
-            let r = (l.connect)(stream, 1, u32::MAX, 1 << 3 | 1 << 2, v.as_ptr(), 1); if r < 0 { return Err(format!("connect: {r}")); } if (l.start)(thread) < 0 { return Err("the thread does not start".into()); } Ok(w)
+            // (memory of the card, row after row: with that name, 0, or with none, for those who go by their driver)
+            let card = Mem::new(size.0 as usize, size.1 as usize, true).is_some(); let f: Vec<Vec<u64>> = [None, Some(0), Some(0xff_ffff_ffff_ffff)][..if card { 3 } else { 1 }].iter().map(|o| whole(&format(size.0 as u32, size.1 as u32, *o))).collect(); let v: Vec<*const c_void> = f.iter().map(|f| f.as_ptr() as _).collect();
+            // towards others; we say when there is a picture (1 << 3), and bring the memory (1 << 8)
+            let r = (l.connect)(stream, 1, u32::MAX, 1 << 3 | 1 << 8, v.as_ptr(), v.len() as u32); if r < 0 { return Err(format!("connect: {r}")); } if (l.start)(thread) < 0 { return Err("the thread does not start".into()); } Ok(w)
         }
         fn state(&self) -> c_int { unsafe { (*self.own).lock().unwrap().state } }
         pub fn runs(&self) -> bool { self.state() == 3 }
         pub fn dead(&self) -> bool { self.state() == -1 }
         pub fn push(&self, px: &[u32]) { let Some(l) = lib() else { return }; (l.lock)(self.thread); unsafe {
-            let b = (l.take)(self.stream); if !b.is_null() { let q = (*b).buffer; let d = (*q).data; let (w, h) = (self.size.0 as usize, self.size.1 as usize); if (*q).datas > 0 && !(*d).data.is_null() && !(*d).chunk.is_null() && (*d).most as usize >= w * h * 4 && px.len() >= w * h { std::ptr::copy_nonoverlapping(px.as_ptr() as *const u8, (*d).data as *mut u8, w * h * 4); *(*d).chunk = Chunk { offset: 0, size: (w * h * 4) as u32, stride: w as i32 * 4, flags: 0 }; } (l.give)(self.stream, b); (l.trigger)(self.stream); }
+            let b = (l.take)(self.stream); if !b.is_null() { let q = (*b).buffer; let d = (*q).data; let (w, h) = (self.size.0 as usize, self.size.1 as usize); let g = (*self.own).lock().unwrap(); if let Some((_, m)) = g.mem.iter().find(|m| m.0 == b as usize) { if !(*d).chunk.is_null() && m.pitch >= w * 4 && m.size >= m.pitch * h && px.len() >= w * h { for y in 0..h { std::ptr::copy_nonoverlapping(px.as_ptr().add(y * w) as *const u8, m.at.add(y * m.pitch), w * 4); } *(*d).chunk = Chunk { offset: 0, size: (m.pitch * h) as u32, stride: m.pitch as i32, flags: 0 }; } } drop(g); (l.give)(self.stream, b); (l.trigger)(self.stream); }
         } (l.unlock)(self.thread); }
     }
     impl Drop for Wire { fn drop(&mut self) { if let Some(l) = lib() { (l.stop)(self.thread); if !self.stream.is_null() { (l.end)(self.stream); } if !self.context.is_null() { (l.gone)(self.context); } (l.free)(self.thread); } let o = unsafe { Box::from_raw(self.own) }; if let Some(r) = o.into_inner().unwrap_or_else(|e| e.into_inner()).ready { r(Err("ended".into())); } } }
     #[allow(dead_code)] fn _uses(_: Arc<()>) {}
 
     #[test] fn values() {
-        assert_eq!(pod(4, &7u32.to_ne_bytes()), n(&[4, 4, 7, 0])); let f = format(640, 480); let g = |i: usize| u32::from_ne_bytes(f[i..i + 4].try_into().unwrap()); assert_eq!((g(0) as usize, g(4), g(8), g(12)), (f.len() - 8, 15, 0x40003, 3)); assert_eq!((g(16), g(20), g(24), g(28), g(32)), (1, 0, 4, 3, 2)); assert_eq!(f.len() % 8, 0); assert_eq!(buffers(2, 2).len() % 8, 0);
+        assert_eq!(pod(4, &7u32.to_ne_bytes()), n(&[4, 4, 7, 0])); let f = format(640, 480, None); let c = whole(&format(640, 480, Some(0))); assert!(unsafe { ordered(c.as_ptr() as _) && !ordered(whole(&f).as_ptr() as _) }); let g = |i: usize| u32::from_ne_bytes(f[i..i + 4].try_into().unwrap()); assert_eq!((g(0) as usize, g(4), g(8), g(12)), (f.len() - 8, 15, 0x40003, 3)); assert_eq!((g(16), g(20), g(24), g(28), g(32)), (1, 0, 4, 3, 2)); assert_eq!(f.len() % 8, 0); assert_eq!(buffers(2, 2, false).len() % 8, 0); assert_eq!(buffers(2, 2, true).len() % 8, 0);
     }
 }
+#[cfg(target_os = "linux")]
+pub use wire::CARD;
 #[cfg(not(target_os = "linux"))]
 mod wire { pub struct Wire; impl Wire { pub fn new(_: (i32, i32), r: Box<dyn FnOnce(Result<u32, String>) + Send>) -> Result<Wire, String> { r(Ok(0)); Ok(Wire) } pub fn runs(&self) -> bool { true } pub fn dead(&self) -> bool { false } pub fn push(&self, _: &[u32]) {} } #[allow(dead_code)] fn _u(_: super::Arc<super::Mutex<()>>) {} }
 
