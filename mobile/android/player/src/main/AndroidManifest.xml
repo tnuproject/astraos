@@ -27,6 +27,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -38,7 +39,7 @@
         <activity android:name="it.astraos.player.Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="stateHidden|adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|locale|layoutDirection|fontScale">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
-        <service android:name="it.astraos.player.Stay" android:exported="false" android:foregroundServiceType="mediaPlayback|microphone" />
+        <service android:name="it.astraos.player.Stay" android:exported="false" android:foregroundServiceType="mediaPlayback|microphone|remoteMessaging" />
         <service android:name="it.astraos.player.Round" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name="it.astraos.player.Bell" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /><action android:name="android.intent.action.TIME_SET" /><action android:name="android.intent.action.TIMEZONE_CHANGED" /></intent-filter>

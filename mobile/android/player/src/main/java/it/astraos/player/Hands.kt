@@ -36,6 +36,9 @@ object Hands {
     fun prop(id: Int, name: String, data: Any?) = say(id, JSONObject().put("event", "property-change").put("name", name).put("data", data ?: JSONObject.NULL))
     private fun reply(id: Int, f: () -> Any?) { val a = JSONArray().put(id); try { val v = f() ?: JSONObject.NULL; a.put(true).put(v) } catch (e: Exception) { Log.w("Lyra", "asked: $e"); a.put(false).put(e.message ?: "$e") }; Engine.answer(a.toString()) }
 
+    /** Its app.json says that it waits for messages also when nobody looks (`"stays": true`). For what only rings at a time there is `Due`. */
+    private val stays by lazy { runCatching { JSONObject(app.assets.open("app/app.json").use { it.readBytes().decodeToString() }).optBoolean("stays") }.getOrDefault(false) }
+
     /** On the main thread. true: it was for here. */
     fun act(what: String, with: String): Boolean {
         when (what) {
@@ -43,6 +46,7 @@ object Hands {
             "recording" -> { val j = JSONObject(with); val id = j.getInt("id"); val c = j.optJSONArray("do"); if (c == null) ears[id] = Ear(j.getString("path")).also { it.start() } else if (c.optString(0) == "pause") ears[id]?.still = c.optBoolean(1, true) else ears.remove(id)?.end() }
             "ask" -> { val a = JSONArray(with); val (id, name) = a.getInt(0) to a.getString(1); val w = a.opt(2); if (name == "recorded") { val e = ears.remove(w as Int); slow.execute { reply(id) { e?.end(); e?.join(3000); true } } } else slow.execute { reply(id) { asked(name, w) } } }
             "due" -> { val s = with; slow.execute { runCatching { Due.keep(app, s) }.onFailure { Log.w("Lyra", "due: $it") } } }
+            "stay" -> if (stays) Stay.want("near", with == "true")
             "live" -> Live.show(if (with == "null") null else JSONObject(with))
             "gone" -> MediaScannerConnection.scanFile(app, arrayOf(with), null, null)
             "bell" -> bell(with)

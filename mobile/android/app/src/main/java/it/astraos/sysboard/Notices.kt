@@ -23,12 +23,14 @@ class Notices : NotificationListenerService() {
     override fun onListenerDisconnected() { now = null }
     override fun onNotificationPosted(s: StatusBarNotification) = all()
     override fun onNotificationRemoved(s: StatusBarNotification) = all()
+    /** An app written in Lyra: that it waits for messages is nothing one has to be told. */
+    private fun lyra(sh: Shell, p: String) = runCatching { sh.packageManager.getActivityInfo(ComponentName(p, "it.astraos.player.Main"), 0) }.isSuccess
     private fun number(k: String) = keys.entries.firstOrNull { it.value == k }?.key ?: (count++).also { keys[it] = k }
     private fun age(ms: Long): String { val m = (System.currentTimeMillis() - ms) / 60000; return when { m < 1 -> ""; m < 60 -> "$m min"; m < 1440 -> "${m / 60} h"; else -> "${m / 1440} d" } }
     fun all() {
         val sh = Shell.now ?: return; val rank = currentRanking; val a = JSONArray(); val r = Ranking(); val shy = Settings.Secure.getInt(sh.contentResolver, SHY, 1) == 0
         for (s in runCatching { activeNotifications }.getOrNull().orEmpty()) { val n = s.notification; val x = n.extras; val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(); val text = (x.getCharSequence(Notification.EXTRA_TEXT) ?: x.getCharSequence(Notification.EXTRA_BIG_TEXT))?.toString().orEmpty()
-            if (title.isEmpty() && text.isEmpty() || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || n.category == Notification.CATEGORY_TRANSPORT || rank.getRanking(s.key, r) && r.importance < 2 || quiet(s.packageName)) continue
+            if (title.isEmpty() && text.isEmpty() || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || n.category == Notification.CATEGORY_TRANSPORT || rank.getRanking(s.key, r) && r.importance < 2 || quiet(s.packageName) || n.channelId == "near" && lyra(sh, s.packageName)) continue
             val fresh = s.key !in keys.values
             a.put(JSONObject().put("id", number(s.key)).put("app", if (n.channelId == "apps" && s.packageName == sh.packageName) "market" else of(sh, s.packageName)).put("title", title.ifEmpty { text }).put("text", if (title.isEmpty()) "" else text.replace('\n', ' ')).put("rings", rings(n)).put("acts", JSONArray(does(n).map { JSONArray(listOf(it.word, it.kind)) })).put("pic", face(sh, s)).put("mark", if (r.key == s.key && r.canShowBadge() && n.flags and Notification.FLAG_ONGOING_EVENT == 0) n.number.coerceIn(1, 999) else 0).put("when", age(s.postTime)).put("hide", if (n.visibility == Notification.VISIBILITY_SECRET) 2 else if (shy && n.visibility != Notification.VISIBILITY_PUBLIC) 1 else 0).put("pop", if (rings(n) && System.currentTimeMillis() - s.postTime < 60000) s.postTime else if (r.key == s.key && r.importance >= 3 && r.suppressedVisualEffects and NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK == 0 && n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_LOCAL_ONLY) == 0 && System.currentTimeMillis() - s.postTime < 20000 && !(n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 && !fresh)) s.postTime else 0)) }
         sh.tell("notes", a.toString())

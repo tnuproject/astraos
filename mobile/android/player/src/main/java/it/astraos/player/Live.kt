@@ -36,13 +36,15 @@ object Live {
 class Stay : Service() {
     override fun onBind(i: Intent?) = null
     override fun onStartCommand(i: Intent?, f: Int, n: Int): Int {
-        val m = getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel("live", applicationInfo.loadLabel(packageManager), NotificationManager.IMPORTANCE_LOW))
-        val b = Notification.Builder(this, "live").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(Live.title.ifEmpty { applicationInfo.loadLabel(packageManager) }).setContentText(Live.sub).setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Main::class.java), PendingIntent.FLAG_IMMUTABLE)); Live.token?.let { b.style = Notification.MediaStyle().setMediaSession(it) }
-        val k = (if ("live" in all) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0) or (if ("ear" in all) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
-        runCatching { startForeground(1, b.build(), if (k == 0) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else k) }.onFailure { Log.w("Lyra", "stay: $it") }; if (all.isEmpty()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }; return START_NOT_STICKY
+        // (who only waits for messages says so in a channel of its own: astraOS does not show that one)
+        val heard = "live" in all || "ear" in all; val c = if (heard) "live" else NEAR; val name = applicationInfo.loadLabel(packageManager)
+        val m = getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel(c, name, if (heard) NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_MIN))
+        val b = Notification.Builder(this, c).setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(if (heard) Live.title.ifEmpty { name } else name).setContentText(if (heard) Live.sub else "").setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Main::class.java), PendingIntent.FLAG_IMMUTABLE)); if (heard) Live.token?.let { b.style = Notification.MediaStyle().setMediaSession(it) }
+        val k = (if ("live" in all) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0) or (if ("ear" in all) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0) or (if (NEAR in all) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0)
+        runCatching { startForeground(if (heard) 1 else 2, b.build(), if (k == 0) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else k); if (!heard) m.cancel(1) }.onFailure { Log.w("Lyra", "stay: $it") }; if (all.isEmpty()) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }; return START_NOT_STICKY
     }
     companion object {
-        private val all = HashSet<String>()
+        const val NEAR = "near"; private val all = HashSet<String>()
         fun want(k: String, on: Boolean) { val c = Hands.app; val was = k in all; if (on) all.add(k) else all.remove(k); if (on == was) return; val i = Intent(c, Stay::class.java); runCatching { if (all.isEmpty()) c.stopService(i) else c.startForegroundService(i) }.onFailure { Log.w("Lyra", "stay: $it") } }
     }
 }

@@ -73,6 +73,11 @@ def main():
             both = a.parent.name == "store"
             if own and not both or (ph / "app.json").exists():
                 shutil.copytree(ph, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns("lang") if own else None)
+                # (an app with a program of its own for phones, phone/bin/android-*: the key of its service, which lies beside it and in no
+                # repository, goes along; only for the processors that are wanted)
+                if own and (d / "bin").is_dir():
+                    if (a / "api.json").exists(): shutil.copy(a / "api.json", d / "bin/api.json")
+                    if (only := os.environ.get("ASTRA_ABI")): [shutil.rmtree(x) for x in (d / "bin").glob("android-*") if x.name != {"arm64-v8a": "android-aarch64"}.get(only, "android-" + only)]
                 for w in [*ph.glob("lang/*.txt"), *(H / "mobile/clients/site/lang").glob("*.txt")] if own and ph != a / "phone" else []:
                     (d / "lang").mkdir(exist_ok=True); f = d / "lang" / w.name; old = f.read_text().rstrip("\n") + "\n" if f.exists() else ""; had = {x.split(" = ")[0] for x in old.split("\n")}
                     f.write_text(old + "".join(x + "\n" for x in w.read_text().split("\n") if " = " in x and x.split(" = ")[0] not in had))
