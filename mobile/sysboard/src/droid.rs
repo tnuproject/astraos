@@ -52,7 +52,7 @@ impl All {
 /// A picture under a name: "wall", "face:APP", or an icon. The dots as Android has them (ARGB, not multiplied).
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_picture<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, px: JIntArray<'a>, w: jint, h: jint) {
     let name = text(&mut e, &name); let n = e.get_array_length(&px).unwrap_or(0); if w < 1 || h < 1 || n != w * h { return; } let mut v = vec![0i32; n as usize]; if e.get_int_array_region(&px, 0, &mut v).is_err() { return; }
-    let v = v.into_iter().map(|p| { let p = p as u32; let a = p >> 24; if a == 255 { return p; } let m = |s: u32| ((p >> s & 255) * a + 127) / 255; a << 24 | m(16) << 16 | m(8) << 8 | m(0) }).collect(); let i = Image::from(w, h, v); with(|a| { if name == "wall" { a.p.wall = Some(i); } else if let Some(id) = name.strip_prefix("face:") { a.p.faces.insert(id.into(), i); } else { gfx::assets::put(&name, i); if name.starts_with("shop") { a.p.shop.drawn(&name); a.p.renew(); } } a.dirty = true; });
+    let v = v.into_iter().map(|p| { let p = p as u32; let a = p >> 24; if a == 255 { return p; } let m = |s: u32| ((p >> s & 255) * a + 127) / 255; a << 24 | m(16) << 16 | m(8) << 8 | m(0) }).collect(); let i = Image::from(w, h, v); with(|a| { if name == "wall" { a.p.paper(Some(i)); } else if let Some(id) = name.strip_prefix("face:") { a.p.faces.insert(id.into(), i); } else { gfx::assets::put(&name, i); if name.starts_with("shop") { a.p.shop.drawn(&name); a.p.renew(); } } a.dirty = true; });
 }
 /// Memory of the card as a picture, without a copy.
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_buffer<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, b: JObject<'a>) {

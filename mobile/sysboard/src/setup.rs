@@ -33,7 +33,8 @@ pub struct Id { pub at: P, name: String, mail: String, word: String, again: Stri
     pub me: Value }
 /// The activation: not asked, asked, answered, or not to be reached.
 #[derive(Default, PartialEq, Debug)] enum Act { #[default] Not, Asks(u64), Yes, No(Value), Lost(String) }
-pub struct Setup { pub pan: Pan, at: usize, forth: bool, t: f32, here: f32, leave: Anim, card: Anim, shake: Anim, pub done: bool, find: String, lang: String, region: String, /// the country that was chosen when the page came: it stands first
+pub struct Setup { /// what is behind is bright
+    pub pale: bool, pub pan: Pan, at: usize, forth: bool, t: f32, here: f32, leave: Anim, card: Anim, shake: Anim, pub done: bool, find: String, lang: String, region: String, /// the country that was chosen when the page came: it stands first
     near: String, /// the network whose password is written
     net: String, word: String, typed: String, first: String, short: bool, wrong: String, /// there is a code since this page
     coded: bool, place: bool, pub id: Id, act: Act, /// so many times the server was not there
@@ -65,7 +66,7 @@ fn easy(c: &str) -> bool { let b = c.as_bytes(); let step = |d: i32| b.windows(2
 impl Setup {
     pub fn new(theme: Theme, lang: &str) -> Setup {
         let z = |s: Spring| Anim::at(0.0).with(s).eps(0.001); let region = crate::places::for_lang(lang).0.to_string();
-        Setup { pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false, only: false, after: String::new(), long: 6 }
+        Setup { pale: false, pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false, only: false, after: String::new(), long: 6 }
     }
     /// Later, from the settings: the astraID and the activation, and nothing else.
     pub fn again(theme: Theme, lang: &str) -> Setup { let mut s = Setup::new(theme, lang); s.only = true; s.at = ORDER.iter().position(|x| *x == St::Id).unwrap_or(0); s.card.snap(1.0); s.leave.snap(1.0); s.leave.set(0.0); s }
@@ -80,6 +81,8 @@ impl Setup {
     fn end(&mut self) { if !self.done { self.done = true; self.began = !self.only; self.leave.set(1.0); self.pan.ui.focus = 0; } }
     pub fn page(&self) -> St { ORDER[self.at] }
     /// It stands before everything: nothing behind it is seen.
+    /// Its pages lie over the picture, and darken it.
+    pub fn veils(&self) -> bool { self.card.val() > 0.4 && self.leave.val() < 0.5 }
     pub fn covers(&self) -> bool { self.leave.val() < 0.001 }
     pub fn gone(&self) -> bool { self.done && self.leave.val() > 0.995 }
     /// It has just begun to leave.
@@ -150,7 +153,7 @@ impl Setup {
     pub fn draw(&mut self, c: &mut Rec, w: f32, h: f32) {
         let l = self.leave.val().clamp(0.0, 1.0); let k = self.card.val().clamp(0.0, 1.0); veil(c, rect(0.0, 0.0, w, h), k * (1.0 - l), 0.58);
         c.with(|c| { c.shift(0.0, if self.only { l * h * 0.35 } else { -l * h * 0.5 }); c.fade(1.0 - ramp(l, 0.0, 0.6));
-            if k < 0.98 { let per = 3.2; let n = (self.t / per) as usize; let q = self.t % per; let a = soft(ramp(q, 0.0, 0.7)) * (1.0 - soft(ramp(q, per - 0.6, per))); let first = LANGS.iter().position(|x| x.0 == self.lang).unwrap_or(0); let hi = LANGS.iter().filter(|x| x.0 != "es-419").cycle().nth(if n == 0 { first.min(5) } else { first.min(5) + n }).map_or("Hello", |x| x.2); c.with(|c| { c.fade((1.0 - k * 1.6).clamp(0.0, 1.0) * a); c.shift(0.0, -k * 60.0 + (1.0 - soft(ramp(q, 0.0, 0.9))) * 14.0); word(c, hi, 60.0, 600, Align::Center, rect(0.0, h * 0.36, w, 84.0), white(1.0)); }); }
+            if k < 0.98 { let per = 3.2; let n = (self.t / per) as usize; let q = self.t % per; let a = soft(ramp(q, 0.0, 0.7)) * (1.0 - soft(ramp(q, per - 0.6, per))); let first = LANGS.iter().position(|x| x.0 == self.lang).unwrap_or(0); let hi = LANGS.iter().filter(|x| x.0 != "es-419").cycle().nth(if n == 0 { first.min(5) } else { first.min(5) + n }).map_or("Hello", |x| x.2); c.with(|c| { c.fade((1.0 - k * 1.6).clamp(0.0, 1.0) * a); c.shift(0.0, -k * 60.0 + (1.0 - soft(ramp(q, 0.0, 0.9))) * 14.0); word(c, hi, 60.0, 600, Align::Center, rect(0.0, h * 0.36, w, 84.0), crate::home::ink(self.pale, 1.0)); }); }
             let x = self.shake.val(); c.shift(x, 0.0); self.pan.draw(c); });
     }
 

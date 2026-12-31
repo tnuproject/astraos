@@ -40,14 +40,17 @@ pub struct Home { pub pages: Vec<Vec<Spot>>, pub dock: Vec<Spot>, pub at: Anim, 
     pub held: Option<At>, pub left: Vec<String>, pub glide: Scroller, pub apps: Vec<App>, /// what is in front without having an icon
     pub guests: Vec<App>, /// the apps that were there the last time: what is not among them is new
     known: Vec<String>, /// what waits in an app: the number on its icon
-    pub marks: std::collections::HashMap<String, u32> }
+    pub marks: std::collections::HashMap<String, u32>, /// the picture behind is so bright that white cannot be read on it
+    pub pale: bool }
 /// How much waits there: a red drop on the upper right corner.
 pub fn mark(c: &mut Rec, r: Rect, n: u32) { let w = if n > 99 { "99+".to_string() } else { n.to_string() }; let wide = 22.0 + (w.len() as f32 - 1.0) * 7.5; let b = rect(r.right() - wide + 7.0, r.y - 7.0, wide, 22.0); c.fill(b, 11.0, hex(0xff3b30)); word(c, &w, 12.5, 600, Align::Center, rect(b.x, b.y + 2.0, b.w, 18.0), white(1.0)); }
+/// What is written straight on the picture behind everything.
+pub fn ink(pale: bool, a: f32) -> gfx::Color { if pale { hex(0x17161a).with_a((a * 0.94).min(1.0)) } else { white(a) } }
 impl Home {
     pub fn new(w: f32, h: f32, apps: Vec<App>) -> Home {
         let a = |s: &str| Spot::new(Thing::App(s.into())); let f = |n: &str, v: &[&str], big: bool| Spot::new(Thing::Folder { name: t(n), apps: v.iter().map(|s| s.to_string()).collect(), big }); let wd = |k: &str, w: u8, h: u8| Spot::new(Thing::Widget(k.into(), w, h));
         let pages = vec![vec![wd("weather", 2, 2), wd("day", 2, 2), a("photos"), a("camera"), a("maps"), a("clock"), f("Leisure", &["videos", "voice", "books", "chess"], true), a("notes"), a("reminders"), a("market"), a("settings"), a("calendar"), a("email"), a("files"), a("contacts")], vec![wd("clock", 2, 2), wd("battery", 2, 2), a("translate"), a("calculator"), a("compass"), a("tips"), a("miria"), a("weather"), a("stickies"), a("editor"), a("preview")]];
-        Home { guests: vec![], pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, held: None, left: ["battery", "system", "clock", "storage", "calendar", "play", "voice", "hours", "notes"].map(String::from).to_vec(), glide: Scroller::default(), apps, known: vec![], marks: Default::default() }
+        Home { guests: vec![], pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, held: None, left: ["battery", "system", "clock", "storage", "calendar", "play", "voice", "hours", "notes"].map(String::from).to_vec(), glide: Scroller::default(), apps, known: vec![], marks: Default::default(), pale: false }
     }
     pub fn save(&self) -> String { let v = |p: &Vec<Spot>| p.iter().map(|s| s.what.save()).collect::<Vec<_>>(); serde_json::json!({ "pages": self.pages.iter().map(v).collect::<Vec<_>>(), "dock": v(&self.dock), "left": self.left, "known": self.known }).to_string() }
     pub fn load(&mut self, s: &str) -> Option<()> { let v: serde_json::Value = serde_json::from_str(s).ok()?; let p = |v: &serde_json::Value| -> Option<Vec<Spot>> { Some(v.as_array()?.iter().filter_map(Thing::load).map(Spot::new).collect()) }; let pages: Vec<_> = v["pages"].as_array()?.iter().filter_map(p).collect(); if pages.is_empty() { return None; } self.dock = p(&v["dock"])?; self.pages = pages; if let Some(l) = v["left"].as_array() { self.left = l.iter().filter_map(|x| x.as_str().map(String::from)).collect(); } self.known = v["known"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(); Some(()) }
@@ -94,17 +97,17 @@ impl Home {
     pub fn draw(&mut self, c: &mut Rec, sys: &Sys, dark: bool) {
         let (w, n) = (self.grid.w, self.pages.len()); let at = self.at.val(); for p in 0..n { let x = self.off(p); if x.abs() >= w { continue; } c.with(|c| { c.shift(x, 0.0); for i in 0..self.pages[p].len() { self.one(c, p, i, sys, dark, x); } }); }
         if at < 0.999 { c.with(|c| { c.shift(-at * w, 0.0); self.left(c, sys, dark); }); }
-        let g = (n as f32 + 1.0 - at) * w; if g < w { c.with(|c| { c.shift(g, 0.0); self.gallery(c); }); }
+        let g = (n as f32 + 1.0 - at) * w; if g < w { c.with(|c| { c.shift(g, 0.0); self.gallery(c, dark); }); }
         // the dock goes away with the first and the last page
         let k = (at.min(n as f32 + 1.0 - at)).clamp(0.0, 1.0); if k > 0.01 { let b = self.grid.dock_box(); let y = (1.0 - k) * 130.0; c.with(|c| { c.shift(0.0, y); glass(c, b, 34.0, dark); for i in 0..self.dock.len() { self.one(c, DOCK, i, sys, dark, 0.0); } }); c.with(|c| { c.fade(k); self.dots(c, at); }); }
     }
-    fn dots(&self, c: &mut Rec, at: f32) { let n = self.pages.len(); let y = self.grid.dock - 17.0; let x0 = self.grid.w / 2.0 - (n + 1) as f32 * 6.5; for i in 0..n + 2 { let k = 1.0 - (at - i as f32).abs().min(1.0); let z = 6.0 + 1.5 * k; let r = rect(x0 + i as f32 * 13.0 - z / 2.0, y - z / 2.0, z, z); if i == 0 { c.symbol("list.bold", r.inset(-1.5), white(0.4 + 0.6 * k)); } else if i == n + 1 { c.symbol("squares-four.fill", r.inset(-1.5), white(0.4 + 0.6 * k)); } else { c.fill(r, z / 2.0, white(0.36 + 0.64 * k)); } } }
+    fn dots(&self, c: &mut Rec, at: f32) { let n = self.pages.len(); let y = self.grid.dock - 17.0; let x0 = self.grid.w / 2.0 - (n + 1) as f32 * 6.5; for i in 0..n + 2 { let k = 1.0 - (at - i as f32).abs().min(1.0); let z = 6.0 + 1.5 * k; let r = rect(x0 + i as f32 * 13.0 - z / 2.0, y - z / 2.0, z, z); if i == 0 { c.symbol("list.bold", r.inset(-1.5), ink(self.pale, 0.4 + 0.6 * k)); } else if i == n + 1 { c.symbol("squares-four.fill", r.inset(-1.5), ink(self.pale, 0.4 + 0.6 * k)); } else { c.fill(r, z / 2.0, ink(self.pale, 0.36 + 0.64 * k)); } } }
     pub fn one(&self, c: &mut Rec, p: usize, i: usize, sys: &Sys, dark: bool, off: f32) {
         let s = &self.spots(p)[i]; if self.held == Some((p, i)) && !off.is_nan() { return; } if matches!(&s.what, Thing::App(a) if Some(a) == self.gone.as_ref()) { return; } let r = self.seat(p, s); if r.x + off > self.grid.w || r.right() + off < 0.0 { return; }
         c.with(|c| {
             let z = (1.0 - 0.09 * s.press.val()) * s.small.val(); if self.edit { let q = (i * 7 + p % 9) as f32; c.shift((self.shake * 23.0 + q).sin() * 0.7, (self.shake * 19.0 + q * 1.7).cos() * 0.7); } if (z - 1.0).abs() > 0.0005 { c.zoom(z, r.cx(), r.cy()); } let l = s.gel.lean(); c.shift(l[0], l[1]);
             let name = match &s.what { Thing::App(a) => { let a = self.app(a); let (ic, nm) = a.map_or(("app", ""), |a| (a.icon.as_str(), a.name.as_str())); icon(c, ic, nm, r); nm.to_string() } Thing::Folder { name, apps, big } => { self.folder(c, r, apps, *big, dark); name.clone() } Thing::Widget(k, ..) => { crate::widgets::draw(c, k, r, sys, dark); crate::widgets::name(k) } };
-            if p != DOCK && !name.is_empty() { word(c, &name, 11.5, 500, Align::Center, { let z = r.w.max(self.grid.cw - 4.0); rect(r.cx() - z / 2.0, r.bottom() + 5.0, z, 16.0) }, white(1.0)); }
+            if p != DOCK && !name.is_empty() { word(c, &name, 11.5, 500, Align::Center, { let z = r.w.max(self.grid.cw - 4.0); rect(r.cx() - z / 2.0, r.bottom() + 5.0, z, 16.0) }, ink(self.pale, 1.0)); }
             let n = match &s.what { Thing::App(a) => self.marks.get(a).copied().unwrap_or(0), Thing::Folder { apps, .. } => apps.iter().filter_map(|a| self.marks.get(a)).sum(), _ => 0 }; if n > 0 { mark(c, r, n); }
             if self.edit { let b = rect(r.x - 7.0, r.y - 7.0, 22.0, 22.0); c.fill(b, 11.0, white(0.86)); c.fill(rect(b.cx() - 5.0, b.cy() - 1.0, 10.0, 2.0), 1.0, hex(0x202024)); }
         });
@@ -114,8 +117,8 @@ impl Home {
         if big { for (k, a) in apps.iter().take(if apps.len() > 4 { 3 } else { 4 }).enumerate() { pic(c, a, big_cell(r, k)); } if apps.len() > 4 { let q = big_cell(r, 3); for (k, a) in apps.iter().skip(3).take(4).enumerate() { let z = q.w * 0.45; pic(c, a, rect(q.x + (k % 2) as f32 * (q.w - z), q.y + (k / 2) as f32 * (q.h - z), z, z)); } } } else { for (k, a) in apps.iter().take(9).enumerate() { pic(c, a, mini(r, k)); } }
     }
     fn left(&mut self, c: &mut Rec, sys: &Sys, dark: bool) {
-        let (w, h) = (self.grid.w, self.grid.h); let m = 20.0; let mut y = 62.0 - self.glide.at; let bar = rect(m, y, w - 2.0 * m, 42.0); glass(c, bar, 21.0, dark); c.symbol("magnifying-glass.bold", rect(bar.x + 14.0, bar.cy() - 8.0, 16.0, 16.0), white(0.7)); word(c, &t("Search"), 15.0, 500, Align::Start, rect(bar.x + 38.0, bar.y + 10.5, 200.0, 20.0), white(0.7)); y += 58.0;
-        let v = flow(&self.left, w, y); for (k, r) in &v { card(c, k, *r, sys, dark); } let end = v.iter().map(|x| x.1.bottom()).fold(y, f32::max); self.glide.bounds(end + self.glide.at + 64.0, h);
+        let (w, h) = (self.grid.w, self.grid.h); let m = 20.0; let mut y = 62.0 - self.glide.at; let bar = rect(m, y, w - 2.0 * m, 42.0); glass(c, bar, 21.0, dark); c.symbol("magnifying-glass.bold", rect(bar.x + 14.0, bar.cy() - 8.0, 16.0, 16.0), ink(!dark, 0.7)); word(c, &t("Search"), 15.0, 500, Align::Start, rect(bar.x + 38.0, bar.y + 10.5, 200.0, 20.0), ink(!dark, 0.7)); y += 58.0;
+        let v = flow(&self.left, w, y); for (k, r) in &v { card(c, k, *r, sys, dark, ink(self.pale, 1.0)); } let end = v.iter().map(|x| x.1.bottom()).fold(y, f32::max); self.glide.bounds(end + self.glide.at + 64.0, h);
     }
     /// The widgets of the first page, where they are now.
     pub fn left_spots(&self) -> Vec<(String, Rect)> { flow(&self.left, self.grid.w, 120.0 - self.glide.at) }
@@ -123,9 +126,9 @@ impl Home {
     pub fn gallery_spots(&self) -> Vec<(Rect, Option<usize>, &'static str)> {
         let (w, m) = (self.grid.w, 22.0); let cw = (w - 2.0 * m - 18.0) / 2.0; let mut o = vec![]; let mut n = 0; for (kind, _) in crate::apps::KINDS { let v: Vec<usize> = self.apps.iter().enumerate().filter(|(_, a)| a.kind == *kind).map(|x| x.0).collect(); if v.is_empty() { continue; } let r = rect(m + (n % 2) as f32 * (cw + 18.0), 124.0 + (n / 2) as f32 * (cw + 34.0) - self.glide.at, cw, cw); n += 1; o.push((r, None, *kind)); for (k, a) in v.iter().take(if v.len() > 4 { 3 } else { 4 }).enumerate() { o.push((big_cell(r, k), Some(*a), *kind)); } if v.len() > 4 { let q = big_cell(r, 3); let z = q.w * 0.45; for (k, a) in v.iter().skip(3).take(4).enumerate() { o.push((rect(q.x + (k % 2) as f32 * (q.w - z), q.y + (k / 2) as f32 * (q.h - z), z, z), Some(*a), *kind)); } } } o
     }
-    fn gallery(&mut self, c: &mut Rec) {
-        let w = self.grid.w; let v = self.gallery_spots(); for (r, a, kind) in &v { match a { None => { glass(c, *r, 30.0, true); let name = crate::apps::KINDS.iter().find(|k| k.0 == *kind).map_or("", |k| k.1); word(c, &t(name), 11.5, 500, Align::Center, rect(r.x, r.bottom() + 6.0, r.w, 16.0), white(1.0)); } Some(a) => { let a = &self.apps[*a]; icon(c, &a.icon, &a.name, *r); } } }
-        let end = v.iter().filter(|x| x.1.is_none()).map(|x| x.0.bottom()).fold(0.0, f32::max) + self.glide.at; self.glide.bounds(end + 70.0, self.grid.h); let bar = rect(20.0, 62.0 - self.glide.at.min(0.0), w - 40.0, 42.0); glass(c, bar, 21.0, true); c.symbol("magnifying-glass.bold", rect(bar.x + 14.0, bar.cy() - 8.0, 16.0, 16.0), white(0.7)); word(c, &t("App Gallery"), 15.0, 500, Align::Center, rect(bar.x, bar.y + 10.5, bar.w, 20.0), white(0.75));
+    fn gallery(&mut self, c: &mut Rec, dark: bool) {
+        let w = self.grid.w; let v = self.gallery_spots(); for (r, a, kind) in &v { match a { None => { glass(c, *r, 30.0, dark); let name = crate::apps::KINDS.iter().find(|k| k.0 == *kind).map_or("", |k| k.1); word(c, &t(name), 11.5, 500, Align::Center, rect(r.x, r.bottom() + 6.0, r.w, 16.0), ink(self.pale, 1.0)); } Some(a) => { let a = &self.apps[*a]; icon(c, &a.icon, &a.name, *r); } } }
+        let end = v.iter().filter(|x| x.1.is_none()).map(|x| x.0.bottom()).fold(0.0, f32::max) + self.glide.at; self.glide.bounds(end + 70.0, self.grid.h); let bar = rect(20.0, 62.0 - self.glide.at.min(0.0), w - 40.0, 42.0); glass(c, bar, 21.0, dark); c.symbol("magnifying-glass.bold", rect(bar.x + 14.0, bar.cy() - 8.0, 16.0, 16.0), ink(!dark, 0.7)); word(c, &t("App Gallery"), 15.0, 500, Align::Center, rect(bar.x, bar.y + 10.5, bar.w, 20.0), ink(!dark, 0.75));
     }
 }
 /// Widgets below each other, two of the square ones in a row, each with room for its name.
@@ -133,7 +136,7 @@ pub fn flow(kinds: &[String], w: f32, y: f32) -> Vec<(String, Rect)> {
     let (m, g, under) = (20.0, 16.0, 30.0); let cw = (w - 2.0 * m - g) / 2.0; let (mut y, mut x) = (y, 0); let mut o = vec![]; for k in kinds { let (a, b) = crate::widgets::cells(k); if a > 2 { if x == 1 { y += cw + under; x = 0; } let r = rect(m, y, w - 2.0 * m, if b > 2 { w - 2.0 * m } else { cw }); y += r.h + under; o.push((k.clone(), r)); } else { o.push((k.clone(), rect(m + x as f32 * (cw + g), y, cw, cw))); x += 1; if x == 2 { x = 0; y += cw + under; } } } o
 }
 /// A widget with its name below.
-pub fn card(c: &mut Rec, k: &str, r: Rect, sys: &Sys, dark: bool) { crate::widgets::draw(c, k, r, sys, dark); word(c, &crate::widgets::name(k), 11.5, 500, Align::Center, rect(r.x, r.bottom() + 5.0, r.w, 16.0), white(1.0)); }
+pub fn card(c: &mut Rec, k: &str, r: Rect, sys: &Sys, dark: bool, ink: gfx::Color) { crate::widgets::draw(c, k, r, sys, dark); word(c, &crate::widgets::name(k), 11.5, 500, Align::Center, rect(r.x, r.bottom() + 5.0, r.w, 16.0), ink); }
 /// One of the four places in a large folder.
 pub fn big_cell(r: Rect, k: usize) -> Rect { let m = r.w * 0.1; let g = r.w * 0.08; let z = (r.w - 2.0 * m - g) / 2.0; rect(r.x + m + (k % 2) as f32 * (z + g), r.cy() - z - g / 2.0 + (k / 2) as f32 * (z + g), z, z) }
 fn mini(r: Rect, k: usize) -> Rect { let z = r.w * 0.22; let g = r.w * 0.06; let m = (r.w - 3.0 * z - 2.0 * g) / 2.0; rect(r.x + m + (k % 3) as f32 * (z + g), r.y + m + (k / 3) as f32 * (z + g), z, z) }
