@@ -102,7 +102,7 @@ class Deep(private val sh: Shell) {
     private fun leaf(p: String): Leaf { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) {
         "wifi" -> wifi(); "net" -> net(raw(x)); "share" -> share(raw(x)); "bt" -> bt(); "dev" -> dev(x); "cell" -> cell(); "kind" -> kinds(); "spot" -> spot()
         "lock" -> lock(); "aid" -> aid.leaf(); "sound" -> sound(); "tone" -> tone(x); "calls" -> calls(); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "clockface" -> clockface(); "photo" -> photo()
-        "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools(); "keyboard" -> keyboard(); "writes" -> writes(); "keys" -> sh.vault.leaf(); "keyone" -> sh.vault.one(x); "keynew" -> sh.vault.new()
+        "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "rights" -> rights(); "right" -> right(x); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools(); "keyboard" -> keyboard(); "writes" -> writes(); "keys" -> sh.vault.leaf(); "keyone" -> sh.vault.one(x); "keynew" -> sh.vault.new()
         else -> rest.leaf(p) ?: Leaf()
     } }
     private fun did(p: String, id: String, x: String) { val on = x == "1"; val arg = p.substringAfter(' ', ""); when (p.substringBefore(' ')) {
@@ -337,7 +337,15 @@ class Deep(private val sh: Shell) {
         l.group("Name") { line("text", "name", "Name", "v" to 1f, "now" to (Settings.Global.getString(r, Settings.Global.DEVICE_NAME) ?: sh.first.name())) }
         l.group { info("Model", "${Build.MANUFACTURER.replaceFirstChar { it.titlecase(Locale.ROOT) }} ${Build.MODEL}"); info("Chip", listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL).filter { it != Build.UNKNOWN && it.isNotEmpty() }.joinToString(" ")); info("Memory", or(null) { val m = android.app.ActivityManager.MemoryInfo(); get(android.app.ActivityManager::class.java)!!.getMemoryInfo(m); "${Math.ceil(m.totalMem / 1e9).toInt()} GB" }); info("Serial number", or(null) { Build.getSerial().takeIf { it != Build.UNKNOWN } }); info("IMEI", or(null) { if (there()) tel!!.imei else null }) }
         l.group { info("Security of", or(null) { val d = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(Build.VERSION.SECURITY_PATCH)!!; DateFormat.getLongDateFormat(sh).format(d) }); info("Kernel", "Linux " + System.getProperty("os.version").orEmpty().substringBefore('-')); info("On since", or(null) { val m = SystemClock.elapsedRealtime() / 60000; if (m >= 2880) w("{} days", m / 1440) else if (m >= 120) w("{} hours", m / 60) else w("{} minutes", m) }) }
+        l.group { go("rights", "Licences") }
         return l }
+    /** What the phone is made of, and under which terms (mobile/licences.py). */
+    private var made: java.lang.ref.SoftReference<JSONObject>? = null
+    private fun made() = made?.get() ?: JSONObject(sh.assets.open("astra/phone-licences.json").use { it.readBytes().decodeToString() }).also { made = java.lang.ref.SoftReference(it) }
+    private fun rights(): Leaf { val l = Leaf("Licences"); val j = made(); for ((k, h) in listOf("phone" to "", "art" to "Letters and pictures", "ours" to "Parts of the programs")) l.group(h, if (k == "phone") "The source code of astraOS is at github.com/tnuproject/astraos. The notices of every part of Android are in the file /system/etc/NOTICE.xml.gz of this phone." else "") {
+        val a = j.getJSONArray(k); for (i in 0 until a.length()) { val x = a.getJSONArray(i); go("right $k $i", x.getString(0), "raw" to true, "now" to x.getString(2)) } }; return l }
+    private fun right(q: String): Leaf { val j = made(); val x = j.getJSONArray(q.substringBefore(' ')).getJSONArray(q.substringAfter(' ').toIntOrNull() ?: 0); val l = Leaf(x.getString(0)); l.group("", x.getString(3)) { info("Version", x.getString(1)); info("Licence", x.getString(2)) }
+        val t = x.getJSONArray(4); for (i in 0 until t.length()) l.group { line("prose", "", j.getJSONArray("texts").getString(t.getInt(i)), "raw" to true) }; return l }
     private fun global(k: String) = Settings.Global.getInt(r, k, 1) == 1
     private fun clock(): Leaf { val l = Leaf("Date & Time"); val a = global(Settings.Global.AUTO_TIME); val z = global(Settings.Global.AUTO_TIME_ZONE); l.group { switch("auto", "Set the time automatically", a); switch("where", "Set the time zone automatically", z); if (!z) go("zone", "Time Zone", "now" to TimeZone.getDefault().id.substringAfterLast('/').replace('_', ' ')) }
         l.group { switch("24", "24 hours", DateFormat.is24HourFormat(sh)) }; val now = System.currentTimeMillis(); l.group { info("Now", "${DateFormat.getLongDateFormat(sh).format(now)}, ${DateFormat.getTimeFormat(sh).format(now)}") }; return l }

@@ -72,6 +72,7 @@ const THERE: &[(&str, &str, u32, &str, &str)] = &[
     ("Power saving", "leaf.fill", 0x32c75a, "x>battery", "Battery"),
     ("General", "gear-six.fill", 0x8a8a94, "x>general", ""),
     ("About", "info.fill", 0x8a8a94, "x>general>about", "General"),
+    ("Licences", "scroll.fill", 0x8a8a94, "x>general>about>rights", "About"),
     ("Storage", "hard-drives.fill", 0x8a8a94, "x>general>store", "General"),
     ("Language", "translate.bold", 0x8a8a94, "x>general>lang", "General"),
     ("Country or region", "globe.fill", 0x8a8a94, "x>general>region", "General"),

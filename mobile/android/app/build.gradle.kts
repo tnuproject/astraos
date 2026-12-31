@@ -33,7 +33,7 @@ dependencies {
 
 // the pictures, letters and words of astraOS, as many of them as a phone needs
 val astra by tasks.registering(Sync::class) {
-    from("../../../assets") { include("fonts/*.ttf", "icons/png/*.png", "lang/*.txt", "words/*.z", "symbols.txt", "signs.txt", "wallpapers/wallpaper_*.png", "wallpapers/*.art", "faces/*.jpg") }
+    from("../../../assets") { include("fonts/*.ttf", "icons/png/*.png", "lang/*.txt", "words/*.z", "symbols.txt", "signs.txt", "phone-licences.json", "wallpapers/wallpaper_*.png", "wallpapers/*.art", "faces/*.jpg") }
     from("../../walls") { into("wallpapers") }
     into(layout.buildDirectory.dir("astra/astra"))
 }
