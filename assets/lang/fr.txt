@@ -1959,6 +1959,7 @@ Please confirm. = Veuillez confirmer.
 Please read and accept the terms to continue. = Lis et accepte les conditions pour continuer.
 Plugged in = Sur secteur
 Plum = Prune
+Podcasts = Podcasts
 Pointer and keyboard are on the phone. = Le pointeur et le clavier sont sur le téléphone.
 Pointer size = Taille du pointeur
 Pointer speed = Vitesse du pointeur

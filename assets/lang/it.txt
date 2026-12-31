@@ -1959,6 +1959,7 @@ Please confirm. = Conferma, per favore.
 Please read and accept the terms to continue. = Leggi e accetta le condizioni per continuare.
 Plugged in = Con l'alimentatore
 Plum = Prugna
+Podcasts = Podcast
 Pointer and keyboard are on the phone. = Puntatore e tastiera sono sul telefono.
 Pointer size = Dimensione puntatore
 Pointer speed = Velocità puntatore

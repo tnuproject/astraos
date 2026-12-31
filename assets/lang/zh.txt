@@ -1959,6 +1959,7 @@ Please confirm. = 请确认。
 Please read and accept the terms to continue. = 请阅读并接受条款以继续。
 Plugged in = 已接通电源
 Plum = 梅子色
+Podcasts = 播客
 Pointer and keyboard are on the phone. = 指针和键盘在手机上。
 Pointer size = 指针大小
 Pointer speed = 指针速度

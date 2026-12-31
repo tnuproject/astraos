@@ -94,7 +94,7 @@ let NEAR = [["Restaurants", "food", "amenity:restaurant"], ["Cafés", "cafe", "a
 func near_(k) {
     let c = map?.c ?? middle_(); near = [name: k[0], sign: k[1], list: [], busy: true, wrong: false]; find = ""; page = "list"; up = 1; let n = near; place_()
     spawn { let z = map?.z ?? 13; let r = try http.json("https://photon.komoot.io/reverse?lat=\(deg_(c[0]))&lon=\(deg_(c[1]))&radius=\(z > 14 ? 2 : z > 12 ? 5 : 15)&limit=24&osm_tag=\(k[2])&lang=\(speech_())"); if near != n { return }
-        n.busy = false; n.wrong = r == none; n.list = (r?.features ?? []).map({ card_(it) }).map({ x in x.name = x.name == "" ? t(k[0]) : x.name; x.sign = k[1]; x }); let o = me != none ? [me.lat, me.lon] : c; n.list = n.list.sorted({ x in far_(o[0], o[1], x.lat, x.lon) }); near = n.copy(); pins_(near.list, true) }
+        n.busy = false; n.wrong = r == none; n.list = (r?.features ?? []).map({ card_(it) }).map({ x in x.name = x.name == "" ? t(k[0]) : x.name; x.sign = k[1]; x }); let o = me != none ? [me.lat, me.lon] : c; n.list = n.list.sortBy({ x in far_(o[0], o[1], x.lat, x.lon) }); near = n.copy(); pins_(near.list, true) }
 }
 func pins_(l, fit) { js("A.pins(" + json(l.map({ x in [id: x.id, lat: x.lat, lon: x.lon, sign: x.sign] })) + "," + str(fit) + ")") }
 

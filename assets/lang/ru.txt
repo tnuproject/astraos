@@ -1959,6 +1959,7 @@ Please confirm. = Подтвердите, пожалуйста.
 Please read and accept the terms to continue. = Чтобы продолжить, прочитайте и примите условия.
 Plugged in = Питание от сети
 Plum = Сливовый
+Podcasts = Подкасты
 Pointer and keyboard are on the phone. = Указатель и клавиатура — на телефоне.
 Pointer size = Размер указателя
 Pointer speed = Скорость указателя

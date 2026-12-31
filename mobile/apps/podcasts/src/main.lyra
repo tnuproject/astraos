@@ -1,0 +1,206 @@
+app "Podcasts"
+// Podcasts to follow and to hear. Which there are is known to the public list of Apple, that every such app may ask without a key
+// or an account; what is heard comes from those who make it. A podcast can also be added by the address of its feed. What one
+// follows and how far one has heard stays on this phone.
+
+save shows = []                 // those that are followed: [id, name, by, art, feed, about, kind, at, fresh]
+save prog = [:]                 // episode → [at, len, done, when]
+save kept = [:]                 // episode → where it lies on the phone
+save own = []                   // the episodes that lie there
+save queue = []                 // what comes next
+save song = none                // the episode that plays, or played last
+save rate = 1; save tidy = true; save land = ""
+state page = "home"             // home, shelf, find
+state trail = []                // what was opened over it: [kind: "show", …] or [kind: "one", …]
+state big = false; state remark = none; state comes = [:]
+state seek = ""; state found = [list: [], busy: false, wrong: false]; state tops = [list: [], land: "", wrong: false]
+state looking = false; state ends = 0       // when it falls asleep: a time, or -1 at the end of the episode
+state pulls = none
+state player = Player()
+
+on start { if land == "" { land = LANDS_OF[app.lang] ?? "US" }; player.over = { over_() }; fresh_() }
+on reopen { fresh_() }
+on quit { keep_(); player.close(); app.live(none) }
+every 1 {
+    if remark != none and now() - remark.at > 2.8 { remark = none }
+    if song == none or player.path == "" { return }
+    if ends > 0 and now() > ends { ends = 0; player.pause(); keep_() }
+    if player.wrong != "" { player.wrong = ""; say_("This episode does not play") }
+}
+every 5 { if song != none and player.path != "" and not player.paused { keep_(); tell_() } }
+func say_(s) { remark = [text: t(s), at: now()] }
+
+// ---- the list of podcasts
+let LANDS_OF = [it: "IT", es: "ES", fr: "FR", de: "DE", pt: "PT", ru: "RU", uk: "UA", ja: "JP", ko: "KR", zh: "TW"]
+let LANDS = [["US", "United States"], ["GB", "United Kingdom"], ["IT", "Italia"], ["ES", "España"], ["MX", "México"], ["FR", "France"], ["DE", "Deutschland"], ["AT", "Österreich"], ["CH", "Schweiz"], ["PT", "Portugal"], ["BR", "Brasil"], ["UA", "Україна"], ["RU", "Россия"], ["JP", "日本"], ["KR", "대한민국"], ["TW", "台灣"], ["IN", "India"], ["AU", "Australia"], ["CA", "Canada"]]
+let HOUSE = "https://itunes.apple.com"
+func plain_(s) { return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'").replace("&nbsp;", " ").replace("&amp;", "&").trim() }
+/// What is written for a page, as words alone.
+func bare_(s) { let w = s.replace("<![CDATA[", "").replace("]]>", ""); if not w.has("<") and w.has("&lt;") { w = plain_(w) }; for x in ["</p>", "<br>", "<br/>", "<br />", "</li>", "</div>"] { w = w.replace(x, "\n") }; w = w.replace("<li>", "• "); let l = w.split("<"); let o = l[0]; for x in l.drop(1) { o = o + (x.has(">") ? x.after(">") : x) }; o = plain_(o); for i in 0..4 { o = o.replace("\n\n\n", "\n\n").replace("\n ", "\n") }; return o.trim() }
+func pic_(s, z) { return (s ?? "").replace("600x600bb", "\(z)x\(z)bb").replace("160x160bb", "\(z)x\(z)bb").replace("100x100bb", "\(z)x\(z)bb") }
+func of_(x) { return [id: str(x.collectionId), name: x.collectionName ?? x.trackName ?? "", by: x.artistName ?? "", art: x.artworkUrl600 ?? x.artworkUrl100 ?? "", feed: x.feedUrl ?? "", about: "", kind: x.primaryGenreName ?? "", at: 0, fresh: []] }
+/// "2026-11-01T17:08:10Z"
+func iso_(s) { if s.count < 19 { return 0 }; let n = { a, b in try s.slice(a, b).number() ?? 0 }; let v = time(n(0, 4), n(5, 7), n(8, 10), n(11, 13), n(14, 16), n(17, 19)); return v + ahead(v) }
+/// "Tue, 01 Nov 2026 17:08:10 +0100"
+func rfc_(s) { let l = (s.has(",") ? s.after(",") : s).trim().split(" ").filter({ it != "" }); if l.count < 4 { return 0 }; let m = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].findIndex({ it == l[1].lower().slice(0, 3) }); if m == none { return 0 }; let n = { x in try x.number() ?? 0 }; let c = l[3].split(":"); let v = time(n(l[2]), m + 1, n(l[0]), n(c[0]), n(c[1] ?? "0"), n(c[2] ?? "0")); let z = l[4] ?? ""; let off = z.count == 5 and (z.starts("+") or z.starts("-")) ? (n(z.slice(1, 3)) * 3600 + n(z.slice(3, 5)) * 60) * (z.starts("-") ? -1 : 1) : 0; return v + ahead(v) - off }
+func long_(s) { let l = s.trim().split(":"); let v = 0; for x in l { v = v * 60 + (try x.number() ?? 0) }; return v }
+func tag_(w, n) { if not w.has("<" + n) { return "" }; let a = w.after("<" + n); return a.before(">").ends("/") ? "" : a.after(">").before("</" + n + ">") }
+func land_() { let x = LANDS.find({ it[0] == land }); return x == none ? land : x[1] }
+func look_for() {
+    let s = seek.trim(); if s.count < 2 { found = [list: [], busy: false, wrong: false]; return }; if s.starts("http") { found = [list: [], busy: false, wrong: false]; return }; found.busy = true; sleep(0.45); if s != seek.trim() { return }
+    let r = try http.json(HOUSE + "/search?media=podcast&entity=podcast&limit=40&country=" + land + "&term=" + s.url()); if s != seek.trim() { return }
+    found = r == none ? [list: [], busy: false, wrong: true] : [list: r.results.map({ of_(it) }), busy: false, wrong: false]
+}
+func tops_() { let l = land; tops = [list: [], land: l, wrong: false]; let r = try http.json("https://rss.marketingtools.apple.com/api/v2/" + l.lower() + "/podcasts/top/50/podcasts.json"); if l != land { return }; if r == none { tops.wrong = true } else { tops.list = r.feed.results.map({ x in [id: str(x.id), name: x.name, by: x.artistName ?? "", art: x.artworkUrl100 ?? "", feed: "", about: "", kind: x.genres?.first?.name ?? "", at: 0, fresh: []] }) } }
+/// The episodes of a podcast: from the list, or from its own feed.
+func eps_(p) {
+    if not p.id.starts("feed-") { let r = try http.json(HOUSE + "/lookup?id=" + p.id + "&media=podcast&entity=podcastEpisode&limit=200&country=" + land); let l = r?.results ?? []; let h = l.find({ it.kind == "podcast" }); if h != none { p.feed = h.feedUrl ?? p.feed; p.art = h.artworkUrl600 ?? p.art; p.kind = h.primaryGenreName ?? p.kind }
+        let e = l.filter({ x in x.kind == "podcast-episode" and (x.episodeUrl ?? "") != "" }).map({ x in [id: str(x.trackId), show: p.id, who: p.name, art: p.art, name: x.trackName ?? "", about: bare_(x.description ?? x.shortDescription ?? "").slice(0, 3000), when: iso_(x.releaseDate ?? ""), len: (x.trackTimeMillis ?? 0) / 1000, url: x.episodeUrl, film: x.episodeContentType == "video"] })
+        if not e.empty { return e.sortBy({ -it.when }) } }
+    if p.feed == "" { throw t("The episodes do not answer") }; return feed_(p)
+}
+func feed_(p) {
+    let r = http.get(p.feed); if r.status != 200 or not r.text.has("<channel") { throw t("There is no podcast at this address") }; let l = r.text.split("<item"); let h = l[0]
+    if p.name == "" { p.name = bare_(tag_(h, "title")) }; if p.by == "" { p.by = bare_(tag_(h, "itunes:author")) }; if p.art == "" { p.art = plain_(h.has("<itunes:image") ? h.after("<itunes:image").after("href=\"").before("\"") : tag_(h, "url")) }; if p.about == "" { p.about = bare_(tag_(h, "description")).slice(0, 1500) }
+    let o = []; for x in l.drop(1).take(300) { let e = x.has("<enclosure") ? x.after("<enclosure").before(">") : ""; let u = plain_(e.has("url=\"") ? e.after("url=\"").before("\"") : ""); if u != "" { let g = bare_(tag_(x, "guid")); o.add([id: "f" + (g == "" ? u : g).base64().replace("/", "_").replace("+", "-").replace("=", "").slice(-48), show: p.id, who: p.name, art: p.art, name: bare_(tag_(x, "title")), about: bare_(tag_(x, "description") != "" ? tag_(x, "description") : tag_(x, "itunes:summary")).slice(0, 3000), when: rfc_(bare_(tag_(x, "pubDate"))), len: long_(bare_(tag_(x, "itunes:duration"))), url: u, film: e.has("video/")]) } }
+    return o.sortBy({ -it.when })
+}
+
+// ---- those that are followed
+func mine_(p) { return shows.find({ it.id == p.id }) }
+func follow_(p, l) { if mine_(p) != none { shows = shows.filter({ it.id != p.id }); try files.delete(files.path("app:shows/" + p.id + ".json")) } else { let x = p.copy(); x.at = now(); x.fresh = (l ?? []).take(4); shows = [x] + shows; if l != none { store_(p, l) }; say_("New episodes will stand under Listen") } }
+func store_(p, l) { try { files.make(files.path("app:shows")); files.write(files.path("app:shows/" + p.id + ".json"), json(l, line: true)) } catch e { } }
+func stored_(p) { return try files.read(files.path("app:shows/" + p.id + ".json")).json() }
+/// Asks each of them for new episodes, at most every half hour.
+func fresh_(must = false) { if looking { return }; let l = shows.filter({ must or now() - it.at > 1800 }); if l.empty { return }; looking = true; for p in l { let e = try eps_(p); let x = mine_(p); if e != none and x != none { x.fresh = e.take(4); x.at = now(); x.art = p.art; store_(x, e); shows = shows } }; looking = false }
+func news_() { let o = []; for p in shows { for e in p.fresh { if now() - e.when < 3600 * 24 * 30 and prog[e.id]?.done != true { o.add(e) } } }; return o.sortBy({ -it.when }).take(30) }
+func going_() { let o = []; for p in own + shows.flatMap({ it.fresh }) + queue + (song == none ? [] : [song]) { let g = prog[p.id]; if g != none and not g.done and g.at > 20 and not o.any({ it.id == p.id }) { o.add(p) } }; return o.sortBy({ -prog[it.id].when }).take(8) }
+func see_(p) { let x = [kind: "show", p: p, eps: stored_(p), wrong: "", find: ""]; trail.add(x); try { let e = eps_(p); x.eps = e; let m = mine_(p); if m != none { m.fresh = e.take(4); m.at = now(); store_(m, e); shows = shows } } catch e { if x.eps == none { x.wrong = str(e) } }; trail = trail }
+func by_feed(u) { let p = [id: "feed-" + u.base64().replace("/", "_").replace("+", "-").replace("=", "").slice(-40), name: "", by: "", art: "", feed: u.trim(), about: "", kind: "", at: 0, fresh: []]; see_(mine_(p) ?? p) }
+
+// ---- hearing
+func far_(e) { let g = prog[e.id]; return g == none ? 0 : g.done ? 1 : g.len > 0 ? min(1, g.at / g.len) : 0 }
+func keep_() { if song == none or player.path == "" or player.pos < 2 { return }; let n = player.length > 0 ? player.length : song.len; prog[song.id] = [at: player.pos, len: n, done: n > 60 and player.pos > n - 25, when: now()] }
+func play_(e, must = false) {
+    if song?.id == e.id and player.path != "" { if must { player.set("pause", false) } else { player.toggle() }; keep_(); tell_(); return }
+    keep_(); song = e.copy(); queue = queue.filter({ it.id != e.id }); let g = prog[e.id]; player.load(kept[e.id] ?? e.url, g != none and not g.done ? max(0, g.at - 3) : 0); player.set("speed", rate); tell_()
+}
+func toggle_() { if song != none { play_(song) } }
+func jump_(d) { if player.path != "" { player.seek(max(0, min(whole_() - 1, player.pos + d))); keep_() } }
+func whole_() { return player.path != "" and player.length > 0 ? player.length : song?.len ?? 0 }
+func at_() { return player.path != "" ? player.pos : prog[song?.id ?? ""]?.at ?? 0 }
+func over_() {
+    if song == none { return }; let e = song; prog[e.id] = [at: 0, len: whole_(), done: true, when: now()]; if tidy and kept[e.id] != none { drop_(e) }
+    if ends == -1 { ends = 0; player.stop(); app.live(none); return }; let n = queue.first; if n != none { play_(n) } else { player.stop(); app.live(none) }
+}
+func speed_(v) { rate = v; if player.path != "" { player.set("speed", v) } }
+func tell_() { if song != none and player.path != "" { app.live(kind: "music", title: song.name, sub: song.who, image: song.art, on: not player.paused, at: player.pos, of: whole_(), onToggle: { toggle_() }, onNext: { jump_(30) }, onBack: { jump_(-15) }) } }
+func done_(e, yes) { prog[e.id] = [at: 0, len: e.len, done: yes, when: now()] }
+func next_(e) { queue = [e.copy()] + queue.filter({ it.id != e.id }); say_("Plays next") }
+func last_(e) { queue = queue.filter({ it.id != e.id }) + [e.copy()]; say_("Added to Up Next") }
+func fetch_(e) { if comes[e.id] != none or kept[e.id] != none { return }; comes[e.id] = 0.01; let to = files.path("app:heard/" + e.id + (e.film ? ".mp4" : ".mp3")); try { files.make(files.path("app:heard")); http.save(e.url, to: to, onProgress: { v in comes[e.id] = max(0.01, v) }); kept[e.id] = to; own = [e.copy()] + own.filter({ it.id != e.id }) } catch x { try files.delete(to); say_("The episode could not be fetched") }; comes.remove(e.id) }
+func drop_(e) { let p = kept[e.id]; if p != none { try files.delete(p) }; kept.remove(e.id); own = own.filter({ it.id != e.id }) }
+
+// ---- what is drawn
+func min_(s) { let n = round(s / 60); return n < 1 ? "" : n < 60 ? t("{} min", n) : n % 60 == 0 ? t("{} h", floor(n / 60)) : t("{} h {} min", floor(n / 60), n % 60) }
+func cap_(s) { return s.slice(0, 1).upper() + s.slice(1) }
+func day_(s) { if s <= 0 { return "" }; let d = floor((now() + ahead(now())) / 86400) - floor((s + ahead(s)) / 86400); return d <= 0 ? t("Today") : d == 1 ? t("Yesterday") : d < 7 ? cap_(when(s, as: "EEEE")) : date(s).year == date().year ? when(s, as: "d MMM") : when(s, as: "d MMM yyyy") }
+component art_(s, z, r = 14) { stack { stack { symbol("headphones.fill", z * 0.42).color(#ffffffd0) }.fill().background(gradient(#ffa24a, #f0386b, kind: "slant")); if (s ?? "") != "" { photo(pic_(s, z > 160 ? 600 : 300)).fill().enter(.fade) } }.size(z, z).round(r).clip() }
+component round_(sym, act_) { stack { symbol(sym, 19) }.size(42, 42).round(21).background(.field).press(0.88).onTap(act_) }
+component head_(name) { row { text(t(name), 30).weight(750).lines(1, fit: true).fillWidth() }.padding(18, 6) }
+component said_(name) { text(t(name), 20).weight(720).padding(18, 0).padding(top: 20, bottom: 10) }
+component wait_() { column { gap(); row { gap(); ring(none, 30); gap() }; gap() }.fill() }
+component deeds(e) { let x = e; let on = kept[e.id] != none; let done = prog[e.id]?.done == true
+    command("Play Next", symbol: "queue") { next_(x) }; command("Add to Up Next", symbol: "list-plus") { last_(x) }; line()
+    if on { command("Remove the download", symbol: "trash") { drop_(x) } } else { command("Download", symbol: "download-simple") { fetch_(x) } }
+    command(done ? "Mark as not heard" : "Mark as heard", symbol: "check-circle") { done_(x, not done) }
+}
+/// What begins or stops an episode, with how much of it is left.
+component go_(e, small_ = false) { let x = e; let on = song?.id == e.id and player.path != "" and not player.paused; let v = far_(e); let g = prog[e.id]
+    row(gap: 8) { symbol(on ? "pause.fill" : "play.fill", 13).color(.accent).id(on ? "a" : "b").enter(.pop); if v > 0 and v < 1 { stack { row(gap: 0) { stack { gap() }.size(max(4, 38 * v), 4).round(2).background(.accent); gap() }.width(38) }.size(38, 4).round(2).clip().background(.line) }
+        text(v >= 1 ? t("Heard") : g != none and g.at > 20 ? (small_ ? min_(max(60, g.len - g.at)) : t("{} left", min_(max(60, g.len - g.at)))) : e.len > 0 ? min_(e.len) : t("Play"), 13).weight(650).color(.accent).lines(1) }.padding(13, 8).round(17).background(.field).press(0.92).onTap { play_(x) } }
+component episode(e, who = true) { let x = e; let c = comes[e.id]; column(gap: 9, align: .fill) {
+    row(gap: 13, align: .start) { if who { art_(e.art, 56, 12) }; column(gap: 2, align: .start) { text([day_(e.when), who ? e.who : ""].filter({ it != "" }).join(" · "), 12).weight(550).color(.text2).lines(1); text(e.name, 15.5).weight(650).lines(2).color(prog[e.id]?.done == true ? .text2 : .text); if not who and e.about != "" { text(e.about.replace("\n", " "), 13).color(.text2).lines(2) } }.fillWidth() }
+    row(gap: 8) { go_(e); gap(); if c != none { ring(c, 22) } else if kept[e.id] != none { symbol("check-circle.fill", 19).color(.text3) } else { stack { symbol("download-simple", 20).color(.text2) }.size(38, 34).press(0.86).onTap { fetch_(x) } }; stack { symbol("dots-three.bold", 21).color(.text2) }.size(38, 34).press(0.86).menu { deeds(x) } }
+}.padding(18, 12).press(0.985).onTap { trail.add([kind: "one", e: x]) }.context { deeds(x) } }
+component lot_(l, who = true) { column(gap: 0, align: .fill) { for i, e in l { if i > 0 { divider().padding(18, 0) }; episode(e, who).id(e.id) } } }
+component tile_(p, z) { let x = p; column(gap: 7, align: .start) { art_(p.art, z, 18); text(p.name, 13.5).weight(600).lines(1); text(p.by, 12).color(.text2).lines(1) }.width(z).press(0.95).onTap { see_(x) } }
+component goodbye(p) { command("Unfollow", symbol: "minus-circle", red: true) { follow_(p, none) } }
+
+component homePage() { let g = going_(); let n = news_(); scroll { column(gap: 0, align: .fill) { row { head_("Listen").fillWidth(); if looking { ring(none, 20); gap(24) } else if not shows.empty { round_("arrow-clockwise", { fresh_(true) }); gap(14) } }
+    if shows.empty and g.empty and n.empty { column(gap: 12, align: .center) { gap(70); symbol("headphones", 58).color(.text3); text(t("Something to listen to"), 20).weight(700); text(t("Follow a podcast, and its new episodes stand here."), 14.5).color(.text2).center().width(270); gap(6); text(t("Find Podcasts"), 16).weight(700).color(#ffffff).padding(26, 13).round(24).background(.accent).press(0.95).onTap { find_() } }.fillWidth() }
+    if not g.empty { said_("Continue"); scroll(across: true) { row(gap: 13, align: .start) { gap(5); for e in g { let x = e; column(gap: 10, align: .start) { art_(e.art, 150, 18); text(e.name, 14).weight(650).lines(2).height(38); go_(e, true) }.width(150).press(0.97).id("g" + e.id).onTap { trail.add([kind: "one", e: x]) } }; gap(5) } }.height(256) }
+    if not n.empty { said_("New Episodes"); lot_(n) } else if not shows.empty and g.empty { nothing("check-circle", "You have heard everything", "New episodes of the podcasts you follow stand here.") }
+}.padding(bottom: 20) }.fill().id("home") }
+component shelfPage() { let z = floor((win.width - 36 - 28) / 3); scroll { column(gap: 0, align: .fill) { head_("Library")
+    if shows.empty and own.empty and queue.empty { nothing("books", "Nothing here yet", "What you follow and what you have downloaded stands here.") }
+    if not shows.empty { stack { grid(columns: 3, gap: 14) { for p in shows { let x = p; tile_(p, z).id(p.id).context { goodbye(x) } } } }.padding(18, 10) }
+    if not queue.empty { said_("Up Next"); lot_(queue) }
+    if not own.empty { said_("Downloaded"); lot_(own); stack { row { text(t("Delete once heard"), 15).weight(500).fillWidth(); toggle($tidy) }.padding(16, 12).round(20).background(.card) }.padding(18, 14) }
+}.padding(bottom: 20) }.fill().id("shelf") }
+func find_() { page = "find"; if tops.land != land or tops.wrong { tops_() } }
+component findPage() { let s = seek.trim(); column(gap: 0, align: .fill) {
+    row { head_("Find Podcasts").fillWidth(); row(gap: 5) { text(land_(), 15).weight(600).color(.accent).lines(1); symbol("caret-down.bold", 12).color(.accent) }.padding(18, 8).menu { for x in LANDS { command(x[1], checked: x[0] == land) { land = x[0]; tops_(); look_for() } } } }
+    stack { search($seek, hint: "Podcast, or the address of a feed", onChange: { look_for() }) }.padding(18, 6)
+    if s.starts("http") { row(gap: 14) { symbol("rss.bold", 24).color(.accent); column(gap: 1, align: .start) { text(t("Open this feed"), 16).weight(600); text(s, 12.5).color(.text2).lines(1) }.fillWidth(); symbol("caret-right.bold", 14).color(.text3) }.padding(18, 14).press(0.98).onTap { by_feed(s) }; gap() }
+    else if s.count > 1 { if found.busy and found.list.empty { wait_() } else if found.wrong { wrong_({ look_for() }) } else if found.list.empty { nothing("magnifying-glass", "No Results", "") } else { scroll { column(gap: 0, align: .fill) { for p in found.list { show_(p, 0).id(p.id) } } }.fill().id("found") } }
+    else if tops.wrong { wrong_({ tops_() }) } else if tops.list.empty { wait_() } else { scroll { column(gap: 0, align: .fill) { said_("Heard by many"); for i, p in tops.list { show_(p, i + 1).id(p.id) }; text(t("The list is that of Apple Podcasts. The episodes come from those who make them."), 11.5).color(.text3).padding(18, 16) } }.fill().id("tops" + land) }
+}.fill() }
+component wrong_(again_) { column { gap(); nothing("wifi-slash", "The list of podcasts does not answer", "Check the connection and try again."); row { gap(); text(t("Try Again"), 15).weight(650).color(.accent).padding(16, 10).press(0.94).onTap(again_); gap() }; gap() }.fill() }
+component show_(p, n) { let x = p; row(gap: 13) { if n > 0 { text(str(n), 15).weight(650).digits().color(.text2).width(24).center() }; art_(p.art, 58, 13); column(gap: 2, align: .start) { text(p.name, 15.5).weight(650).lines(2); text([p.by, p.kind].filter({ it != "" }).join(" · "), 12.5).color(.text2).lines(1) }.fillWidth(); if mine_(p) != none { symbol("check.bold", 16).color(.accent) } }.padding(18, 9).press(0.985).onTap { see_(x) } }
+
+func back_() { trail = trail.take(trail.count - 1) }
+component bar_(name) { row(gap: 4) { stack { symbol("caret-left.bold", 20) }.size(44, 44).press(0.86).onTap { back_() }; text(name, 17).weight(650).lines(1).fillWidth() }.padding(left: 8, right: 14) }
+component showPage(v) { let p = v.p; let x = v; let on = mine_(p) != none; let l = v.eps ?? []; let q = v.find.trim(); let l = q == "" ? l : l.filter({ it.name.like(q) or it.about.like(q) }); column(gap: 0, align: .fill) { bar_("")
+    scroll { column(gap: 0, align: .fill) {
+        column(gap: 6, align: .center) { art_(p.art, 176, 24).shadow(24, 10, #00000050).padding(bottom: 8); text(p.name, 22).weight(750).lines(3).center(); text(p.by, 14).color(.accent).weight(600).lines(2).center(); if p.kind != "" { text(p.kind, 12.5).color(.text2) }
+            row(gap: 8) { symbol(on ? "check.bold" : "plus.bold", 15).color(on ? .accent : #ffffff); text(t(on ? "Following" : "Follow"), 15).weight(700).color(on ? .accent : #ffffff) }.padding(24, 11).round(22).background(on ? .field : .accent).press(0.94).onTap { if v.eps != none { follow_(p, v.eps) } }.padding(top: 8) }.padding(26, 4).fillWidth()
+        if p.about != "" { text(p.about, 13.5).leading(1.4).color(.text2).lines(4).padding(18, 12) }
+        if v.wrong != "" { nothing("wifi-slash", "The episodes do not answer", v.wrong) } else if v.eps == none { row { gap(); ring(none, 28); gap() }.padding(40) }
+        else { gap(12); if v.eps.count > 12 { stack { search(q, hint: "Search the episodes", onChange: { s in x.find = s; trail = trail }) }.padding(18, 4) }; if l.empty { nothing("magnifying-glass", "No Results", "") } else { lot_(l.take(120), false) } }
+    }.padding(bottom: 20) }.fill().id(p.id)
+}.fill() }
+component onePage(e) { let x = e; let c = comes[e.id]; let p = shows.find({ it.id == e.show }); column(gap: 0, align: .fill) { row { bar_("").fillWidth(); stack { symbol("dots-three.bold", 23) }.size(44, 44).press(0.86).menu { deeds(x) }; gap(8) }
+    scroll { column(gap: 0, align: .fill) {
+        row(gap: 14) { art_(e.art, 84, 16); column(gap: 3, align: .start) { text([day_(e.when), min_(e.len)].filter({ it != "" }).join(" · "), 12.5).color(.text2); text(e.name, 18).weight(720).lines(4); text(e.who, 13.5).weight(600).color(.accent).lines(1).press(0.96).onTap { see_(p ?? [id: e.show, name: e.who, by: "", art: e.art, feed: "", about: "", kind: "", at: 0, fresh: []]) } }.fillWidth() }.padding(18, 6)
+        row(gap: 10) { let on = song?.id == e.id and player.path != "" and not player.paused; row(gap: 8) { gap(); symbol(on ? "pause.fill" : "play.fill", 16).color(#ffffff); text(t(on ? "Pause" : far_(e) > 0 and far_(e) < 1 ? "Continue" : "Play"), 15.5).weight(700).color(#ffffff); gap() }.fillWidth().height(46).round(23).background(.accent).press(0.96).onTap { play_(x) }
+            stack { if c != none { ring(c, 24) } else { symbol(kept[e.id] != none ? "check-circle.fill" : "download-simple.bold", 20).color(kept[e.id] != none ? .accent : .text) } }.size(46, 46).round(23).background(.field).press(0.9).onTap { if kept[x.id] != none { drop_(x) } else { fetch_(x) } }
+            stack { symbol("queue.bold", 20) }.size(46, 46).round(23).background(.field).press(0.9).onTap { last_(x) } }.padding(18, 14)
+        text(e.about == "" ? t("Nothing is written about this episode.") : e.about, 15).leading(1.5).padding(18, 4)
+    }.padding(bottom: 24) }.fill().id(e.id)
+}.fill() }
+
+/// What plays, below every page.
+component mini_() { let e = song; stack { row(gap: 11) { row(gap: 11) { stack { art_(e.art, 44, 11) }.id(e.id).enter(.pop); column(gap: 1, align: .start) { text(e.name, 13.5).weight(640).lines(1); text(e.who, 12).color(.text2).lines(1) }.fillWidth() }.fillWidth().press(0.98).onTap { big = true }
+    stack { if player.busy { ring(none, 20) } else { symbol(player.path == "" or player.paused ? "play.fill" : "pause.fill", 22).id(player.path == "" or player.paused ? "b" : "a").enter(.pop) } }.size(42, 42).press(0.84).onTap { toggle_() }; skips_(30, 26, 40, .text) }.padding(9, 8).round(22).background(.card).border(.line, 1).shadow(18, 6, #00000030) }.padding(12, 4) }
+component skips_(d, z, box, ink_) { stack { symbol(d > 0 ? "arrow-clockwise" : "arrow-counter-clockwise", z).color(ink_); text(str(abs(d)), z * 0.3).weight(750).digits().color(ink_) }.size(box, box).press(0.84).onTap { jump_(d) } }
+component bigPage() { let e = song; let w = win.width - 60; let v = pulls ?? (whole_() > 0 ? min(1, at_() / whole_()) : 0); let still = player.path == "" or player.paused
+    stack { stack { gap() }.fill().background(#141018); if e.art != "" { photo(pic_(e.art, 40)).fill().scale(1.5) }; stack { gap() }.fill().background(gradient(#00000070, #000000c8))
+        column(gap: 0, align: .fill) {
+            row { stack { symbol("caret-down.bold", 21).color(#ffffff) }.size(44, 44).press(0.86).onTap { big = false }; gap(); stack { symbol("dots-three.bold", 23).color(#ffffff) }.size(44, 44).press(0.86).menu { deeds(e) } }
+            gap(); row { gap(); stack { art_(e.art, min(w, win.height - app.top - app.bottom - 430), 26).shadow(40, 18).scale(still ? 0.88 : 1).spring("bouncy") }.id(e.id).enter(.pop); gap() }; gap()
+            text([day_(e.when), e.who].filter({ it != "" }).join(" · "), 13.5).weight(600).color(#ffffffa8).lines(1); gap(4); text(e.name, 21).weight(720).color(#ffffff).lines(2)
+            gap(16); slider(v) { x in pulls = x; let mine = x; spawn { sleep(0.2); if pulls == mine { if player.path == "" { play_(song) }; player.seek(mine * whole_()); keep_(); sleep(0.3); if pulls == mine { pulls = none } } } }
+            row { text(clockText(v * whole_()), 11.5).digits().color(#ffffff90); gap(); text("-" + clockText(max(0, (1 - v) * whole_())), 11.5).digits().color(#ffffff90) }.padding(2, 4)
+            gap(10); row(gap: 0) { gap(); skips_(-15, 40, 66, #ffffff); gap(); stack { if player.busy { ring(none, 40) } else { symbol(still ? "play.fill" : "pause.fill", 48).color(#ffffff).id(still ? "b" : "a").enter(.pop) } }.size(84, 84).press(0.85).onTap { toggle_() }; gap(); skips_(30, 40, 66, #ffffff); gap() }
+            gap(16); row(gap: 0) { stack { text(speedText(rate), 16).weight(720).color(rate == 1 ? #ffffffc0 : #ffffff) }.size(70, 44).press(0.9).menu { for x in [0.8, 1, 1.2, 1.5, 1.8, 2, 2.5] { command(speedText(x), checked: rate == x) { speed_(x) } } }; gap()
+                row(gap: 6) { symbol(ends == 0 ? "moon" : "moon.fill", 22).color(ends == 0 ? #ffffffc0 : #ffffff); if ends > 0 { text(clockText(max(0, ends - now())), 13).weight(650).digits().color(#ffffff) } }.height(44).padding(12, 0).press(0.9).menu { if ends != 0 { command("Off") { ends = 0 }; line() }; for x in [5, 10, 15, 30, 45, 60] { command(t("{} minutes", x)) { ends = now() + x * 60 } }; command("At the end of the episode", checked: ends == -1) { ends = -1 } }; gap()
+                stack { symbol("queue", 23).color(#ffffffc0) }.size(70, 44).press(0.9).onTap { big = false; trail = []; page = "shelf" } }
+        }.fill().padding(left: 30, right: 30, top: app.top + 4, bottom: app.bottom + 14)
+    }.fill().bare(edges: true, dark: true).enter(.up).exit(.down).onDrag { d in if d.end == true and d.dy > 90 { big = false } } }
+func speedText(v) { return str(v).replace(".", app.lang in ["en", "ja", "ko", "zh"] ? "." : ",") + "×" }
+component tabs_() { row(gap: 0) { for x in [["home", "headphones.fill", "Listen"], ["shelf", "books.fill", "Library"], ["find", "magnifying-glass.bold", "Search"]] { let on = page == x[0]; column(gap: 4, align: .center) { symbol(x[1], 25).color(on ? .accent : .text3); text(t(x[2]), 11).weight(600).lines(1).color(on ? .accent : .text2) }.padding(0, 8).fillWidth().press(0.92).id(x[0]).onTap { trail = []; if x[0] == "find" { find_() } else { page = x[0] } } } }.padding(10, 2).fillWidth() }
+
+window main "Podcasts", width: 384, height: 832 {
+    if big { app.back { big = false } } else if not trail.empty { app.back { back_() } } else if page != "home" { app.back { page = "home" } }
+    let v = trail.last
+    stack {
+        column(gap: 0, align: .fill) {
+            stack { if v != none { if v.kind == "show" { showPage(v) } else { onePage(v.e) } } else if page == "find" { findPage() } else if page == "shelf" { shelfPage() } else { homePage() } }.fill().id(v == none ? page : str(trail.count) + v.kind).enter(v == none ? .fade : .right).exit(.fade)
+            if song != none { mini_().enter(.up) }
+            tabs_()
+        }.fill().padding(top: app.top, bottom: app.bottom)
+        if big and song != none { bigPage() }
+        if remark != none { text(remark.text, 14).weight(600).padding(18, 11).round(21).background(.panel).border(.line, 1).shadow(20, 8, #00000050).at(0.5, 0.8).enter(.pop).exit(.fade) }
+    }.fill().bare(edges: true, dark: big ? true : app.dark)
+}

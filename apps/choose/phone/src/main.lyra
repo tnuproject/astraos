@@ -7,7 +7,7 @@ let COLORS = [#b0606c, #b58749, #5c9172, #577fb8, #84689f, #57919b, #a96f5b, #7c
 
 on open(l) { for s in l { if s.starts("wants:") { ask(s.after(":").json()) } } }
 func ask(q) {
-    if q.people != none { kind_ = q.people; let l = (try board.ask("people")) ?? []; people = l.filter({ kind_ == "" or not (it[kind_] ?? []).empty }).sorted({ a, b in key_(a) < key_(b) }); return }
+    if q.people != none { kind_ = q.people; let l = (try board.ask("people")) ?? []; people = l.filter({ kind_ == "" or not (it[kind_] ?? []).empty }).sortBy({ key_(it) }); return }
     let got = try files.ask(q) ?? [files: []]; board.ask("give", got.files)
 }
 func full(c) { let n = (c.first + " " + c.last).trim(); return n != "" ? n : c.company != "" ? c.company : c.phones.count > 0 ? c.phones[0].v : c.mails.count > 0 ? c.mails[0].v : t("No name") }

@@ -1,0 +1,5 @@
+{
+  "id": "podcasts", "name": "Podcasts", "names": { "it": "Podcast", "es": "Podcasts", "fr": "Podcasts", "de": "Podcasts", "pt": "Podcasts", "ru": "Подкасты", "uk": "Подкасти", "ja": "ポッドキャスト", "ko": "팟캐스트", "zh": "播客" },
+  "version": "27.1", "author": "astraOS", "about": "Podcasts to follow and to hear, on the way too.", "icon": "podcasts", "category": "media", "device": "phone",
+  "words": ["podcast", "radio", "episodes", "listen", "shows", "talk", "episodi", "ascoltare", "programmi"], "allow": ["network"]
+}

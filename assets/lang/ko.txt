@@ -1959,6 +1959,7 @@ Please confirm. = 확인해 주세요.
 Please read and accept the terms to continue. = 계속하려면 약관을 읽고 동의하세요.
 Plugged in = 전원 연결 시
 Plum = 자두색
+Podcasts = 팟캐스트
 Pointer and keyboard are on the phone. = 포인터와 키보드는 휴대폰에 있습니다.
 Pointer size = 포인터 크기
 Pointer speed = 포인터 속도

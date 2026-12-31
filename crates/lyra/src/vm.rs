@@ -164,6 +164,8 @@ impl Vm {
     fn unused(&mut self, b: &Fiber, n: &str, a: &A) { if a.named.is_empty() || !told() { return; } let l = a.named.iter().map(|n| format!("“{}:”", n.0)).collect::<Vec<_>>().join(", "); self.tell(b, &format!("“{n}” does nothing with {l}")); }
     fn method(&mut self, b: &mut Fiber, o: V, name: &Rc<str>, mut a: A, then: Then) -> Result<(), Stop> {
         if let V::Map(m) = &o { let f = m.m.borrow().get(name).cloned(); if let Some(f) = f { if !matches!(f, V::None) { return self.call(b, f, a, then); } } if let Some(k) = &m.kind { let f = k.funs.borrow().get(name).cloned(); if let Some(V::Num(p)) = f { let f = self.clo(p as u32); a.pos.insert(0, o.clone()); return self.call(b, f, a, then); } } }
+        // (who gives a block to “sorted” means what “sortBy” does)
+        let by; let name = if &**name == "sorted" && matches!(a.pos.first(), Some(V::Fun(_))) { by = Rc::<str>::from("sortBy"); &by } else { name };
         let kind = match &o { V::List(_) => "list", V::Map(_) => "map", V::Str(_) => "str", V::Num(_) => "num", _ => "" }; if !kind.is_empty() { if let Some(f) = self.lib.ext.get(&(kind, name.to_string())).cloned() { a.pos.insert(0, o); return self.call(b, f, a, then); } }
         if matches!(o, V::View(_) | V::Views(_)) { if crate::view::BUILDS.contains(&&**name) { if let Some(k) = a.block.take() { return self.call(b, k, A::default(), Then::Modify(o, name.clone(), a)); } } let v = crate::view::modify(self, o, name, &mut a)?; self.unused(b, name, &a); return self.back(b, v, then); }
         let v = if let V::Thing(t) = &o { t.clone().call(self, name, &mut a)? } else { crate::kit::method(self, &o, name, &mut a)? }; self.back(b, v, then)

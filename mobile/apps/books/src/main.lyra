@@ -54,7 +54,7 @@ func read_(b) {
     let l = look_(); book = b; came_ = b.id; b.read = now(); bars = false; open_ = ""; say = none; hits = []; words_ = ""; last_tap = 0; last_turn = 0; page = "read"; tell([do: "new", id: "book", url: ""])
     tell([do: "page", id: "book", root: b.dir, file: "read/index.html?at=" + str(b.at[0]) + "," + str(b.at[1]) + "&ground=" + l.ground.url() + "&ink=" + l.ink.url() + "&size=" + str(size) + "&font=" + font_ + "&gap=" + str(lines_) + "&plain=" + (l.plain ? "1" : "0") + "&accent=ff0084&top=" + str(app.top + 22) + "&bottom=" + str(app.bottom + 34)]); lies = ""; place_()
 }
-func leave_() { tell([do: "room", on: false]); tell([do: "close", id: "book"]); book = none; came_ = ""; page = "shelf"; bars = false; open_ = ""; let b = shelf; shelf = b.sorted({ -max(it.read, it.came) }) }
+func leave_() { tell([do: "room", on: false]); tell([do: "close", id: "book"]); book = none; came_ = ""; page = "shelf"; bars = false; open_ = ""; let b = shelf; shelf = b.sortBy({ -max(it.read, it.came) }) }
 var last_tap = 0; var last_turn = 0
 func hear_() {
     let x = web.tabs.find({ it.id == "book" }); if x == none or book == none { return }; let j = try x.title.json(); if j == none or j.n == none { return }; let first = say == none; say = j; say.said = x.said ?? [:]
@@ -73,10 +73,10 @@ func place_() {
 }
 func bar_y(s) { return s.y > app.top + 90 ? s.y - 66 : min(win.height - app.bottom - 70, s.y1 + 26) }
 func over_(s) { open_ = s; bars = s != ""; place_() }
-func mark_(hue) { let s = say?.sel; if s == none { return }; book.marks = book.marks.filter({ m in m.i != s.i or m.b <= s.a or m.a >= s.b }) + [[i: s.i, a: s.a, b: s.b, text: s.text, hue: hue, name: say.name, when: now()]]; book.marks = book.marks.sorted({ it.i * 10000000 + it.a }); js("A.free();A.marks(" + json(book.marks) + ")") }
+func mark_(hue) { let s = say?.sel; if s == none { return }; book.marks = book.marks.filter({ m in m.i != s.i or m.b <= s.a or m.a >= s.b }) + [[i: s.i, a: s.a, b: s.b, text: s.text, hue: hue, name: say.name, when: now()]]; book.marks = book.marks.sortBy({ it.i * 10000000 + it.a }); js("A.free();A.marks(" + json(book.marks) + ")") }
 func rest_(m) { book.marks = book.marks.filter({ it != m }); js("A.marks(" + json(book.marks) + ")") }
 func ribbon_() { return book.marks.find({ m in m.hue == "page" and say != none and m.i == say.i and m.a == say.c }) }
-func ribbon() { let m = ribbon_(); if m != none { rest_(m) } else { book.marks = (book.marks + [[i: say.i, a: say.c, b: say.c, text: "", hue: "page", name: say.name, all: say.all, when: now()]]).sorted({ it.i * 10000000 + it.a }) } }
+func ribbon() { let m = ribbon_(); if m != none { rest_(m) } else { book.marks = (book.marks + [[i: say.i, a: say.c, b: say.c, text: "", hue: "page", name: say.name, all: say.all, when: now()]]).sortBy({ it.i * 10000000 + it.a }) } }
 func look_for() { let s = words_.trim(); hits = []; if s.count < 2 { looks = false; return }; sleep(0.35); if s != words_.trim() { return }; looks = true; js("A.hits=null;A.find(" + json(s) + ").then(()=>0);0"); for i in 0..40 { sleep(0.15); if s != words_.trim() or not looks { return }; js("A.hits", "hits") } }
 
 // ---- free books: the catalogue of Project Gutenberg, as it gives it to apps that read

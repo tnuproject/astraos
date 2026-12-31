@@ -1959,6 +1959,7 @@ Please confirm. = 確認してください。
 Please read and accept the terms to continue. = 続けるには、利用規約を読んで同意してください。
 Plugged in = 電源接続時
 Plum = プラム
+Podcasts = ポッドキャスト
 Pointer and keyboard are on the phone. = ポインタとキーボードは電話にあります。
 Pointer size = ポインタのサイズ
 Pointer speed = ポインタの速さ

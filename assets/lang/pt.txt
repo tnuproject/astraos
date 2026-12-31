@@ -1959,6 +1959,7 @@ Please confirm. = Confirme, por favor.
 Please read and accept the terms to continue. = Lê e aceita os termos para continuar.
 Plugged in = Ligado à corrente
 Plum = Ameixa
+Podcasts = Podcasts
 Pointer and keyboard are on the phone. = O ponteiro e o teclado estão no telefone.
 Pointer size = Tamanho do ponteiro
 Pointer speed = Velocidade do ponteiro

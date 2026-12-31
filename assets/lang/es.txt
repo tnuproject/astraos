@@ -1959,6 +1959,7 @@ Please confirm. = Confírmalo, por favor.
 Please read and accept the terms to continue. = Lee y acepta las condiciones para continuar.
 Plugged in = Enchufado
 Plum = Ciruela
+Podcasts = Pódcasts
 Pointer and keyboard are on the phone. = El puntero y el teclado están en el teléfono.
 Pointer size = Tamaño del puntero
 Pointer speed = Velocidad del puntero
