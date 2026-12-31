@@ -49,7 +49,8 @@ pub struct Ui { /// written in the letters of the desktop itself (`gfx::Letters`
     pub menued: bool, seen: bool, fit: [u16; 2], /// since when the text cursor has been left alone, and how much of it was seen last
     beat: f64, lit: f32, /// where the text cursor was drawn last: left, top, height
     pub pen: Option<[f32; 3]>, /// a page of glass tiles (`Glass::Thin`) that comes with the finger: how far it is open, and from where the tiles come. What is behind it is blurred already, so the tiles are only painted
-    pub open: Option<(f32, [f32; 2])> }
+    pub open: Option<(f32, [f32; 2])>, /// they come from below, not from above (see `open`)
+    pub rises: bool }
 
 thread_local! { static PASSED: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) }; static LATER: std::cell::Cell<f32> = const { std::cell::Cell::new(f32::MAX) }; }
 /// Time went by in which nothing was drawn (and no `tick` came).
@@ -69,7 +70,7 @@ fn lit(t: f32) -> (f32, Option<f32>) {
 
 impl Ui {
     pub fn new(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, gfx::Letters::now()) }
-    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None } }
+    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false } }
     /// For windows and apps, whatever the letters around are.
     pub fn plain(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, false) }
     pub fn set(&mut self, v: View) { let _l = gfx::Letters::round(self.round);
@@ -115,7 +116,7 @@ impl Ui {
     pub fn tip(&self) -> Option<(String, Rect)> { if !self.tipped || self.grab != Grab::None { return None; } let r = self.root.as_ref()?; let id = *self.hover.iter().rev().find(|i| find(r, **i).is_some_and(|n| !n.m.tip.is_empty()))?; Some((find(r, id)?.m.tip.clone(), r.where_is(id)?)) }
     pub fn draw(&mut self, rec: &mut Rec, behind: Option<&mut Vec<Behind>>) { let _l = gfx::Letters::round(self.round);
         self.dirty = false; let live = self.seen; self.seen = true; rec.fluid = self.busy || rec.fluid; let Some(r) = &mut self.root else { return };
-        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, pen: None, lit: if self.back { 0.0 } else { self.lit }, over: false, open: self.open, screen: [0.0, 0.0, self.w] }; r.draw(&mut c); self.pen = c.pen; self.waits |= c.waits; if self.waits && gfx::assets::arrived() != self.arrived { self.arrived = u32::MAX; }
+        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, pen: None, lit: if self.back { 0.0 } else { self.lit }, over: false, open: self.open, rises: self.rises, screen: [0.0, 0.0, self.w] }; r.draw(&mut c); self.pen = c.pen; self.waits |= c.waits; if self.waits && gfx::assets::arrived() != self.arrived { self.arrived = u32::MAX; }
     }
 
     fn path(&self, x: f32, y: f32) -> Vec<u32> { let mut p = vec![]; if let Some(r) = &self.root { hit(r, x, y, &mut p); } p }

@@ -53,6 +53,7 @@ pub struct Mods {
     #[serde(default)] pub show: Act, pub keys: Vec<(String, Act)>,
     pub enter: Option<Trans>, pub exit: Option<Trans>, pub wait: f32, pub spring: Option<String>, pub still: bool, /// a list that is one stop for Tab, and the line in it that is chosen
     #[serde(default)] pub one: bool, /// it and what is in it is no bubble: it does not give way, swing or fly
+    #[serde(default)] pub comes: bool,
     #[serde(default)] pub rigid: bool, /// part of the title of a window: it can be pressed, but whoever pulls at it moves the window, and it does not give way
     #[serde(default)] pub bar: bool,
     /// a bubble of somebody who speaks: 1 on the left, 2 on the right
@@ -170,6 +171,8 @@ impl View {
     pub fn titlebar(mut self) -> View { self.m.bar = true; self }
     pub fn tail(mut self, t: u8) -> View { self.m.tail = t; self }
     pub fn off(mut self, o: bool) -> View { self.m.off = o; self }
+    /// One of the parts that come one after the other when their page is opened (see `Ui::open`).
+    pub fn comes(mut self) -> View { self.m.comes = true; self }
     pub fn focus(mut self) -> View { self.m.focus = true; self }
     pub fn at(mut self, x: f32, y: f32) -> View { self.m.at = Some([x, y]); self }
     pub fn on_key(mut self, k: &str, a: Act) -> View { self.m.keys.push((k.into(), a)); self }

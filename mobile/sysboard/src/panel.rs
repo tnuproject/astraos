@@ -57,7 +57,7 @@ fn bar(words: &str, hint: String, a: &mut Acts) -> View { let mut f = field(word
 fn found(p: &App, w: &str) -> bool { let n = p.name.to_lowercase(); n.starts_with(w) || n.split(' ').any(|x| x.starts_with(w)) || w.chars().count() > 2 && n.contains(w) }
 /// Search: apps, files and the web, as Win+Space on the desktop.
 pub fn search(words: &str, apps: &[App], files: &[[String; 4]], recent: &[String], h: f32, a: &mut Acts) -> View {
-    let low = words.trim().to_lowercase(); let head = |s: &str| text(t(s), 13.0).weight(600).col(white(0.6)).pad4(6.0, 8.0, 0.0, 0.0); let mut c = column().gap(10.0).align(Side::Fill).fill_w().pad4(20.0, 58.0, 20.0, 30.0).add(bar(words, t("Search"), a));
+    let low = words.trim().to_lowercase(); let head = |s: &str| text(t(s), 13.0).weight(600).col(white(0.6)).pad4(6.0, 8.0, 0.0, 0.0).comes(); let block = |v: View| block(v).comes(); let mut c = column().gap(10.0).align(Side::Fill).fill_w().pad4(20.0, 58.0, 20.0, 30.0).add(bar(words, t("Search"), a).comes());
     let four = |v: Vec<&App>, a: &mut Acts| columns(4).gap(12.0).fill_w().kids(v.into_iter().map(|p| app_cell(p, 60.0, a)).collect::<Vec<_>>());
     if low.is_empty() { let mut v: Vec<&App> = recent.iter().rev().filter_map(|i| apps.iter().find(|p| p.id == *i)).take(4).collect(); for p in apps { if v.len() >= 8 { break; } if !v.iter().any(|q| q.id == p.id) { v.push(p); } } c = c.add(head("Suggestions")).add(block(four(v, a)).pad2(8.0, 16.0).fill_w()); }
     else {
@@ -68,7 +68,7 @@ pub fn search(words: &str, apps: &[App], files: &[[String; 4]], recent: &[String
     } scroll(c.min_h(h)).fill()
 }
 /// All apps by their names: the search of the App Gallery.
-pub fn drawer(words: &str, apps: &[App], a: &mut Acts) -> View { let low = words.trim().to_lowercase(); let mut v: Vec<&App> = apps.iter().filter(|p| low.is_empty() || found(p, &low)).collect(); v.sort_by_key(|p| p.name.to_lowercase()); column().gap(14.0).align(Side::Fill).fill().pad4(20.0, 8.0, 20.0, 0.0).add(bar(words, t("Search apps"), a)).add(scroll(columns(4).gap(18.0).fill_w().pad4(0.0, 8.0, 0.0, 50.0).kids(v.into_iter().map(|p| app_cell(p, 60.0, a)).collect::<Vec<_>>())).fill()) }
+pub fn drawer(words: &str, apps: &[App], a: &mut Acts) -> View { let low = words.trim().to_lowercase(); let mut v: Vec<&App> = apps.iter().filter(|p| low.is_empty() || found(p, &low)).collect(); v.sort_by_key(|p| p.name.to_lowercase()); column().gap(14.0).align(Side::Fill).fill().pad4(20.0, 8.0, 20.0, 0.0).add(bar(words, t("Search apps"), a).comes()).add(scroll(columns(4).gap(18.0).fill_w().pad4(0.0, 8.0, 0.0, 50.0).kids(v.into_iter().map(|p| app_cell(p, 60.0, a).comes()).collect::<Vec<_>>())).fill()) }
 /// The apps of a folder, or of a part of the gallery.
 pub fn folder(name: &str, apps: &[&App], w: f32, a: &mut Acts) -> View { let g = columns(3).gap(16.0).fill_w().pad2(16.0, 20.0).kids(apps.iter().map(|p| app_cell(p, 62.0, a)).collect::<Vec<_>>()); column().gap(18.0).align(Side::Fill).fill_w().add(text(name, 28.0).weight(600).col(white(1.0)).center()).add(pile().size(w, w).round(40.0).bg(white(0.14)).border(1.0, white(0.16)).clip().add(scroll(g).size(w, w))) }
 /// What an app may ask for, as people call it.
