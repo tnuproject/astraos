@@ -64,7 +64,7 @@ class Deep(private val sh: Shell) {
     private val back = HandlerThread("deep").apply { start() }.let { Handler(it.looper) }
     private val wifi = get(WifiManager::class.java); private val tel = get(TelephonyManager::class.java); private val audio = get(AudioManager::class.java)!!
     private val bt: BluetoothAdapter? = get(BluetoothManager::class.java)?.adapter
-    private val rest = DeepApps(sh) { fresh() }
+    private val rest = DeepApps(sh) { fresh() }; private val aid = Aid(sh)
     @Volatile private var page = ""
     private val r get() = sh.contentResolver
     private fun safe(what: String, f: () -> Unit) { try { f() } catch (e: Throwable) { Log.w(Shell.TAG, "settings, $what: $e") } }
@@ -100,7 +100,7 @@ class Deep(private val sh: Shell) {
 
     private fun leaf(p: String): Leaf { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) {
         "wifi" -> wifi(); "net" -> net(raw(x)); "bt" -> bt(); "dev" -> dev(x); "cell" -> cell(); "kind" -> kinds(); "spot" -> spot()
-        "lock" -> lock(); "sound" -> sound(); "tone" -> tone(x); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "photo" -> photo()
+        "lock" -> lock(); "aid" -> aid.leaf(); "sound" -> sound(); "tone" -> tone(x); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "photo" -> photo()
         "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools(); "keyboard" -> keyboard(); "writes" -> writes(); "keys" -> sh.vault.leaf(); "keyone" -> sh.vault.one(x); "keynew" -> sh.vault.new()
         else -> rest.leaf(p) ?: Leaf()
     } }
@@ -109,7 +109,7 @@ class Deep(private val sh: Shell) {
         "net" -> netDid(raw(arg), id, x, on); "bt" -> btDid(id, x, on); "dev" -> devDid(arg, id, on); "cell" -> cellDid(id, on); "kind" -> kindDid(id); "spot" -> spotDid(id, x, on)
         "lock" -> lockDid(id, x); "sound" -> soundDid(id, x, on); "tone" -> toneDid(arg, id, x); "focus" -> focusDid(id, on); "display" -> displayDid(id, x, on); "off" -> Settings.System.putInt(r, Settings.System.SCREEN_OFF_TIMEOUT, id.toInt())
         "wall", "photo" -> wallDid(id, x); "access" -> accessDid(id, x, on); "colours" -> colourDid(id); "clock" -> clockDid(id, on); "zone" -> if (id == "seek") seekZone = x else sh.first.act("zone $id")
-        "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on); "keyboard" -> keyDid(id, x, on); "writes" -> writeDid(id, on); "keys", "keyone", "keynew" -> sh.vault.did(p, id, x)
+        "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on); "keyboard" -> keyDid(id, x, on); "writes" -> writeDid(id, on); "aid" -> aid.did(id, x, on); "keys", "keyone", "keynew" -> sh.vault.did(p, id, x)
         else -> rest.did(p, id, x)
     } }
 
@@ -188,6 +188,7 @@ class Deep(private val sh: Shell) {
     private fun lock(): Leaf { val l = Leaf("Passcode"); val safe = get(android.app.KeyguardManager::class.java)!!.isDeviceSecure; val touch = sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT)
         l.group(foot = if (safe) "" else "With a passcode nobody else opens your phone, and what is on it stays encrypted.") { if (safe) { act("code", "Change the passcode"); act("nocode", "Turn the passcode off", "red" to true) } else act("code", "Set a passcode") }
         if (touch) l.group("Fingerprint", "A finger opens the phone, and confirms who you are in apps.") { fingers().forEachIndexed { n, f -> line("ask", "drop ${Hidden.call(f, "getBiometricId")}", ((Hidden.call(f, "getName") as? CharSequence)?.toString().orEmpty()).ifEmpty { w("Finger {}", n + 1) }, "now" to "Delete", "red" to true, "note" to "It does not open the phone any more.") }; if (fingers().size < 5) act("finger", "Add a fingerprint") }
+        l.group(foot = "Blood group, allergies, whom to call: helpers find it without the code.") { go("aid", "Emergency information", "sym" to "first-aid-kit.fill", "col" to 0xff3b30) }
         return l }
     private fun lockDid(id: String, x: String) { if (id == "drop") { val n = x.substringBefore(' ').toInt(); fingers().firstOrNull { Hidden.call(it, "getBiometricId") == n }?.let { Hidden.call(get(FingerprintManager::class.java), "remove", it, 0, null) }; soon(900) } }
 

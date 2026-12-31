@@ -1543,3 +1543,27 @@ You have taken {} steps today.
 This phone counts no steps
 Magnifier
 Magnifier
+Emergency information
+Whoever holds this phone can read it without the code, from the pad for emergency calls. It stays on this phone.
+Show it when the phone is locked
+Date of birth
+Blood group
+Allergies
+Illnesses
+Medicines
+Whom to call
+Name and number
+Other things to know
+Blood group, allergies, whom to call: helpers find it without the code.
+Emergency information
+Whoever holds this phone can read it without the code, from the pad for emergency calls. It stays on this phone.
+Show it when the phone is locked
+Date of birth
+Blood group
+Allergies
+Illnesses
+Medicines
+Whom to call
+Name and number
+Other things to know
+Blood group, allergies, whom to call: helpers find it without the code.

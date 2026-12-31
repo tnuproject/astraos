@@ -158,7 +158,7 @@ class Sys(private val sh: Shell) {
     private fun back() { val t = SystemClock.uptimeMillis(); val m = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance"); for (a in 0..1) Hidden.call(m, "injectInputEvent", android.view.KeyEvent(t, t, a, android.view.KeyEvent.KEYCODE_BACK, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, android.view.KeyEvent.FLAG_FROM_SYSTEM or android.view.KeyEvent.FLAG_VIRTUAL_HARD_KEY, android.view.InputDevice.SOURCE_KEYBOARD), 0) }
 
     /** Help is called without the code: only a number that is one for it here, whatever was typed. */
-    private fun helps() = safe("help") { val l = if (tel?.phoneType == TelephonyManager.PHONE_TYPE_NONE) emptyList() else runCatching { tel!!.emergencyNumberList.values.flatten().map { it.number }.distinct().sortedWith(compareBy({ it.length }, { it != "112" })).take(3) }.getOrDefault(emptyList()).ifEmpty { listOf("112") }; say("phone_there" to l.isNotEmpty(), "sos" to JSONArray(l)) }
+    private fun helps() = safe("help") { Aid(sh).tell(); val l = if (tel?.phoneType == TelephonyManager.PHONE_TYPE_NONE) emptyList() else runCatching { tel!!.emergencyNumberList.values.flatten().map { it.number }.distinct().sortedWith(compareBy({ it.length }, { it != "112" })).take(3) }.getOrDefault(emptyList()).ifEmpty { listOf("112") }; say("phone_there" to l.isNotEmpty(), "sos" to JSONArray(l)) }
     private fun help(n: String) { val t = tel; if (t != null && runCatching { t.isEmergencyNumber(n) }.getOrDefault(false)) { get(android.telecom.TelecomManager::class.java)!!.placeCall(android.net.Uri.fromParts("tel", n, null), null); sh.apps.over() } else sh.tell("unhelped", "null") }
 
     // the lock: the code is Android's own, and Android looks at it

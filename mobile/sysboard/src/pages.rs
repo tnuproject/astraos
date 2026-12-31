@@ -40,7 +40,7 @@ const THERE: &[(&str, &str, u32, &str, &str)] = &[
     ("Personal hotspot", "broadcast.fill", 0x32c75a, "x>cell>spot", "Mobile network"),
     ("VPN and DNS", "key.fill", 0x2f6df0, "x>general>vpn", "General"),
     ("Private DNS", "key.fill", 0x2f6df0, "x>general>vpn", "VPN and DNS"),
-    ("Passcode", "lock-key.fill", 0x32c75a, "x>lock", ""),
+    ("Passcode", "lock-key.fill", 0x32c75a, "x>lock", ""), ("Emergency information", "first-aid-kit.fill", 0xff3b30, "x>lock>aid", "Passcode"),
     ("Fingerprint", "fingerprint.bold", 0x32c75a, "x>lock", "Passcode"),
     ("Passwords", "key.fill", 0x8a8a94, "x>keys", ""),
     ("Add a password", "key.fill", 0x8a8a94, "x>keys>keynew", "Passwords"),
