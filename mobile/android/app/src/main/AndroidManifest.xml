@@ -169,6 +169,7 @@
                 <action android:name="android.settings.FINGERPRINT_SETTINGS" />
                 <action android:name="android.settings.SOUND_SETTINGS" />
                 <action android:name="android.settings.DISPLAY_SETTINGS" />
+                <action android:name="android.settings.LOCK_SCREEN_SETTINGS" />
                 <action android:name="android.settings.AUTO_ROTATE_SETTINGS" />
                 <action android:name="android.settings.NIGHT_DISPLAY_SETTINGS" />
                 <action android:name="android.settings.DARK_THEME_SETTINGS" />
