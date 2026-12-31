@@ -186,7 +186,7 @@ component homeSheet() { column(gap: 0, align: .fill) {
     if up > 0 or pulled < -10 { scroll { column(gap: 0, align: .fill) {
         stack { scroll(across: true) { row(gap: 8) { for k in NEAR { row(gap: 7) { symbol(ICONS[k[1]][0] + ".fill", 15).color(ICONS[k[1]][1]); text(t(k[0]), 13).weight(600).lines(1) }.padding(13, 9).round(18).background(.field).press(0.94).onTap { near_(k) } } }.padding(14, 0) } }.padding(top: 12)
         head_("Favourites"); scroll(across: true) { row(gap: 6, align: .start) {
-            quick(t("Home"), home_, "house.fill", { if home_ == none { ask_("home") } else { way_(home_) } }); quick(t("Work"), work_, "briefcase.fill", { if work_ == none { ask_("work") } else { way_(work_) } })
+            quick(t("My home"), home_, "house.fill", { if home_ == none { ask_("home") } else { way_(home_) } }); quick(t("Work"), work_, "briefcase.fill", { if work_ == none { ask_("work") } else { way_(work_) } })
             for x in kept { quick(x.name, x, (ICONS[x.sign] ?? ICONS.pin)[0] + ".fill", { show_(x) }) } }.padding(10, 6) }
         if not lately.empty { row { head_("Lately"); gap(); text(t("Clear"), 13).color(.accent).padding(16, 8).press(0.94).onTap { lately = [] } }; for x in lately.take(up == 2 ? 20 : 6) { entry(x, { show_(x) }) } }
         column(gap: 8, align: .start) { text(t("Map: OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Search: Photon. Ways: Valhalla on a server of FOSSGIS. Where you are is sent only to look for something nearby or a way from here, and is not kept."), 11).color(.text2) }.padding(18, 16)

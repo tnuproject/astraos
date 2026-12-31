@@ -8,7 +8,7 @@ state find = ""
 
 on start { load() }
 on news(what) { if what == "calendar" { load(); tell() } }
-on open(l) { load(); for f in l { if f == "new" { draft = blank(now()) } else if files.exists(f) { read(f) } } }
+on open(l) { load(); for f in l { if f == "new" { draft = blank(now()) } else if f.starts("new?") { asked(f) } else if files.exists(f) { read(f) } } }
 state minute = 0
 every 30 { minute = now() }
 

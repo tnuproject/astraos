@@ -41,6 +41,11 @@ class Give : Main() {
             android.provider.AlarmClock.ACTION_SET_TIMER -> i.getIntExtra(android.provider.AlarmClock.EXTRA_LENGTH, 0).let { if (it > 0) "timer:$it" else "timers" }
             android.provider.AlarmClock.ACTION_SET_ALARM -> (if (i.getBooleanExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false)) "set:" else "alarm:") + i.getIntExtra(android.provider.AlarmClock.EXTRA_HOUR, 7) + ":" + i.getIntExtra(android.provider.AlarmClock.EXTRA_MINUTES, 0) + ":" + i.getStringExtra(android.provider.AlarmClock.EXTRA_MESSAGE).orEmpty()
             android.provider.AlarmClock.ACTION_SHOW_ALARMS -> "alarms"; android.provider.AlarmClock.ACTION_SHOW_TIMERS -> "timers"
+            // (somebody has a new person or a new day to write down: the page for it opens, filled in)
+            Intent.ACTION_INSERT, "android.intent.action.INSERT_OR_EDIT", Intent.ACTION_EDIT -> { val x = i.extras
+                fun of(vararg l: Pair<String, String>) = "new?" + l.mapNotNull { (k, from) -> x?.get(from)?.toString()?.takeIf { it.isNotBlank() }?.let { "$k=" + Uri.encode(it) } }.joinToString("&")
+                val kind = i.type ?: if (i.data?.authority == "com.android.calendar") "event" else "contact"
+                if (kind.endsWith("event")) of("title" to "title", "note" to "description", "place" to "eventLocation", "from" to "beginTime", "to" to "endTime", "all" to "allDay") else of("name" to "name", "phone" to "phone", "mail" to "email", "company" to "company", "note" to "notes", "address" to "postal") }
             else -> null
         }
     }

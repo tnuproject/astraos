@@ -48,6 +48,7 @@ Marked place = 표시한 위치
 Monument = 기념비
 Move the map and try again. = 지도를 옮긴 후 다시 시도하세요.
 Museum = 박물관
+My home = 집
 Nearby = 주변
 No way was found = 경로를 찾을 수 없습니다
 Nothing nearby = 주변에 없습니다

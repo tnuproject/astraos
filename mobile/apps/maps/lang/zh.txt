@@ -48,6 +48,7 @@ Marked place = 标记的地点
 Monument = 纪念碑
 Move the map and try again. = 移动地图后重试。
 Museum = 博物馆
+My home = 家
 Nearby = 附近
 No way was found = 未找到路线
 Nothing nearby = 附近没有

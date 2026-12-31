@@ -48,6 +48,7 @@ Marked place = 指定した地点
 Monument = 記念碑
 Move the map and try again. = 地図を動かして、もう一度お試しください。
 Museum = 博物館
+My home = 自宅
 Nearby = 周辺
 No way was found = 経路が見つかりません
 Nothing nearby = 周辺に見つかりません

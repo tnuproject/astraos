@@ -64,9 +64,13 @@
         </activity-alias>
         <activity-alias android:name="it.astraos.player.Dates" android:targetActivity="it.astraos.player.Main" android:exported="true">
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="text/calendar" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.INSERT" /><action android:name="android.intent.action.EDIT" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="vnd.android.cursor.dir/event" /><data android:mimeType="vnd.android.cursor.item/event" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_CALENDAR" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity-alias>
         <activity-alias android:name="it.astraos.player.Cards" android:targetActivity="it.astraos.player.Main" android:exported="true">
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="text/x-vcard" /><data android:mimeType="text/vcard" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.INSERT" /><action android:name="android.intent.action.INSERT_OR_EDIT" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="vnd.android.cursor.dir/contact" /><data android:mimeType="vnd.android.cursor.dir/raw_contact" /><data android:mimeType="vnd.android.cursor.item/contact" /><data android:mimeType="vnd.android.cursor.item/raw_contact" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_CONTACTS" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity-alias>
         <activity-alias android:name="it.astraos.player.Letters" android:targetActivity="it.astraos.player.Main" android:exported="true">
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" /><data android:scheme="file" /><data android:mimeType="message/rfc822" /></intent-filter>

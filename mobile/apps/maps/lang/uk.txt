@@ -48,6 +48,7 @@ Marked place = Позначене місце
 Monument = Пам’ятник
 Move the map and try again. = Пересуньте карту й спробуйте ще раз.
 Museum = Музей
+My home = Дім
 Nearby = Поруч
 No way was found = Маршрут не знайдено
 Nothing nearby = Поруч нічого немає

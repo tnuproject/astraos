@@ -48,6 +48,7 @@ Marked place = Local marcado
 Monument = Monumento
 Move the map and try again. = Mova o mapa e tente de novo.
 Museum = Museu
+My home = Casa
 Nearby = Nas proximidades
 No way was found = Nenhum percurso encontrado
 Nothing nearby = Nada nas proximidades

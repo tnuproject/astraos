@@ -18,7 +18,7 @@ struct Event {
         match self.repeat { "day" { return true } "week" { return n % 7 < days } "work" { return x.weekday < 5 } "month" { return x.day == self.d } "year" { return x.day == self.d and x.month == self.mon } else { return false } }
     }
 }
-save calendars = [[id: "home", name: "Home", color: "#0a84ff", on: true], [id: "work", name: "Work", color: "#ff9f0a", on: true], [id: "family", name: "Family", color: "#30d158", on: true]]
+save calendars = [[id: "home", name: "Personal", color: "#0a84ff", on: true], [id: "work", name: "Work", color: "#ff9f0a", on: true], [id: "family", name: "Family", color: "#30d158", on: true]]
 state events = []
 
 /// What stands in the calendars of an account of the phone: only looked at.
@@ -46,6 +46,8 @@ func placed(t) {
     close(); return l
 }
 func blank(t, h = none) { let d = date(t); let k = h ?? (same(t, now()) ? min(23, date(now()).hour + 1) : 9); return Event(y: d.year, mon: d.month, d: d.day, h: k, m: 0, cal: (calendars.find({ it.on }) ?? calendars[0]).id) }
+/// Another app has a day to write down: "new?title=…&from=…&to=…" (the times in milliseconds).
+func asked(f) { let get = { k in let p = f.after("?").split("&").find({ it.starts(k + "=") }); p == none ? "" : p.after("=").unurl() }; let from = (get("from").number() ?? 0) / 1000; let to = (get("to").number() ?? 0) / 1000; let e = blank(from > 0 ? from : now()); if from > 0 { e.h = date(from).hour; e.m = date(from).minute; if to > from { e.len = min(1440, round((to - from) / 60)) } }; e.title = get("title"); e.place = get("place"); e.note = get("note"); e.all = get("all") == "true" or get("all") == "1"; draft = e }
 func keep() { let e = draft; if e.title.trim().empty { e.title = t("New Event") }; if e.id.empty { e.id = uuid(); events.add(e) } else { let i = events.findIndex { it.id == e.id }; events[i] = e }; draft = none; store() }
 func drop(e) { events = events.filter { it.id != e.id }; draft = none; store() }
 func move(id, t, h = none) { let e = events.find { it.id == id }; if e != none { let d = date(t); e.y = d.year; e.mon = d.month; e.d = d.day; if h != none and not e.all { e.h = h }; store() } }
