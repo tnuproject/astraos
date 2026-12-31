@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>{}</title>
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+html, body, #map { margin: 0; height: 100%; background: #f4f1ea; overflow: hidden; -webkit-tap-highlight-color: transparent; user-select: none }
+html.dark, html.dark body, html.dark #map { background: #17181d }
+.maplibregl-control-container { display: none }
+.me { width: 22px; height: 22px; position: relative }
+.me b { position: absolute; inset: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px #0005 }
+.me i { position: absolute; inset: 3.5px; border-radius: 50%; background: var(--me); animation: beat 2.6s ease-in-out infinite }
+.me u { position: absolute; left: 50%; top: 50%; width: 74px; height: 74px; margin: -37px; background: conic-gradient(from -32deg, transparent 0deg, var(--me) 32deg, transparent 64deg); -webkit-mask: radial-gradient(circle, #000 14%, #0006 40%, transparent 70%); display: none }
+.me.turned u { display: block }
+@keyframes beat { 50% { transform: scale(.84) } }
+.arrow { width: 46px; height: 46px } .arrow svg { filter: drop-shadow(0 3px 7px #0006) }
+.pin { width: 40px; height: 50px; animation: drop .5s cubic-bezier(.3, 1.6, .5, 1) } .pin svg { filter: drop-shadow(0 4px 6px #0005) }
+@keyframes drop { from { transform: translateY(-34px) scale(.5); opacity: 0 } }
+.wrap { will-change: transform }
+</style>
+<div id="map"></div>
+<script type="module" src="map.mjs"></script>
+</html>

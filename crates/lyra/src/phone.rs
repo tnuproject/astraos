@@ -24,6 +24,12 @@ static DEEP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::ne
 /// What the page in front is painted with, for the clock over it: a dark colour of its own, a light one, or none (as the phone is).
 pub fn ground() -> Option<bool> { match GROUND.load(std::sync::atomic::Ordering::Relaxed) { 1 => Some(true), 2 => Some(false), _ => None } }
 static GROUND: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// Whether the page in front has no ground at all, since something else is seen through it: a map (`.bare(clear: true)`).
+pub fn clear() -> bool { CLEAR.load(std::sync::atomic::Ordering::Relaxed) }
+static CLEAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn seen_through(v: &View, deep: u8) -> bool { v.m.keys.iter().any(|k| k.0 == "clear:") || deep > 0 && v.kids.iter().any(|k| seen_through(k, deep - 1)) }
+/// (`.bare(dark: true)`: what lies under the clock is dark, whatever the phone is)
+fn said(v: &View, deep: u8) -> Option<bool> { if let Some(k) = v.m.keys.iter().find(|k| k.0 == "dark:" || k.0 == "light:") { return Some(k.0 == "dark:"); } if deep == 0 { return None; } v.kids.iter().find_map(|k| said(k, deep - 1)) }
 /// (a page that fills the screen says it with the first thing in it that does)
 fn shade(v: &View) -> Option<bool> {
     let c = match &v.m.bg { Some(Fill::One(Col::C(c)) | Fill::Down(Col::C(c), _)) if c[3] > 0.9 => Some(*c), Some(Fill::Linear(_, l)) => l.first().and_then(|x| if let Col::C(c) = x.1 { Some(c) } else { None }), _ => None };
@@ -77,7 +83,7 @@ impl Phone {
         if !self.dress { DEEP.store(self.deep(), std::sync::atomic::Ordering::Relaxed); }
         let Some(p) = self.pages.last().filter(|p| p.view.is_some()) else { return vec![] }; let (id, gen, title, view, level, name) = (p.id, p.gen, p.title.clone(), p.view.clone().unwrap(), p.at.level, p.at.name.clone()); let (over, whole) = (p.at.back.then(|| p.at.over.clone()), p.at.whole); self.gen += 1; self.had.push_back((self.gen, id, gen)); if self.had.len() > 48 { self.had.pop_front(); }
         // (the ground of the page goes on under the clock)
-        let dark = shade(&view); GROUND.store(dark.map_or(0, |d| 2 - d as u8), std::sync::atomic::Ordering::Relaxed);
+        CLEAR.store(seen_through(&view, 3), std::sync::atomic::Ordering::Relaxed); let dark = said(&view, 3).or_else(|| shade(&view)); GROUND.store(dark.map_or(0, |d| 2 - d as u8), std::sync::atomic::Ordering::Relaxed);
         let ground = view.m.bg.clone().unwrap_or(Tone::Window.into()); let e = self.edges(); let mut c = ui::column().align(Side::Fill).fill();
         if self.bar() {
             let pages = self.pages.len() > 1; let many = pages || level > 0 || over.is_some(); let above = if level > 1 && !name.is_empty() { name.clone() } else { title.clone() }; let above = over.clone().filter(|o| !o.is_empty()).unwrap_or(above); let back = if (level > 0 || over.as_ref().is_some_and(|o| !o.is_empty())) && above.chars().count() < 14 { above } else { tongue::t("Back") }; let mut r = ui::row().gap(4.0).fill_w().h(46.0).pad2(10.0, 0.0).key("bar").add_if(many, || ui::row().gap(5.0).hug().h(40.0).pad4(4.0, 0.0, 12.0, 0.0).press(0.94).tap(BACK).key("back").add(ui::symbol("caret-left.bold", 19.0).col(Tone::Accent)).add(ui::text(back, 16.5).lines(1).col(Tone::Accent))).add(ui::gap());

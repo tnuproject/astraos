@@ -59,6 +59,7 @@ object Hands {
         "days" -> Days.all(app)
         "days.keep" -> { Days.keep(app, w as JSONArray); true }
         "place" -> Place.now(app)
+        "where" -> Place.where(app, w as? JSONObject)
         "me" -> Me.look(app, w as? JSONObject)
         "web" -> Web.ask(w as JSONObject)
         "web.shot" -> Web.shot(w as String)
@@ -68,6 +69,7 @@ object Hands {
         "pdf" -> Paper.about(w as String)
         "pdf.page" -> { val j = w as JSONObject; Paper.page(j.getString("path"), j.getInt("at"), j.getString("to"), j.optInt("wide", 1400)) }
         "zip" -> { val j = w as JSONObject; Paper.pack(j.getJSONArray("of").let { l -> List(l.length()) { File(l.getString(it)) } }, File(j.getString("to"))); true }
+        "book" -> { val j = w as JSONObject; Paper.book(File(j.getString("path")), File(j.getString("to"))) }
         "unzip" -> { val j = w as JSONObject; Paper.unpack(File(j.getString("path")), File(j.getString("to"))); true }
         "m4a" -> { val j = w as JSONObject; Ear.press(j.getString("path"), j.getString("to")); true }
         else -> throw Exception("This is only on astraOS for computers")

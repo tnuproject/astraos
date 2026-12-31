@@ -81,7 +81,7 @@ impl All {
             Want::Open(n) => { self.s.size(n, w, h, k); if let Some(f) = self.s.at(n) { f.dirty = true; } self.s.active(n, true); } Want::Raise(n) => self.s.active(n, true), Want::Close(n) if self.s.at(n).is_some() => self.s.closing(n),
             Want::Copy(t) => { *CLIP.lock().unwrap() = t.clone(); near::want("copy", t); } Want::Paste(n) => self.s.paste(n), _ => {}
         } }
-        if let Some(c) = &self.card { let again = std::mem::take(&mut self.again); if let Some(f) = self.s.front() { if !c.top[0].is_null() && (f.dirty || again) { f.dirty = true; unsafe { eglMakeCurrent(c.dpy, c.none, c.none, c.ctx); } f.paint(); c.show(0, &f.img); go = true; } } }
+        if let Some(c) = &self.card { let again = std::mem::take(&mut self.again); if let Some(f) = self.s.front() { f.see(lyra::phone::clear()); if !c.top[0].is_null() && (f.dirty || again) { f.dirty = true; unsafe { eglMakeCurrent(c.dpy, c.none, c.none, c.ctx); } f.paint(); c.show(0, &f.img); go = true; } } }
         let g = lyra::phone::ground(); if g != self.ground { self.ground = g; near::want("ground", match g { Some(true) => "dark", Some(false) => "light", _ => "" }); }
         self.still = !go; let writes = self.s.front().is_some_and(|f| f.ui.writes()); let pen = if writes { self.s.front().and_then(|f| f.ui.pen()) } else { None }; if pen != self.pen { if let Some(p) = &pen { near::want("pen", p.json()); } self.pen = pen; } let wait = if go { 0 } else { (ui::soon().min(3600.0) * 1000.0) as i32 }; go as i32 | (writes as i32) << 1 | (self.over.is_some() as i32) << 2 | wait << 3
     }

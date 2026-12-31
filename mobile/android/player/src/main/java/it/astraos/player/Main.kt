@@ -77,10 +77,13 @@ object Run : Choreographer.FrameCallback {
 open class Main : Activity() {
     private lateinit var pane: Pane; private var writes = false
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); Run.begin(this); Run.seen = this; pane = Pane(this); val g = android.widget.FrameLayout(this); g.addView(pane); setContentView(g); Web.seen(this, g); window.setDecorFitsSystemWindows(false); window.statusBarColor = 0; window.navigationBarColor = 0; if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; bars()
+        super.onCreate(b); Run.begin(this); Run.seen = this; pane = Pane(this); val g = Ground(this); g.addView(pane); setContentView(g); Web.seen(this, g); window.setDecorFitsSystemWindows(false); window.statusBarColor = 0; window.navigationBarColor = 0; if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; bars()
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         ask(); take(intent)
     }
+    /** Our drawing in front of a page, not behind it. */
+    fun over(on: Boolean) { if (above != on) { above = on; pane.setZOrderOnTop(on); pane.visibility = android.view.View.GONE; pane.visibility = android.view.View.VISIBLE } }
+    private var above = false
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); take(i) }
     /** Files, or a word (an alarm that rings), that the app was opened with. */
     private fun take(i: Intent?) { if (i == null) return; i.action?.let { if (it.startsWith("due:")) Due.hush(this, it.substringAfter(':')) }; if (i.action?.startsWith("due:") == true || i.action == "talk") { setShowWhenLocked(true); setTurnScreenOn(true) }; if (i.action?.endsWith("_SECURE") == true) setShowWhenLocked(true); val l = Door.taken(this, i); if (l.isNotEmpty()) Run.does { Engine.tell("files", l.joinToString("\n")) } }
@@ -95,10 +98,10 @@ open class Main : Activity() {
     private fun back() = if (Web.back()) true else Run.board.post { if (!Engine.back()) runOnUiThread { moveTaskToBack(true) } else Run.does {} }
     @Deprecated("before Android 13") override fun onBackPressed() { back() }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val d = Run.dark(this); bars(); Run.does { Engine.tell("dark", if (d) "yes" else "no") } }
-    override fun onStart() { super.onStart(); Run.seen = this; Run.does { Engine.tell("aside", "no") } }
+    override fun onStart() { super.onStart(); Run.seen = this; Place.again(this); Run.does { Engine.tell("aside", "no") } }
     /** (a call that has ended while the phone was locked leaves nothing of the app over the lock) */
     fun over() { setShowWhenLocked(false); setTurnScreenOn(false); if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) moveTaskToBack(true) }
-    override fun onStop() { super.onStop(); Run.does { Engine.tell("aside", "yes") } }
+    override fun onStop() { super.onStop(); Place.rest(this); Run.does { Engine.tell("aside", "yes") } }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (!has) return; val s = getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() ?: ""; Run.does { Engine.tell("clip", s) }; if (writes) keys(true) }
     override fun onDestroy() { super.onDestroy(); Web.left(this); if (Run.seen == this) Run.seen = null }
 
@@ -108,7 +111,7 @@ open class Main : Activity() {
         if (words != writes) { writes = words; keys(words) }
         if (end != null) { val go = { finishAndRemoveTask(); Process.killProcess(Process.myPid()) }; if (end.isEmpty()) go() else AlertDialog.Builder(this).setTitle(applicationInfo.loadLabel(packageManager)).setMessage(end).setPositiveButton(android.R.string.ok) { _, _ -> go() }.setOnCancelListener { go() }.show() }
     }
-    private val ASKED = setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS)
+    private val ASKED = setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS)
     /** What the app wants of Android. */
     fun act(what: String, with: String) { when (what) {
         "open" -> Hands.open(with)

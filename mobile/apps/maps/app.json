@@ -1,0 +1,5 @@
+{
+  "id": "maps", "name": "Maps", "names": { "it": "Mappe", "es": "Mapas", "fr": "Plans", "de": "Karten", "pt": "Mapas", "ru": "Карты", "uk": "Карти", "ja": "マップ", "ko": "지도", "zh": "地图" },
+  "version": "27.1", "author": "astraOS", "about": "Streets, places and the way there: by car, on foot or by bicycle.", "icon": "maps", "category": "utilities", "device": "phone",
+  "words": ["map", "way", "route", "navigation", "streets", "mappa", "strada", "navigatore", "percorso", "indicazioni"], "allow": ["network", "where"], "opens": ["geo"]
+}

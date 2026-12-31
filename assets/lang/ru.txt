@@ -1353,6 +1353,7 @@ Looking at what is on this disk… = Изучение содержимого д�
 Looking for a Linux app? = Ищете приложение для Linux?
 Looking for devices… = Поиск устройств…
 Looking for networks… = Поиск сетей…
+Looking for {} on the map. = Ищу на карте: {}.
 Looks = Внешний вид
 Loud = Громко
 Louder = Громче

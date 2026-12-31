@@ -94,6 +94,24 @@ object Place {
     /** Where the phone was last, only roughly: [north, east], or nothing. */
     @SuppressLint("MissingPermission")
     fun now(c: Context): JSONArray? { may(c, Manifest.permission.ACCESS_COARSE_LOCATION); val m = c.getSystemService(LocationManager::class.java); val l: Location = m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return null; fun r(v: Double): Double { return Math.round(v * 20) / 20.0 }; return JSONArray().put(r(l.latitude)).put(r(l.longitude)) }
+
+    /** Exactly, and as the phone moves: only for an app that shows the way ("where"). {on: true} begins, and "news" says "where" whenever it has changed. */
+    @Volatile private var at: Location? = null; private var hears: android.location.LocationListener? = null; private var wish: JSONObject? = null
+    /** Nobody looks: nothing is measured, unless the way is being shown. */
+    fun rest(c: Context) { val w = wish ?: return; if (!w.optBoolean("way")) hears?.let { c.getSystemService(LocationManager::class.java).removeUpdates(it); hears = null } }
+    fun again(c: Context) { val w = wish ?: return; if (hears == null) runCatching { where(c, w) } }
+    @SuppressLint("MissingPermission")
+    fun where(c: Context, w: JSONObject?): JSONObject? {
+        // (asked for again by the person: Android asks once more, and where it does not, the page of the app in the settings opens)
+        if (w?.optBoolean("ask") == true) { Hands.main.post { Run.seen?.let { a -> val p = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION); if (p.any { a.shouldShowRequestPermissionRationale(it) }) a.requestPermissions(p, 1) else runCatching { a.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}"))) } } }; return null }
+        if (c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) return JSONObject().put("no", "may"); val m = c.getSystemService(LocationManager::class.java); if (!m.isLocationEnabled) return JSONObject().put("no", "off")
+        val fine = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (w?.has("on") == true) { hears?.let { m.removeUpdates(it) }; hears = null; wish = if (w.getBoolean("on")) w else null; Hands.main.post { Run.seen?.window?.let { x -> val f = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON; if (wish?.optBoolean("way") == true) x.addFlags(f) else x.clearFlags(f) } }
+            if (w.getBoolean("on")) { val each = if (w.optBoolean("way")) 1000L else 4000L; val h = object : android.location.LocationListener { override fun onLocationChanged(l: Location) { val o = at; if (o != null && l.provider != o.provider && l.time - o.time < 9000 && l.accuracy > o.accuracy * 1.5f) return; at = l; Run.does { Engine.tell("news", "where") } }; override fun onProviderDisabled(p: String) {}; override fun onProviderEnabled(p: String) {}; @Deprecated("") override fun onStatusChanged(p: String?, s: Int, b: android.os.Bundle?) {} }
+                hears = h; for (p in m.getProviders(true)) if (p == LocationManager.FUSED_PROVIDER || p == LocationManager.NETWORK_PROVIDER || p == LocationManager.GPS_PROVIDER && fine) runCatching { m.requestLocationUpdates(p, each, 0f, h, Hands.main.looper) } } }
+        val l = at ?: m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return JSONObject().put("no", "yet")
+        return JSONObject().put("lat", l.latitude).put("lon", l.longitude).put("acc", l.accuracy.toDouble()).put("head", if (l.hasBearing() && l.hasSpeed() && l.speed > 0.8f) l.bearing.toDouble() else JSONObject.NULL).put("speed", if (l.hasSpeed()) l.speed.toDouble() else 0.0).put("at", l.time / 1000.0)
+    }
 }
 
 object Calls {

@@ -1,0 +1,250 @@
+app "Maps"
+// Streets, places, and the way there. The map itself is the page in map/, which lies under everything here and fills the screen;
+// what it is to do is told to it, and what happens on it stands in its title. Places are found by Photon and described by
+// Overpass, the way is worked out by Valhalla: all of them know OpenStreetMap, and none asks for an account. Where the phone is
+// goes to them only when something nearby or a way from here is asked for; it is never kept.
+
+save kept = []                  // places with a star
+save lately = []                // what was looked at
+save home_ = none; save work_ = none
+save by = "auto"                // auto, pedestrian, bicycle
+save spot0 = [30, 10, 1.7]      // what the map showed last
+state page = "home"             // home, find, place, list, ways, steps, lead
+state up = 1                    // how far the sheet is open: 0, 1, 2
+state pulled = 0
+state web = [tabs: []]
+state map = none                // what the page says
+state me = none; state no = ""  // where the phone is, or why nobody knows
+state find = ""; state found = []; state seeks = false; state bad = false
+state pick = ""                 // what is looked for: "", "from", "home", "work"
+state spot = none               // the place that is shown
+state near = none               // [name, list] of a kind of places
+state way = none                // [to, from, all, i, busy, wrong]
+state deep = false; state dark_ = app.dark
+state remark = none
+
+func tell(w) { try { web = board.ask("web", w); hear_() } catch e { } }
+func js(s) { tell([do: "run", id: "map", js: s]) }
+func deg_(v) { return str(round(v * 1000000) / 1000000) }
+
+on start {
+    let l = app.lang; dark_ = app.dark
+    tell([do: "new", id: "map", url: ""]); tell([do: "page", id: "map", file: "map/index.html?lang=" + l + "&dark=" + (dark_ ? "1" : "0") + "&accent=ff0084&at=" + spot0.map({ str(it) }).join(",")])
+    place_(); where_(false)
+}
+on news(what) { if what == "web" { tell([do: "look"]) } else if what == "where" { here_() } }
+on reopen { lies = ""; place_() }
+on open(l) { for f in l { geo_(str(f)) } }
+every 1 { place_(); if app.dark != dark_ { dark_ = app.dark; js("A.look(" + str(dark_) + ")") }; if remark != none and now() - remark.at > 3.2 { remark = none } }
+func say_(s) { remark = [text: t(s), at: now()] }
+
+// ---- where the phone is
+func where_(way_) { no = ""; let r = try board.ask("where", [on: true, way: way_]); take_(r) }
+func here_() { take_(try board.ask("where", [:])) }
+state came = false
+func take_(r) {
+    if r == none { return }; if r.no != none { if me == none { no = r.no }; return }
+    let first = me == none; me = r; no = ""; js("A.me({lat:" + deg_(r.lat) + ",lon:" + deg_(r.lon) + ",acc:" + str(r.acc) + ",speed:" + str(r.speed) + ",head:" + (r.head == none ? "null" : str(r.head)) + "})")
+    if first and not came and page == "home" and spot0[2] < 6 { came = true; js("A.follow(1)") }
+}
+func middle_() { return me != none ? [me.lat, me.lon] : map?.c ?? [spot0[0], spot0[1]] }
+func find_me() { if me == none { where_(false); if no == "may" { board.ask("where", [ask: true]) }; if no != "" { say_(no == "off" ? "Location is switched off" : no == "may" ? "Maps may not use the location" : "The phone does not know yet where it is") }; return }; js("A.follow(" + (map?.follow == 1 ? "2" : "1") + ")") }
+
+// ---- what the page says
+var last_tap = -1; var last_hold = -1; var asked = 0
+func hear_() {
+    let x = web.tabs.find({ it.id == "map" }); let j = x == none ? none : try x.title.json(); if j == none or j.n == none { return }; map = j
+    if j.c != none { spot0 = [j.c[0], j.c[1], j.z] }
+    if j.tap != none and j.tap.n != last_tap { last_tap = j.tap.n; tapped_(j.tap) }
+    if j.hold != none and j.hold.n != last_hold { last_hold = j.hold.n; if page != "lead" { held_(j.hold.lat, j.hold.lon) } }
+    if j.way != none and way != none and j.way.i != way.i { way.i = j.way.i; way = way }
+    if page == "lead" and way != none and j.way != none { if j.way.there == true { there_() } else if j.way.off == true and now() - asked > 9 and me != none { asked = now(); spawn { again_() } } }
+}
+func tapped_(p) {
+    if page == "lead" { return }; if p.pin != none { let l = near?.list ?? found; let x = l.find({ it.id == p.pin }); if x != none { show_(x, false) }; return }
+    if p.name == none { if page == "place" { away_() } else if page == "home" { up = 0 }; return }
+    let x = [id: "", name: p.name, kind: p.kind ?? "", sign: p.sign, sub: "", lat: p.lat, lon: p.lon]; show_(x, false)
+    spawn { let q = try http.json("https://photon.komoot.io/api/?limit=5&q=\(p.name.replace("\n", " ").url())&lat=\(deg_(p.lat))&lon=\(deg_(p.lon))&zoom=17&location_bias_scale=0.1&lang=\(speech_())"); let f = (q?.features ?? []).map({ card_(it) }).find({ far_(it.lat, it.lon, p.lat, p.lon) < 250 }); if f != none and spot == x { x.sub = f.sub; x.id = f.id; if x.kind == "" { x.kind = f.kind }; spot = x.copy(); more_(spot) } }
+}
+func held_(lat, lon) { let x = [id: "", name: t("Marked place"), kind: "", sign: "pin", sub: deg_(lat) + ", " + deg_(lon), lat: lat, lon: lon]; show_(x, true); spawn { let q = try http.json("https://photon.komoot.io/reverse?limit=1&lat=\(deg_(lat))&lon=\(deg_(lon))&lang=\(speech_())"); let f = (q?.features ?? []).first; if f != none and spot == x { let c = card_(f); x.sub = c.sub != "" ? c.sub : c.name; if far_(c.lat, c.lon, lat, lon) < 30 { x.name = c.name; x.id = c.id; x.kind = c.kind; x.sign = c.sign }; spot = x.copy(); more_(spot) } } }
+
+// ---- places
+func speech_() { return app.lang in ["en", "de", "fr"] ? app.lang : "default" }
+let SIGNS = [restaurant: "food", fast_food: "food", cafe: "cafe", ice_cream: "cafe", bakery: "cafe", bar: "bar", pub: "beer", biergarten: "beer", nightclub: "bar", supermarket: "market", convenience: "market", mall: "shop", hotel: "bed", hostel: "bed", guest_house: "bed", camp_site: "tree", station: "train", halt: "train", bus_stop: "bus", tram_stop: "tram", aerodrome: "air", ferry_terminal: "ferry", park: "tree", garden: "tree", playground: "tree", hospital: "health", clinic: "health", doctors: "health", dentist: "health", pharmacy: "pill", school: "school", university: "school", college: "school", kindergarten: "school", bank: "bank", atm: "bank", fuel: "fuel", charging_station: "fuel", parking: "park", cinema: "film", theatre: "theatre", museum: "bank", attraction: "star", viewpoint: "star", castle: "castle", monument: "castle", place_of_worship: "church", library: "book", post_office: "post", hairdresser: "hair", townhall: "office", police: "police", bicycle_rental: "bike", toilets: "toilet", drinking_water: "water", stadium: "sport", sports_centre: "sport", swimming_pool: "sport"]
+let ICONS = [food: ["fork-knife", #ff8a1f], cafe: ["coffee", #b5713a], bar: ["martini", #b14bd6], beer: ["beer-stein", #c98a12], shop: ["shopping-bag", #f0a400], market: ["shopping-cart", #f0a400], bed: ["bed", #7a5cf0], train: ["train", #2f7df0], metro: ["train-simple", #2f7df0], bus: ["bus", #2f7df0], tram: ["tram", #2f7df0], air: ["airplane", #2f7df0], ferry: ["boat", #2f7df0], tree: ["tree", #37b04c], sport: ["soccer-ball", #37b04c], health: ["first-aid", #ee4358], pill: ["pill", #ee4358], school: ["graduation-cap", #a07a55], bank: ["bank", #6b7688], fuel: ["gas-pump", #2aa0a8], park: ["letter-circle-p", #2f7df0], film: ["film-slate", #e0489a], theatre: ["mask-happy", #e0489a], church: ["church", #8b7a66], castle: ["castle-turret", #8b7a66], post: ["envelope-simple", #f0a400], book: ["book-open", #a07a55], hair: ["scissors", #e0489a], office: ["buildings", #6b7688], police: ["shield", #3d5bd9], bike: ["bicycle", #37b04c], toilet: ["toilet", #6b7688], water: ["drop", #2f9ee8], star: ["star", #e0489a], info: ["info", #6b7688], city: ["buildings", #6b7688], road: ["road-horizon", #6b7688], pin: ["map-pin", #ff0084]]
+let WORDS = [restaurant: "Restaurant", fast_food: "Fast food", cafe: "Café", ice_cream: "Ice cream", bakery: "Bakery", bar: "Bar", pub: "Pub", supermarket: "Supermarket", convenience: "Shop", mall: "Shopping centre", hotel: "Hotel", hostel: "Hostel", guest_house: "Guest house", station: "Station", halt: "Station", bus_stop: "Bus stop", tram_stop: "Tram stop", aerodrome: "Airport", park: "Park", garden: "Garden", playground: "Playground", hospital: "Hospital", clinic: "Clinic", doctors: "Doctor", dentist: "Dentist", pharmacy: "Pharmacy", school: "School", university: "University", bank: "Bank", atm: "Cash machine", fuel: "Fuel station", charging_station: "Charging station", parking: "Parking", cinema: "Cinema", theatre: "Theatre", museum: "Museum", attraction: "Attraction", viewpoint: "Viewpoint", castle: "Castle", monument: "Monument", place_of_worship: "Place of worship", library: "Library", post_office: "Post office", hairdresser: "Hairdresser", townhall: "Town hall", police: "Police", toilets: "Toilets", city: "City", town: "Town", village: "Village", suburb: "District", country: "Country", state: "Region", stadium: "Stadium", sports_centre: "Sports centre"]
+func kind_(k) { return WORDS[k] != none ? t(WORDS[k]) : "" }
+func card_(f) {
+    let p = f.properties; let g = f.geometry.coordinates; let road = p.osm_key == "highway"; let k = p.osm_value ?? ""
+    let street = [p.street, p.housenumber].filter({ it != none }).join(" "); let name = p.name ?? (street != "" ? street : p.city ?? p.country ?? "")
+    let l = [p.name != none ? street : "", p.district != p.city ? p.district ?? "" : "", [p.postcode, p.city].filter({ it != none and it != p.name }).join(" "), p.state != p.city ? p.state ?? "" : "", p.country != p.name ? p.country ?? "" : ""].filter({ it != "" }); let sub = (l.count > 3 ? l.filter({ it != p.state and it != p.district }) : l).join(", ")
+    return [id: str(p.osm_type ?? "") + str(p.osm_id ?? ""), name: name, kind: k, sign: SIGNS[k] ?? (road ? "road" : p.osm_key == "place" ? "city" : p.osm_key == "shop" ? "shop" : p.osm_key == "railway" ? "train" : p.osm_key == "tourism" ? "star" : p.osm_key == "leisure" ? "tree" : "pin"), sub: sub, lat: g[1], lon: g[0], box: p.extent]
+}
+func far_(a, b, c, d) { let k = cos((a + c) * 0.00872665); let x = (b - d) * k * 111320; let y = (a - c) * 110540; return sqrt(x * x + y * y) }
+func long_(m) { return m < 1000 ? str(m < 60 ? round(m / 5) * 5 : round(m / 10) * 10) + " m" : m < 100000 ? when_(round(m / 100) / 10) + " km" : str(round(m / 1000)) + " km" }
+func when_(v) { return app.lang == "en" ? str(v) : str(v).replace(".", ",") }
+func time_(s) { let m = max(1, round(s / 60)); return m < 60 ? t("{} min", str(m)) : m % 60 == 0 ? t("{} h", str(floor(m / 60))) : t("{} h {} min", str(floor(m / 60)), str(m % 60)) }
+
+func seek_() {
+    let q = find.trim(); bad = false; if q.count < 2 { found = []; seeks = false; return }; seeks = true; sleep(0.32); if q != find.trim() { return }
+    let c = middle_(); let r = try http.json("https://photon.komoot.io/api/?limit=16&q=\(q.url())&lat=\(deg_(c[0]))&lon=\(deg_(c[1]))&zoom=12&lang=\(speech_())"); if q != find.trim() { return }
+    seeks = false; if r == none { bad = true; return }; var l = []; for f in r.features ?? [] { let x = card_(f); if x.name != "" and not l.some({ y in y.name == x.name and far_(y.lat, y.lon, x.lat, x.lon) < 120 }) { l.add(x) } }; found = l
+}
+let NEAR = [["Restaurants", "food", "amenity:restaurant"], ["Cafés", "cafe", "amenity:cafe"], ["Shops", "market", "shop:supermarket"], ["Fuel", "fuel", "amenity:fuel"], ["Parking", "park", "amenity:parking"], ["Pharmacies", "pill", "amenity:pharmacy"], ["Hotels", "bed", "tourism:hotel"], ["Cash", "bank", "amenity:atm"], ["Stops", "bus", "highway:bus_stop"], ["Hospitals", "health", "amenity:hospital"], ["Charging points", "fuel", "amenity:charging_station"], ["Sights", "star", "tourism:attraction"]]
+func near_(k) {
+    let c = map?.c ?? middle_(); near = [name: k[0], sign: k[1], list: [], busy: true, wrong: false]; find = ""; page = "list"; up = 1; let n = near; place_()
+    spawn { let z = map?.z ?? 13; let r = try http.json("https://photon.komoot.io/reverse?lat=\(deg_(c[0]))&lon=\(deg_(c[1]))&radius=\(z > 14 ? 2 : z > 12 ? 5 : 15)&limit=24&osm_tag=\(k[2])&lang=\(speech_())"); if near != n { return }
+        n.busy = false; n.wrong = r == none; n.list = (r?.features ?? []).map({ card_(it) }).map({ x in x.name = x.name == "" ? t(k[0]) : x.name; x.sign = k[1]; x }); let o = me != none ? [me.lat, me.lon] : c; n.list = n.list.sorted({ x in far_(o[0], o[1], x.lat, x.lon) }); near = n.copy(); pins_(near.list, true) }
+}
+func pins_(l, fit) { js("A.pins(" + json(l.map({ x in [id: x.id, lat: x.lat, lon: x.lon, sign: x.sign] })) + "," + str(fit) + ")") }
+
+func show_(x, fly = true) {
+    spot = x; find = ""; page = "place"; up = 1; pulled = 0; place_(); pins_([x], false)
+    if fly { js("A.go(" + deg_(x.lat) + "," + deg_(x.lon) + "," + (x.sign == "city" ? (x.kind in ["country", "state"] ? "5.5" : x.kind in ["suburb", "village"] ? "13" : "10.8") : "16") + ")") }
+    let c = [id: x.id, name: x.name, kind: x.kind, sign: x.sign, sub: x.sub, lat: x.lat, lon: x.lon]; lately = [c] + lately.filter({ y in not same_(y, x) }).take(19); more_(x)
+}
+func same_(a, b) { return a != none and b != none and (a.id != "" and a.id == b.id or a.name == b.name and far_(a.lat, a.lon, b.lat, b.lon) < 60) }
+/// What else is known of it: when it is open, its number, its pages.
+func more_(x) { if x.id == "" or x.told != none or x.sign in ["city", "road"] { return }; x.told = [:]; spawn {
+    let k = x.id.slice(0, 1) == "N" ? "node" : x.id.slice(0, 1) == "W" ? "way" : "relation"; let r = try http.post("https://overpass-api.de/api/interpreter", body: "data=" + ("[out:json][timeout:8];" + k + "(" + x.id.slice(1) + ");out tags;").url(), headers: ["Content-Type": "application/x-www-form-urlencoded"], wait: 12)
+    let g = (try (r?.text ?? "").json())?.elements?.first?.tags; if g != none and spot != none and spot.id == x.id { spot.told = [open: g.opening_hours ?? "", phone: g.phone ?? g["contact:phone"] ?? "", site: g.website ?? g["contact:website"] ?? "", food: g.cuisine ?? "", chair: g.wheelchair ?? "", about: g["description:" + app.lang] ?? g.description ?? "", net: g.internet_access ?? ""]; spot = spot.copy() } } }
+func star_(x) { if kept.some({ same_(it, x) }) { kept = kept.filter({ y in not same_(y, x) }) } else { kept.add([id: x.id, name: x.name, kind: x.kind, sign: x.sign, sub: x.sub, lat: x.lat, lon: x.lon]); say_("Saved") } }
+func away_() { spot = none; pins_([], false); if near != none { page = "list"; pins_(near.list, false) } else { page = "home"; up = 1 }; pulled = 0; place_() }
+/// A place that another app has sent: geo:45.46,9.19?q=..., or a link of a map in the net.
+func geo_(s) {
+    let q = s.has("q=") ? s.after("q=").split("&")[0].replace("+", " ").unurl() : ""; let c = (s.starts("geo:") ? s.after("geo:").split("?")[0].split(";")[0] : s.has("/@") ? s.after("/@") : q).split(",").map({ try it.trim().number() })
+    if q != "" and try q.split(",")[0].number() == none { find = q; page = "find"; pick = ""; place_(); spawn { seek_(); if not found.empty { show_(found[0]) } } } else if c.count > 1 and c[0] != none and c[1] != none and (c[0] != 0 or c[1] != 0) { held_(c[0], c[1]) }
+}
+
+// ---- when it is open: "Mo-Fr 08:00-18:00; Sa 09:00-13:00", as OpenStreetMap writes it
+let DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+func has_day(s, d) { for p in s.split(",") { let e = p.trim().split("-"); let a = DAYS.findIndex({ it == e[0] }); if a == none { continue }; let b = e.count > 1 ? DAYS.findIndex({ it == e[1] }) ?? a : a; if a <= b ? d >= a and d <= b : d >= a or d <= b { return true } }; return false }
+func hours_(s, d) {
+    if s == "24/7" { return "00:00-24:00" }; var o = none; for r in s.split(";") { let w = r.trim(); if w == "" { continue }; let i = w.split("").findIndex({ it in "0123456789" }) ?? w.count; let off = w.ends("off") or w.ends("closed"); let head = (off ? w.replace("off", "").replace("closed", "") : w.slice(0, i)).trim(); let day = head == "" or has_day(head, d)
+        if day and not head.has("PH") or day and head.has(",") { o = off ? "" : w.slice(i).trim() } }
+    return o
+}
+func minutes(s) { let p = s.trim().split(":"); return p.count == 2 ? (try p[0].number() ?? 0) * 60 + (try p[1].slice(0, 2).number() ?? 0) : none }
+func open_(s) { // [open now, when that ends], or nothing if nobody can say
+    let n = date(now()); let d = n.weekday; let m = n.hour * 60 + n.minute; let h = hours_(s, d); if h == none { return none }
+    for p in h.split(",") { let e = p.split("-"); if e.count < 2 { continue }; let a = minutes(e[0]); let b = minutes(e[1]); if a == none or b == none { return none }; if b > a ? m >= a and m < b : m >= a { return [true, e[1].trim()] } }
+    let y = hours_(s, (d + 6) % 7) ?? ""; for p in y.split(",") { let e = p.split("-"); if e.count == 2 { let a = minutes(e[0]); let b = minutes(e[1]); if a != none and b != none and b < a and m < b { return [true, e[1].trim()] } } }
+    let l = h.split(",").map({ minutes(it.split("-")[0]) }).filter({ it != none and it > m }); return [false, l.empty ? "" : pad_(floor(l.min() / 60)) + ":" + pad_(l.min() % 60)]
+}
+func pad_(n) { return n < 10 ? "0" + str(n) : str(n) }
+
+// ---- the way there
+let SPEECH = [it: "it-IT", es: "es-ES", fr: "fr-FR", de: "de-DE", pt: "pt-PT", ru: "ru-RU", uk: "uk-UA", ja: "ja-JP", en: "en-US"]
+func ask_way(a, b, how, more) {
+    let q = [locations: [[lat: a.lat, lon: a.lon], [lat: b.lat, lon: b.lon]], costing: how, alternates: more, language: SPEECH[app.lang] ?? "en-US", units: "kilometers"]; if a.head != none and how == "auto" { q.locations[0].heading = round(a.head) }
+    let r = try http.post("https://valhalla1.openstreetmap.de/route", body: json(q), headers: ["Content-Type": "application/json"], wait: 25); return r == none or r.status >= 500 ? none : try r.text.json()
+}
+func way_(to, from = none) { if from == none and me == none { find_me() }; way = [to: to, from: from, all: [], raw: none, i: 0, busy: false, wrong: "", times: [:]]; page = "ways"; up = 1; pulled = 0; near = none; pins_([to], false); place_(); work_way() }
+func work_way() {
+    let w = way; let a = w.from ?? me; if a == none { w.wrong = "start"; way = w.copy(); return }; w.busy = true; w.wrong = ""; w.all = []; w.how = by; way = w; js("A.ways(null)")
+    spawn { let r = ask_way(a, w.to, w.how, 2); if way == none or way.to != w.to or way.how != w.how { return }; w.busy = false
+        if r == none { w.wrong = "net" } else if r.trip == none { w.wrong = "none" } else { w.raw = r; w.i = 0; w.all = ([r.trip] + (r.alternates ?? []).map({ it.trip })).map({ trip_(it) }); w.times[w.how] = w.all[0].time; js("A.ways(" + json(r) + ")") }; way = w.copy() }
+}
+func trip_(x) { let l = []; for g in x.legs { for m in g.maneuvers { l.add([type: m.type, say: m.instruction, short: m.verbal_succinct_transition_instruction ?? m.instruction, roads: (m.street_names ?? []).join(" / "), len: m.length * 1000, time: m.time]) } }; return [time: x.summary.time, len: x.summary.length * 1000, toll: x.summary.has_toll == true, ferry: x.summary.has_ferry == true, steps: l] }
+func lead_() { page = "lead"; up = 0; pulled = 0; where_(true); place_(); js("A.lead(true)") }
+func again_() { let w = way; let r = ask_way(me, w.to, w.how, 0); if r == none or r.trip == none or page != "lead" or way == none { return }; w.i = 0; w.raw = r; w.all = [trip_(r.trip)]; way = w.copy(); js("A.ways(" + json(r) + ");A.lead(true)") }
+func halt_() { page = "ways"; up = 1; where_(false); place_(); js("A.lead(false);A.choose(" + str(way?.i ?? 0) + ")") }
+func there_() { let x = way?.to; way = none; where_(false); js("A.lead(false);A.ways(null)"); page = "home"; up = 1; place_(); say_("You are there"); if x != none { show_(x, false) } }
+func leave_() { let x = way?.to; way = none; js("A.ways(null)"); if x != none { show_(x, true) } else { page = "home"; up = 1; place_() } }
+let TURNS = ["arrow-up", "navigation-arrow", "navigation-arrow", "navigation-arrow", "flag-checkered", "flag-checkered", "flag-checkered", "arrow-up", "arrow-up", "arrow-up-right", "arrow-bend-up-right", "arrow-bend-up-right", "arrow-u-down-right", "arrow-u-down-left", "arrow-bend-up-left", "arrow-bend-up-left", "arrow-up-left", "arrow-up", "arrow-up-right", "arrow-up-left", "arrow-up-right", "arrow-up-left", "arrow-up", "arrow-up-right", "arrow-up-left", "arrows-merge", "arrows-clockwise", "arrow-up-right", "boat", "boat"]
+func turn_(n) { return (TURNS[n] ?? "arrow-up") + ".bold" }
+
+// ---- where everything lies
+func high_() {
+    let b = app.bottom; let top = win.height - app.top - 14
+    let l = page == "home" ? [92 + b, 304 + b, top] : page == "find" ? [top, top, top] : page == "place" ? [122 + b, (spot?.told?.open ?? "") != "" or (spot?.told?.phone ?? "") != "" ? 352 + b : 236 + b, top] : page == "list" ? [92 + b, 330 + b, top] : page == "ways" ? [142 + b, 392 + b, top] : page == "steps" ? [top, top, top] : [104 + b, 104 + b, top]
+    return min(top, l[up])
+}
+func sheet_h() { return max(70 + app.bottom, min(win.height - app.top - 10, high_() - pulled)) }
+var lies = ""
+func place_() {
+    let h = sheet_h(); let w = win.width; let y = win.height - h; let lead = page == "lead"; let k = [[0, y, w, h]]; if y > 260 { k.add([w - 62, y - 122, 62, 122]) }; if lead { k.add([0, 0, w, app.top + 122]) }; if remark != none { k.add([40, app.top, w - 80, 60]) }
+    let all = [do: "room", on: true, under: true, keep: k]; let s = str(k); if s == lies { return }; lies = s; tell(all); js("A.pad(" + str(lead ? app.top + 116 : app.top) + ",0," + str(min(h, win.height * 0.62)) + ",0)")
+}
+func to_(n) { up = max(0, min(2, n)); pulled = 0; place_() }
+func pull_(p) { if p.end == true { let v = pulled; pulled = 0; if v < -36 { to_(v < -260 ? 2 : up + 1) } else if v > 36 { if page in ["find", "steps"] { back() } else { to_(v > 260 ? 0 : up - 1) } } else { to_(up) } } else { pulled = p.dy } }
+func back() {
+    if page == "lead" { halt_() } else if page == "steps" { page = "ways"; up = 1 } else if page == "ways" { leave_() } else if page == "find" { page = pick == "from" ? "ways" : "home"; pick = ""; find = ""; found = []; up = 1 } else if page == "place" { away_() } else if page == "list" { near = none; pins_([], false); page = "home"; up = 1 } else { up = 1 }; pulled = 0; place_()
+}
+
+// ---- what is drawn
+component sign(k, z = 34) { let i = ICONS[k] ?? ICONS.pin; stack { symbol(i[0] + ".fill", z * 0.56).color(#ffffff) }.size(z, z).round(z / 2).background(i[1]) }
+component knob(s, on, act_) { stack { symbol(s, 21).color(on ? .accent : .text) }.size(46, 46).press(0.88).onTap(act_) }
+component entry(x, act_) { row(gap: 12) { sign(x.sign, 36); column(gap: 1, align: .start) { text(x.name, 15).weight(600).lines(1); if x.sub != "" or kind_(x.kind) != "" { text(x.sub != "" ? x.sub : kind_(x.kind), 12.5).color(.text2).lines(1) } }.fillWidth(); if me != none { text(long_(far_(me.lat, me.lon, x.lat, x.lon)), 12).color(.text2) } }.padding(16, 9).press(0.98).onTap(act_) }
+component head_(s) { text(t(s), 13).weight(650).color(.text2).padding(left: 18, top: 10, bottom: 2) }
+component big_(s, sym, strong, act_) { column(gap: 4, align: .center) { symbol(sym, 21).color(strong ? #ffffff : .accent); text(s, 12).weight(650).color(strong ? #ffffff : .accent).lines(1, fit: true) }.fillWidth().padding(6, 9).round(15).background(strong ? .accent : .field).press(0.94).onTap(act_) }
+component grab_() { stack { stack { gap() }.size(38, 5).round(3).background(dark_ ? #ffffff40 : #00000030) }.fillWidth().height(20).onDrag { p in pull_(p) } }
+component quick(name, x, sym, act_) { column(gap: 6, align: .center) { stack { symbol(sym, 25).color(x == none ? .accent : #ffffff) }.size(58, 58).round(29).background(x == none ? .field : .accent); text(name, 12).weight(600).lines(1); text(x == none ? t("Add") : me != none ? long_(far_(me.lat, me.lon, x.lat, x.lon)) : "", 11).color(.text2).lines(1) }.width(78).press(0.93).onTap(act_) }
+
+component homeSheet() { column(gap: 0, align: .fill) {
+    stack { row(gap: 9) { symbol("magnifying-glass", 18).color(.text2); text(t("Search Maps"), 16).color(.text2); gap() }.padding(14, 0).height(48).round(24).background(.field).press(0.98).onTap { ask_("") } }.padding(14, 0)
+    if up > 0 or pulled < -10 { scroll { column(gap: 0, align: .fill) {
+        stack { scroll(across: true) { row(gap: 8) { for k in NEAR { row(gap: 7) { symbol(ICONS[k[1]][0] + ".fill", 15).color(ICONS[k[1]][1]); text(t(k[0]), 13).weight(600).lines(1) }.padding(13, 9).round(18).background(.field).press(0.94).onTap { near_(k) } } }.padding(14, 0) } }.padding(top: 12)
+        head_("Favourites"); scroll(across: true) { row(gap: 6, align: .start) {
+            quick(t("Home"), home_, "house.fill", { if home_ == none { ask_("home") } else { way_(home_) } }); quick(t("Work"), work_, "briefcase.fill", { if work_ == none { ask_("work") } else { way_(work_) } })
+            for x in kept { quick(x.name, x, (ICONS[x.sign] ?? ICONS.pin)[0] + ".fill", { show_(x) }) } }.padding(10, 6) }
+        if not lately.empty { row { head_("Lately"); gap(); text(t("Clear"), 13).color(.accent).padding(16, 8).press(0.94).onTap { lately = [] } }; for x in lately.take(up == 2 ? 20 : 6) { entry(x, { show_(x) }) } }
+        column(gap: 8, align: .start) { text(t("Map: OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Search: Photon. Ways: Valhalla on a server of FOSSGIS. Where you are is sent only to look for something nearby or a way from here, and is not kept."), 11).color(.text2) }.padding(18, 16)
+    }.padding(bottom: app.bottom + 10) }.fill() }
+}.fill() }
+func ask_(p) { pick = p; find = ""; found = []; page = "find"; place_(); win.focus("find") }
+func took_(x) { if pick == "home" { home_ = plain_(x); say_("Saved"); page = "home"; up = 1; pick = ""; place_() } else if pick == "work" { work_ = plain_(x); say_("Saved"); page = "home"; up = 1; pick = ""; place_() } else if pick == "from" { pick = ""; let to = way.to; way_(to, plain_(x)) } else { show_(x) } }
+func plain_(x) { return [id: x.id, name: x.name, kind: x.kind, sign: x.sign, sub: x.sub, lat: x.lat, lon: x.lon] }
+component findSheet() { column(gap: 0, align: .fill) {
+    row(gap: 4) { search($find, hint: pick == "home" ? "Where do you live?" : pick == "work" ? "Where do you work?" : pick == "from" ? "Where do you start?" : "Search Maps", onChange: { seek_() }).id("find").fillWidth(); text(t("Cancel"), 15).color(.accent).padding(10, 10).press(0.94).onTap { back() } }.padding(14, 0)
+    scroll { column(gap: 0, align: .fill) {
+        if pick == "from" and me != none { row(gap: 12) { stack { symbol("navigation-arrow.fill", 19).color(#ffffff) }.size(36, 36).round(18).background(.accent); text(t("Where I am"), 15).weight(600) }.padding(16, 10).press(0.98).onTap { pick = ""; way_(way.to) } }
+        if find.trim().count < 2 { if pick == "" { head_("Nearby"); grid(columns: 2, gap: 8) { for k in NEAR { row(gap: 9) { sign(k[1], 30); text(t(k[0]), 14).weight(600).lines(1); gap() }.padding(10, 8).round(16).background(.field).press(0.96).onTap { near_(k) } } }.padding(14, 6) }; if not lately.empty { head_("Lately"); for x in lately.take(8) { entry(x, { took_(x) }) } } }
+        else if bad { nothing("wifi-slash", "There is no way to the internet", "") } else if found.empty { if seeks { row { gap(); ring(none, 26); gap() }.height(110) } else { nothing("map-pin", "No Results", "") } } else { for x in found { entry(x, { took_(x) }) } }
+    }.padding(top: 8, bottom: app.bottom + 16) }.fill()
+}.fill() }
+component listSheet() { let n = near; column(gap: 0, align: .fill) {
+    row(gap: 11) { sign(n.sign, 34); text(t(n.name), 21).weight(700).lines(1).fillWidth(); shut_() }.padding(16, 0)
+    if n.busy { row { gap(); ring(none, 26); gap() }.height(120) } else if n.wrong { nothing("wifi-slash", "There is no way to the internet", "") } else if n.list.empty { nothing("map-pin", "Nothing nearby", "Move the map and try again.") } else { scroll { column(gap: 0, align: .fill) { for x in n.list { entry(x, { show_(x) }) } }.padding(top: 6, bottom: app.bottom + 12) }.fill() }
+}.fill() }
+component shut_() { stack { symbol("x.bold", 14).color(.text2) }.size(32, 32).round(16).background(.field).press(0.88).onTap { back() } }
+component fact(sym, s, sub, act_, link = false) { row(gap: 13) { symbol(sym, 20).color(.text2).size(26, 26); column(gap: 1, align: .start) { text(s, 14.5).weight(500).color(link ? .accent : .text).lines(4); if sub != "" { text(sub, 12).color(.text2).lines(3) } }.fillWidth() }.padding(16, 10).press(0.985).onTap(act_) }
+component placeSheet() { let x = spot; let i = x.told; let o = (i?.open ?? "") != "" ? open_(i.open) : none; let on = kept.some({ same_(it, x) }); column(gap: 0, align: .fill) {
+    row(gap: 12, align: .start) { column(gap: 2, align: .start) { text(x.name, 21).weight(700).lines(2); text([kind_(x.kind), me != none ? long_(far_(me.lat, me.lon, x.lat, x.lon)) : ""].filter({ it != "" }).join(" · "), 13).color(.text2).lines(1); if o != none { row(gap: 5) { text(t(o[0] ? "Open now" : "Closed"), 13).weight(650).color(o[0] ? .green : .red); if o[1] != "" { text(t(o[0] ? "until {}" : "opens at {}", o[1] == "24:00" ? "00:00" : o[1]), 13).color(.text2) } } } }.fillWidth(); shut_() }.padding(18, 0)
+    row(gap: 9) { big_(t("Go"), "navigation-arrow.fill", true, { way_(plain_(x)) }); if (i?.phone ?? "") != "" { big_(t("Call"), "phone.fill", false, { app.open("tel:" + i.phone.split(";")[0].replace(" ", "")) }) }; if (i?.site ?? "") != "" { big_(t("Site"), "globe", false, { app.open(i.site) }) }; big_(t(on ? "Saved" : "Save"), on ? "star.fill" : "star", false, { star_(x) }); big_(t("Share"), "export", false, { board.ask("share", x.name + "\nhttps://www.openstreetmap.org/?mlat=" + deg_(x.lat) + "&mlon=" + deg_(x.lon) + "#map=17/" + deg_(x.lat) + "/" + deg_(x.lon)) }) }.padding(16, 13)
+    if up > 0 or pulled < -10 { scroll { column(gap: 0, align: .fill) {
+        if x.sub != "" { fact("map-pin", x.sub, "", { clip.set(x.name + ", " + x.sub); say_("Copied") }) }
+        if i != none and i.open != none { if i.open != "" { fact("clock", (hours_(i.open, date(now()).weekday) ?? i.open).replace(",", ", "), up == 2 ? i.open.replace("; ", "\n") : t("Today"), { to_(2) }) }; if i.phone != "" { fact("phone", i.phone.split(";")[0], "", { app.open("tel:" + i.phone.split(";")[0].replace(" ", "")) }, true) }; if i.site != "" { fact("globe", i.site.after("://").replace("www.", "").split("/")[0], "", { app.open(i.site) }, true) }; if i.about != "" { fact("info", i.about, "", { }) }; if i.food != "" { fact("fork-knife", i.food.replace("_", " ").replace(";", ", "), t("Cuisine"), { }) }; if i.chair in ["yes", "limited"] { fact("wheelchair", t(i.chair == "yes" ? "Step-free access" : "Partly step-free"), "", { }) }; if i.net in ["wlan", "yes"] { fact("wifi-high", t("Wi-Fi for guests"), "", { }) } }
+        fact("crosshair", deg_(x.lat) + ", " + deg_(x.lon), "", { clip.set(deg_(x.lat) + ", " + deg_(x.lon)); say_("Copied") })
+    }.padding(bottom: app.bottom + 14) }.fill() }
+}.fill() }
+component waysSheet() { let w = way; let W = [["auto", "car.fill"], ["pedestrian", "person-simple-walk.fill"], ["bicycle", "bicycle.fill"]]; column(gap: 0, align: .fill) {
+    row(gap: 10) { column(gap: 3, align: .start) { text(w.to.name, 19).weight(700).lines(1); row(gap: 5) { text(t("From"), 13).color(.text2); text(w.from == none ? t("Where I am") : w.from.name, 13).weight(600).color(.accent).lines(1) }.press(0.96).onTap { ask_("from") } }.fillWidth(); shut_() }.padding(18, 0)
+    row(gap: 8) { for m in W { let on = by == m[0]; row(gap: 7) { gap(); symbol(m[1], 19).color(on ? #ffffff : .text); if w.times[m[0]] != none { text(time_(w.times[m[0]]), 13).weight(650).color(on ? #ffffff : .text).lines(1, fit: true) }; gap() }.fillWidth().height(42).round(21).background(on ? .accent : .field).press(0.95).onTap { if by != m[0] { by = m[0]; work_way() } } } }.padding(16, 13)
+    if w.busy { row { gap(); ring(none, 28); gap() }.height(120) } else if w.wrong != "" { let l = w.wrong == "start"; nothing(l ? "navigation-arrow" : w.wrong == "net" ? "wifi-slash" : "traffic-sign", l ? "Where do you start?" : w.wrong == "net" ? "There is no way to the internet" : "No way was found", l ? "The phone does not know where it is. Choose a start above." : "") } else { scroll { column(gap: 9, align: .fill) { for i, x in w.all { let on = i == w.i; row(gap: 12) {
+        column(gap: 2, align: .start) { text(time_(x.time), 22).weight(700); text([long_(x.len), t("there at {}", when(now() + x.time, as: "time"))].join(" · "), 13).color(.text2).lines(1); if x.toll or x.ferry { text([x.toll ? t("Toll") : "", x.ferry ? t("Ferry") : ""].filter({ it != "" }).join(" · "), 12).weight(600).color(.orange) } }.fillWidth()
+        stack { symbol("list-bullets", 20).color(.accent) }.size(44, 44).round(22).background(.field).press(0.9).onTap { way.i = i; js("A.choose(" + str(i) + ")"); page = "steps"; place_() }
+        if w.from == none { text(t("Go"), 17).weight(700).color(#ffffff).padding(21, 12).round(23).background(.accent).press(0.93).onTap { way.i = i; js("A.choose(" + str(i) + ")"); lead_() } }
+    }.padding(16, 12).round(20).background(on ? .field : #00000000).border(on ? .accent : .line, on ? 1.6 : 1).press(0.98).onTap { way.i = i; way = way.copy(); js("A.choose(" + str(i) + ")") } } }.padding(14, 0).padding(bottom: app.bottom + 12) }.fill() }
+}.fill() }
+component stepsSheet() { let x = way.all[way.i]; column(gap: 0, align: .fill) { row(gap: 10) { column(gap: 1, align: .start) { text(way.to.name, 19).weight(700).lines(1); text(time_(x.time) + " · " + long_(x.len), 13).color(.text2) }.fillWidth(); shut_() }.padding(18, 0)
+    scroll { column(gap: 0, align: .fill) { for s in x.steps { row(gap: 14) { stack { symbol(turn_(s.type), 22).color(.accent) }.size(42, 42).round(21).background(.field); column(gap: 2, align: .start) { text(s.say, 14.5).weight(550).lines(4); if s.len > 0 { text(long_(s.len), 12.5).color(.text2) } }.fillWidth() }.padding(16, 9) } }.padding(top: 8, bottom: app.bottom + 12) }.fill() }.fill() }
+component leadTop() { let j = map?.way; let l = way.all[way.i].steps; let n = min(j?.step ?? 1, l.count - 1); let s = l[n]; let x = l[n + 1]; column(gap: 0, align: .fill) {
+    row(gap: 15) { symbol(turn_(s.type), 40).color(#ffffff); column(gap: 1, align: .start) { text(j?.off == true ? t("Looking for a new way…") : j?.to != none ? long_(j.to) : "", 25).weight(700).color(#ffffff); text(s.roads != "" ? s.roads : s.short, 15.5).weight(550).color(#ffffffd8).lines(2) }.fillWidth() }.padding(18, 13)
+    if x != none and s.len < 260 { row(gap: 9) { text(t("Then"), 13).weight(600).color(#ffffffb0); symbol(turn_(x.type), 19).color(#ffffff); text(x.roads, 13).color(#ffffffd0).lines(1).fillWidth() }.padding(20, 8).background(#00000030) }
+}.round(26).clip().background(gradient(#2c2a35, #1c1b23)).border(#ffffff1c, 1).shadow(26, 10, #00000066) }
+component leadSheet() { let j = map?.way; let s = j?.time ?? way.all[way.i].time; row(gap: 14) { column(gap: 0, align: .start) { text(when(now() + s, as: "time"), 24).weight(700); text(time_(s) + " · " + long_(j?.left ?? way.all[way.i].len), 13.5).color(.text2).lines(1) }.fillWidth()
+    if map?.follow == 0 { row(gap: 6) { symbol("navigation-arrow.fill", 17).color(.accent); text(t("Go on"), 15).weight(650).color(.accent) }.padding(16, 12).round(23).background(.field).press(0.94).onTap { js("A.follow(2)") } }
+    text(t("End"), 16).weight(700).color(#ffffff).padding(20, 12).round(23).background(.red).press(0.93).onTap { halt_() } }.padding(20, 2) }
+
+window main "Maps", width: 384, height: 832 { let h = sheet_h(); let lead = page == "lead"; let ground = dark_ ? #1b1a21f4 : #fbfafdf6
+    if page != "home" { app.back { back() } }
+    stack {
+        if win.height - h > 260 { column(gap: 0) { gap(); row(gap: 0) { gap(); column(gap: 0) { knob(map?.follow == 2 ? "compass.fill" : map?.follow == 1 ? "navigation-arrow.fill" : "navigation-arrow", (map?.follow ?? 0) > 0, { find_me() }); stack { gap() }.size(30, 1).background(.line); knob((map?.turned ?? 0) != 0 ? "compass" : "cube", deep, { if (map?.turned ?? 0) != 0 { deep = false; js("A.north()") } else { deep = not deep; js("A.deep(" + str(deep) + ")") } }) }.round(23).background(ground).border(.line, 1).shadow(18, 6, #0000003c) }.padding(right: 13); gap(h + 12) }.fill() }
+        column(gap: 0, align: .fill) { gap(); column(gap: 0, align: .fill) { grab_()
+            stack { if page == "find" { findSheet() } else if page == "place" and spot != none { placeSheet() } else if page == "list" and near != none { listSheet() } else if page == "ways" and way != none { waysSheet() } else if page == "steps" and way != none { stepsSheet() } else if lead and way != none { leadSheet() } else { homeSheet() } }.fill().id(page).enter(.fade).exit(.fade)
+        }.height(h).round(28, 28, 0, 0).background(ground).border(.line, 1).shadow(30, -6, #00000040) }.fill()
+        if lead and way != none { column(gap: 0, align: .fill) { leadTop() }.padding(12, 0).padding(top: app.top + 6).at(0.5, 0).fillWidth().enter(.up) }
+        if remark != none { text(remark.text, 14).weight(600).padding(18, 11).round(21).background(ground).border(.line, 1).shadow(20, 8, #00000050).at(0.5, 0).offset(0, app.top + (lead ? 130 : 8)).enter(.pop).exit(.fade) }
+    }.fill().bare(edges: true, clear: true)
+}

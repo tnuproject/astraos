@@ -1,0 +1,5 @@
+{
+  "id": "books", "name": "Books", "names": { "it": "Libri", "es": "Libros", "fr": "Livres", "de": "Bücher", "pt": "Livros", "ru": "Книги", "uk": "Книжки", "ja": "ブック", "ko": "도서", "zh": "图书" },
+  "version": "27.1", "author": "astraOS", "about": "Your books (EPUB) to read, and thousands of free ones to find.", "icon": "books", "category": "productivity", "device": "phone",
+  "words": ["read", "reading", "epub", "novel", "library", "leggere", "lettura", "romanzo", "biblioteca", "ebook"], "allow": ["network"], "opens": ["epub"]
+}

@@ -119,6 +119,7 @@ class Mind(private val sh: Shell) {
     // ---- what other apps do for her
     fun timer(s: String) = start(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, s.toIntOrNull() ?: 60).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
     fun alarm(s: String) = start(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, s.substringBefore(':').toIntOrNull() ?: 7).putExtra(AlarmClock.EXTRA_MINUTES, s.substringAfter(':').toIntOrNull() ?: 0).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+    fun way(s: String) = start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(s)}")))
     private fun start(i: Intent) { runCatching { sh.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Log.w(Shell.TAG, "$i: $it"); says("wrong", "") } }
     private fun says(what: String, of: String) = sh.tell("says", JSONArray(listOf(what, of)).toString())
     /** The number is shown in the phone app, whoever asked presses the button. */

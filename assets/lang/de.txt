@@ -1353,6 +1353,7 @@ Looking at what is on this disk… = Der Inhalt dieser Festplatte wird geprüft�
 Looking for a Linux app? = Suchst du eine Linux-App?
 Looking for devices… = Geräte werden gesucht…
 Looking for networks… = Netzwerke werden gesucht…
+Looking for {} on the map. = Ich suche {} auf der Karte.
 Looks = Stile
 Loud = Laut
 Louder = Lauter

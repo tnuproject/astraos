@@ -15,6 +15,7 @@ import android.net.http.SslError
 import android.os.Environment
 import android.os.Message
 import android.util.Log
+import android.view.ActionMode
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
@@ -47,28 +48,66 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** What a page and our own drawing stand on. */
+class Ground(c: Context) : FrameLayout(c) {
+    private var ours = false
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { if (!Web.under) return super.dispatchTouchEvent(e); if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) ours = Web.ours(e.x, e.y); return if (ours) getChildAt(0).dispatchTouchEvent(e) else super.dispatchTouchEvent(e) }
+}
+
 /**
  * The pages of a browser. What is around them (addresses, tabs, questions) is written in Lyra, which asks "web" for everything
  * and is told by "news" that something has changed; the page itself lies over it, as high as there is room between its bars.
  */
 @SuppressLint("SetJavaScriptEnabled", "StaticFieldLeak")
 object Web {
-    private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var found = 0; var at = 0; var bad = false; var kept = 0; var own = false }
+    private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var found = 0; var at = 0; var bad = false; var kept = 0; var own = false; var root: File? = null; var said: JSONObject? = null }
     /** Something the page wants to know: answered once. */
     private class Ask(val id: Int, val tab: String, val kind: String, val host: String, val text: String, val had: String, val answer: (Boolean, String) -> Unit)
+    /** In a page of our own, what can be done with chosen words is shown by the app: Android's bar over them stays away. */
+    private class Leaf(c: Context, val t: Tab) : WebView(c) {
+        override fun startActionMode(b: ActionMode.Callback, kind: Int): ActionMode? { if (!t.own) return super.startActionMode(b, kind); return Bare(this, b).takeIf { b.onCreateActionMode(it, it.getMenu()) }?.also { b.onPrepareActionMode(it, it.getMenu()) } }
+    }
+    private class Bare(val v: View, val b: ActionMode.Callback) : ActionMode() {
+        private val items = android.widget.PopupMenu(v.context, v).menu; private var over = false
+        override fun setTitle(s: CharSequence?) {}
+        override fun setTitle(n: Int) {}
+        override fun setSubtitle(s: CharSequence?) {}
+        override fun setSubtitle(n: Int) {}
+        override fun setCustomView(x: View?) {}
+        override fun invalidate() { b.onPrepareActionMode(this, items) }
+        override fun finish() { if (!over) { over = true; b.onDestroyActionMode(this) } }
+        override fun getMenu(): android.view.Menu = items
+        override fun getTitle(): CharSequence = ""
+        override fun getSubtitle(): CharSequence = ""
+        override fun getCustomView(): View? = null
+        override fun getMenuInflater() = android.view.MenuInflater(v.context)
+    }
     private val tabs = LinkedHashMap<String, Tab>(); private var front = ""; private val asks = ArrayList<Ask>(); private var count = 0
     private var here: Activity? = null; private var ground: FrameLayout? = null; private var over: View? = null; private var gone: WebChromeClient.CustomViewCallback? = null
     private var on = false; private var top = 0; private var bottom = 0; private var high = 0; private var turns = false; private var edge = IntArray(4); private var pick: ValueCallback<Array<Uri>>? = null; private var may: (() -> Unit)? = null
 
+    /** The page lies under what we draw (a map): it fills the screen, and a finger is ours only where we said that something of ours is. */
+    @Volatile var under = false; private var keep: List<FloatArray> = emptyList()
+    fun ours(x: Float, y: Float): Boolean { val k = ground?.resources?.displayMetrics?.density ?: return true; return keep.any { x >= it[0] * k && y >= it[1] * k && x <= (it[0] + it[2]) * k && y <= (it[1] + it[3]) * k } }
     fun seen(a: Activity, g: FrameLayout) { here = a; ground = g; tabs.values.forEach { it.ctx?.baseContext = a; (it.v?.parent as? ViewGroup)?.removeView(it.v) }; lay() }
     fun left(a: Activity) { if (here != a) return; tabs.values.forEach { t -> (t.v?.parent as? ViewGroup)?.removeView(t.v); t.ctx?.baseContext = Hands.app }; here = null; ground = null }
+    private const val HERE = "app.invalid"
+    /** What a book may do in our page: be seen, and nothing else. */
+    private const val STILL = "default-src 'self' data: blob:; style-src 'self' 'unsafe-inline' data:; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
+    private fun mine(p: String, root: File?): WebResourceResponse {
+        // (.../own/ is a folder of what the app keeps: a book that was unpacked there. It comes from somebody else)
+        val o = p.indexOf("/own/"); if (root != null && o >= 0) { val f = File(root, p.substring(o + 5)).canonicalFile; val x = f.extension.lowercase()
+            if (f.path.startsWith(root.path + "/") && f.isFile) return WebResourceResponse(when (x) { "xhtml", "xht" -> "application/xhtml+xml"; "html", "htm" -> "text/html"; "xml", "opf", "ncx" -> "application/xml"; "css" -> "text/css"; "svg" -> "image/svg+xml"; "jpg", "jpeg" -> "image/jpeg"; "png", "gif", "webp" -> "image/$x"; "ttf", "otf", "woff", "woff2" -> "font/$x"; else -> "application/octet-stream" }, if (x in setOf("jpg", "jpeg", "png", "gif", "webp", "ttf", "otf", "woff", "woff2")) null else "utf-8", 200, "OK", mapOf("Content-Security-Policy" to STILL), f.inputStream()) }
+        val dir = File(Hands.app.noBackupFilesDir, "lyra/app").canonicalFile; val f = File(dir, p.trimStart('/')).canonicalFile; if (!f.path.startsWith(dir.path + "/") || !f.isFile) return WebResourceResponse("text/plain", "utf-8", 404, "Not here", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        return WebResourceResponse(when (f.extension) { "html" -> "text/html"; "js", "mjs" -> "text/javascript"; "css" -> "text/css"; "json" -> "application/json"; "svg" -> "image/svg+xml"; "png" -> "image/png"; else -> "application/octet-stream" }, "utf-8", f.inputStream())
+    }
     /** What of the screen is covered: the clock, the keyboard. */
     fun edges(e: IntArray) { edge = e; if (ground != null) lay() }
     private var said = false
     private fun news() { if (said) return; said = true; Hands.main.postDelayed({ said = false; Run.does { Engine.tell("news", "web") } }, 40) }
     private fun lay() {
-        val g = ground ?: return; val k = g.resources.displayMetrics.density; for ((id, t) in tabs) { val v = t.v ?: continue; val show = on && id == front && over == null && t.url.isNotEmpty() && t.wrong.isEmpty()
-            if (id == front && v.parent == null) g.addView(v); if (v.parent != null) { v.layoutParams = FrameLayout.LayoutParams(-1, if (high > 0) (high * k).toInt() else -1).apply { topMargin = edge[1] + (top * k).toInt(); bottomMargin = if (high > 0) 0 else edge[3] + (bottom * k).toInt(); leftMargin = edge[0]; rightMargin = edge[2] }; v.visibility = if (show) View.VISIBLE else View.INVISIBLE; if (show) v.onResume() else if (id != front) { g.removeView(v); v.onPause() } } }
+        val g = ground ?: return; val k = g.resources.displayMetrics.density; for ((id, t) in tabs) { val v = t.v ?: continue; val full = under; val show = on && id == front && over == null && t.url.isNotEmpty() && t.wrong.isEmpty()
+            if (id == front && v.parent == null) g.addView(v); if (v.parent != null) { v.layoutParams = if (full) FrameLayout.LayoutParams(-1, -1) else FrameLayout.LayoutParams(-1, if (high > 0) (high * k).toInt() else -1).apply { topMargin = edge[1] + (top * k).toInt(); bottomMargin = if (high > 0) 0 else edge[3] + (bottom * k).toInt(); leftMargin = edge[0]; rightMargin = edge[2] }; v.visibility = if (show) View.VISIBLE else View.INVISIBLE; if (show) v.onResume() else if (id != front) { g.removeView(v); v.onPause() } } }
     }
 
     /** From any thread but the main one. */
@@ -82,10 +121,13 @@ object Web {
             "reload" -> t?.let { x -> if (x.v == null || x.wrong.isNotEmpty()) go(x, x.url) else x.v?.reload() }; "stop" -> t?.v?.stopLoading()
             "front" -> { front = w.getString("id"); tabs[front]?.let { if (it.v == null && it.url.isNotEmpty()) go(it, it.url) }; lay() }
             "close" -> { t?.let(::end); tabs.remove(t?.id); if (front == t?.id) front = tabs.keys.lastOrNull() ?: ""; lay() }
-            "room" -> { top = w.optInt("top", top); bottom = w.optInt("bottom", bottom); high = w.optInt("high", 0); turns = w.optBoolean("turns"); if (w.has("on")) on = w.getBoolean("on"); lay(); if (on && w.optBoolean("focus")) tabs[front]?.v?.requestFocus() }
+            "room" -> { top = w.optInt("top", top); bottom = w.optInt("bottom", bottom); high = w.optInt("high", 0); turns = w.optBoolean("turns"); if (w.has("on")) on = w.getBoolean("on"); under = on && w.optBoolean("under"); w.optJSONArray("keep")?.let { a -> keep = (0 until a.length()).map { i -> a.getJSONArray(i).let { r -> FloatArray(4) { n -> r.getDouble(n).toFloat() } } } }; Run.seen?.over(under); lay(); if (on && w.optBoolean("focus")) tabs[front]?.v?.requestFocus() }
             // (a page that the app itself has written, around a player that a site gives to others; what it has to say stands in its title)
-            "page" -> t?.let { x -> x.own = true; x.wrong = ""; x.url = w.getString("as"); val v = x.v ?: make(x).also { x.v = it }; v.settings.mediaPlaybackRequiresUserGesture = false; v.setBackgroundColor(0xff000000.toInt()); v.loadDataWithBaseURL(x.url, w.getString("html"), "text/html", "utf-8", x.url); lay() }
-            "run" -> t?.let { x -> if (x.own) x.v?.evaluateJavascript(w.getString("js"), null) }
+            "page" -> t?.let { x -> x.own = true; x.wrong = ""; x.said = null; x.root = w.optString("root").takeIf { it.isNotEmpty() }?.let { File(it).canonicalFile }?.takeIf { it.path.startsWith(Hands.app.dataDir.canonicalPath + "/") }; x.url = w.getString("as"); val v = x.v ?: make(x).also { x.v = it }; v.settings.mediaPlaybackRequiresUserGesture = false; v.setBackgroundColor(0xff000000.toInt())
+                // (a page that lies among the files of the app itself: https://app.invalid/ is that folder, and is nowhere else)
+                if (w.has("html")) v.loadDataWithBaseURL(x.url, w.getString("html"), "text/html", "utf-8", x.url) else { x.url = "https://$HERE/" + w.getString("file"); v.overScrollMode = View.OVER_SCROLL_NEVER; v.isVerticalScrollBarEnabled = false; v.loadUrl(x.url) }; lay() }
+            // (what the call gives back stands under the name "as" in what this says of the page)
+            "run" -> t?.let { x -> if (x.own) { val n = w.optString("as"); x.v?.evaluateJavascript(w.getString("js"), if (n.isEmpty()) null else ValueCallback { r -> x.said = (x.said ?: JSONObject()).put(n, runCatching { org.json.JSONTokener(r).nextValue() }.getOrNull() ?: JSONObject.NULL); news() }) } }
             "find" -> t?.v?.let { v -> val s = w.optString("text"); if (s.isEmpty()) { v.clearMatches(); t.found = 0 } else if (w.has("next")) v.findNext(w.getBoolean("next")) else v.findAllAsync(s) }
             "wide" -> t?.let { it.wide = w.optBoolean("on"); it.v?.let { v -> way(v, it); v.reload() } }
             "zoom" -> t?.v?.settings?.textZoom = w.optInt("to", 100)
@@ -97,7 +139,7 @@ object Web {
         }; news(); return look()
     }
     private fun look(): JSONObject {
-        val l = JSONArray(); for (t in tabs.values) l.put(JSONObject().put("id", t.id).put("url", t.url).put("title", t.title).put("busy", t.busy / 100.0).put("back", t.v?.canGoBack() == true).put("forward", t.v?.canGoForward() == true).put("quiet", t.quiet).put("wide", t.wide).put("icon", t.icon).put("wrong", t.wrong).put("safe", t.url.startsWith("https:") && !t.bad).put("found", t.found).put("at", t.at).put("kept", t.kept))
+        val l = JSONArray(); for (t in tabs.values) l.put(JSONObject().put("id", t.id).put("url", t.url).put("title", t.title).put("busy", t.busy / 100.0).put("back", t.v?.canGoBack() == true).put("forward", t.v?.canGoForward() == true).put("quiet", t.quiet).put("wide", t.wide).put("icon", t.icon).put("wrong", t.wrong).put("safe", t.url.startsWith("https:") && !t.bad).put("found", t.found).put("at", t.at).put("kept", t.kept).apply { t.said?.let { put("said", it) } })
         val q = JSONArray(); for (a in asks) q.put(JSONObject().put("id", a.id).put("tab", a.tab).put("kind", a.kind).put("host", a.host).put("text", a.text).put("had", a.had)); return JSONObject().put("tabs", l).put("front", front).put("asks", q).put("apart", apart()).put("engine", engine().substringBefore('.')).put("full", over != null).put("loads", loads())
     }
     private fun end(t: Tab) { t.v?.let { (it.parent as? ViewGroup)?.removeView(it); it.stopLoading(); it.destroy() }; t.v = null; asks.removeAll { it.tab == t.id }; if (t.quiet && tabs.values.none { it.quiet && it != t }) Hands.main.postDelayed({ forget() }, 400) }
@@ -117,7 +159,7 @@ object Web {
     @SuppressLint("RequiresFeature") private fun dress(v: WebView) { if (dress.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return; runCatching { WebViewCompat.addDocumentStartJavaScript(v, "(()=>{try{const s=new CSSStyleSheet();s.replaceSync(${JSONObject.quote(dress)});document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]}catch(e){}})()", setOf("*")) }.onFailure { Log.w("Lyra", "dress: $it") } }
 
     private fun make(t: Tab): WebView {
-        val c = MutableContextWrapper(here ?: Hands.app); t.ctx = c; val v = WebView(c); val s = v.settings; s.javaScriptEnabled = true; s.domStorageEnabled = true; s.useWideViewPort = true; s.loadWithOverviewMode = true; s.builtInZoomControls = true; s.displayZoomControls = false; s.setSupportMultipleWindows(true); s.javaScriptCanOpenWindowsAutomatically = false
+        val c = MutableContextWrapper(here ?: Hands.app); t.ctx = c; val v = Leaf(c, t); val s = v.settings; s.javaScriptEnabled = true; s.domStorageEnabled = true; s.useWideViewPort = true; s.loadWithOverviewMode = true; s.builtInZoomControls = true; s.displayZoomControls = false; s.setSupportMultipleWindows(true); s.javaScriptCanOpenWindowsAutomatically = false
         s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; s.allowFileAccess = false; s.allowContentAccess = false; s.mediaPlaybackRequiresUserGesture = true; s.setGeolocationEnabled(true); s.safeBrowsingEnabled = false; way(v, t); dress(v); if (t.quiet) { s.cacheMode = WebSettings.LOAD_NO_CACHE }
         val own = if (t.quiet && apart()) { WebViewCompat.setProfile(v, "quiet"); WebViewCompat.getProfile(v).cookieManager } else CookieManager.getInstance(); own.setAcceptThirdPartyCookies(v, false); v.isNestedScrollingEnabled = true; v.setBackgroundColor(if (Run.dark(c)) 0xff1c1c1e.toInt() else -1)
         v.setFindListener { at, n, over -> if (over) { t.found = n; t.at = if (n > 0) at + 1 else 0; news() } }
@@ -133,7 +175,7 @@ object Web {
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (!r.isForMainFrame) return; t.url = "${r.url}"; t.busy = 0; t.wrong = when (e.errorCode) { ERROR_HOST_LOOKUP -> "name"; ERROR_CONNECT, ERROR_IO -> "connect"; ERROR_TIMEOUT -> "time"; ERROR_FAILED_SSL_HANDSHAKE -> "safe"; else -> "other" }; lay(); news() }
             override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) { h.cancel(); if (e.url == t.url || host(e.url) == host(t.url)) { t.wrong = "safe"; t.bad = true; t.busy = 0; lay(); news() } }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { Log.w("Lyra", "a page has ended (${d.didCrash()})"); (v.parent as? ViewGroup)?.removeView(v); v.destroy(); t.v = null; t.busy = 0; t.wrong = "gone"; news(); return true }
-            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? { if (r.isForMainFrame || t.own) return null; val h = r.url.host ?: return null; if (!spies(h) || h.endsWith(".${host(t.url)}")) return null; t.kept++; return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) }
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? { if (t.own && r.url.host == HERE) return mine(r.url.path ?: "", t.root); if (r.isForMainFrame || t.own) return null; val h = r.url.host ?: return null; if (!spies(h) || h.endsWith(".${host(t.url)}")) return null; t.kept++; return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) }
         }
         v.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(v: WebView, n: Int) { t.busy = if (n >= 100) 0 else maxOf(n, 10); news() }

@@ -1409,3 +1409,4 @@ Google wants you to sign in again.
 This app costs money. With your Google account you get here what you have bought at Google Play.
 You do not have this app yet. Buy it at Google Play with your account, then come back here.
 Buy at Google Play
+Looking for {} on the map.

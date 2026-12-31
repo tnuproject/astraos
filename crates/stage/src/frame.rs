@@ -35,7 +35,8 @@ enum Grab { None, Ui, Sheet, Toast(usize), Light(u8), List, Finger }
 
 pub struct Frame {
     pub n: u32, pub spec: Spec, pub gen_: u32, /// done with a view that has gone since
-    pub early: Vec<(ui::Event, u32)>, pub ready: bool, pub ui: Ui, pub menu: Menus, pub theme: Theme, pub w: f32, pub h: f32, pub scale: f32, pub active: Anim, pub dirty: bool, pub full: bool, /// the app has menus
+    pub early: Vec<(ui::Event, u32)>, pub ready: bool, pub ui: Ui, pub menu: Menus, pub theme: Theme, pub w: f32, pub h: f32, pub scale: f32, pub active: Anim, pub dirty: bool, pub full: bool, /// nothing under what the app draws: something else is seen there
+    pub clear: bool, /// the app has menus
     pub menus: bool, /// the lights and the menu are drawn here, not by the system
     own: bool, sheets: Vec<Sheet>, toasts: Vec<Toast>, hot: Anim, held: Anim, light: u8, list: Anim, grab: Grab, mouse: [f32; 2], rend: Renderer, pub img: Arc<Image>, pub want: Vec<Want>, pub answers: Vec<(u32, Value)>, pub commands: Vec<u32>, /// the button that opens the menu was clicked
     pub asked: bool, last: (f64, [f32; 2]), now: f64, /// the screen of a phone: what is pressed there is pressed by a finger, and what lies there moves with it
@@ -48,9 +49,11 @@ const COLORS: [(u32, &str); 3] = [(0xe0635c, "x.bold"), (0xd8a53f, "minus.bold")
 
 impl Frame {
     pub fn new(n: u32, spec: Spec, theme: Theme, own: bool) -> Frame {
-        let (w, h) = (spec.w, spec.h); let q = || Anim::at(0.0).with(Spring::QUICK); Frame { n, gen_: 0, early: vec![], ready: false, ui: Ui::new(w, h, theme), menu: Menus::default(), theme, w, h, scale: 1.0, active: Anim::at(1.0).with(Spring::SMOOTH), dirty: true, full: false, menus: false, own: own && !spec.bare, spec, sheets: vec![], toasts: vec![], hot: q(), held: q(), light: 9, list: q(), grab: Grab::None, mouse: [-9.0; 2], rend: Renderer::fast(), img: Image::new(8, 8), want: vec![], answers: vec![], commands: vec![], asked: false, last: (-9.0, [0.0; 2]), now: 0.0, glass: None, finger: (0, 0.0, [0.0; 2], [0.0; 2]) }
+        let (w, h) = (spec.w, spec.h); let q = || Anim::at(0.0).with(Spring::QUICK); Frame { n, gen_: 0, early: vec![], ready: false, ui: Ui::new(w, h, theme), menu: Menus::default(), theme, w, h, scale: 1.0, active: Anim::at(1.0).with(Spring::SMOOTH), dirty: true, full: false, clear: false, menus: false, own: own && !spec.bare, spec, sheets: vec![], toasts: vec![], hot: q(), held: q(), light: 9, list: q(), grab: Grab::None, mouse: [-9.0; 2], rend: Renderer::fast(), img: Image::new(8, 8), want: vec![], answers: vec![], commands: vec![], asked: false, last: (-9.0, [0.0; 2]), now: 0.0, glass: None, finger: (0, 0.0, [0.0; 2], [0.0; 2]) }
     }
     pub fn show(&mut self, v: View, g: u32) { let was = self.gen_; for o in std::mem::take(&mut self.ui.out) { match o { ui::Out::Event(e) => self.early.push((e, was)), o => self.ui.out.push(o) } } self.gen_ = g; self.ui.set(v); self.ready = true; self.dirty = true; }
+    /// Whether something else is seen through this window (`clear`).
+    pub fn see(&mut self, through: bool) { if self.clear != through { self.clear = through; self.dirty = true; self.rend.forget(); } }
     pub fn retheme(&mut self, t: Theme) { self.theme = t; self.ui.retheme(t); self.menu.retheme(t); for s in &mut self.sheets { s.ui.retheme(t); } for s in &mut self.toasts { s.ui.retheme(t); } self.rend.forget(); self.dirty = true; }
     pub fn size(&mut self, w: f32, h: f32, scale: f32) { if (w, h, scale) == (self.w, self.h, self.scale) { return; } self.w = w; self.h = h; self.scale = scale; self.menu.close(); self.ui.resize(w, h, false); self.dirty = true; }
     pub fn ask(&mut self, s: Sheet) { self.menu.close(); self.ui.leave(); self.sheets.push(s); self.dirty = true; }
@@ -129,8 +132,8 @@ impl Frame {
         self.dirty = false; let (w, h) = (((self.w * self.scale).round() as i32).max(1), ((self.h * self.scale).round() as i32).max(1)); if (self.img.w, self.img.h) != (w, h) { self.img = crate::canvas(w, h); self.rend.forget(); }
         let mut c = Rec::fast(w, h, self.scale); let th = self.theme; let all = rect(0.0, 0.0, self.w, self.h);
         // what shines through the glass at the side
-        c.fill(all, 0.0, th.tone(Tone::Window)); let glow = |x: f32, y: f32, r: f32, k: gfx::Color| (rect(x - r, y - r, 2.0 * r, 2.0 * r), gfx::Paint::Radial((0.5, 0.5), 0.5, vec![(0.0, k), (1.0, k.with_a(0.0))]));
-        for (r, p) in [glow(20.0, 30.0, 330.0, th.accent.with_a(if th.dark { 0.42 } else { 0.30 })), glow(110.0, self.h * 0.62, 300.0, hex(0x7a3dff).with_a(if th.dark { 0.38 } else { 0.24 })), glow(0.0, self.h, 260.0, hex(0xff7a45).with_a(if th.dark { 0.30 } else { 0.24 }))] { c.fill(r, 0.0, p); }
+        if !self.clear { c.fill(all, 0.0, th.tone(Tone::Window)); let glow = |x: f32, y: f32, r: f32, k: gfx::Color| (rect(x - r, y - r, 2.0 * r, 2.0 * r), gfx::Paint::Radial((0.5, 0.5), 0.5, vec![(0.0, k), (1.0, k.with_a(0.0))]));
+        for (r, p) in [glow(20.0, 30.0, 330.0, th.accent.with_a(if th.dark { 0.42 } else { 0.30 })), glow(110.0, self.h * 0.62, 300.0, hex(0x7a3dff).with_a(if th.dark { 0.38 } else { 0.24 })), glow(0.0, self.h, 260.0, hex(0xff7a45).with_a(if th.dark { 0.30 } else { 0.24 }))] { c.fill(r, 0.0, p); } }
         self.ui.draw(&mut c, None); c.fluid = false;
         if self.own && !self.full {
             let (f, hot) = (self.active.val().clamp(0.0, 1.0), self.hot.val().clamp(0.0, 1.0)); let off = th.tone(Tone::Press); for (i, (col, sym)) in COLORS.iter().enumerate() { let mut b = light(i); if self.light == i as u8 { b = b.zoom(1.0 - 0.18 * self.held.val()); } c.fill(b, 6.5, off.mix(hex(*col), f.max(hot))); c.ring(b, 6.5, 1.0, black(0.12)); if hot > 0.02 { c.symbol(sym, b.zoom(0.66), black(0.62 * hot)); } }

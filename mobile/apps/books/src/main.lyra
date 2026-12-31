@@ -1,0 +1,161 @@
+app "Books"
+// A shelf of books (EPUB), and free ones to put there: those of Project Gutenberg. A book is unpacked
+// into a folder of the app and drawn by the page in read/, which fills the screen under everything that is here. Where one is in
+// a book is [chapter, letter].
+
+save shelf = []                 // [id, title, by, lang, cover, dir, at, all, name, came, read, marks, done, from]
+save size = 1; save font_ = "own"; save lines_ = 1.5; save theme = "auto"
+save tongue_ = ""               // of the free books
+state page = "shelf"            // shelf, find, read
+state of = ""                   // which part of the shelf: "", "going", "done"
+state book = none; state web = [tabs: []]; state say = none
+state bars = false; state open_ = ""    // over the page: "", "look", "list", "find", "about"
+state side = "toc"              // toc, marks, words
+state words_ = ""; state hits = []; state looks = false
+state pulls = none              // where the finger is on the line of the book
+state seek = ""; state found = [more: "", list: [], busy: false, wrong: false]; state comes = [:]; state one = none
+state dark_ = app.dark; state remark = none
+
+func tell(w) { try { web = board.ask("web", w); hear_() } catch e { } }
+func js(s, as_ = "") { tell(as_ == "" ? [do: "run", id: "book", js: s] : [do: "run", id: "book", js: s, as: as_]) }
+func say_(s) { remark = [text: t(s), at: now()] }
+
+on start { if tongue_ == "" { tongue_ = app.lang in ["it", "es", "fr", "de", "pt", "ru", "ja", "zh"] ? app.lang : "en" }; if came_ != "" { let b = shelf.find({ it.id == came_ }); if b != none { read_(b) } } }
+save came_ = ""                 // the book that was open when the app went away
+on news(what) { if what == "web" and book != none { tell([do: "look"]) } }
+on open(l) { let last = none; for f in l { if str(f).lower().ends(".epub") { last = put_(str(f)) ?? last } }; if last != none { read_(last) } }
+on reopen { lies = ""; if book != none { place_() } }
+every 1 { if app.dark != dark_ { dark_ = app.dark; if book != none and theme == "auto" { dress_() } }; if remark != none and now() - remark.at > 2.8 { remark = none } }
+
+// ---- the shelf
+func pick_() { let l = files.pick(kinds: ["epub"], many: true, title: "Choose books"); if l != none { let n = 0; let b = none; for f in l { let x = put_(f); if x != none { n += 1; b = x } }; if n == 1 and l.count == 1 { read_(b) } } }
+func put_(f, from = none) {
+    let id = uuid(); let dir = files.path("app:books/" + id)
+    try { let i = board.ask("book", [path: f, to: dir]); let had = shelf.find({ it.title == i.title and it.by == i.by }); if had != none { try files.delete(dir); return had }
+        let b = [id: id, title: i.title, by: names_(i.by), lang: i.lang, cover: i.cover, dir: dir, at: [0, 0], all: 0, name: "", came: now(), read: 0, marks: [], done: false, about: i.about, from: from]; shelf = [b] + shelf; return shelf[0]
+    } catch e { alert("This book cannot be opened", str(e).has("locked") ? "It is protected by the shop where it was bought, and can only be read in the app of that shop." : "It is not an EPUB, or it is damaged.", symbol: "book-open") }
+    return none
+}
+/// "Collodi, Carlo" is Carlo Collodi
+func names_(s) { return s.split(", ").count == 2 and not s.has(" and ") ? s.split(", ").reversed().join(" ") : s }
+func gone_(b) { if confirm(t("Remove “{}” from the shelf?", b.title), "Your place in it and what you have marked go too.", yes: "Remove") { try files.delete(b.dir); shelf = shelf.filter({ it.id != b.id }) } }
+let HUES = [#7a3b5e, #2f5d7c, #3f6b4f, #7b5a2d, #54478a, #8a3d3d, #2f6f73, #5b5f6b]
+func hue_(s) { var n = 0; for c in s.split("") { n = (n * 31 + c.code()) % 997 }; return HUES[n % HUES.count] }
+component cover(b, w) { let h = w * 1.48; stack { if (b.cover ?? "") != "" and not b.cover.ends(".svg") { photo(b.cover).frame(w, h) } else { column(gap: 6, align: .center) { gap(); text(b.title, max(9.5, w * 0.105)).weight(700).color(#ffffff).center().lines(5); text(b.by, max(8, w * 0.072)).color(#ffffffb8).center().lines(2); gap() }.padding(w * 0.1).frame(w, h).background(gradient(hue_(b.title), hue_(b.title).mix(#000000, 0.34))) }; row(gap: 0) { stack { gap() }.size(max(3, w * 0.03), h).background(#ffffff26); gap() }.frame(w, h) }.frame(w, h).round(max(4, w * 0.045)).clip().border(#ffffff14, 1).shadow(16, 7, #00000059) }
+func far_(b) { return b.done ? t("Finished") : b.read == 0 ? t("New") : t("{} %", str(max(1, round(b.all * 100)))) }
+
+// ---- reading
+let THEMES = [white: ["#ffffff", "#1b1a1f"], paper: ["#f7eedd", "#46362a"], grey: ["#47464d", "#eceaf0"], night: ["#000000", "#c9c7d1"]]
+func theme_() { return theme == "auto" ? (dark_ ? "night" : "white") : theme }
+func dim_() { return theme_() in ["grey", "night"] }
+func look_() { let c = THEMES[theme_()]; return [ground: c[0], ink: c[1], size: size, font: font_, gap: lines_, plain: theme_() == "white"] }
+func dress_() { js("A.look(" + json(look_()) + ")") }
+func read_(b) {
+    let l = look_(); book = b; came_ = b.id; b.read = now(); bars = false; open_ = ""; say = none; hits = []; words_ = ""; last_tap = 0; last_turn = 0; page = "read"; tell([do: "new", id: "book", url: ""])
+    tell([do: "page", id: "book", root: b.dir, file: "read/index.html?at=" + str(b.at[0]) + "," + str(b.at[1]) + "&ground=" + l.ground.url() + "&ink=" + l.ink.url() + "&size=" + str(size) + "&font=" + font_ + "&gap=" + str(lines_) + "&plain=" + (l.plain ? "1" : "0") + "&accent=ff0084&top=" + str(app.top + 22) + "&bottom=" + str(app.bottom + 34)]); lies = ""; place_()
+}
+func leave_() { tell([do: "room", on: false]); tell([do: "close", id: "book"]); book = none; came_ = ""; page = "shelf"; bars = false; open_ = ""; let b = shelf; shelf = b.sorted({ -max(it.read, it.came) }) }
+var last_tap = 0; var last_turn = 0
+func hear_() {
+    let x = web.tabs.find({ it.id == "book" }); if x == none or book == none { return }; let j = try x.title.json(); if j == none or j.n == none { return }; let first = say == none; say = j; say.said = x.said ?? [:]
+    if first and j.ready { if not book.marks.empty { js("A.marks(" + json(book.marks) + ")") }; js("A.toc()", "toc") }
+    if j.wrong != "" { leave_(); alert("This book cannot be opened", "It is not an EPUB, or it is damaged.", symbol: "book-open"); return }
+    if j.ready { book.at = [j.i, j.c]; book.all = j.all; book.name = j.name; if j.all > 0.985 { book.done = true } }
+    if j.tap != last_tap { last_tap = j.tap; if (j.out ?? "") != "" { app.open(j.out) } else { bars = not bars; place_() } }
+    if j.turn != last_turn { last_turn = j.turn; if bars and open_ == "" { bars = false; place_() } }
+    if looks and x.said?.hits != none { hits = x.said.hits; looks = false }
+    if (j.sel != none) != had_ { had_ = j.sel != none; place_() }
+}
+var had_ = false; var lies = ""
+func place_() {
+    if book == none { return }; let w = win.width; let h = win.height; let k = open_ != "" ? [[0, 0, w, h]] : bars ? [[0, 0, w, app.top + 58], [0, h - app.bottom - 92, w, app.bottom + 92]] : []; let s = say?.sel; if s != none { let y = bar_y(s); k.add([12, y, w - 24, 56]) }
+    let a = str(k); if a == lies { return }; lies = a; tell([do: "room", on: true, under: true, keep: k])
+}
+func bar_y(s) { return s.y > app.top + 90 ? s.y - 66 : min(win.height - app.bottom - 70, s.y1 + 26) }
+func over_(s) { open_ = s; bars = s != ""; place_() }
+func mark_(hue) { let s = say?.sel; if s == none { return }; book.marks = book.marks.filter({ m in m.i != s.i or m.b <= s.a or m.a >= s.b }) + [[i: s.i, a: s.a, b: s.b, text: s.text, hue: hue, name: say.name, when: now()]]; book.marks = book.marks.sorted({ it.i * 10000000 + it.a }); js("A.free();A.marks(" + json(book.marks) + ")") }
+func rest_(m) { book.marks = book.marks.filter({ it != m }); js("A.marks(" + json(book.marks) + ")") }
+func ribbon_() { return book.marks.find({ m in m.hue == "page" and say != none and m.i == say.i and m.a == say.c }) }
+func ribbon() { let m = ribbon_(); if m != none { rest_(m) } else { book.marks = (book.marks + [[i: say.i, a: say.c, b: say.c, text: "", hue: "page", name: say.name, all: say.all, when: now()]]).sorted({ it.i * 10000000 + it.a }) } }
+func look_for() { let s = words_.trim(); hits = []; if s.count < 2 { looks = false; return }; sleep(0.35); if s != words_.trim() { return }; looks = true; js("A.hits=null;A.find(" + json(s) + ").then(()=>0);0"); for i in 0..40 { sleep(0.15); if s != words_.trim() or not looks { return }; js("A.hits", "hits") } }
+
+// ---- free books: the catalogue of Project Gutenberg, as it gives it to apps that read
+let HOUSE = "https://www.gutenberg.org"
+func free_(more = false) {
+    let s = seek.trim(); if not more { if s != "" { sleep(0.4); if s != seek.trim() { return } }; found = [more: "", list: [], busy: true, wrong: false] } else { found.busy = true }; let l = tongue_
+    let r = try http.get(more ? HOUSE + found.more : HOUSE + "/ebooks/search.opds/?query=" + ("l." + l + " " + s).trim().url() + (s == "" ? "&sort_order=downloads" : "")); if s != seek.trim() or l != tongue_ { return }
+    found.busy = false; if r == none or r.status != 200 { found.wrong = found.list.empty; return }; let w = r.text; found.more = w.has("rel=\"next\"") ? plain_(w.after("rel=\"next\"").after("href=\"").before("\"")) : ""
+    for e in w.split("<entry>").drop(1) { let n = e.after("/ebooks/").before(".opds"); if n != "" and n.replace("0", "").count >= 0 and (try n.number()) != none and not found.list.any({ it.id == "pg" + n }) { let k = plain_(e.after("<title>").before("</title>")); found.list.add([id: "pg" + n, title: k.ends(")") ? k.beforeLast(" (") : k, by: plain_(e.after("<content type=\"text\">").before("</content>")), cover: "\(HOUSE)/cache/epub/\(n)/pg\(n).cover.medium.jpg", url: "\(HOUSE)/ebooks/\(n).epub3.images", about: "", years: ""]) } }
+}
+func plain_(s) { return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&").trim() }
+/// What else is known of it, once somebody looks at it.
+func about_(x) { one = x; if x.about != "" { return }; let r = try http.get(HOUSE + "/ebooks/" + x.id.slice(2) + ".opds"); if r == none or r.status != 200 { return }; let w = r.text; let a = w.has("Summary:") ? plain_(w.after("Summary:").before("</p>")).replace("(This is an automatically generated summary.)", "").trim() : ""; let y = w.has("<p>Author:") ? w.after("<p>Author:").before("</p>") : ""; let l = y.split(", "); x.years = l.count > 1 and l[l.count - 1].has("-") ? l[l.count - 1].replace("-", "–") : ""; x.about = a; if one != none and one.id == x.id { one = x.copy() } }
+func fetch_(x) {
+    if comes[x.id] != none { return }; comes[x.id] = 0.01; let to = files.path("app:come/" + x.id + ".epub")
+    try { http.save(x.url, to: to, onProgress: { v in comes[x.id] = max(0.01, v) }); let b = put_(to, x.id); try files.delete(to); comes.remove(x.id); if b != none { say_("It is on your shelf") } } catch e { comes.remove(x.id); try files.delete(to); say_("The book could not be fetched") }
+}
+func have_(x) { return shelf.find({ it.from == x.id }) }
+func tongue_name() { let x = TONGUES.find({ it[0] == tongue_ }); return x == none ? tongue_ : x[1] }
+let TONGUES = [["en", "English"], ["it", "Italiano"], ["es", "Español"], ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"], ["ru", "Русский"], ["ja", "日本語"], ["zh", "中文"], ["la", "Latina"]]
+
+// ---- what is drawn
+component tabs() { row(gap: 0) { for x in [["shelf", "books.fill", "Shelf"], ["find", "magnifying-glass.bold", "Find Books"]] { let on = page == x[0]; column(gap: 4, align: .center) { symbol(x[1], 25).color(on ? .accent : .text3); text(t(x[2]), 11).weight(600).lines(1).color(on ? .accent : .text2) }.padding(0, 8).fillWidth().press(0.92).id(x[0]).onTap { page = x[0]; if page == "find" and found.list.empty { free_() } } } }.padding(10, 2).fillWidth() }
+component pill(s, on, act_) { text(t(s), 13.5).weight(650).lines(1).color(on ? #ffffff : .text).padding(14, 8).round(18).background(on ? .accent : .field).press(0.94).onTap(act_) }
+component shelfPage() { let l = shelf.filter({ of == "" or (of == "done") == (it.done == true) and (of == "done" or it.read > 0) }); let now_ = of == "" ? shelf.find({ it.read > 0 and not it.done }) : none; let w = floor((win.width - 36 - 2 * 16) / 3)
+    column(gap: 0, align: .fill) {
+        row { text(t("Books"), 30).weight(750); gap(); stack { symbol("plus.bold", 19).color(.accent) }.size(42, 42).round(21).background(.field).press(0.9).onTap { pick_() } }.padding(18, 6)
+        if shelf.empty { column(gap: 12, align: .center) { gap(); symbol("books", 58).color(.text3); text(t("Your shelf is empty"), 20).weight(700); text(t("Add books you have as EPUB files, or find one among thousands of free ones."), 14.5).color(.text2).center().width(270); gap(6); text(t("Find Books"), 16).weight(700).color(#ffffff).padding(26, 13).round(24).background(.accent).press(0.95).onTap { page = "find"; if found.list.empty { free_() } }; text(t("Add from Files"), 15).weight(600).color(.accent).padding(12).press(0.95).onTap { pick_() }; gap() }.fill() }
+        else { scroll { column(gap: 0, align: .fill) {
+            if now_ != none { stack { row(gap: 16, align: .center) { cover(now_, 84); column(gap: 4, align: .start) { text(t("Go on reading"), 12).weight(650).color(.accent); text(now_.title, 17).weight(700).lines(2); text(now_.by, 13).color(.text2).lines(1); gap(4); row(gap: 9) { stack { row(gap: 0) { stack { gap() }.size(max(5, 120 * now_.all), 5).round(3).background(.accent); gap() }.width(120) }.size(120, 5).round(3).clip().background(.line); text(far_(now_), 12).weight(600).color(.text2).lines(1) } }.fillWidth() }.padding(16).round(24).background(.panel).border(.line, 1).press(0.97).onTap { read_(now_) } }.padding(18, 8) }
+            scroll(across: true) { row(gap: 8) { pill("All", of == "", { of = "" }); pill("Reading", of == "going", { of = "going" }); pill("Finished", of == "done", { of = "done" }) } }.padding(18, 10)
+            if l.empty { nothing("book-open", "Nothing here yet", "") } else { stack { grid(columns: 3, gap: 16) { for b in l { column(gap: 7, align: .start) { cover(b, w); text(b.title, 12.5).weight(600).lines(1); text(far_(b), 11.5).color(b.read == 0 and not b.done ? .accent : .text2).lines(1) }.width(w).press(0.95).id(b.id).onTap { read_(b) }.context { command("Read", symbol: "book-open") { read_(b) }; command(b.done ? "Mark as unread" : "Mark as finished", symbol: "check-circle") { b.done = not b.done; if not b.done { b.at = [0, 0]; b.all = 0; b.read = 0 } }; command("Remove…", symbol: "trash", red: true) { gone_(b) } } } } }.padding(18, 6) }
+        }.padding(bottom: 16) }.fill() }
+    }.fill() }
+component findPage() { column(gap: 0, align: .fill) {
+    row { text(t("Find Books"), 30).weight(750); gap(); row(gap: 5) { text(tongue_name(), 15).weight(600).color(.accent); symbol("caret-down.bold", 12).color(.accent) }.padding(10, 8).menu { for x in TONGUES { command(x[1], checked: x[0] == tongue_) { tongue_ = x[0]; free_() } } } }.padding(18, 6)
+    stack { search($seek, hint: "Title or author", onChange: { free_() }) }.padding(18, 6)
+    if found.busy and found.list.empty { column { gap(); row { gap(); ring(none, 30); gap() }; gap() }.fill() } else if found.wrong { column { gap(); nothing("wifi-slash", "The list of books does not answer", "Check the connection and try again."); row { gap(); text(t("Try Again"), 15).weight(650).color(.accent).padding(16, 10).press(0.94).onTap { free_() }; gap() }; gap() }.fill() } else if found.list.empty { column { gap(); nothing("books", "No Results", ""); gap() }.fill() }
+    else { scroll(onEnd: { if found.more != "" and not found.busy { free_(true) } }) { column(gap: 0, align: .fill) { for x in found.list { let b = have_(x); let c = comes[x.id]; row(gap: 14, align: .center) { cover(x, 58); column(gap: 3, align: .start) { text(x.title, 15.5).weight(650).lines(2); text(x.by, 13).color(.text2).lines(1); }.fillWidth()
+            if c != none { ring(c, 30) } else { text(t(b != none ? "Read" : "Get"), 14).weight(700).color(b != none ? .accent : #ffffff).padding(16, 8).round(17).background(b != none ? .field : .accent).press(0.92).onTap { if b != none { read_(b) } else { fetch_(x) } } } }.padding(18, 10).press(0.985).id(x.id).onTap { about_(x) } }
+        if found.busy { row { gap(); ring(none, 24); gap() }.padding(16) }; text(t("Free books of Project Gutenberg. They are out of copyright in the USA; elsewhere please look at the law of your country."), 11.5).color(.text3).padding(18, 16) } }.fill() }
+}.fill() }
+component onePage() { let x = one; let b = have_(x); let c = comes[x.id]; sheet(close: { one = none }) { column(gap: 12, align: .center) { cover(x, 128); text(x.title, 19).weight(700).center().lines(3); text(x.by + (x.years != "" ? " · " + x.years : ""), 14).color(.text2).center().lines(1); if c != none { ring(c, 38) } else { text(t(b != none ? "Read" : "Get"), 16).weight(700).color(#ffffff).padding(34, 12).round(23).background(.accent).press(0.94).onTap { if b != none { one = none; read_(b) } else { fetch_(x) } } }; if x.about != "" { scroll { text(x.about, 13.5).color(.text2) }.height(170) } }.padding(4, 6) } }
+
+func ground_() { return dim_() ? #1c1b22f6 : #fcfbfef8 }
+func ink_() { return dim_() ? #ecebf1 : #1b1a1f }
+func soft_() { return dim_() ? #ffffff1c : #0000000e }
+component round_(s, on, act_) { stack { symbol(s, 21).color(on ? #ff0084 : ink_()) }.size(42, 42).round(21).background(soft_()).press(0.88).onTap(act_) }
+component topBar() { row(gap: 9) { round_("caret-left.bold", false, { leave_() }); column(gap: 0, align: .center) { text(book.title, 14.5).weight(650).color(ink_()).lines(1); if (say?.name ?? "") != "" { text(say.name, 11.5).color(ink_().fade(0.6)).lines(1) } }.fillWidth(); round_("magnifying-glass.bold", false, { over_("find") }); round_("text-aa.bold", false, { over_("look") }); round_(ribbon_() != none ? "bookmark-simple.fill" : "bookmark-simple.bold", ribbon_() != none, { ribbon() }) }.padding(12, 0).padding(top: app.top + 6, bottom: 9).fillWidth().background(ground_()).border(dim_() ? #ffffff14 : #00000012, 1) }
+component footBar() { let p = pulls ?? say?.all ?? 0; column(gap: 5, align: .fill) { row(gap: 12) { stack { symbol("list-bullets.bold", 20).color(ink_()) }.size(42, 42).round(21).background(soft_()).press(0.88).onTap { over_("list"); js("A.toc()", "toc") }; column(gap: 3, align: .fill) { slider(p) { v in pulls = v; js("A.where(" + str(v) + ")", "where"); let mine = v; spawn { sleep(0.28); if pulls == mine { js("A.part(" + str(mine) + ")"); sleep(0.3); if pulls == mine { pulls = none } } } }
+        row { text(pulls != none ? say?.said?.where ?? "" : say != none and say.pages > 1 ? (say.pages - 1 - say.page == 0 ? t("Last page of the chapter") : t("{} pages left in the chapter", str(say.pages - 1 - say.page))) : "", 11.5).color(ink_().fade(0.62)).lines(1); gap(); text(t("{} %", str(round(p * 100))), 11.5).weight(600).color(ink_().fade(0.75)) } }.fillWidth() } }.padding(16, 12).padding(bottom: app.bottom + 2).fillWidth().background(ground_()).border(dim_() ? #ffffff14 : #00000012, 1) }
+component selBar(s) { row(gap: 5) { for x in [["kept", #ffd54a], ["green", #5fd38a], ["blue", #6db3ff], ["pink", #ff7eb6]] { stack { stack { gap() }.size(25, 25).round(13).background(x[1]) }.size(38, 44).press(0.85).onTap { mark_(x[0]) } }; stack { gap() }.size(1, 26).background(ink_().fade(0.16)); for x in [["copy", { clip.set(s.text); js("A.free()"); say_("Copied") }], ["magnifying-glass", { words_ = s.text.words().take(4).join(" "); js("A.free()"); over_("find"); look_for() }], ["export", { board.ask("share", "“" + s.text + "”\n" + book.title + ", " + book.by); js("A.free()") }]] { stack { symbol(x[0], 21).color(ink_()) }.size(42, 44).press(0.85).onTap(x[1]) } }.padding(9, 5).round(27).background(ground_()).border(dim_() ? #ffffff20 : #00000014, 1).shadow(24, 9, #00000066).at(0.5, 0).offset(0, bar_y(s)).enter(.pop).exit(.fade) }
+
+component panel_(name, high, body_) { column(gap: 0) { stack { gap() }.fill().onTap { over_("") }; column(gap: 0, align: .fill) { row { text(t(name), 19).weight(700).color(ink_()); gap(); stack { symbol("x.bold", 14).color(ink_().fade(0.6)) }.size(32, 32).round(16).background(soft_()).press(0.88).onTap { over_("") } }.padding(18, 14); body_() }.height(high).fillWidth().round(28, 28, 0, 0).background(ground_()).border(dim_() ? #ffffff18 : #00000014, 1).shadow(30, -6, #00000055).enter(.up).exit(.down) }.fill() }
+component lookPanel() { column(gap: 18, align: .fill) {
+    row(gap: 11) { for x in [["auto", dark_ ? #000000 : #ffffff, dark_ ? #c9c7d1 : #1b1a1f, "Auto"], ["white", #ffffff, #1b1a1f, "White"], ["paper", #f7eedd, #46362a, "Paper"], ["grey", #47464d, #eceaf0, "Grey"], ["night", #000000, #c9c7d1, "Night"]] { column(gap: 6, align: .center) { stack { text("Aa", 19).weight(650).color(x[2]) }.fillWidth().height(52).round(16).background(x[1]).border(theme == x[0] ? #ff0084 : ink_().fade(0.18), theme == x[0] ? 2.4 : 1).press(0.94).onTap { theme = x[0]; dress_() }; text(t(x[3]), 11.5).weight(600).color(ink_().fade(theme == x[0] ? 1 : 0.6)).lines(1) }.fillWidth() } }
+    row(gap: 0) { stack { text("A", 16).weight(650).color(ink_()) }.fillWidth().height(50).press(0.94).onTap { size = max(0.7, round((size - 0.1) * 10) / 10); dress_() }; stack { gap() }.size(1, 26).background(ink_().fade(0.16)); stack { text(t("{} %", str(round(size * 100))), 14).weight(600).color(ink_().fade(0.7)) }.width(86); stack { gap() }.size(1, 26).background(ink_().fade(0.16)); stack { text("A", 26).weight(650).color(ink_()) }.fillWidth().height(50).press(0.94).onTap { size = min(2.4, round((size + 0.1) * 10) / 10); dress_() } }.round(17).background(soft_())
+    scroll(across: true) { row(gap: 8) { for x in [["own", "Of the book"], ["serif", "Serif"], ["sans", "Inter"], ["poppins", "Poppins"], ["mono", "Mono"]] { text(x[0] == "own" ? t(x[1]) : x[1], 14.5).weight(600).lines(1).color(font_ == x[0] ? #ffffff : ink_()).padding(16, 11).round(20).background(font_ == x[0] ? #ff0084 : soft_()).press(0.94).onTap { font_ = x[0]; dress_() } } } }.height(46)
+    row(gap: 9) { for x in [[1.3, "Tight"], [1.5, "Normal"], [1.8, "Wide"]] { row(gap: 8) { gap(); text(t(x[1]), 14).weight(600).lines(1).color(lines_ == x[0] ? #ffffff : ink_()); gap() }.fillWidth().height(42).round(21).background(lines_ == x[0] ? #ff0084 : soft_()).press(0.94).onTap { lines_ = x[0]; dress_() } } }
+}.padding(18, 4) }
+component listPanel() { let toc = say?.said?.toc ?? []; let m = book.marks.filter({ (it.hue == "page") == (side == "marks") }); column(gap: 0, align: .fill) {
+    row(gap: 7) { for x in [["toc", "Contents"], ["marks", "Bookmarks"], ["words", "Highlights"]] { text(t(x[1]), 13.5).weight(650).lines(1).color(side == x[0] ? #ffffff : ink_()).padding(14, 9).round(18).background(side == x[0] ? #ff0084 : soft_()).press(0.94).onTap { side = x[0] } } }.padding(18, 0).padding(bottom: 8)
+    if side == "toc" { let at = toc.filter({ it.i <= (say?.i ?? 0) }).count - 1; if toc.empty { text(t("This book has no table of contents."), 14).color(ink_().fade(0.6)).padding(18, 20) } else { scroll(to: "c" + str(max(0, at - 3))) { column(gap: 0, align: .fill) { for n, x in toc { row(gap: 10) { text(x.name, x.deep == 0 ? 15.5 : 14.5).weight(x.name == say?.name ? 700 : x.deep == 0 ? 550 : 450).color(x.name == say?.name ? #ff0084 : ink_().fade(x.deep == 0 ? 1 : 0.8)).lines(2).fillWidth() }.padding(left: 18 + 16 * x.deep, right: 18, top: 11, bottom: 11).id("c" + str(n)).press(0.985).onTap { over_(""); js("A.go(" + str(x.i) + ",0," + json(x.id) + ")") } } }.padding(bottom: app.bottom + 14) }.fill() } }
+    else if m.empty { nothing(side == "marks" ? "bookmark-simple" : "highlighter", side == "marks" ? "No bookmarks" : "Nothing highlighted", side == "marks" ? "The ribbon at the top right keeps a page." : "Hold a finger on a word, then choose a colour.") }
+    else { scroll { column(gap: 0, align: .fill) { for x in m { row(gap: 12) { stack { if x.hue == "page" { symbol("bookmark-simple.fill", 19).color(#ff0084) } else { stack { gap() }.size(5, 38).round(3).background(x.hue == "green" ? #5fd38a : x.hue == "blue" ? #6db3ff : x.hue == "pink" ? #ff7eb6 : #ffd54a) } }.width(20); column(gap: 2, align: .start) { text(x.text != "" ? x.text : x.name != "" ? x.name : t("Page"), 14.5).color(ink_()).lines(3); text([x.text != "" ? x.name : x.all != none ? t("{} %", str(round(x.all * 100))) : "", when(x.when, as: "d MMM")].filter({ it != "" }).join(" · "), 12).color(ink_().fade(0.55)).lines(1) }.fillWidth(); stack { symbol("trash", 18).color(ink_().fade(0.5)) }.size(38, 38).press(0.86).onTap { rest_(x) } }.padding(16, 9).press(0.985).onTap { over_(""); js("A.go(" + str(x.i) + "," + str(x.a) + ")") } } }.padding(bottom: app.bottom + 14) }.fill() }
+}.fill() }
+component findPanel() { column(gap: 0, align: .fill) { stack { search($words_, hint: "Search in the book", onChange: { look_for() }).id("words") }.padding(18, 4)
+    if looks { row { gap(); ring(none, 26); gap() }.padding(24) } else if words_.trim().count > 1 and hits.empty { nothing("magnifying-glass", "No Results", "") } else { scroll { column(gap: 0, align: .fill) { for x in hits { rich([[text: x.l == "" ? "" : "…" + x.l, color: ink_().fade(0.62)], [text: x.m, color: #ff0084, bold: true], [text: x.r + "…", color: ink_().fade(0.62)]], 14).padding(18, 10).press(0.985).onTap { over_(""); js("A.show(" + str(x.i) + "," + str(x.a) + "," + str(x.b) + ")") } } }.padding(bottom: app.bottom + 14) }.fill() }
+}.fill() }
+
+window main "Books", width: 384, height: 832 {
+    if page == "read" and book != none { app.back { if open_ != "" { over_("") } else { leave_() } }
+        stack {
+            if say == none or not say.ready { column { gap(); row { gap(); ring(none, 30); gap() }; gap() }.fill() } else if not bars { column(gap: 0) { gap(); row { gap(); text(t("{} %", str(round(say.all * 100))), 11).weight(550).color(ink_().fade(0.42)); gap() }.padding(bottom: app.bottom + 9) }.fill() }
+            if bars and open_ == "" { column(gap: 0, align: .fill) { topBar().enter(.down).exit(.up); gap(); footBar().enter(.up).exit(.down) }.fill() }
+            if say?.sel != none and open_ == "" { selBar(say.sel) }
+            if open_ == "look" { panel_("Themes and letters", 372 + app.bottom, { lookPanel() }) } else if open_ == "list" { panel_(book.title, win.height - app.top - 60, { listPanel() }) } else if open_ == "find" { panel_("Search", win.height - app.top - 60, { findPanel() }) }
+        }.fill().bare(edges: true, clear: true, dark: dim_())
+    } else { if page == "find" { app.back { page = "shelf" } }
+        stack { column(gap: 0, align: .fill) { stack { if page == "find" { findPage() } else { shelfPage() } }.fill().id(page).enter(.fade); tabs() }.fill(); if one != none { onePage() }
+            if remark != none { text(remark.text, 14).weight(600).padding(18, 11).round(21).background(.panel).border(.line, 1).shadow(20, 8, #00000050).at(0.5, 0.86).enter(.pop).exit(.fade) } }.fill().bare() }
+}

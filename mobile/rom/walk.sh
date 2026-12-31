@@ -75,7 +75,7 @@ if a shell pm path it.astraos.notes | grep -q package; then go -n it.astraos.not
 # the pages of the settings that other apps ask for
 for x in WIFI BLUETOOTH DISPLAY SOUND APPLICATION INPUT_METHOD LOCATION_SOURCE BATTERY_SAVER DATE PRIVACY SYNC; do go -a android.settings.${x}_SETTINGS; sleep 4; n "65-$x"; done; out
 # every app of the system, as it opens
-for x in browser calculator calendar camera chess clock contacts calls editor files mail music photos preview reminders stickies videos voice; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
+for x in books browser calculator calendar camera chess clock contacts calls editor files mail maps music photos preview reminders stickies videos voice; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
 go -a android.intent.action.VIEW_DOWNLOADS; sleep 7; n 66a-downloads; out
 # the clients that people get from the Market: as they open, and what comes when one goes on from there
 if [ -d "$B/clients" ]; then for f in "$B"/clients/*.apk; do x=$(basename "$f" -for-astraos.apk); a install -r -g "$f" >/dev/null 2>&1 || echo "$x: not installed"; go -n "app.$(echo "$x" | tr - _)_for_astraos/it.astraos.player.Main"; sleep 9; n "67-$x"

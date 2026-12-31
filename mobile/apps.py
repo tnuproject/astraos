@@ -4,6 +4,7 @@
 What lies in OUT is NAME.apkg, and NAME.apk, which is what Android takes out of it.
 
 Each is the app of the computer from apps/, laid out for a phone by its own code, or (browser) the one in apps/NAME/phone.
+Those that only a phone has (maps, books) are in mobile/apps.
 PLAYER is the thin player of mobile/android/player: what the apps have in common lies in the system once. What people get is
 signed with keys/astraos-apps.key, in the image and in the Market: an app with another key does not take the place of the one
 that is there. They all have the version of the system that they belong to.
@@ -16,8 +17,8 @@ import json, os, pathlib, re, shutil, subprocess, sys, tempfile, urllib.request
 H = pathlib.Path(__file__).resolve().parents[1]
 # what an app may use on a phone beyond what it says for computers, and what it opens there
 APPS = {
-    "browser": {}, "calculator": {}, "calendar": {"allow": ["days"]}, "calls": {}, "camera": {"opens": ["camera"]}, "chess": {}, "choose": {},
-    "clock": {"allow": ["place"], "opens": ["alarm"]}, "contacts": {"allow": ["people", "calls"]}, "editor": {}, "files": {}, "mail": {}, "music": {}, "notes": {},
+    "books": {"opens": ["epub"]}, "browser": {}, "calculator": {}, "calendar": {"allow": ["days"]}, "calls": {}, "camera": {"opens": ["camera"]}, "chess": {}, "choose": {},
+    "clock": {"allow": ["place"], "opens": ["alarm"]}, "contacts": {"allow": ["people", "calls"]}, "editor": {}, "files": {}, "mail": {}, "maps": {"opens": ["geo"]}, "music": {}, "notes": {},
     "photos": {"opens": ["png", "jpg"]}, "preview": {"opens": ["pdf"]}, "reminders": {}, "stickies": {}, "videos": {}, "voice": {}, "weather": {"allow": ["place"]},
 }
 
@@ -43,7 +44,7 @@ def main():
     v = re.search(r'(?m)^version = "([0-9.]+)"', (H / "Cargo.toml").read_text())[1]; v = re.sub(r"^(\d+\.\d+)\.0$", r"\1", v); tool = os.environ.get("APKG", H / "target/release/apkg"); bad = []
     for n in names:
         with tempfile.TemporaryDirectory() as t:
-            own = "/" in n; a = pathlib.Path(n).resolve() if own else H / "apps" / n; n = json.loads((a / "app.json").read_text())["id"] if own else n; d = pathlib.Path(t) / n; shutil.copytree(a, d, ignore=lambda p, l: ["phone", "bin", "pics", "api.json"] if pathlib.Path(p) == a and (own or (a / "phone/app.json").exists()) else [])
+            own = "/" in n; a = pathlib.Path(n).resolve() if own else next(x for x in (H / "apps" / n, H / "mobile/apps" / n) if x.is_dir()); n = json.loads((a / "app.json").read_text())["id"] if own else n; d = pathlib.Path(t) / n; shutil.copytree(a, d, ignore=lambda p, l: ["phone", "bin", "pics", "api.json"] if pathlib.Path(p) == a and (own or (a / "phone/app.json").exists()) else [])
             # (programs beside it, and keys of a service that belong to them, stay on the computer)
             if own or (a / "phone/app.json").exists(): shutil.copytree(a / "phone", d, dirs_exist_ok=True)
             # (a client that shows a site has only what is its own; how it is shown is the same for all)
