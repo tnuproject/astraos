@@ -1412,3 +1412,6 @@ Buy at Google Play
 Looking for {} on the map.
 “{}” has closed
 Copy the error
+{}, signed in on your phone. The way in stays there: here it is only known which one it is.
+Remove this Google account from your astraID?
+Your phone stays signed in until you sign out there.
