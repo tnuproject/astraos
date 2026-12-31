@@ -1,0 +1,15 @@
+Chess with others, in Chess and in MeChat: games with clocks and chat, spectators, tournaments, rankings, a puzzle a day, openings, and your own numbers. You need your astraID.
+Chess also looks at your games: Stockfish says what each move was worth, shows the best one, and how likely each side was to win.
+Several screens: each has its own part of the desktop, its windows, its resolution and picture rate. Or show the same on all of them, or use only one.
+Colours of each screen in Settings › Display: saturation, warmth, contrast, gamma, range and depth. HDR keeps the right colours.
+Setup shows each disk with its model, connection and what is on it, so that nobody erases the wrong one. An existing partition can be chosen, on disks with the older partition layout too.
+Files: a copy tells how far it is, and writing to a slow drive no longer stops the computer. A disk is no longer "Incorrect password" before you were asked for one. Home shows all apps, and an image can be written to a drive to start from.
+Programs that need administrator rights ask for your password and then start. Your name and user name can be changed.
+Sharing the screen has a window of our own. Pointers to choose from, a flat or adaptive mouse, and games that hold the pointer keep it in the middle.
+MeChat: whether somebody is online and whether their computer is on, each by itself. Somebody can be reported. One notification instead of two when your phone is linked.
+Network: address, DNS, IPv6 and hidden networks. Headphones apart from the speakers. More cameras and Wi-Fi cards.
+The dock on the left or right, one app at a time with the others small at the side, letters for everything, an own picture for each app, apps on the desktop, the classic blur, unread signs, desktops that can be closed.
+Turkish, and 175 more keyboard layouts. The power button in the control panel. An Update button wherever an app is in the Market, and My Wallet there.
+Blocked sites can open again with zapret, if you turn it on in Settings › Network.
+The browser and web apps no longer open with a report of a crash. Chrome's files lie in Downloads. Miria is heard again.
+Screens that flickered with Intel graphics: a way of saving power that caused it is off.
