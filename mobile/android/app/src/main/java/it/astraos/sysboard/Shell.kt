@@ -171,7 +171,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         what.startsWith("set ") -> sys.set(what.substring(4), with.toDouble())
         what == "pack" -> packs.act(with); what == "offer" -> Offers.did(this, with); what == "first" -> first.act(with); what == "beside" -> mine.act(with); what == "me" -> tell("leave", "null")
         what == "shop" -> shop.act(with); what == "deep" -> deep.act(with); what == "pen" -> pen(JSONObject(with)); what == "keys" -> { val a = JSONArray(with); if (a.getString(0) == "ear" && Keys.now == null) mind.dictate(a.getString(1)) else Keys.now?.act(a.getString(0), a.opt(1)) } what == "other" -> sys.leave()
-        what == "shot" -> Shot.act(this, with); what == "cast" -> watch.cast(sys.told("cast"))
+        what == "shot" -> Shot.act(this, with); what == "cast" -> if (Reel.on) Reel.stop() else watch.cast(sys.told("cast")); what == "record" -> Reel.tap(this)
         what == "layout" -> store().edit().putString("layout", with).apply()
         what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
         else -> sys.act(what, with)

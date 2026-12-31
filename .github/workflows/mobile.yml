@@ -43,7 +43,7 @@ jobs:
         with: { gradle-version: "8.13", cache-read-only: false }
       - uses: actions/download-artifact@v4
         with: { pattern: "engine-*", path: mobile/android, merge-multiple: true }
-      - run: gradle --no-daemon -q assembleRelease
+      - run: gradle --no-daemon -q --continue assembleRelease
         working-directory: mobile/android
       - if: github.event_name == 'workflow_dispatch' && inputs.live
         run: ASTRA_LIVE=1 gradle --no-daemon :app:testReleaseUnitTest 2>&1 | grep -vE '^(> Task|$)' | tail -80

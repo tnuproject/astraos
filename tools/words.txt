@@ -1426,3 +1426,11 @@ Personal
 No answer to {}
 The operator refused the code, or it asks something back. Then it has to be dialled as a call.
 Dial it
+All that is seen is in the film, and what the phone plays. A tap on the red time ends it.
+With the microphone
+Record
+Recording
+The screen could not be recorded.
+Stop
+Screen recording
+Capture

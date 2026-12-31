@@ -59,8 +59,8 @@ class Watch(private val sh: Shell) {
     private fun lamps() { val on = HashSet<String>(); val m = get(AppOpsManager::class.java); m.startWatchingActive(arrayOf(AppOpsManager.OPSTR_CAMERA, AppOpsManager.OPSTR_RECORD_AUDIO), sh.mainExecutor) { op, uid, p, y -> val k = "$op $uid $p"; if (y) on += k else on -= k; sh.sys.say("cam" to on.any { it.startsWith(AppOpsManager.OPSTR_CAMERA) }, "mic" to on.any { it.startsWith(AppOpsManager.OPSTR_RECORD_AUDIO) }) } }
 
     private fun cast() { val m = Hidden.service("media_projection", "android.media.projection.IMediaProjectionManager"); Hidden.call(m, "addCallback", object : IMediaProjectionWatcherCallback.Stub() {
-        override fun onStart(i: MediaProjectionInfo) { sh.sys.say("cast" to name(i.packageName)) }
-        override fun onStop(i: MediaProjectionInfo) { sh.sys.say("cast" to "") }
+        override fun onStart(i: MediaProjectionInfo) { sh.sys.say("cast" to if (i.packageName == sh.packageName) Reel.SIGN else name(i.packageName)) }
+        override fun onStop(i: MediaProjectionInfo) { if (!Reel.on) sh.sys.say("cast" to "") }
         override fun onRecordingSessionSet(i: MediaProjectionInfo, s: ContentRecordingSession?) {}
         override fun onMediaProjectionEvent(e: MediaProjectionEvent, i: MediaProjectionInfo?, s: ContentRecordingSession?) {}
     }) }

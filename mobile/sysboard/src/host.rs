@@ -37,6 +37,8 @@ pub struct Sys {
     pub other: String, /// the page behind the settings that is looked at
     pub deep: crate::deep::Deep,
 }
+impl Sys { /// the phone films its own screen, or is about to
+    pub fn films(&self) -> bool { self.cast == "•" || self.cast.len() == 1 && self.cast.as_bytes()[0].is_ascii_digit() } }
 /// What the part that keeps the lines to one's computers says of itself (phone/app, "system"). `want`: what is switched on, `may`:
 /// what Android has allowed; `held`: what is ready to be sent, in words.
 #[derive(Clone, PartialEq, Debug, Default, serde::Serialize, serde::Deserialize)] #[serde(default)]
