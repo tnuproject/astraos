@@ -59,5 +59,23 @@ if [ -s "$B/lista.apkg" ]; then a push "$B/lista.apkg" /data/local/tmp/lista.apk
   a shell am start -n app.dafare/it.astraos.player.Main >/dev/null; sleep 9; n 51-lyra; keys; n 52-keys; a shell input text Pane; a shell input keyevent 66; sleep 3; n 53-more; a shell input keyevent 4; sleep 2; n 54-less; tap 356 60 3; n 55-menu; tap 300 105 4; n 56-second; a shell input keyevent 4; sleep 2; n 57-first
   a shell input keyevent 3; sleep 2; n 58-home; a logcat -d -s Lyra | tail -20; a shell dumpsys gfxinfo app.dafare | head -8; a shell dumpsys meminfo app.dafare | grep -E "TOTAL PSS|TOTAL:"
 fi
+# what Android would ask or show in windows of its own: a computer at the cable, a network, an app to be taken away, a question of an old
+# part of Android (its own window, in our dress), a right, a picture of the screen, how loud it is, and to whom something is sent
+go() { a shell am start "$@" >/dev/null 2>&1; }; out() { a shell input keyevent 3; sleep 1.5; }
+a shell am force-stop it.astraos.weather; for r in FINE COARSE; do a shell pm revoke it.astraos.weather android.permission.ACCESS_${r}_LOCATION; done
+go -n it.astraos.sysboard/.AskComputer --es key x --es fingerprints AB:CD:EF:01; sleep 3; n 60-computer; tap 192 200 2
+go -n it.astraos.sysboard/.AskNetwork --es ssid Casa --es bssid 00:11; sleep 3; n 60a-network; tap 192 200 2
+go -a android.intent.action.DELETE -d package:it.astraos.orbita; sleep 3; n 60b-remove; tap 192 200 2; go -a android.intent.action.DELETE -d package:it.astraos.clock; sleep 3; n 60c-stays; tap 192 200 2
+go -n com.android.systemui/.usb.UsbDebuggingActivity --es key x --es fingerprints AB:CD; sleep 4; n 61-window; a shell input keyevent 4; sleep 1
+go -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Ciao"; sleep 4; n 61a-share; tap 192 100 2
+go -n it.astraos.weather/it.astraos.player.Main; sleep 9; n 62-right; a shell input keyevent 4; sleep 2; n 62a-weather
+a shell input keyevent 24; sleep 0.4; n 63-loud; sleep 3; a shell input keyevent 120; sleep 1; n 63a-shot; sleep 5; a shell content query --uri content://media/external/images/media --projection _display_name:relative_path | tail -2; out
+# our keyboard under the fingers: five letters, the signs, the faces
+if a shell pm path it.astraos.notes | grep -q package; then go -n it.astraos.notes/it.astraos.player.Main; sleep 8; n 64-notes; tap 348 780 3; keys; n 64a-keys; for k in "154 705" "286 595" "42 650" "323 595"; do tap $k 0.4; done; sleep 1; n 64b-typed; tap 30 760 1.5; n 64c-signs; hide; a shell input keyevent 4; sleep 1; out; fi
+# the pages of the settings that other apps ask for
+for x in WIFI BLUETOOTH DISPLAY SOUND APPLICATION INPUT_METHOD LOCATION_SOURCE BATTERY_SAVER DATE PRIVACY; do go -a android.settings.${x}_SETTINGS; sleep 4; n "65-$x"; done; out
+# every app of the system, as it opens
+for x in browser calculator calendar camera chess clock contacts calls editor files mail music photos preview reminders stickies videos voice; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
+a logcat -d -b crash | grep -aE "FATAL|Process:|Exception|Error" | head -40; a shell settings get secure theme_customization_overlay_packages; a shell cmd overlay list | grep -iE "astra|x\] .*systemui" | head
 # astra platform-tools: without adb, over the line of their own
 if [ -x "$B/astra" ]; then A="$B/astra -p 127.0.0.1:6520"; export ASTRA_KEY="$B/astra.key"; { $A look; $A drivers; head -c 3000000 /dev/urandom > "$B/some"; $A put "$B/some" /data/local/tmp/; $A get /data/local/tmp/some "$B/back"; cmp "$B/some" "$B/back" && echo "a file there and back: the same"; $A shell "echo said; exit 7"; echo "and it ended with $?"; $A install "$B/orbita.apkg"; } 2>&1 | tee "$O/astra.txt"; fi

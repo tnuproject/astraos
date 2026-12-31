@@ -1301,3 +1301,59 @@ A keyboard from an app can read everything you write with it.
 In use
 The globe on the keyboard goes from one to the next. The first one is what it begins with.
 More languages
+Don't allow
+Trust this computer?
+It can install apps and read what is on this phone while it is plugged in.
+Trust
+Always trust this computer
+Don't trust
+Let computers in over this network?
+Computers that you pair with this phone can work on it over “{}”.
+Always allow on this network
+Always, when it is plugged in
+Allow {} to use “{}”?
+This app may not record sound, but this device could do it for it.
+Open {} for “{}”?
+Accessory
+Read more
+The USB port is off
+There is water or dirt in it. Let it dry and clean it before you plug something in; you will be told when it can be used again.
+Turn camera and microphone on?
+Turn the camera on?
+Turn the microphone on?
+{} needs it. It is switched off for every app now.
+Leave it off
+Turn on
+Allow {} to carry all of this phone's traffic?
+What you do on the internet goes through this app, and it can see where it goes. A key in the status bar shows that it is on.
+{} is not connected
+Without it nothing goes to the internet, as you have set it.
+Until it is, this phone uses the internet without it.
+Open app
+Allow {} to see the screen?
+It sees all that is on it until you stop it: notifications, messages, passwords while they are typed. The time in the status bar is red as long as it does.
+Allow {} to read notifications?
+It sees all of them, with names and what is written in messages, and can answer them or take them away.
+Allow {} to show this phone to devices nearby?
+Allow {} to turn Bluetooth off?
+Allow {} to turn Bluetooth on?
+Other Bluetooth devices see it for {} seconds.
+{} belongs to astraOS
+It cannot be removed.
+Remove {}?
+What it has kept on this phone goes with it.
+Louder than is good for your ears?
+Listening at this volume for a long time can damage your hearing.
+Leave it
+Louder
+Your ears need a break
+You have listened to loud music for a long time.
+{} sees the screen
+Go on
+{} did not answer and was closed
+{} was closed by a fault
+Tap to open it again.
+Sign in to the network
+This app does not come from Market: nobody has looked at it. Install it only if you trust where you got it.
+Switching off…
+Starting again…

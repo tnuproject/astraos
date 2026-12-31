@@ -29,15 +29,19 @@ class Packs(private val sh: Shell) {
         now = JSONObject(); app = ""
         runCatching {
             room.mkdirs(); val f = File(room, "new.apkg"); sh.contentResolver.openInputStream(u)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
-            now = JSONObject(Rom.pack(f.path, apk.path)); f.delete(); key = now.optString("key"); if (now.optString("wrong").isEmpty()) now.put("wrong", look())
+            if (f.inputStream().use { it.read() == 0x50 && it.read() == 0x4b }) { apk.delete(); f.renameTo(apk); key = ""; now = plain() } else { now = JSONObject(Rom.pack(f.path, apk.path)); f.delete(); key = now.optString("key") }
+            if (now.optString("wrong").isEmpty()) now.put("wrong", look())
         }.onFailure { Log.w(Shell.TAG, "app: $it"); now.put("wrong", "This app is damaged.") }
         if (now.optString("name").isEmpty()) now.put("name", u.lastPathSegment?.substringAfterLast('/') ?: ""); show(); sh.tell("pack", "null")
     }
+    /** Not an app of astraOS but one as Android has them: who made it nobody has looked at, and that is said. */
+    private fun plain(): JSONObject { val pm = sh.packageManager; val i = pm.getPackageArchiveInfo(apk.path, PackageManager.PackageInfoFlags.of(0)) ?: return JSONObject().put("wrong", "This app is damaged."); val a = i.applicationInfo!!; a.sourceDir = apk.path; a.publicSourceDir = apk.path
+        return JSONObject().put("name", a.loadLabel(pm).toString().filter { !it.isISOControl() }.take(60)).put("version", i.versionName ?: "").put("about", "This app does not come from Market: nobody has looked at it. Install it only if you trust where you got it.") }
     /** What Android says of the app in it. Nothing, or why it cannot be put on the phone. */
     private fun look(): String {
         val pm = sh.packageManager; val i = pm.getPackageArchiveInfo(apk.path, PackageManager.PackageInfoFlags.of((PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES).toLong())) ?: return "This app is damaged."; app = i.packageName
         i.applicationInfo?.let { a -> a.sourceDir = apk.path; a.publicSourceDir = apk.path; runCatching { sh.picture("pack", sh.apps.face(a.loadIcon(pm))) } }
-        val there = runCatching { pm.getPackageInfo(app, PackageManager.PackageInfoFlags.of(0)) }.getOrNull(); val old = sh.store().getString("pack ${now.optString("id")}", null)?.split("\n")
+        val there = runCatching { pm.getPackageInfo(app, PackageManager.PackageInfoFlags.of(0)) }.getOrNull(); val old = if (key.isEmpty()) null else sh.store().getString("pack ${now.optString("id")}", null)?.split("\n")
         // (an app of the system takes a newer one of the same maker, as the Market brings it; SysBoard and what belongs to it come with the system only)
         val same = app.startsWith("it.astraos.") && app != "it.astraos.beside" && there != null && pm.hasSigningCertificate(app, signer(i) ?: ByteArray(0), PackageManager.CERT_INPUT_SHA256)
         if (app == sh.packageName || !same && there != null && (there.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0) return "This app uses the name of a system app and will not be opened."
@@ -56,7 +60,7 @@ class Packs(private val sh: Shell) {
     }.onFailure { failed(it.toString()) } }
     fun failed(why: String) { Log.w(Shell.TAG, "app: $why"); slow.post { now.put("state", "").put("wrong", "The app could not be installed."); show(); apk.delete() } }
     fun done() { slow.post {
-        sh.store().edit().putString("pack ${now.optString("id")}", "$key\n$app").apply(); apk.delete()
+        if (key.isNotEmpty()) sh.store().edit().putString("pack ${now.optString("id")}", "$key\n$app").apply(); apk.delete()
         // (the home screen hears of it by itself, a moment later: only then it can be opened)
         for (n in 0..60) { val id = sh.apps.idOf(app); if (id != null) { now.put("id", id); break }; Thread.sleep(50) }; now.put("state", "done"); show()
     } }

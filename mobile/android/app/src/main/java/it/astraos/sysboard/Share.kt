@@ -25,6 +25,8 @@ object Offers {
     fun show(sh: Shell, o: JSONObject, by: (String) -> Unit) { this.by = by; turn++; again(sh, o); sh.tell("pack", "null") }
     fun again(sh: Shell, o: JSONObject) = sh.tell("sys", JSONObject().put("offer", o).toString())
     fun did(sh: Shell, id: String) { val b = by ?: return; if (!id.startsWith("=")) { by = null; val n = turn; sh.main.postDelayed({ if (n == turn) again(sh, JSONObject()) }, 700) }; b(id) }
+    /** What was asked about has settled itself. */
+    fun away(sh: Shell) { by = null; turn++; sh.tell("unpack", "null"); again(sh, JSONObject()) }
     fun row(vararg s: String) = JSONArray(s.toList())
 }
 

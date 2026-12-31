@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the short messages at the lower edge -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#f7f7f9" />
+    <corners android:radius="26dp" />
+    <stroke android:width="0.7dp" android:color="#1a000000" />
+</shape>

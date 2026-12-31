@@ -80,9 +80,9 @@ class Rom:
                "Browser2", "Calendar", "Camera2", "Contacts", "DeskClock", "Dialer", "DocumentsUI", "DownloadProviderUi", "Gallery2", "Music", "MusicFX", "HTMLViewer", "SoundPicker", "ThemePicker", "WallpaperCropper", "AvatarPicker", "Tag", "IntentResolver", "LatinIME",
                # and what a phone with astraOS does not offer
                "PrivateSpace", "DeviceAsWebcam", "DeviceDiagnostics", "DynamicSystemInstallationService")
-        app, look, beside, chat = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "beside", "mechat"))
+        app, look, asks, beside, chat = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "asks", "beside", "mechat"))
         have = {"it.astraos.sysboard": s.manifest(app), "it.astraos.beside": s.manifest(beside), "it.astraos.mechat": s.manifest(chat)}; print({k: len(v) for k, v in have.items()}, "permissions")
-        s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look)
+        s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look); s.put("/system/product/overlay/AstraAsks/AstraAsks.apk", asks)
         # MyAstra and PetalDrop have no face here (phone/app, "system"); MeChat is an app like others, that takes the account from the system
         s.put("/system/system_ext/priv-app/AstraBeside/AstraBeside.apk", beside); s.put("/system/product/app/MeChat/MeChat.apk", chat)
         # (its engine is packed in there; Android does not unpack what belongs to the system, but looks beside it)
@@ -96,7 +96,7 @@ class Rom:
                 f = s.apks / "miria" / l / n
                 if f.exists(): s.put(f"/system/system_ext/bin/miria/{l}-{to}", f, 0o755)
                 else: print("without", f)
-        s.apps(have); s.sounds()
+        s.apps(have); s.sounds(); s.letters()
         s.put("/system/system_ext/etc/sysconfig/astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<!-- their lines stay open while the phone rests: no message goes through another company that could wake them -->\n<config>\n    <allow-in-power-save package="it.astraos.beside"/>\n    <allow-in-power-save package="it.astraos.mechat"/>\n</config>\n')
         line = lambda k, x="": f'        <permission name="{k}"{x}/>\n'
         s.put("/system/system_ext/etc/permissions/privapp-permissions-astra.xml", '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n' + "".join(f'    <privapp-permissions package="{n}">\n' + "".join(map(line, have[n])) + "    </privapp-permissions>\n" for n in ("it.astraos.sysboard", "it.astraos.beside")) + "</permissions>\n")
@@ -120,6 +120,21 @@ class Rom:
     # what the apps of the system may do from the start: what they are for. (A third one asks, as every app does.)
     MAY = {"calls": "CONTACTS|CALL_LOG|CALL_PHONE|READ_PHONE|RECORD_AUDIO", "contacts": "CONTACTS|CALL_LOG|CALL_PHONE|READ_PHONE", "choose": "READ_CONTACTS", "calendar": "CALENDAR", "camera": "CAMERA|RECORD_AUDIO", "voice": "RECORD_AUDIO",
            "weather": "LOCATION", "clock": "ACCESS_COARSE_LOCATION|ACCESS_FINE_LOCATION", **{n: "NONE" for n in ("browser", "calculator", "chess", "editor", "files", "mail", "music", "notes", "photos", "preview", "reminders", "stickies", "videos")}}
+
+    def letters(s):
+        """The letters of every app that brings none of its own: Inter, as in the apps of the computer. Poppins, in which SysBoard
+        writes, is there by its name. (What Inter cannot write comes from the fonts of the base, as before.)"""
+        f = H.parents[1] / "assets/fonts"; names = {400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold"}
+        for n in ("Inter.ttf", "Inter-Italic.ttf", *(f"Poppins-{x}.ttf" for x in names.values())): s.put(f"/system/fonts/{n}", f / n)
+        s.put("/system/etc/astra-fonts-OFL.txt", "".join((f / f"{n}-OFL.txt").read_text() + "\n" for n in ("Inter", "Poppins")))
+        one = lambda w, i: f'        <font weight="{w}" style="{"italic" if i else "normal"}">{"Inter-Italic" if i else "Inter"}.ttf\n          <axis tag="wght" stylevalue="{w}" />\n        </font>\n'
+        ours = '<family name="sans-serif">\n' + "".join(one(w, i) for i in (0, 1) for w in range(100, 1000, 100)) + "    </family>\n" + '    <family name="poppins">\n' + "".join(f'        <font weight="{w}" style="normal">Poppins-{x}.ttf</font>\n' for w, x in names.items()) + "    </family>"
+        for n in ("fonts.xml", "font_fallback.xml"):
+            p = s.root / "system/etc" / n
+            if not p.exists(): print("no", n); continue
+            t, k = re.subn(r'<family name="sans-serif">.*?</family>', lambda _: ours, p.read_text(), count=1, flags=re.S)
+            if k != 1: sys.exit(f"{n}: no place for our letters")
+            p.write_text(t); print("letters:", n)  # (in place: it keeps its label)
 
     def apps(s, have):
         """The apps of the system, as they are in the Market: with the signature of their maker, so that a newer one from there

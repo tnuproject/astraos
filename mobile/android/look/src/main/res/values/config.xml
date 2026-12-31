@@ -34,4 +34,26 @@
     <string name="config_chooserActivity" translatable="false">it.astraos.sysboard/it.astraos.sysboard.Share</string>
     <string name="config_customResolverActivity" translatable="false">it.astraos.sysboard/it.astraos.sysboard.Share</string>
     <string name="config_recentsComponentName" translatable="false">it.astraos.sysboard/.Home</string>
+    <!-- windows that Android draws by itself: round, and their buttons speak like ours (the drawables and layouts beside this file) -->
+    <dimen name="config_dialogCornerRadius">32dp</dimen>
+    <dimen name="config_buttonCornerRadius">26dp</dimen>
+    <dimen name="config_bottomDialogCornerRadius">32dp</dimen>
+    <bool name="config_buttonTextAllCaps">false</bool>
+    <!-- the charger has its picture in SysBoard -->
+    <bool name="config_showBuiltinWirelessChargingAnim">false</bool>
+    <!-- a picture of the screen, and questions of the system: SysBoard's (Shot.kt, Ask.kt) -->
+    <string name="config_screenshotServiceComponent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.Shot</string>
+    <string name="config_customAdbPublicKeyConfirmationComponent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskComputer</string>
+    <string name="config_customAdbWifiNetworkConfirmationComponent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskNetwork</string>
+    <string name="config_usbPermissionActivity" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskPlug</string>
+    <string name="config_usbConfirmActivity" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskPlugOpen</string>
+    <string name="config_usbResolverActivity" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskPlugWho</string>
+    <string name="config_usbAccessoryUriActivity" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskPlugPage</string>
+    <string name="config_usbContaminantActivity" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskPlugWet</string>
+    <string name="config_sensorUseStartedActivity" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskSense</string>
+    <string name="config_customVpnConfirmDialogComponent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskTunnel</string>
+    <string name="config_platformVpnConfirmDialogComponent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskTunnelOwn</string>
+    <string name="config_customVpnAlwaysOnDisconnectedDialogComponent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskTunnelOff</string>
+    <string name="config_mediaProjectionPermissionDialogComponent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskScreen</string>
+    <string name="config_notificationAccessConfirmationActivity" translatable="false">it.astraos.sysboard/it.astraos.sysboard.AskNotices</string>
 </resources>

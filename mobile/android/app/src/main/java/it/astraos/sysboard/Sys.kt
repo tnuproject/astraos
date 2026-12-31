@@ -54,6 +54,7 @@ class Sys(private val sh: Shell) {
     private val said = HashMap<String, Any?>()
     /** Only what is different goes over. */
     fun say(vararg v: Pair<String, Any?>) { val o = JSONObject(); synchronized(said) { for ((k, x) in v) { val s = x?.toString(); if (k !in said || said[k] != s) { said[k] = s; o.put(k, x ?: JSONObject.NULL) } } }; if (o.length() > 0) sh.tell("sys", o.toString()) }
+    fun told(k: String): String = synchronized(said) { said[k]?.toString().orEmpty() }
     /** Back to the maker's system: what started this one on the phone (mobile/oneos) hears it from its own part in here. */
     fun leave() = safe("back") { sh.startActivity(Intent().setClassName(OTHER, "$OTHER.ReturnSplashActivity").putExtra("asked_at", System.currentTimeMillis()).putExtra("$OTHER.REASON", "app").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     private fun safe(what: String, f: () -> Unit) { try { f() } catch (e: Throwable) { Log.w(Shell.TAG, "$what: $e") } }
@@ -69,12 +70,14 @@ class Sys(private val sh: Shell) {
         safe("beside") { sh.packageManager.getPackageInfo(OTHER, 0); say("other" to if (Build.MANUFACTURER.equals("samsung", true)) "One UI" else Build.MANUFACTURER) }
         time(); look(); lock(); say("finger_there" to sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT))
         safe("network") { get(ConnectivityManager::class.java)!!.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
-            override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { val i = c.transportInfo as? WifiInfo ?: return; say("net" to i.ssid.trim('"').takeIf { it != WifiManager.UNKNOWN_SSID }.orEmpty().ifEmpty { "Wi-Fi" }, "bars" to bars(if (c.signalStrength in -120..-1) c.signalStrength else i.rssi)) }
+            override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { val i = c.transportInfo as? WifiInfo ?: return; if (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) && paged != n) { paged = n; if (get(KeyguardManager::class.java)?.isKeyguardLocked == false) Hidden.call(get(ConnectivityManager::class.java), "startCaptivePortalApp", n) }; say("net" to i.ssid.trim('"').takeIf { it != WifiManager.UNKNOWN_SSID }.orEmpty().ifEmpty { "Wi-Fi" }, "bars" to bars(if (c.signalStrength in -120..-1) c.signalStrength else i.rssi)) }
             override fun onLost(n: Network) = say("net" to "", "bars" to 0) }) }
         safe("torch") { torch = cams!!.cameraIdList.firstOrNull { cams.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }; say("torch_there" to (torch != null)); cams.registerTorchCallback(object : CameraManager.TorchCallback() { override fun onTorchModeChanged(id: String, on: Boolean) { if (id == torch) say("torch" to on) } }, sh.main) }
         safe("telephone") { class T : TelephonyCallback(), TelephonyCallback.SignalStrengthsListener, TelephonyCallback.ServiceStateListener, TelephonyCallback.DisplayInfoListener { override fun onSignalStrengthsChanged(s: SignalStrength) = say("cell_bars" to s.level); override fun onServiceStateChanged(s: ServiceState) = cell(); override fun onDisplayInfoChanged(i: TelephonyDisplayInfo) = say("cell_kind" to kind(i)) }; tel?.registerTelephonyCallback(sh.mainExecutor, T()); cell() }
         safe("settings") { val o = object : android.database.ContentObserver(sh.main) { override fun onChange(self: Boolean) = look() }; for (u in listOf(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION), Settings.Secure.getUriFor("night_display_activated"), Settings.Secure.getUriFor("astra_petal"))) sh.contentResolver.registerContentObserver(u, false, o) }
     }
+    /** The network whose page was shown already (Portal.kt). */
+    private var paged: Network? = null
     /** (-127: Android does not know yet. It is connected, so no weak sign is shown.) */
     private fun bars(rssi: Int) = when { rssi > -60 || rssi <= -126 -> 3; rssi > -72 -> 2; else -> 1 }
     private fun kind(i: TelephonyDisplayInfo) = when { i.overrideNetworkType in listOf(TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA, TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED) || i.networkType == TelephonyManager.NETWORK_TYPE_NR -> "5G"; i.networkType == TelephonyManager.NETWORK_TYPE_LTE -> "4G"; i.networkType in listOf(TelephonyManager.NETWORK_TYPE_HSPA, TelephonyManager.NETWORK_TYPE_HSPAP, TelephonyManager.NETWORK_TYPE_UMTS) -> "3G"; i.networkType == TelephonyManager.NETWORK_TYPE_UNKNOWN -> ""; else -> "E" }
@@ -141,9 +144,10 @@ class Sys(private val sh: Shell) {
 
     fun act(what: String, with: String) { when (what) {
         "media" -> media?.transportControls?.let { when (with) { "next" -> it.skipToNext(); "prev" -> it.skipToPrevious(); else -> if (media?.playbackState?.state == PlaybackState.STATE_PLAYING) it.pause() else it.play() } }
-        "off" -> Hidden.call(power, "shutdown", false, "userrequested", false); "restart" -> power.reboot(null)
+        "off" -> Hidden.call(power, "shutdown", false, "userrequested", false); "restart" -> { sh.watch.again = true; power.reboot(null) }
         "sleep" -> if (power.isInteractive) Hidden.call(power, "goToSleep", SystemClock.uptimeMillis())
         "tick" -> get(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(when (with) { "heavy" -> VibrationEffect.EFFECT_HEAVY_CLICK; "error" -> VibrationEffect.EFFECT_DOUBLE_CLICK; else -> VibrationEffect.EFFECT_TICK }))
+        "stream" -> { val (n, v) = with.split(" "); audio!!.setStreamVolume(n.toInt(), Math.round(v.toFloat() * audio.getStreamMaxVolume(n.toInt())), 0) }
         "sound" -> Sounds.play(sh, with)
         "back" -> back(); "code" -> code(with); "unlocked" -> open(); "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
         "rom" -> sh.update.go(with); "wake" -> {} "mind" -> sh.mind.act(with); "timer" -> sh.mind.timer(with); "alarm" -> sh.mind.alarm(with); "call" -> sh.mind.call(with); else -> Log.i(Shell.TAG, "not done yet: $what")

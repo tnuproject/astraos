@@ -1,0 +1,457 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- (the pills are drawables of the framework that mobile/android/look replaces) -->
+    <bool name="config_useMaterial3PermissionGrantDialog">false</bool>
+    <bool name="config_enableExpressiveDesignInRequestPermissionDialog">false</bool>
+    <style name="PermissionGrantDialog" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">?android:attr/windowBackground</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingBottom">16dp</item>
+    </style>
+    <style name="PermissionGrantTitleIcon" parent="">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_marginBottom">14dp</item>
+        <item name="android:tint">?android:attr/colorAccent</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+    <style name="PermissionGrantDialogMaterial3" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">?android:attr/windowBackground</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingBottom">16dp</item>
+    </style>
+    <style name="PermissionGrantTitleIconMaterial3" parent="">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_marginBottom">14dp</item>
+        <item name="android:tint">?android:attr/colorAccent</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+    <style name="PermissionGrantContent" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingTop">26dp</item>
+        <item name="android:paddingBottom">18dp</item>
+        <item name="android:paddingLeft">26dp</item>
+        <item name="android:paddingRight">26dp</item>
+    </style>
+    <style name="PermissionGrantTitleMessage" parent="@android:style/TextAppearance.DeviceDefault">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+    <style name="PermissionGrantDetailMessage" parent="@android:style/TextAppearance.DeviceDefault">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+    </style>
+    <style name="PermissionGrantTitleMessageExpressive" parent="@android:style/TextAppearance.DeviceDefault">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+    <style name="PermissionGrantDetailMessageExpressive" parent="@android:style/TextAppearance.DeviceDefault">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+    </style>
+    <style name="PermissionGrantButtonList" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+    <style name="PermissionGrantButtonAllow" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">#ffffff</item>
+        <item name="android:background">@android:drawable/alert_dark_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowForeground" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">#ffffff</item>
+        <item name="android:background">@android:drawable/alert_dark_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowOneTime" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowSelected" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowAll" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">#ffffff</item>
+        <item name="android:background">@android:drawable/alert_dark_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonDeny" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonNoUpgrade" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonDontAllowMore" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonListMaterial3" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+    <style name="PermissionGrantButtonAllowMaterial3" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">#ffffff</item>
+        <item name="android:background">@android:drawable/alert_dark_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowForegroundMaterial3" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">#ffffff</item>
+        <item name="android:background">@android:drawable/alert_dark_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowOneTimeMaterial3" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowSelectedMaterial3" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowAllMaterial3" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">#ffffff</item>
+        <item name="android:background">@android:drawable/alert_dark_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonDenyMaterial3" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonNoUpgradeMaterial3" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonDontAllowMoreMaterial3" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonListExpressive" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+    <style name="PermissionGrantButtonAllowExpressive" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">#ffffff</item>
+        <item name="android:background">@android:drawable/alert_dark_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowForegroundExpressive" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">#ffffff</item>
+        <item name="android:background">@android:drawable/alert_dark_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowOneTimeExpressive" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowSelectedExpressive" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonAllowAllExpressive" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">#ffffff</item>
+        <item name="android:background">@android:drawable/alert_dark_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonDenyExpressive" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonNoUpgradeExpressive" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PermissionGrantButtonDontAllowMoreExpressive" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:layout_marginLeft">20dp</item>
+        <item name="android:layout_marginRight">20dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:background">@android:drawable/alert_light_frame</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+</resources>

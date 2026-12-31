@@ -56,6 +56,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     lateinit var mind: Mind
     lateinit var shop: Shop
     lateinit var deep: Deep
+    lateinit var watch: Watch
     /** The system itself is a build for trying out. */
     val testing get() = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 || Hidden.static("android.os.SystemProperties", "get", "ro.debuggable") == "1"
 
@@ -64,8 +65,8 @@ class Shell : Application(), Choreographer.FrameCallback {
         wm = getSystemService(WindowManager::class.java); val b = wm.maximumWindowMetrics.bounds; w = b.width(); h = b.height()
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
-        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); mine = Mine(this); mind = Mind(this); shop = Shop(this); deep = Deep(this)
-        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); Engine.keys("start", JSONObject().put("conf", Keys.conf(this)).toString()); learned(); kick() }; main.post { deep.hold() }
+        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); mine = Mine(this); mind = Mind(this); shop = Shop(this); deep = Deep(this); watch = Watch(this)
+        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); watch.begin(); Engine.keys("start", JSONObject().put("conf", Keys.conf(this)).toString()); learned(); kick() }; main.post { deep.hold() }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }
     fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!
@@ -117,12 +118,15 @@ class Shell : Application(), Choreographer.FrameCallback {
     override fun doFrame(t: Long) {
         val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); glass(); Engine.paint(); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
         pump()
-        if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s
+        if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s; val only = if (s and 8 != 0) Engine.spots() else null; if (!only.contentEquals(places)) { places = only; main.post { touched(only) } }
         // a notice that has just come needs more of the upper edge
         val b = s ushr 8; if (b != brow && b > 0) { brow = b; main.post { if (topAt.height != b) { topAt.height = b; wm.updateViewLayout(top, topAt) } } }
         if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else running = false
         if (frames >= 300 || !running) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "%d frames, %.1f ms each, %.1f at most".format(frames, spent / frames, longest)); frames = 0; spent = 0f; longest = 0f }
     }
+    /** Something small lies over an app (how loud it is, a picture of the screen): the rest of the app takes the finger as before. */
+    private var places: IntArray? = null
+    private fun touched(v: IntArray?) { big.rootSurfaceControl?.setTouchableRegion(v?.let { android.graphics.Region().apply { for (i in 0 until it.size / 4) union(android.graphics.Rect(it[i * 4], it[i * 4 + 1], it[i * 4 + 2], it[i * 4 + 3])) } }) }
     /** We do not see what is behind our surfaces when that is an app: the system blurs it there. (A name that Android keeps for its own parts.) */
     private val blurs = runCatching { SurfaceControl.Transaction::class.java.getDeclaredMethod("setBlurRegions", SurfaceControl::class.java, Array<FloatArray>::class.java) }.onFailure { Log.w(TAG, "no glass over apps: $it") }.getOrNull()
     private var lies = FloatArray(0)
@@ -150,6 +154,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         what.startsWith("set ") -> sys.set(what.substring(4), with.toDouble())
         what == "pack" -> packs.act(with); what == "offer" -> Offers.did(this, with); what == "first" -> first.act(with); what == "beside" -> mine.act(with); what == "me" -> tell("leave", "null")
         what == "shop" -> shop.act(with); what == "deep" -> deep.act(with); what == "pen" -> pen(JSONObject(with)); what == "keys" -> { val a = JSONArray(with); if (a.getString(0) == "ear" && Keys.now == null) mind.dictate(a.getString(1)) else Keys.now?.act(a.getString(0), a.opt(1)) } what == "other" -> sys.leave()
+        what == "shot" -> Shot.act(this, with); what == "cast" -> watch.cast(sys.told("cast"))
         what == "layout" -> store().edit().putString("layout", with).apply()
         what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
         else -> sys.act(what, with)
