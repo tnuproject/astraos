@@ -66,13 +66,14 @@ pub struct Phone {
     grab: Grab, from: [f32; 2], at: [f32; 2], begun: f32, speed: Speed, back: Anim, back_at: (bool, f32), lift: Motion<2>, edge: f32, held: [Option<f32>; 3], pub now: f32, stale: bool, press: Option<crate::home::At>, quick: Option<crate::quick::Quick>, room: Gel, /// the widgets that can be laid down
     shelf: Anim, shelf_at: sysanim::Scroller, charge: Charge, live: crate::live::Live, /// the first meeting, until it is over
     pub setup: Option<Box<Setup>>, /// where the account is kept; signing out was pressed once; PetalDrop is looked at; what the sheet of PetalDrop is about
-    pub at_home: Option<crate::me::Place>, sure: bool, looks: bool, drop: String, /// the Market is an app of ours too
+    pub at_home: Option<crate::me::Place>, /// the SIM card has asked for its number since the start, and got it or was sent away
+    carded: bool, sure: bool, looks: bool, drop: String, /// the Market is an app of ours too
     pub shop: crate::shop::Shop }
 impl Phone {
     pub fn new(w: f32, h: f32, scale: f32, host: Box<dyn Host>) -> Phone {
         let _l = gfx::Letters::round(true); let theme = Theme { dark: true, ..Default::default() }; let mut home = Home::new(w, h, host.apps()); home.settle(); let zero = |s: Spring| Anim::at(0.0).with(s).eps(0.001); let slow = Spring::new(0.44, 0.9); let mut notes = Notes::default(); let old = host.notes(); let mut pop = crate::notes::Pop::default(); pop.see(&old, false, w); notes.set(old, &home.apps);
         Phone { w, h, scale, flat: false, turned: None, bared: false, theme, home, wall: None, past: None, swap: Anim::at(1.0).with(Spring::new(0.7, 1.0)).eps(0.003), pale: false, faces: HashMap::new(), over: std::array::from_fn(|_| zero(slow)), pans: std::array::from_fn(|_| Pan::new(theme)), words: String::new(), page: "settings".into(), wrote: HashMap::new(), twice: String::new(), set_ui: std::cell::RefCell::new(Pan::new(theme)), turn: Anim::at(0.0).with(Spring::new(0.42, 0.92)).eps(0.001), deep: false, fold: None, front: None, leaving: vec![], late: None, recent: vec![], cards: zero(slow), card: zero(Spring::new(0.4, 0.9)), thrown: (0, Anim::at(0.0)), pulled: None, gone: zero(Spring::new(0.2, 1.0)), locked: true, lock: Anim::at(1.0).with(Spring::new(0.5, 0.92)).eps(0.001), pad: zero(slow), pad_ui: Pan::new(theme), reply: None, visit: None, anew: false, sos: None, unhelped: false, typed: String::new(), wrong: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), known: false, awake: Anim::at(1.0).with(Spring::new(0.3, 1.0)), notes, pop, arrive: Anim::at(1.0).with(Spring::new(0.6, 0.8)).eps(0.0008),
-            power: zero(slow), bars: std::array::from_fn(|_| Anim::at(0.0).with(Spring::new(0.4, 0.7))), miria: zero(Spring::new(0.5, 0.76)), miria_ui: Pan::new(theme), asked: String::new(), mind: Default::default(), rested: 0.0, hud: zero(Spring::new(0.36, 0.8)), hud_left: 0.0, loud_of: None, shot: Default::default(), bye: None, grab: Grab::None, from: [0.0; 2], at: [0.0; 2], begun: 0.0, speed: Speed::default(), back: Anim::at(0.0).with(Spring::new(0.36, 0.6)), back_at: (true, 0.0), lift: Motion::new([0.0; 2]).with(Spring::new(0.18, 0.86)), edge: 0.0, held: [None; 3], now: 0.0, stale: true, press: None, quick: None, room: Gel::default(), shelf: zero(slow), shelf_at: Default::default(), charge: Charge::default(), live: Default::default(), setup: None, at_home: None, sure: false, looks: false, drop: String::new(), shop: crate::shop::Shop::new(theme), host }
+            power: zero(slow), bars: std::array::from_fn(|_| Anim::at(0.0).with(Spring::new(0.4, 0.7))), miria: zero(Spring::new(0.5, 0.76)), miria_ui: Pan::new(theme), asked: String::new(), mind: Default::default(), rested: 0.0, hud: zero(Spring::new(0.36, 0.8)), hud_left: 0.0, loud_of: None, shot: Default::default(), bye: None, grab: Grab::None, from: [0.0; 2], at: [0.0; 2], begun: 0.0, speed: Speed::default(), back: Anim::at(0.0).with(Spring::new(0.36, 0.6)), back_at: (true, 0.0), lift: Motion::new([0.0; 2]).with(Spring::new(0.18, 0.86)), edge: 0.0, held: [None; 3], now: 0.0, stale: true, press: None, quick: None, room: Gel::default(), shelf: zero(slow), shelf_at: Default::default(), charge: Charge::default(), live: Default::default(), setup: None, carded: false, at_home: None, sure: false, looks: false, drop: String::new(), shop: crate::shop::Shop::new(theme), host }
     }
     fn an(&mut self, o: Over) -> &mut Anim { &mut self.over[o as usize] }
     fn open(&self, o: Over) -> f32 { self.over[o as usize].val() }
@@ -343,12 +344,14 @@ impl Phone {
         self.stale = true; let (what, x) = b.split_once(' ').unwrap_or((b, "")); match what {
             "sure" => self.twice = x.into(),
             // (the code is asked for on the page that also makes one)
-            "do" if matches!(x, "code" | "finger" | "nocode") => self.guard(x),
+            "do" if matches!(x, "code" | "finger" | "nocode") => self.guard(x), "do" if matches!(x, "sim" | "simnew" | "simlock 1" | "simlock 0") => { crate::deep::flip(&mut self.host.sys_mut().deep, x); self.about_sim(match x { "simlock 1" => "simon", "simlock 0" => "simoff", x => x }); }
             "do" => { self.twice.clear(); crate::deep::flip(&mut self.host.sys_mut().deep, x); self.host.go("deep", b); if x.ends_with(" 1") || x.ends_with(" 0") { self.host.go("tick", "light"); } }
             "send" => { let v = self.wrote.remove(x).unwrap_or_default(); self.set_ui.get_mut().ui.focus = 0; let j = format!("do {x} {}", v.trim()); self.host.go("deep", &j); }
             _ => {}
         }
     }
+    /// About the PIN of the SIM card.
+    fn about_sim(&mut self, what: &str) { let _l = gfx::Letters::round(true); if self.locked || self.setup.is_some() { return; } let s = self.host.sys_mut(); s.sim_said.clear(); if what != "sim" { s.sim_left = 0; } self.setup = Some(Box::new(Setup::about_sim(self.theme, &tongue::which(), what))); self.stale = true; }
     /// A new code, no code, or a finger: first the one that there is has to be known.
     fn guard(&mut self, what: &str) { let _l = gfx::Letters::round(true); if self.locked || self.setup.is_some() { return; } let s = Setup::guard(self.theme, &tongue::which(), what, self.host.sys()); self.setup = Some(Box::new(s)); self.stale = true; }
     fn take(&mut self) { let mut m = vec![]; for p in &mut self.pans { m.extend(p.take()); } m.extend(self.pad_ui.take()); m.extend(self.set_ui.get_mut().take()); if let Some(p) = self.shop.pans.get_mut().last_mut() { m.extend(p.take()); } m.extend(self.miria_ui.take()); for m in m { self.does(m); } }
@@ -389,6 +392,8 @@ impl Phone {
     pub fn tick(&mut self, dt: f32) -> bool {
         let _l = gfx::Letters::round(true); self.now += dt; let mut m = false; if self.host.poll() { if self.home.news(self.host.apps()) { self.keep(); if let Some(id) = self.late.take_if(|i| self.home.app(i).is_some()) { self.came(&id); } } self.fresh(); }
         if let Some(s) = &mut self.setup { m |= s.tick(dt, self.w, self.h, &mut *self.host); if s.done && s.leave_began() { self.arrive.snap(0.0); self.arrive.set(1.0); } if s.gone() { self.setup = None; m = true; } }
+        // a card that is shut asks for its number once, as soon as the home screen is there
+        if !self.carded && matches!(self.host.sys().sim.as_str(), "pin" | "puk") && !self.locked && self.lock.val() < 0.01 && self.setup.is_none() && self.front.is_none() && self.top().is_none() && self.awake.goal() > 0.5 { self.carded = true; self.about_sim("sim"); } else if self.carded && self.setup.is_none() && self.host.sys().sim == "ready" { self.carded = false; }
         let looks = self.mine() && !self.in_shop() && self.page == "petal" && !self.locked && self.awake.goal() > 0.5; if looks != self.looks { self.looks = looks; self.host.go("beside", if looks { "see 1" } else { "see 0" }); }
         if self.miria.goal() > 0.5 { let (new, want, heard) = self.mind.tick(); self.stale |= new; if let Some(q) = want { self.host.go("mind", &format!("look {q}")); } if let Some(s) = heard { self.ask(&s); } m |= self.mind.st != crate::miria::St::Idle; } else if self.now - self.rested > 30.0 { self.rested = self.now; std::thread::spawn(crate::miria::tired); }
         // buttons that are held
@@ -524,6 +529,13 @@ pub fn spot(what: Thing) -> Spot { Spot::new(what) }
     fn drag(p: &mut Phone, a: [f32; 2], b: [f32; 2]) { p.touch(Touch::Down, a[0], a[1]); for i in 1..=12 { let k = i as f32 / 12.0; p.tick(0.01); p.touch(Touch::Move, a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); } p.touch(Touch::Up, b[0], b[1]); run(p, 1.2); }
     fn code(p: &mut Phone, c: &str) { for d in c.chars() { p.does(Msg::Digit(d)); } run(p, 0.5); }
     #[test] fn what_lies_over_the_lock_goes_away_first() { let mut p = phone(); drag(&mut p, [330.0, 4.0], [330.0, 560.0]); assert_eq!(p.top(), Some(Over::Control)); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert_eq!(p.top(), None); assert!(p.locked && p.pad.goal() < 0.5); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert!(p.locked && p.pad.goal() > 0.5); }
+    #[test] fn a_sim_card_that_is_shut_asks_once() {
+        let mut p = phone(); p.host.sys_mut().sim = "pin".into(); run(&mut p, 1.0); assert!(p.setup.is_none(), "over the lock"); code(&mut p, "123456"); run(&mut p, 2.0); assert!(p.setup.is_some());
+        let put = |p: &mut Phone, w: &str| { for d in w.chars() { p.key(&ui::Key { name: d.to_string(), text: d.to_string(), ..Default::default() }); } run(p, 0.3); }; let next = |p: &mut Phone| { p.touch(Touch::Down, 192.0, 771.0); run(p, 0.05); p.touch(Touch::Up, 192.0, 771.0); run(p, 0.6); };
+        put(&mut p, "123"); next(&mut p); assert_ne!(p.host.sys().sim_said, "asks", "three digits are none"); put(&mut p, "4"); next(&mut p); assert_eq!(p.host.sys().sim_said, "asks"); p.host.sys_mut().sim_said = "ok".into(); p.host.sys_mut().sim = "ready".into(); run(&mut p, 5.0); assert!(p.setup.is_none());
+        // (sent away, it stays away until the next start)
+        p.host.sys_mut().sim = "puk".into(); p.host.sys_mut().sim_said.clear(); run(&mut p, 1.0); assert!(p.setup.is_some()); put(&mut p, "12345678"); next(&mut p); for c in ["5555", "5556"] { put(&mut p, c); next(&mut p); } assert_ne!(p.host.sys().sim_said, "asks", "the two were not the same"); p.key(&ui::Key { name: "escape".into(), ..Default::default() }); run(&mut p, 6.0); assert!(p.setup.is_none());
+    }
     #[test] fn only_the_right_code_opens() { let mut p = phone(); code(&mut p, "111111"); assert!(p.locked && p.typed.is_empty()); code(&mut p, "123456"); assert!(!p.locked); }
     /// Where the digits are on the pad of the lock (as mobile/rom/walk.sh knows them).
     fn at_digit(d: char) -> [f32; 2] { if d == '0' { return [192.0, 590.0]; } let i = d as u8 - b'1'; [92.0 + (i % 3) as f32 * 100.0, 317.0 + (i / 3) as f32 * 91.0] }

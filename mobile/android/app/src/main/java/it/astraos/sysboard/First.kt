@@ -47,15 +47,20 @@ class First(private val sh: Shell) {
     private fun model() = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
     fun name() = prop("ro.astraos.name").ifEmpty { Build.MODEL }
 
+    /** The PIN of the SIM card: it is told, asked for from now on or not, or changed. What the card says comes back with how often it may still be wrong. */
+    private fun card(v: List<String>) { val r = when (v[0]) { "pin" -> Hidden.call(tel, "supplyIccLockPin", v[1]); "puk" -> Hidden.call(tel, "supplyIccLockPuk", v[1], v[2]); "on" -> Hidden.call(tel, "setIccLockEnabled", true, v[1]); "off" -> Hidden.call(tel, "setIccLockEnabled", false, v[1]); "new" -> Hidden.call(tel, "changeIccLockPin", v[1], v[2]); else -> null }
+        val ok = Hidden.call(r, "getResult") == 0; sh.sys.say("sim_said" to if (ok) "ok" else "no", "sim_left" to if (ok) 0 else ((Hidden.call(r, "getAttemptsRemaining") as? Int) ?: 0).coerceAtLeast(0)); if (ok && v[0].startsWith("p")) sh.sys.say("sim" to "ready") else sim(); sh.deep.fresh() }
+    /** Whether the card asks for it after a restart. */
+    fun carded() = Hidden.call(tel, "isIccLockEnabled") == true
     fun act(with: String) { val what = with.substringBefore(' '); val x = with.substringAfter(' ', ""); safe(what) { when (what) {
         "lang" -> { val c = Locale.getDefault().country; speak(if (x == "es-419") Locale("es", "MX") else Locale(x, c)) }
         "region" -> { speak(Locale(Locale.getDefault().language, x)); zones(x) }
         "zone" -> clock(x)
         "nets" -> { seeks = true; @Suppress("DEPRECATION") if (wifi?.isWifiEnabled == false) wifi.isWifiEnabled = true; nets(); seek() }
         "join" -> { val j = JSONObject(x); join(j.getString("name"), j.getString("word")) }
-        "sim" -> Thread { safe("sim") { val r = Hidden.call(tel, "supplyIccLockPin", x); (Hidden.call(r, "getAttemptsRemaining") as? Int)?.let { sh.sys.say("sim_left" to it.coerceAtLeast(0)) }; sim() } }.start()
+        "sim" -> Thread { safe("sim") { card(x.split(' ')) } }.start()
         "page" -> Log.d(Shell.TAG, "page $x")
-        "code" -> code(x); "finger" -> learn(); "old" -> word = x; "nocode" -> code(null); "over" -> word = null; "still" -> { seeks = false; stop?.cancel(); stop = null }
+        "code" -> code(x); "finger" -> learn(); "old" -> word = x; "nocode" -> code(null); "over" -> { word = null; sh.deep.fresh() } "still" -> { seeks = false; stop?.cancel(); stop = null }
         "place" -> Hidden.call(get(LocationManager::class.java), "setLocationEnabledForUser", x == "1", Process.myUserHandle())
         "done" -> { sh.store().edit().putBoolean("met", true).apply(); seeks = false; word = null; sh.sys.act("unlocked", "") }
         else -> Log.i(Shell.TAG, "first: $what") } } }
@@ -100,7 +105,7 @@ class First(private val sh: Shell) {
     @Suppress("DEPRECATION") private fun forget() = safe("forget") { if (before >= 0) wifi?.removeNetwork(before); before = -1 }
     private fun refused() { if (wants.isEmpty()) return; wants = ""; forget(); joined("", "Incorrect password.") }
 
-    fun sim() = safe("sim") { val there = sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY); sh.sys.say("sim" to if (!there || tel == null) "" else when (tel.simState) { TelephonyManager.SIM_STATE_PIN_REQUIRED -> "pin"; TelephonyManager.SIM_STATE_PUK_REQUIRED, TelephonyManager.SIM_STATE_PERM_DISABLED, TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "puk"; TelephonyManager.SIM_STATE_READY -> "ready"; else -> "empty" }) }
+    fun sim() = safe("sim") { val there = sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY); sh.sys.say("sim" to if (!there || tel == null) "" else when (tel.simState) { TelephonyManager.SIM_STATE_PIN_REQUIRED -> "pin"; TelephonyManager.SIM_STATE_PUK_REQUIRED -> "puk"; TelephonyManager.SIM_STATE_PERM_DISABLED, TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "shut"; TelephonyManager.SIM_STATE_READY -> "ready"; else -> "empty" }) }
 
     // the code of the phone, and the finger that stands for it
     private val locks by lazy { Hidden.cls("com.android.internal.widget.LockPatternUtils")?.getConstructor(Context::class.java)?.newInstance(sh) }

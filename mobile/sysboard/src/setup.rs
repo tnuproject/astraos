@@ -39,8 +39,9 @@ pub struct Setup { /// what is behind is bright
     net: String, word: String, typed: String, first: String, short: bool, wrong: String, /// there is a code since this page
     coded: bool, place: bool, pub id: Id, act: Act, /// so many times the server was not there
     lost: u32, pub door: Door, pub stale: bool, fresh: bool, began: bool, from: [f32; 2], side: bool, /// only to sign in, some time after the first start: it comes over what is there, and goes back to it
-    only: bool, /// from the settings: "code" (another one), "nocode" (none any more), "finger"; and how long the code is that there is
-    after: String, long: usize }
+    only: bool, /// from the settings: "code" (another one), "nocode" (none any more), "finger", or about the PIN of the SIM card; and how long the code is that there is
+    after: String, long: usize, /// the card has said yes: so long ago
+    rest: f32 }
 
 impl Id {
     fn pair(&self) -> bool { self.word.chars().count() >= LEAST && self.word == self.again }
@@ -66,12 +67,25 @@ fn easy(c: &str) -> bool { let b = c.as_bytes(); let step = |d: i32| b.windows(2
 impl Setup {
     pub fn new(theme: Theme, lang: &str) -> Setup {
         let z = |s: Spring| Anim::at(0.0).with(s).eps(0.001); let region = crate::places::for_lang(lang).0.to_string();
-        Setup { pale: false, pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false, only: false, after: String::new(), long: 6 }
+        Setup { pale: false, pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false, only: false, after: String::new(), long: 6, rest: 0.0 }
     }
     /// Later, from the settings: the astraID and the activation, and nothing else.
     pub fn again(theme: Theme, lang: &str) -> Setup { let mut s = Setup::new(theme, lang); s.only = true; s.at = ORDER.iter().position(|x| *x == St::Id).unwrap_or(0); s.card.snap(1.0); s.leave.snap(1.0); s.leave.set(0.0); s }
     /// From the settings: a new code, none any more, or a finger. Whoever wants that has to know the code that there is.
     pub fn guard(theme: Theme, lang: &str, what: &str, s: &Sys) -> Setup { let mut p = Setup::again(theme, lang); p.after = what.into(); p.long = s.digits.clamp(4, 16); let st = if s.code { St::Old } else { St::Code }; p.at = ORDER.iter().position(|x| *x == st).unwrap_or(0); p }
+    /// About the SIM card, any time: "sim" opens it, "simon" and "simoff" say whether it asks for its PIN, "simnew" gives it another one.
+    pub fn about_sim(theme: Theme, lang: &str, what: &str) -> Setup { let mut p = Setup::again(theme, lang); p.after = what.into(); p.at = ORDER.iter().position(|x| *x == St::Sim).unwrap_or(0); p }
+    /// What the pad of the SIM card is for just now: "pin", "puk", "new" (another PIN), "again" (the same once more), "" (nothing is asked for).
+    fn wants(&self, s: &Sys) -> &'static str {
+        let two = if self.word.is_empty() { "new" } else { "again" }; match self.after.as_str() { "simon" | "simoff" | "simnew" if s.sim_said == "ok" => "", "simon" | "simoff" => "pin", "simnew" => if self.first.is_empty() { "pin" } else { two }, _ => match s.sim.as_str() { "pin" => "pin", "puk" => if self.first.is_empty() { "puk" } else { two }, _ => "" } }
+    }
+    /// The number is there.
+    fn number(&mut self, h: &mut dyn Host) {
+        let k = self.wants(h.sys()); if h.sys().sim_said == "asks" || self.typed.len() < if k == "puk" { 8 } else { 4 } { return; } let x = std::mem::take(&mut self.typed); self.wrong.clear(); self.stale = true;
+        let say = match (k, self.after.as_str()) { ("pin", "simnew") | ("puk", _) => { self.first = x; h.sys_mut().sim_said.clear(); return; } ("pin", a) => format!("{} {x}", match a { "simon" => "on", "simoff" => "off", _ => "pin" }), ("new", _) => { self.word = x; return; }
+            _ if x != self.word => { self.word.clear(); self.shake.kick(900.0); h.go("tick", "error"); self.wrong = t("The PINs are not the same. Try again."); return; } (_, a) => format!("{} {} {x}", if a == "simnew" { "new" } else { "puk" }, self.first) };
+        self.first.clear(); self.word.clear(); h.sys_mut().sim_said = "asks".into(); h.go("first", &format!("sim {say}"));
+    }
     /// Whether that was the code. false: it was not asked for here.
     pub fn answer(&mut self, right: bool, h: &mut dyn Host) -> bool { if self.done || self.page() != St::Old { return false; } self.stale = true; if right { self.wrong.clear(); self.guarded(h); } else { self.shake.kick(900.0); h.go("tick", "error"); self.wrong = t("Incorrect passcode. Try again."); } true }
     fn guarded(&mut self, h: &mut dyn Host) {
@@ -90,10 +104,11 @@ impl Setup {
     pub fn writes(&self) -> bool { !self.done && self.pan.ui.focus != 0 }
     /// Pages about something that is not there, or that is settled, are passed over.
     fn has(&self, st: St, s: &Sys) -> bool { match st { St::Old => false, St::Zone => s.zones.len() > 1, St::Sim => !s.sim.is_empty(), St::Active => self.id.me.is_object(), St::Finger => s.finger_there && (self.coded || s.code), St::Code => self.coded || !s.code, _ => true } }
-    fn ok(&self, s: &Sys) -> bool { match self.page() { St::Zone => s.zones.iter().any(|z| z.on), St::Wifi => s.online || self.alone(s), St::Id => self.id.ok(), St::Active => self.act == Act::Yes, St::Code | St::Old => false, _ => true } }
+    fn ok(&self, s: &Sys) -> bool { match self.page() { St::Zone => s.zones.iter().any(|z| z.on), St::Wifi => s.online || self.alone(s), St::Id => self.id.ok(), St::Active => self.act == Act::Yes, St::Code | St::Old => false, St::Sim => s.sim_said != "asks", _ => true } }
     /// No network is there, and it has been tried for a while.
     fn alone(&self, s: &Sys) -> bool { !s.online && s.joining.is_empty() && self.net.is_empty() && self.here > ALONE }
     fn turn(&mut self, forth: bool, h: &mut dyn Host) {
+        if self.after.starts_with("sim") { h.go("first", "over"); if forth { h.go("tick", "heavy"); } self.stale = true; return self.end(); }
         if !self.after.is_empty() { if forth { return self.guarded(h); } h.go("first", "still"); h.go("first", "over"); self.stale = true; return self.end(); }
         if self.only && (!forth || self.page() == St::Active || !self.has(St::Active, h.sys())) { self.stale = true; return self.end(); }
         let mut i = self.at; loop { if forth { if i + 1 >= ORDER.len() { break; } i += 1; } else { if i <= 1 { i = 0; break; } i -= 1; } if self.has(ORDER[i], h.sys()) { break; } }
@@ -114,7 +129,7 @@ impl Setup {
             S::Next => { let s = h.sys().clone(); if !self.ok(&s) { return; } match self.page() {
                 St::Done => { if !self.done { self.end(); h.go("first", "done"); h.go("sound", "start"); } return; }
                 St::Id if self.id.at == P::Words => { self.id.go(P::Here); } St::Id if self.id.at != P::Here => { self.id.wrong.clear(); self.id.said.clear(); let w = self.id.asks(); self.id.busy = self.door.ask(w); self.pan.ui.focus = 0; return; }
-                St::Sim if s.sim == "pin" => { if self.typed.len() >= 4 { h.go("first", &format!("sim {}", std::mem::take(&mut self.typed))); } return; }
+                St::Sim if !self.wants(&s).is_empty() => return self.number(h),
                 St::Place => h.go("first", if self.place { "place 1" } else { "place 0" }), _ => {} } self.turn(true, h); }
             S::Skip if !self.after.is_empty() => self.turn(false, h),
             S::Skip => { if self.page() == St::Id { self.id.go(P::In); } if self.page() == St::Place { h.go("first", "place 0"); } self.turn(true, h); }
@@ -145,6 +160,7 @@ impl Setup {
     pub fn up(&mut self, x: f32, y: f32, h: &mut dyn Host) { if std::mem::take(&mut self.side) { if x - self.from[0] > 60.0 { self.does(Msg::Setup(S::Back), h); } return; } self.pan.up(x, y); self.take(h); }
     pub fn cancel(&mut self) { self.side = false; self.pan.cancel(); }
     pub fn tick(&mut self, dt: f32, w: f32, h: f32, host: &mut dyn Host) -> bool {
+        if self.after.starts_with("sim") && !self.done { if self.wants(host.sys()).is_empty() { self.rest += dt; if self.rest > 1.5 { self.turn(true, host); } } else { self.rest = 0.0; } }
         self.t += dt; let was = self.here; self.here += dt; if was <= ALONE && self.here > ALONE { self.stale = true; } self.hear(host); if self.page() == St::Wifi && host.sys().online { self.net.clear(); }
         if std::mem::take(&mut self.stale) { let s = host.sys().clone(); let r = rect(0.0, 0.0, w, h - s.keys); let f = std::mem::take(&mut self.fresh); let mut a = Acts::default(); let v = self.view(&s, r.h, &mut a); self.pan.view(r, f, |o| { *o = a; v }); }
         self.leave.tick(dt) | self.card.tick(dt) | self.shake.tick(dt) | self.pan.ui.tick(dt) | matches!(self.page(), St::Hello | St::Done | St::Wifi | St::Finger) | (self.id.busy != 0) | matches!(self.act, Act::Asks(_))
@@ -172,9 +188,14 @@ impl Setup {
             St::Lang => ("translate.bold", t("Choose your language"), String::new(), list(LANGS.iter().map(|l| pick(l.0, self.lang == l.0, None, l.1, String::new(), set(a, S::Lang(l.0.into())))).collect())),
             St::Region => ("globe-hemisphere-west.fill", t("Country or region"), String::new(), column().gap(12.0).align(Side::Fill).fill().add(find(a, "Search for a country")).add(list(REGIONS.iter().filter(|r| r.0 == self.near).chain(REGIONS.iter().filter(|r| r.0 != self.near)).map(|r| (r.0, t(r.1))).filter(|r| hit(&r.1)).map(|r| pick(r.0, self.region == r.0, None, &r.1, String::new(), set(a, S::Region(r.0.into())))).collect()))),
             St::Zone => ("clock.fill", t("Time Zone"), t("Used to set the time and show the weather."), column().gap(12.0).align(Side::Fill).fill().add(find(a, "Search for a city")).add(list(s.zones.iter().filter(|z| hit(&z.name)).map(|z| pick(&z.id, z.on, None, &z.name, z.now.clone(), set(a, S::Zone(z.id.clone())))).collect()))),
-            St::Sim => { let lay = |sym: &str, c: u32, x: String, y: String| mid(symbol(sym, 78.0).col(hex(c))).add(text(x, 19.0).weight(600).col(white(1.0)).center()).add_if(!y.is_empty(), || small(y)); let mut sub = t("For calls, messages and the internet on the move."); let v = match s.sim.as_str() {
-                "ready" => lay("check-circle.fill", 0x30d158, if s.carrier.is_empty() { t("Connected") } else { s.carrier.clone() }, String::new()), "pin" => { sub = if s.sim_left > 0 && s.sim_left < 3 { tf("The PIN is not right. Attempts left: {}", &s.sim_left.to_string()) } else { t("Enter the PIN of your SIM card.") }; next = t("Unlock"); mid(panel::code(self.typed.len(), self.typed.len().max(4), "", false, a)) }
-                "puk" => lay("lock-key.fill", 0xff9f0a, t("This SIM card is locked"), t("Your operator can help you unlock it. The phone works without it too.")), _ => lay("sim-card.fill", 0x8e8e93, t("No SIM card"), t("Insert one now or later, whenever you like.")) }; if s.sim == "pin" { skip = Some(t("Not now")); } ("cell-signal-full.fill", t("Mobile network"), sub, v) }
+            St::Sim => {
+                let lay = |sym: &str, c: u32, x: String, y: String| mid(symbol(sym, 78.0).col(hex(c))).add(text(x, 19.0).weight(600).col(white(1.0)).center()).add_if(!y.is_empty(), || small(y)); let k = self.wants(s); let left = s.sim_left.to_string(); let no = s.sim_said == "no" || s.sim_left > 0 && s.sim_left < 3; let mine = self.after.starts_with("sim");
+                let mut sub = match k { "pin" if no && s.sim_left > 0 => tf("The PIN is not right. Attempts left: {}", &left), "pin" if no => t("The PIN is not right."), "pin" => t("Enter the PIN of your SIM card."), "puk" if s.sim_said == "no" => tf("The PUK is not right. Attempts left: {}", &left), "puk" => t("The SIM card is locked. Your operator has the PUK that opens it."), "new" => t("Choose a new PIN of 4 to 8 digits."), "again" => t("Enter the new PIN once more."), _ => t("For calls, messages and the internet on the move.") };
+                if !self.wrong.is_empty() { sub = self.wrong.clone(); } if !k.is_empty() { skip = Some(t(if mine && self.after != "sim" { "Cancel" } else { "Not now" })); if k == "pin" && matches!(self.after.as_str(), "" | "sim") { next = t("Unlock"); } }
+                let v = if !k.is_empty() { mid(panel::code(self.typed.len(), self.typed.len().max(if k == "puk" { 8 } else { 4 }), "", false, a)) } else if mine && self.after != "sim" { sub.clear(); lay("check-circle.fill", 0x30d158, match self.after.as_str() { "simon" => t("The SIM card asks for its PIN after a restart."), "simoff" => t("The SIM card no longer asks for a PIN."), _ => t("The PIN is changed.") }, String::new()) }
+                    else { match s.sim.as_str() { "ready" => lay("check-circle.fill", 0x30d158, if s.carrier.is_empty() { t("Connected") } else { s.carrier.clone() }, String::new()), "shut" => lay("lock-key.fill", 0xff9f0a, t("This SIM card is locked"), t("Your operator can help you unlock it. The phone works without it too.")), _ => lay("sim-card.fill", 0x8e8e93, t("No SIM card"), t("Insert one now or later, whenever you like.")) } };
+                ("cell-signal-full.fill", if mine && self.after != "sim" { t("SIM PIN") } else { t("Mobile network") }, sub, v)
+            }
             St::Wifi => { let mut v = vec![]; for n in &s.nets { let busy = s.joining == n.name; let sign = symbol(match n.bars { 3.. => "wifi-high.bold", 2 => "wifi-medium.bold", _ => "wifi-low.bold" }, 21.0).col(white(0.9)); let state = if n.on { t("Connected") } else if busy { t("Connecting…") } else { String::new() }; let mut r = pick(&n.name, n.on, Some(sign), &n.name, state, set(a, S::Net(n.name.clone()))); if busy { r = r.add(ring(None, 20.0).col(white(0.8))); } else if n.locked && !n.on { r = r.add(symbol("lock-simple.fill", 15.0).col(white(0.5))); } v.push(r);
                 if self.net == n.name && !busy { let bad = !s.join_wrong.is_empty(); let on = self.word.chars().count() >= 8; v.push(column().gap(10.0).align(Side::Fill).fill_w().pad4(14.0, 10.0, 14.0, 14.0).key("word").trans(Trans::Grow).add(input(&self.word, "Password", true, a.text(|x| Msg::Setup(S::Word(x))), true)).add_if(bad, || text(t(&s.join_wrong), 13.5).col(Tone::Alarm)).add(pill(t("Connect"), on, set(a, S::Join)).h(46.0).key("join"))); } }
                 if v.is_empty() { v.push(row().gap(13.0).fill_w().h(56.0).pad4(18.0, 0.0, 16.0, 0.0).key("looks").add(ring(None, 20.0).col(white(0.8))).add(text(t("Looking for networks…"), 16.0).col(white(0.7)))); } if self.alone(s) { skip = Some(t("Do it later")); show = false; } ("wifi-high.bold", t("Choose a Wi-Fi network"), if s.online && s.nets.iter().all(|n| !n.on) { t("Your phone is already connected.") } else { t("Your phone needs the internet to be set up.") }, list(v)) }
@@ -201,9 +222,9 @@ impl Setup {
             St::Done => { let n = self.id.me["name"].as_str().unwrap_or("").split(' ').next().unwrap_or("").to_string(); return column().fill().align(Side::Fill).pad4(24.0, 0.0, 24.0, 34.0).add(mid(symbol("check-circle.fill", 96.0).col(white(1.0)).trans(Trans::Zoom).key("tick")).add(space(6.0)).add(text(if n.is_empty() { t("Welcome") } else { tf("Welcome, {}!", &n) }, 34.0).weight(700).col(white(1.0)).center()).add(text(t("Setup is complete."), 16.5).col(white(0.8)).center())).add(pill(t("Start using astraOS"), true, set(a, S::Next))).key("end").enter(Trans::Right); }
         };
         let slide = if self.forth { (Trans::Next, Trans::Prev) } else { (Trans::Prev, Trans::Next) }; let back = if self.id.at == P::Words && st == St::Id { space(40.0) } else { pile().size(40.0, 40.0).round(20.0).bg(white(0.13)).press(0.86).tap(set(a, S::Back)).add(symbol("caret-left.bold", 18.0).col(white(1.0))) };
-        let top = row().fill_w().h(40.0).add(back).add(gap()).kids(skip.map(|k| quiet(k, set(a, S::Skip)).key("skip"))); let pad = matches!(st, St::Code | St::Old) || st == St::Sim && s.sim == "pin";
+        let top = row().fill_w().h(40.0).add(back).add(gap()).kids(skip.map(|k| quiet(k, set(a, S::Skip)).key("skip"))); let pad = matches!(st, St::Code | St::Old) || st == St::Sim && !self.wants(s).is_empty();
         let mut head = column().gap(7.0).align(Side::Center).fill_w(); if !tight && !pad { head = head.add(symbol(icon, 46.0).col(accent.lighter(0.12))).add(space(2.0)); } head = head.add(text(title, if tight { 22.0 } else if pad { 24.0 } else { 27.0 }).weight(700).lines(2).col(white(1.0)).center()); if !sub.is_empty() { head = head.add(text(sub, 14.5).lead(1.4).col(white(0.72)).center().max_w(330.0)); }
-        let page = column().gap(if tight { 12.0 } else { 20.0 }).align(Side::Fill).fill().key(("page", self.at as u32, st == St::Code && !self.first.is_empty())).enter(slide.0).exit(slide.1).add(head).add(body); let _ = (h, black(0.0));
+        let page = column().gap(if tight { 12.0 } else { 20.0 }).align(Side::Fill).fill().key(("page", self.at as u32, matches!(st, St::Code | St::Sim) && !self.first.is_empty(), st == St::Sim && !self.word.is_empty())).enter(slide.0).exit(slide.1).add(head).add(body); let _ = (h, black(0.0));
         column().gap(10.0).align(Side::Fill).fill().pad4(22.0, 48.0, 22.0, if tight { 12.0 } else { 34.0 }).add(top).add(page).add_if(show, || pill(next, ok, set(a, S::Next)))
     }
 }

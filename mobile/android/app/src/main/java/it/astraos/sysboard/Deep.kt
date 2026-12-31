@@ -162,11 +162,13 @@ class Deep(private val sh: Shell) {
     private fun allowed(): Long = (Hidden.call(tel, "getAllowedNetworkTypesForReason", 0) as? Long) ?: all
     private fun kind(): String { val a = allowed(); return when { a and nr != 0L -> "5G"; a and lte != 0L -> "4G"; a and three != 0L -> "3G"; else -> "2G" } }
     private fun there() = tel != null && tel.simState == TelephonyManager.SIM_STATE_READY
-    private fun cell(): Leaf { val l = Leaf("Mobile network"); if (!there()) { l.group { line("hero", "", "No SIM card", "sym" to "sim-card.fill", "col" to GREY, "note" to "Put one in to call, to write and to go online anywhere.") }; return l }
+    private fun cell(): Leaf { val l = Leaf("Mobile network"); if (tel != null && tel.simState in listOf(TelephonyManager.SIM_STATE_PIN_REQUIRED, TelephonyManager.SIM_STATE_PUK_REQUIRED)) { l.group { line("hero", "", "This SIM card is locked", "sym" to "lock-key.fill", "col" to 0xff9f0a, "note" to "Calls, messages and mobile data need its PIN.") }; l.group { act("sim", "Enter the PIN") }; return l }
+        if (!there()) { l.group { line("hero", "", "No SIM card", "sym" to "sim-card.fill", "col" to GREY, "note" to "Put one in to call, to write and to go online anywhere.") }; return l }
         l.group { switch("data", "Mobile data", tel!!.isDataEnabled); switch("roam", "Data abroad", or(false) { tel.isDataRoamingEnabled }, "note" to "Outside of your country this can cost more.") }
         l.group(foot = "Older networks are easier to listen to. Without 2G some calls in remote places may not go through.") { go("kind", "Network type", "now" to kind()); switch("two", "Allow 2G", allowed() and two != 0L) }
         l.group { go("spot", "Personal hotspot", "now" to if (hot()) "On" else null) }
         l.group("SIM card") { info("Provider", tel!!.simOperatorName.ifEmpty { tel.networkOperatorName }); info("Number", or("") { tel.line1Number }); info("Roaming", if (tel.isNetworkRoaming) "Yes" else null) }
+        val shut = sh.first.carded(); l.group("SIM PIN", "With it nobody else can use your number in another phone.") { switch("simlock", "Ask for the PIN after a restart", shut); if (shut) act("simnew", "Change the PIN") }
         return l }
     private fun cellDid(id: String, on: Boolean) { when (id) { "data" -> sh.sys.set("cell", if (on) 1.0 else 0.0); "roam" -> Hidden.call(tel, "setDataRoamingEnabled", on); "two" -> Hidden.call(tel, "setAllowedNetworkTypesForReason", 0, if (on) allowed() or two else allowed() and two.inv()) } }
     private fun kinds(): Leaf { val l = Leaf("Network type"); val k = kind(); l.group(foot = "The phone uses the fastest one that is there, up to the one chosen here.") { pick("5G", "5G", k == "5G"); pick("4G", "4G", k == "4G"); pick("3G", "3G", k == "3G") }; return l }

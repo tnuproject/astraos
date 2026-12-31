@@ -1488,3 +1488,18 @@ Photos, documents and downloads. Settings, Apps can change this at any time.
 “{}” would like to see the files on this phone
 Photos, documents and downloads. Settings, Apps can change this at any time.
 They turn light or dark with the rest of the phone.
+The PIN is not right.
+The PUK is not right. Attempts left: {}
+The SIM card is locked. Your operator has the PUK that opens it.
+Choose a new PIN of 4 to 8 digits.
+Enter the new PIN once more.
+The PINs are not the same. Try again.
+The SIM card asks for its PIN after a restart.
+The SIM card no longer asks for a PIN.
+The PIN is changed.
+SIM PIN
+Calls, messages and mobile data need its PIN.
+Enter the PIN
+With it nobody else can use your number in another phone.
+Ask for the PIN after a restart
+Change the PIN

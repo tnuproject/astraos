@@ -95,7 +95,7 @@ door 9; n 64d-page; tap 192 130; keys; a shell input text anna@example.org; tap 
 door 5; tap 192 276; keys; sleep 1; n 64g-offered; tap 90 526 2; n 64h-put; a logcat -d -s SysBoard | tr -d '\r' | grep -i "password" | tail -4; hide; out; fi; kill $W
 go -a android.settings.CREDENTIAL_PROVIDER; sleep 4; n 64i-keys; tap 192 200; keys; a shell input text 280419; sleep 1; n 64j-code; a shell input keyevent 66; sleep 4; n 64k-list; hide; out
 # the pages of the settings that other apps ask for
-for x in WIFI BLUETOOTH DISPLAY SOUND APPLICATION INPUT_METHOD LOCATION_SOURCE BATTERY_SAVER DATE PRIVACY SYNC; do go -a android.settings.${x}_SETTINGS; sleep 4; n "65-$x"; done; out
+for x in WIFI BLUETOOTH NETWORK_OPERATOR DISPLAY SOUND APPLICATION INPUT_METHOD LOCATION_SOURCE BATTERY_SAVER DATE PRIVACY SYNC; do go -a android.settings.${x}_SETTINGS; sleep 4; n "65-$x"; done; out
 # another picture behind everything, dark and lit: the clock and the names have to be read on both
 go -a android.intent.action.SET_WALLPAPER; sleep 8; n 65w-walls; tap 303 256 4; n 65x-taken; out; n 65y-bloom; a shell cmd uimode night no >/dev/null; sleep 5; n 65z-light; go -a android.settings.SETTINGS; sleep 5; n 65z-settings; out; a shell cmd uimode night yes >/dev/null; sleep 4
 # from here on it reaches the net: until now nothing it did went further than this computer (Docker lets nothing through by itself)
