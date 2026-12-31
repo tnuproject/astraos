@@ -101,9 +101,11 @@ pub fn nothing(sym: &str, s: &str, sub: &str) -> View { column().gap(8.0).align(
 pub fn badge(s: &str) -> View { pile().pad2(6.0, 1.0).min_w(18.0).round(9.0).bg(Tone::Accent).add(text(s, 11.0).weight(600).col(Tone::OnAccent)) }
 pub fn avatar(src: &str, size: f32) -> View { if src.is_empty() { pile().size(size, size).round(size / 2.0).bg(Fill::Down(hex(0xa3a3ab).into(), hex(0x7b7b84).into())).add(symbol("user.fill", size * 0.55).col(white(1.0))) } else { cover(src).size(size, size).round(size / 2.0) } }
 /// A question or a task on top of the window; what is below steps back.
-pub fn sheet(v: View, close: Act) -> View {
+pub fn sheet(v: View, close: Act) -> View { sheet_below(v, close, 8.0) }
+/// The same, and on a phone it ends so far below the upper edge.
+pub fn sheet_below(v: View, close: Act, top: f32) -> View {
     // (on a phone it comes from below, where the thumb is, and is as wide as the screen)
-    if phone() { let mut v = pile().fill_w().add(v.fill_w()).add(pile().pad4(0.0, 7.0, 0.0, 0.0).at(0.5, 0.0).add(pile().size(36.0, 5.0).round(2.5).bg(Tone::Line))); v.m.max[0] = 460.0; return pile().fill().key("sheet").add(pile().fill().bg(black(0.5)).tap(close).trans(Trans::Fade).key("veil")).add(pile().fill().pad(8.0).add(v.round(38.0).glass(Glass::Panel).at(0.5, 1.0).trans(Trans::Sheet).key("body")).key("hold")).trans(Trans::Fade); }
+    if phone() { let mut v = pile().fill_w().add(v.fill_w()).add(pile().pad4(0.0, 7.0, 0.0, 0.0).at(0.5, 0.0).add(pile().size(36.0, 5.0).round(2.5).bg(Tone::Line))); v.m.max[0] = 460.0; return pile().fill().key("sheet").add(pile().fill().bg(black(0.5)).tap(close).trans(Trans::Fade).key("veil")).add(pile().fill().pad4(8.0, top, 8.0, 8.0).add(v.round(38.0).glass(Glass::Panel).at(0.5, 1.0).trans(Trans::Sheet).key("body")).key("hold")).trans(Trans::Fade); }
     pile().fill().key("sheet").add(pile().fill().bg(black(0.34)).tap(close).trans(Trans::Fade).key("veil")).add(v.bg(Tone::Window).round(SHEET).border(1.0, Tone::Line).shadow(36.0, 14.0, black(0.42)).trans(Trans::Sheet).key("body")).trans(Trans::Fade) 
 }
 /// What the panels of glass over the desktop are made of (control centre,

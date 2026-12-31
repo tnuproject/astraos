@@ -34,7 +34,7 @@ group(title) { }	A card with rows
 setting(title, sub, symbol:, icon:) { }	A row of a group, with a control at its end
 section(title)	A small title above what follows
 card { }	A raised piece
-sheet(close:, width:) { }	Above the window, until it is answered
+sheet(close:, width:, long: false) { }	Above the window, until it is answered; long: on a phone it can be scrolled when it is higher than the screen
 qr("https://…", 160)	A code for the camera of a phone
 bars("4006381333931", width: 260, height: 90)	A code of bars, as on goods
 barKinds("4006381333931")	In which codes of bars this can be said

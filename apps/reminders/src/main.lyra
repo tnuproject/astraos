@@ -97,12 +97,12 @@ window "Reminders", width: 820, height: 560, minWidth: 600, minHeight: 380 {
 component editSheet() {
     let x = edit; let d = date(x.due > 0 ? x.due : now() + 3600)
     let put = { y, m, a, h, n in x.due = time(y, m, a, h, n, 0); tellBoard() }
-    sheet(close: { edit = none; tellBoard() }, width: 420) {
+    sheet(close: { edit = none; tellBoard() }, width: 420, long: true) {
         field(x.text, size: 17, weight: 600, bare: true, onChange: { v in x.text = v }, onEnter: { edit = none; tellBoard() }).focus()
         field(x.note, hint: "Notes", onChange: { v in x.note = v })
         group {
             setting("Day") { if x.due > 0 { dayField(d, { y, m, a in put(y, m, a, d.hour, d.minute) }) }; toggle(x.due > 0) { on in if on { x.due = dayStart(now()); x.all = true } else { x.due = 0; x.every = "" }; tellBoard() } }
-            setting("Hour") { if x.due > 0 and not x.all { hourField(d, { h, n in put(d.year, d.month, d.day, h, n) }) }; toggle(x.due > 0 and not x.all) { on in if x.due == 0 { x.due = dayStart(now()) }; if on { x.all = false; let k = date(now() + 3600); let e = date(x.due); put(e.year, e.month, e.day, k.hour, 0) } else { x.all = true; x.due = dayStart(x.due); tellBoard() } } }
+            setting("Hour") { if x.due > 0 and not x.all { hourField(d, { h, n in put(d.year, d.month, d.day, h, n) }) }; toggle(x.due > 0 and not x.all) { on in if x.due == 0 { x.due = dayStart(now()) }; if on { x.all = false; let k = date(now() + 3600); let e = date(x.due); put(e.year, e.month, e.day, k.hour, 0) } else { x.all = true; x.due = dayStart(x.due); tellBoard() } } }; if app.phone and dials and x.due > 0 and not x.all { hourDrums(d.hour, d.minute, { h, n in let e = date(x.due); put(e.year, e.month, e.day, h ?? e.hour, n ?? e.minute) }) }
             setting("Repeat") { picker(["": "Never", day: "Every day", week: "Every week", month: "Every month", year: "Every year"], x.every) { v in x.every = v; if x.due == 0 { x.due = dayStart(now()); x.all = true } } }
             setting("Flagged") { toggle(x.flag) { on in x.flag = on } }
             setting("List") { picker(lists.map({ [id: it.id, name: it.name] }), x.list) { v in x.list = v } }
@@ -113,11 +113,16 @@ component editSheet() {
 component dayField(d, change) {
     row(gap: 2) {
         iconButton("caret-left") { change(d.year, d.month, d.day - 1) }
-        text(when(d.time, as: "EEE d MMM"), 13).weight(500).center().width(app.phone ? 112 : 92)
+        text(when(d.time, as: "EEE d MMM"), 13).weight(500).center().lines(1).width(app.phone ? 84 : 92)
         iconButton("caret-right") { change(d.year, d.month, d.day + 1) }
     }
 }
-component hourField(d, change) { row(gap: 4) { picker((0..24).map({ [id: it, name: it.pad(2)] }), d.hour) { h in change(h, d.minute) }; text(":"); picker((0..12).map({ [id: it * 5, name: (it * 5).pad(2)] }), floor(d.minute / 5) * 5) { n in change(d.hour, n) } } }
+/// An hour on two drums (on a phone), in steps of five minutes. `hears(h, m)`
+state dials = false          // whether they are open
+component hourPill(h, m) { text(h.pad(2) + ":" + m.pad(2), 15.5).weight(550).digits().color(dials ? .onAccent : .text).padding(12, 7).round(11).background(dials ? .accent : .field).press(0.94).onTap { dials = not dials } }
+component hourDrums(h, m, hears) { stack { stack { gap() }.fillWidth().height(36).round(11).background(#ffffff14); row(gap: 0) { gap()
+    drum(24, h, two: true, row: 36, onChange: { v in try board.ask("buzz"); hears(v, none) }).width(84); gap(30); drum((0..12).map({ [id: it * 5, name: (it * 5).pad(2)] }), floor(m / 5) * 5, row: 36, onChange: { v in try board.ask("buzz"); hears(none, v) }).width(84); gap() } }.padding(12, 0).enter(.fade).exit(.fade) }
+component hourField(d, change) { if app.phone { hourPill(d.hour, d.minute) } else { row(gap: 4) { picker((0..24).map({ [id: it, name: it.pad(2)] }), d.hour) { h in change(h, d.minute) }; text(":"); picker((0..12).map({ [id: it * 5, name: (it * 5).pad(2)] }), floor(d.minute / 5) * 5) { n in change(d.hour, n) } } } }
 component listSheet() {
     let x = making
     sheet(close: { making = none }, width: 340) {

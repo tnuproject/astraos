@@ -94,7 +94,7 @@ impl Node {
     /// What the parts together want.
     fn sum(&mut self) {
         self.shows = self.m.show != 0 || matches!(self.kind, Kind::Scroll { tells: 1.., .. }) || self.kids.iter().any(|k| k.shows);
-        let own = match &self.kind { Kind::Gap | Kind::Party { .. } | Kind::Ink { .. } => [true, true], Kind::Editor { grow: 1.., .. } | Kind::Field { .. } | Kind::Waves { .. } | Kind::Drift { .. } | Kind::Grid { .. } | Kind::Progress { ring: false, .. } => [true, false], Kind::Slider { up, .. } => [!up, *up], Kind::Scroll { .. } | Kind::Editor { .. } | Kind::Term { .. } => [true, true], Kind::Row { .. } | Kind::Column { .. } | Kind::Pile => {
+        let own = match &self.kind { Kind::Gap | Kind::Party { .. } | Kind::Ink { .. } => [true, true], Kind::Editor { grow: 1.., .. } | Kind::Field { .. } | Kind::Waves { .. } | Kind::Drift { .. } | Kind::Grid { .. } | Kind::Progress { ring: false, .. } => [true, false], Kind::Slider { up, .. } => [!up, *up], /* (one that is as high as what is in it, as long as there is room) */ Kind::Scroll { .. } if self.m.keys.iter().any(|k| k.0 == "hugs:") => [true, false], Kind::Scroll { .. } | Kind::Editor { .. } | Kind::Term { .. } => [true, true], Kind::Row { .. } | Kind::Column { .. } | Kind::Pile => {
             let any = |ax: usize| self.kids.iter().any(|k| !k.gone && k.fills[ax] && !(matches!(k.kind, Kind::Gap | Kind::Party { .. } | Kind::Ink { .. }) && match self.kind { Kind::Row { .. } => ax == 1, Kind::Column { .. } => ax == 0, _ => true })); [any(0), any(1)] } _ => [false; 2] };
         let f = |l: &Option<Len>, d: bool| match l { Some(Len::Fill(_)) => true, Some(_) => false, None => d };
         self.fills = [f(&self.m.w, own[0]), f(&self.m.h, own[1])];

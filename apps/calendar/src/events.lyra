@@ -52,17 +52,22 @@ func keep() { let e = draft; if e.title.trim().empty { e.title = t("New Event") 
 func drop(e) { events = events.filter { it.id != e.id }; draft = none; store() }
 func move(id, t, h = none) { let e = events.find { it.id == id }; if e != none { let d = date(t); e.y = d.year; e.mon = d.month; e.d = d.day; if h != none and not e.all { e.h = h }; store() } }
 
+/// An hour on two drums (on a phone), in steps of five minutes. `hears(h, m)`
+state dials = false          // whether they are open
+component hourPill(h, m) { text(h.pad(2) + ":" + m.pad(2), 15.5).weight(550).digits().color(dials ? .onAccent : .text).padding(12, 7).round(11).background(dials ? .accent : .field).press(0.94).onTap { dials = not dials } }
+component hourDrums(h, m, hears) { stack { stack { gap() }.fillWidth().height(36).round(11).background(#ffffff14); row(gap: 0) { gap()
+    drum(24, h, two: true, row: 36, onChange: { v in try board.ask("buzz"); hears(v, none) }).width(84); gap(30); drum((0..12).map({ [id: it * 5, name: (it * 5).pad(2)] }), floor(m / 5) * 5, row: 36, onChange: { v in try board.ask("buzz"); hears(none, v) }).width(84); gap() } }.padding(12, 0).enter(.fade).exit(.fade) }
 component eventSheet() {
     let e = draft; let d = date(e.start())
     let put = { t in let x = date(t); e.y = x.year; e.mon = x.month; e.d = x.day }
-    sheet(close: { draft = none }, width: 430) {
+    sheet(close: { draft = none }, width: 430, long: true) {
         row(gap: 10) { rect_(e.colour()); field($e.title, hint: "New Event", bare: true, size: 19, weight: 600, onEnter: { keep() }).focus() }
         group {
             setting("All day") { toggle($e.all) }
             setting("Day") { iconButton("caret-left") { put(dayPlus(e.start(), -1)) }; text(when(e.start(), as: "EEE d MMM y"), 13).weight(500).center().width(112); iconButton("caret-right") { put(dayPlus(e.start(), 1)) } }
             if e.all { setting("Days") { iconButton("minus") { e.len = max(1440, (ceil(e.len / 1440) - 1) * 1440) }; label(str(max(1, ceil(e.len / 1440)))).center().width(26); iconButton("plus") { e.len = (max(1, ceil(e.len / 1440)) + 1) * 1440 } } }
             else {
-                setting("From") { picker((0..24).map({ [id: it, name: clock_(it, 0).replace(":00", "")] }), $e.h); text(":"); picker((0..12).map({ [id: it * 5, name: (it * 5).pad(2)] }), $e.m) }
+                if app.phone { setting("From") { hourPill(e.h, e.m) }; if dials { hourDrums(e.h, e.m, { h, m in if h != none { e.h = h }; if m != none { e.m = m } }) } } else { setting("From") { picker((0..24).map({ [id: it, name: clock_(it, 0).replace(":00", "")] }), $e.h); text(":"); picker((0..12).map({ [id: it * 5, name: (it * 5).pad(2)] }), $e.m) } }
                 setting("Lasts") { small(t("until {}", e.end())); picker([15: "15 min", 30: "30 min", 45: "45 min", 60: "1 h", 90: "1 h 30", 120: "2 h", 180: "3 h", 240: "4 h", 480: "8 h"].map({ k, v in [id: k.number(), name: v] }), $e.len) }
             }
             setting("Repeat") { picker(["": "Never", day: "Every day", work: "Monday to Friday", week: "Every week", month: "Every month", year: "Every year"], $e.repeat) }
