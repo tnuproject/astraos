@@ -158,7 +158,7 @@ class Sys(private val sh: Shell) {
 
     /** Help is called without the code: only a number that is one for it here, whatever was typed. */
     private fun helps() = safe("help") { val l = if (tel?.phoneType == TelephonyManager.PHONE_TYPE_NONE) emptyList() else runCatching { tel!!.emergencyNumberList.values.flatten().map { it.number }.distinct().sortedWith(compareBy({ it.length }, { it != "112" })).take(3) }.getOrDefault(emptyList()).ifEmpty { listOf("112") }; say("phone_there" to l.isNotEmpty(), "sos" to JSONArray(l)) }
-    private fun help(n: String) { if (tel != null && runCatching { tel.isEmergencyNumber(n) }.getOrDefault(false)) { get(android.telecom.TelecomManager::class.java)!!.placeCall(android.net.Uri.fromParts("tel", n, null), null); sh.apps.over() } else sh.tell("unhelped", "null") }
+    private fun help(n: String) { val t = tel; if (t != null && runCatching { t.isEmergencyNumber(n) }.getOrDefault(false)) { get(android.telecom.TelecomManager::class.java)!!.placeCall(android.net.Uri.fromParts("tel", n, null), null); sh.apps.over() } else sh.tell("unhelped", "null") }
 
     // the lock: the code is Android's own, and Android looks at it
     private val locks by lazy { Hidden.cls("com.android.internal.widget.LockPatternUtils")?.getConstructor(Context::class.java)?.newInstance(sh) }

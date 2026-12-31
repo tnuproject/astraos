@@ -37,14 +37,15 @@ class Notices : NotificationListenerService() {
     /** What can be done from a notice. `kind`: 1 a no, 2 a yes, 3 an answer is written. The buttons of a call are not among the others. */
     private class Does(val word: String, val kind: Int, val go: android.app.PendingIntent?, val action: Notification.Action? = null)
     private fun does(n: Notification): List<Does> {
-        val x = n.extras; fun of(k: String) = x.getParcelable(k, android.app.PendingIntent::class.java); val v = ArrayList<Does>()
+        val x = n.extras; fun of(k: String) = x.getParcelable(k, android.app.PendingIntent::class.java)
+        val v = ArrayList<Does>()
         (of("android.declineIntent"))?.let { v += Does(Rom.word("Decline"), 1, it) }; (of("android.hangUpIntent"))?.let { v += Does(Rom.word("Hang Up"), 1, it) }; (of("android.answerIntent"))?.let { v += Does(Rom.word("Answer"), 2, it) }; if (v.isNotEmpty()) return v
         for (a in n.actions.orEmpty()) { if (a.isContextual || a.title.isNullOrBlank() || v.size == 3) continue; val free = a.remoteInputs?.any { it.allowFreeFormInput } == true; v += Does(a.title.toString().filter { !it.isISOControl() }.take(24), if (free) 3 else 0, a.actionIntent, a) }; return v
     }
     /** The picture of whom it is from: once for each picture. */
-    private val pics = HashMap<Int, android.graphics.drawable.Icon>()
-    private fun face(sh: Shell, s: StatusBarNotification): String { val i = s.notification.getLargeIcon() ?: return ""; val id = number(s.key); val name = "note.$id"; val old = pics[id]; if (old != null && old.sameAs(i)) return name
-        return runCatching { val d = i.loadDrawable(sh) ?: return ""; val z = 132; val b = android.graphics.Bitmap.createBitmap(z, z, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val (w, h) = d.intrinsicWidth.coerceAtLeast(1) to d.intrinsicHeight.coerceAtLeast(1); val k = z / minOf(w, h).toFloat(); val (a, e) = (w * k).toInt() to (h * k).toInt(); d.setBounds((z - a) / 2, (z - e) / 2, (z + a) / 2, (z + e) / 2); d.draw(c); sh.picture(name, b); pics[id] = i; name }.getOrDefault("") }
+    private val pics = HashMap<Int, Long>()
+    private fun face(sh: Shell, s: StatusBarNotification): String { val i = s.notification.getLargeIcon() ?: return ""; val id = number(s.key); val name = "note.$id"; if (pics[id] == s.postTime) return name
+        return runCatching { val d = i.loadDrawable(sh) ?: return ""; val z = 132; val b = android.graphics.Bitmap.createBitmap(z, z, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val (w, h) = d.intrinsicWidth.coerceAtLeast(1) to d.intrinsicHeight.coerceAtLeast(1); val k = z / minOf(w, h).toFloat(); val (a, e) = (w * k).toInt() to (h * k).toInt(); d.setBounds((z - a) / 2, (z - e) / 2, (z + a) / 2, (z + e) / 2); d.draw(c); sh.picture(name, b); pics[id] = s.postTime; name }.getOrDefault("") }
     private val lets get() = android.app.ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
     /** "ID N", and the words of an answer behind them. */
     fun act(with: String) {
