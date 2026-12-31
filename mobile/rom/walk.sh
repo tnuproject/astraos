@@ -3,10 +3,12 @@
 p() { awk "BEGIN{printf \"%d\", $1*1.875}"; }
 tap() { a shell input tap $(p $1) $(p $2); sleep "${3:-1}"; }
 drag() { a shell input swipe $(p $1) $(p $2) $(p $3) $(p $4) "$5"; sleep "${6:-1.2}"; }
+# (where the keys of the lock begin: higher as soon as there is a sign for the finger below them)
+PAD=317
 digits() { for d in $(echo "$1" | sed 's/./& /g'); do case $d in 0) x=192; y=$(($2 + 273));; *) x=$((92 + (d - 1) % 3 * 100)); y=$(($2 + (d - 1) / 3 * 91));; esac; tap $x $y 0.7; done; }
 # opened with the code: dark and lit once more if a touch got lost, for a pretended phone may stand still for seconds
 where() { a shell uiautomator dump /data/local/tmp/u.xml >/dev/null; a shell cat /data/local/tmp/u.xml | python3 -c 'import re,sys; b=[re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", x) for x in re.findall(r"<node[^>]*EditText[^>]*", sys.stdin.read())]; print(*(lambda m: (int(m[3])+73, int(m[4])-36))(b[-1]) if b and b[-1] else (0,0))' > "$O/at.txt"; }
-unlock() { for i in 1 2 3 4 5 6; do a shell dumpsys trust | grep -q "deviceLocked=0" && return; [ "$i" = 1 ] || { echo "walk: still locked ($i)"; a shell input keyevent 223; sleep 3; a shell input keyevent 224; sleep "$((i * 2))"; drag 192 826 192 400 200 2; drag 192 700 192 200 180 "$i"; }; digits 280419 317; sleep "$((2 + i))"; done; echo "walk: Android keeps the phone locked"; }
+unlock() { for i in 1 2 3 4 5 6; do a shell dumpsys trust | grep -q "deviceLocked=0" && return; [ "$i" = 1 ] || { echo "walk: still locked ($i)"; a shell input keyevent 223; sleep 3; a shell input keyevent 224; sleep "$((i * 2))"; drag 192 826 192 400 200 2; drag 192 700 192 200 180 "$i"; }; digits 280419 $PAD; sleep "$((2 + i))"; done; echo "walk: Android keeps the phone locked"; }
 # back until Android's picker is gone; and the power button as a finger holds it, which "input" does not do
 back() { for i in 1 2 3 4 5; do a shell input keyevent 4; sleep 3; a shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q documentsui || return; done; echo "walk: the picker stays"; }
 power() { d=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_POWER/{print d; exit}'); [ -n "$d" ] || { echo "walk: no power button"; return; }; a shell "sendevent $d 1 116 1; sendevent $d 0 0 0; sleep $1; sendevent $d 1 116 0; sendevent $d 0 0 0"; }
@@ -17,6 +19,8 @@ finger() { for i in $(seq "${1:-1}"); do a shell input swipe 360 1163 363 1163 "
 known() { a shell setprop vendor.fingerprint.virtual.enrollment_hit "$1"; a shell setprop vendor.face.virtual.enrollment_hit "$2"; }
 opens() { for i in 1 2 3 4 5 6; do sleep 1; a shell dumpsys trust | grep -q "deviceLocked=0" && { echo "$1 opens the phone:$(a shell dumpsys activity activities | grep -m1 -o "KeyguardShowing=[a-z]*")"; return; }; done; echo "walk: $1 does not open the phone"; }
 next() { tap 192 771 0.2; }; skip() { tap 325 75 0.2; }
+# on with it if that was learnt (the button is only there then), else without it: what comes after is still to be seen
+learnt() { if a logcat -d -s SysBoard | grep -a "sensors:" | tail -1 | grep -q "$2 learnt true"; then [ "$1" != "the finger" ] || PAD=251; next; else echo "walk: $1 was not learnt"; skip; fi; }
 # until the page of that name is there and stands still: a phone that is only pretended is slow, and never as slow as the last time
 page() { for i in $(seq 60); do [ "$(a logcat -d -s SysBoard:D | tr -d '\r' | sed -n 's/.*: page //p' | tail -1)" = "$1" ] && { sleep 3; return; }; sleep 0.5; done; echo "walk: no page $1"; }
 keys() { for i in $(seq 40); do a shell dumpsys input_method | grep -q 'mInputShown=true' && { sleep 2; return; }; sleep 0.5; done; echo "walk: no keyboard"; }
@@ -26,9 +30,9 @@ a shell settings put secure show_ime_with_hard_keyboard 1; a shell setprop log.t
 # the first meeting, page after page: the button is always at the same place
 sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00a-lang; next; page Region; n 00b-region; next; page Zone; n 00c-zone; next; page Sim; n 00d-sim; next; page Wifi; sleep 6; n 00e-wifi; tap 192 328 9; n 00e-joined; next; page Id; n 00f-id
 tap 192 338; keys; n 00g-keys; a shell input text anna; sleep 2; n 00g-typed; hide; page Id; skip
-page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; digits 280419 434; a shell setprop vendor.fingerprint.virtual.next_enrollment 1:200,200,200:true; page Finger; n 00j-finger; finger 4; n 00j-finger-learnt; a logcat -d -s SysBoard | grep -a "finger" | tail -3; next; page Face; n 00j-face; next; sleep 9; n 00j-face-learnt; next; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
+page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; a shell setprop vendor.fingerprint.virtual.next_enrollment 1:200,200,200:true; digits 280419 434; page Finger; n 00j-finger; finger 4; n 00j-finger-learnt; a logcat -d -s SysBoard | grep -a "finger" | tail -3; learnt "the finger" "finger true at [^]]*]"; a shell setprop vendor.face.virtual.next_enrollment 1:500,500,500:true; page Face; n 00j-face; next; sleep 9; n 00j-face-learnt; learnt "the face" "face true"; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
 # dark and lit again: now the code is asked for
-a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 317; n 02b-wrong; sleep 1; unlock
+a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 $PAD; n 02b-wrong; sleep 1; unlock
 # the finger, and then the face, open it too
 known 1 0; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3; n 02c-ring; finger; opens "the finger"; n 02d-finger; unlock
 known 0 1; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 1; n 02e-face; opens "the face"; n 02f-face; known 0 0; unlock; n 03-home; a shell dumpsys trust | head -12
@@ -150,7 +154,7 @@ if [ -d "$B/clients" ]; then for f in "$B"/clients/*.apk; do x=$(basename "$f" -
   a shell input keyevent 3; sleep 2; n 68-home; a logcat -d -s Lyra | tail -40; fi
 # the phone is shut: help without the code (a number that is none for it), and what may be seen over the lock: the camera, a call, an alarm; each
 # of them is pushed away, and the lock is there again
-a shell input keyevent 3; sleep 1; a shell input keyevent 223; sleep 3; a shell input keyevent 224; sleep 3; drag 192 700 192 200 180 2; tap 92 590 2; n 70-help; tap 92 300; tap 92 300; tap 192 648 2; n 70b-none; tap 92 648 1; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3
+a shell input keyevent 3; sleep 1; a shell input keyevent 223; sleep 3; a shell input keyevent 224; sleep 3; drag 192 700 192 200 180 2; tap 92 $((PAD + 273)) 2; n 70-help; tap 92 300; tap 92 300; tap 192 648 2; n 70b-none; tap 92 648 1; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3
 tap 315 755 9; n 71-camera; a shell dumpsys window | grep -m2 -E "mOccluded|isKeyguardShowing"; drag 192 826 192 400 200 3; n 71b-away; a shell am start -a talk -n it.astraos.calls/it.astraos.player.Main >/dev/null; sleep 7; n 72-call; drag 192 826 192 400 200 3
 a shell am start -a due:x -n it.astraos.clock/it.astraos.player.Main --es files '\[\"timers\"\]' >/dev/null; sleep 7; n 73-alarm; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3; n 73b-lit; drag 192 700 192 200 180 2; unlock; n 74-home
 # what it costs when nobody does anything: the home screen, then the dark

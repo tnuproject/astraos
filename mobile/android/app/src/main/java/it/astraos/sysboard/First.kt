@@ -113,10 +113,13 @@ class First(private val sh: Shell) {
     /** Kept until the finger is learnt (Android wants to see it once more for that), and no longer than this page. */
     private var word: String? = null
     /** (null: none any more. Android wants to see the one that there was.) */
-    private fun code(c: String?) { val old = word; word = c; Thread { safe("code") { val none = Hidden.static("com.android.internal.widget.LockscreenCredential", "createNone"); val ok = Hidden.call(locks, "setLockCredential", if (c == null) none else pin(c), if (old == null) none else pin(old), 0) == true; Log.i(Shell.TAG, "a code is set: $ok"); sh.sys.look(); sh.sys.lock(); sh.deep.fresh() } }.start() }
+    @Volatile private var sets: Thread? = null
+    /** The page for the finger comes at once after the one for the code: whoever learns waits until Android has written that down, else it knows of no code yet. */
+    private fun written() { runCatching { sets?.join(20_000) } }
+    private fun code(c: String?) { val old = word; word = c; sets = Thread { safe("code") { val none = Hidden.static("com.android.internal.widget.LockscreenCredential", "createNone"); val ok = Hidden.call(locks, "setLockCredential", if (c == null) none else pin(c), if (old == null) none else pin(old), 0) == true; Log.i(Shell.TAG, "a code is set: $ok"); sh.sys.look(); sh.sys.lock(); sh.deep.fresh() } }.also { it.start() } }
     private var stop: CancellationSignal? = null
     private fun say(s: String, far: Float) = sh.sys.say("enroll" to JSONArray(listOf(s, far.toDouble())))
-    private fun learn() { val m = get(FingerprintManager::class.java) ?: return; val c = word ?: return say("wrong", 0f); say("goes", 0f); Thread { safe("finger") {
+    private fun learn() { val m = get(FingerprintManager::class.java) ?: return; val c = word ?: return say("wrong", 0f); say("goes", 0f); Thread { safe("finger") { written()
         // first a number of the sensor, then the lock signs it, and with that the sensor knows that the owner is here
         val r = Hidden.call(locks, "verifyCredential", pin(c), 0, 1); val handle = Hidden.call(r, "getGatekeeperPasswordHandle") as? Long ?: return@safe say("wrong", 0f)
         val kind = Hidden.cls("android.hardware.fingerprint.FingerprintManager\$GenerateChallengeCallback")!!
@@ -132,7 +135,7 @@ class First(private val sh: Shell) {
         e.isAccessible = true; e.invoke(m, *a)
     }
     /** The face goes the same way; what its owner has to do comes back as one word. */
-    private fun look() { val m = sh.getSystemService("face") ?: return say("wrong", 0f); val c = word ?: return say("wrong", 0f); hint(""); say("goes", 0f); Thread { safe("face") {
+    private fun look() { val m = sh.getSystemService("face") ?: return say("wrong", 0f); val c = word ?: return say("wrong", 0f); hint(""); say("goes", 0f); Thread { safe("face") { written()
         val r = Hidden.call(locks, "verifyCredential", pin(c), 0, 1); val handle = Hidden.call(r, "getGatekeeperPasswordHandle") as? Long ?: return@safe say("wrong", 0f)
         val kind = Hidden.cls("android.hardware.face.FaceManager\$GenerateChallengeCallback") ?: return@safe say("wrong", 0f)
         val back = java.lang.reflect.Proxy.newProxyInstance(kind.classLoader, arrayOf(kind)) { p, f, a -> when (f.name) { "onGenerateChallengeResult" -> { val n = a.last() as Long; val sensor = a[0] as Int; Thread { safe("face") { show(m, handle, sensor, n) } }.start(); null }; "hashCode" -> System.identityHashCode(p); "equals" -> p === a?.get(0); "toString" -> "challenge"; else -> null } }
