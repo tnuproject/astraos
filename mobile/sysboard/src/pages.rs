@@ -22,7 +22,7 @@ fn wide(d: bool, words: &str, act: u32, strong: bool) -> View { pile().fill_w().
 /// Where the words of the search stand among what is written on the pages.
 pub const FIND: &str = "look for";
 /// What the pages of the settings have on them, for whoever looks for it: its name, its picture, the way there and the page it stands on.
-const THERE: &[(&str, &str, u32, &str, &str)] = &[
+pub(crate) const THERE: &[(&str, &str, u32, &str, &str)] = &[
     ("MyAstra", "laptop.fill", 0xff0084, "myastra", ""),
     ("PetalDrop", "flower-lotus.fill", 0x9a4dff, "petal", ""),
     ("astraID", "user.fill", 0x7a3cff, "astraid", ""),
