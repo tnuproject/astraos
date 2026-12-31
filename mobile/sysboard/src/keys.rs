@@ -60,11 +60,12 @@ pub struct Keys {
     list: Scroller, recent: Vec<String>, seek: Option<String>, sides: Speed, pub copied: Vec<String>, fresh: f32,
     pub ear: Ear, /// what is kept for this field: what it is called in the phone, a name, and a word below it
     pub offers: Vec<[String; 3]>, /// the languages to choose from lie over the keys
-    langs: Anim, named: f32, turn: Anim, now: f32, pub out: Vec<Value>, store: Option<std::path::PathBuf>, unsaved: f32, pub dirty: bool }
+    langs: Anim, named: f32, turn: Anim, now: f32, pub out: Vec<Value>, store: Option<std::path::PathBuf>, unsaved: f32, /// which page lies there, and how many keys it has
+    laid: (Page, usize), pub dirty: bool }
 
 impl Keys {
     pub fn new(w: f32, scale: f32) -> Keys {
-        let mut k = Keys { w, wide: w > 560.0, scale, dark: true, flat: false, over: false, conf: Conf::default(), lang: 0, words: Words::empty(""), coming: None, table: None, hangul: Hangul::default(), field: Field { guess: true, learn: true, caps: 1, ..Default::default() }, page: Page::Letters, shift: Shift::Off, shifted: -9.0, keys: vec![], taps: vec![], tips: vec![], pick: None, think: true, before: String::new(), word: String::new(), hits: vec![], undo: None, kept: HashSet::new(), spaced: false, drawn: false, last_space: -9.0, pre: String::new(), shown: Scroller::default(), list: Scroller::default(), recent: vec![], seek: None, sides: Speed::default(), copied: vec![], fresh: -99.0, ear: Ear::Off, offers: vec![], langs: Anim::at(0.0).with(Spring::new(0.34, 0.8)), named: -9.0, turn: Anim::at(1.0).with(Spring::new(0.3, 0.86)), now: 0.0, out: vec![], store: None, unsaved: 0.0, dirty: true };
+        let mut k = Keys { w, wide: w > 560.0, scale, dark: true, flat: false, over: false, conf: Conf::default(), lang: 0, words: Words::empty(""), coming: None, table: None, hangul: Hangul::default(), field: Field { guess: true, learn: true, caps: 1, ..Default::default() }, page: Page::Letters, laid: (Page::Letters, 0), shift: Shift::Off, shifted: -9.0, keys: vec![], taps: vec![], tips: vec![], pick: None, think: true, before: String::new(), word: String::new(), hits: vec![], undo: None, kept: HashSet::new(), spaced: false, drawn: false, last_space: -9.0, pre: String::new(), shown: Scroller::default(), list: Scroller::default(), recent: vec![], seek: None, sides: Speed::default(), copied: vec![], fresh: -99.0, ear: Ear::Off, offers: vec![], langs: Anim::at(0.0).with(Spring::new(0.34, 0.8)), named: -9.0, turn: Anim::at(1.0).with(Spring::new(0.3, 0.86)), now: 0.0, out: vec![], store: None, unsaved: 0.0, dirty: true };
         k.conf.langs = vec![tongue::which().split('-').next().unwrap_or("en").into()]; if k.conf.langs[0] != "en" { k.conf.langs.push("en".into()); } k.lay(); k
     }
     /// Where what was learned is kept (nothing of it leaves the phone).
@@ -119,6 +120,8 @@ impl Keys {
             if page == Page::Emoji { let u = (inner - 2.0 * e) / TABS.len() as f32; for (i, t) in TABS.iter().enumerate() { let x = side + e + u * i as f32; add(What::Tab(i), "", t.1, rect(x, y + 9.0, u, 32.0), rect(x, y, u, p), 3, vec![], ""); } }
         }
         let f = self.foot(); let y = self.high() - f; let z = 44.0; if self.conf.langs.len() > 1 || true { add(What::Globe, "", "globe.bold", rect(side + 6.0, y, z, f.min(38.0)), rect(0.0, y, side + 74.0, f), 3, vec![], ""); } add(What::Mic, "", "microphone.bold", rect(w - side - 6.0 - z, y, z, f.min(38.0)), rect(w - side - 74.0, y, side + 74.0, f), 3, vec![], "");
+        // a finger that lies on a key of the page that is gone writes nothing any more
+        let same = self.laid == (page, v.len()); self.laid = (page, v.len()); if !same { for t in &mut self.taps { if t.key.take().is_some() { t.mode = Mode::Over; } } }
         self.keys = v; self.dirty = true;
     }
     fn hit(&self, x: f32, y: f32) -> Option<usize> { if let Some(i) = self.keys.iter().position(|k| k.area.has(x, y)) { return Some(i); } if y < self.top() { return None; } let d = |r: &Rect| (r.x - x).max(x - r.right()).max(0.0).hypot((r.y - y).max(y - r.bottom()).max(0.0)); let i = (0..self.keys.len()).min_by(|a, b| d(&self.keys[*a].r).total_cmp(&d(&self.keys[*b].r)))?; (d(&self.keys[i].r) < 40.0).then_some(i) }
@@ -219,7 +222,7 @@ impl Keys {
         self.taps.push(tap);
     }
     pub fn moved(&mut self, id: i32, x: f32, y: f32) {
-        let Some(k) = self.taps.iter().position(|t| t.id == id) else { return }; let u = self.unit(); let mut t = std::mem::replace(&mut self.taps[k], Tap { id: i32::MIN, from: [0.0; 2], at: [0.0; 2], key: None, began: 0.0, mode: Mode::Over, path: vec![], again: 0.0, times: 0 }); let old = t.at; t.at = [x, y]; self.dirty = true;
+        let Some(k) = self.taps.iter().position(|t| t.id == id) else { return }; if self.taps[k].key.is_some_and(|i| i >= self.keys.len()) { self.taps[k].key = None; self.taps[k].mode = Mode::Over; } let u = self.unit(); let mut t = std::mem::replace(&mut self.taps[k], Tap { id: i32::MIN, from: [0.0; 2], at: [0.0; 2], key: None, began: 0.0, mode: Mode::Over, path: vec![], again: 0.0, times: 0 }); let old = t.at; t.at = [x, y]; self.dirty = true;
         match t.mode {
             Mode::Key => if let Some(i) = t.key { match self.keys[i].what.clone() {
                 What::Space => if (x - t.from[0]).abs() > 16.0 { t.mode = Mode::Caret(0); t.from[0] = x; self.finish(); self.undo = None; self.keys[i].down.set(0.0); self.feel("light"); }
@@ -235,7 +238,7 @@ impl Keys {
         } self.taps[k] = t;
     }
     pub fn up(&mut self, id: i32, x: f32, y: f32) {
-        let Some(k) = self.taps.iter().position(|t| t.id == id) else { return }; let t = self.taps.remove(k); self.dirty = true; if let Some(i) = t.key.filter(|i| *i < self.keys.len()) { self.keys[i].down.set(0.0); }
+        let Some(k) = self.taps.iter().position(|t| t.id == id) else { return }; let t = self.taps.remove(k); self.dirty = true; if let Some(i) = t.key { if i >= self.keys.len() { return; } self.keys[i].down.set(0.0); }
         match t.mode {
             Mode::Key => if let Some(i) = t.key { let w = self.keys[i].what.clone(); match w { What::Text(s) => { let was = self.page; self.write(&s, t.at); if s == "'" && was == Page::Signs { self.page = Page::Letters; self.lay(); } } What::Space => self.space(), What::Enter => self.enter(), What::Globe => { let n = self.conf.langs.len(); if n > 1 { self.turn_to(self.lang + 1); } else { self.langs.set(1.0); } } What::Mic => if self.ear == Ear::Off { self.finish(); self.say("ear", json!("on")); } else { self.say("ear", json!("enough")); }, _ => {} } }
             Mode::Slide => if let Some(What::Text(s)) = t.key.map(|i| self.keys[i].what.clone()) { self.write(&s, t.at); self.page = Page::Letters; self.lay(); self.shift_auto(); }
@@ -294,7 +297,7 @@ impl Keys {
 
     /// Time passes: what is held repeats itself, springs move. Whether something is still to be drawn.
     pub fn tick(&mut self, dt: f32) -> bool {
-        self.now += dt; if let Some(r) = &self.coming { if let Ok((l, w, t)) = r.try_recv() { self.coming = None; if l == self.lang() { self.words = w; self.table = t; self.think = true; self.lay(); } } }
+        self.now += dt; if let Some(r) = &self.coming { match r.try_recv() { Ok((l, w, t)) => { self.coming = None; if l == self.lang() { self.words = w; self.table = t; self.think = true; self.lay(); } } Err(std::sync::mpsc::TryRecvError::Disconnected) => self.coming = None, _ => {} } }
         if self.think { self.think(); } let mut m = self.coming.is_some();
         for k in 0..self.taps.len() { let (id, mode, began, again, times, key) = { let t = &self.taps[k]; (t.id, t.mode, t.began, t.again, t.times, t.key) }; let _ = id; let Some(i) = key.filter(|i| *i < self.keys.len()) else { m |= mode == Mode::Draw; continue }; m = true; if mode != Mode::Key { continue; }
             match self.keys[i].what { What::Del if again > 0.0 && self.now >= again => { let whole = times > 14; self.delete(whole); self.feel("delete"); let t = &mut self.taps[k]; t.times += 1; t.again = self.now + if whole { 0.16 } else { 0.055 }; }
@@ -381,6 +384,18 @@ mod tests { use super::*;
     fn after(k: &mut Keys, s: &mut String) { for o in std::mem::take(&mut k.out) { if o[0] == "put" { let mut n = o[1][0].as_u64().unwrap(); while n > 0 { match s.pop() { Some(c) => n -= (c.len_utf16() as u64).min(n), None => break } } s.push_str(o[1][1].as_str().unwrap()); } } }
     fn new(lang: &str) -> Keys { std::env::set_var("ASTRA_ASSETS", concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets")); let mut k = Keys::new(384.0, 3.0); k.set(Conf { langs: vec![lang.into(), "en".into()], ..Default::default() }); k.begin(Field { caps: 1, guess: true, learn: true, ..Default::default() }, ""); k.wait(); k }
     fn kind(k: &mut Keys, w: &str) -> String { let mut s = String::new(); for c in w.chars() { assert!(k.hit_key(&c.to_string()), "no key {c}"); after(k, &mut s); } s }
+    /// Fingers of every kind, two of them at once, in every language and field: it goes on, what it takes away was there, and it comes to rest.
+    #[test] fn after_everything_it_comes_to_rest() {
+        let long = if std::env::var("LONG").is_ok() { 40 } else { 2 }; let mut l: Vec<String> = vec![]; for (i, lang) in ["it", "en", "de", "fr", "es", "pt", "ru", "uk", "ja", "ko", "zh"].iter().enumerate() { let mut k = new(lang); k.set(Conf { langs: vec![lang.to_string(), "en".into(), "ko".into(), "ja".into()], digits: i % 2 == 0, ..Default::default() }); k.wait(); for seed in 1..=long * 6u64 {
+            let mut r = (seed + 100 * i as u64).wrapping_mul(0x9e3779b97f4a7c15); let mut n = |m: u32| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; ((r >> 33) as u32) % m }; let mut s = String::new();
+            k.begin(Field { kind: [Kind::Text, Kind::Text, Kind::Mail, Kind::Web, Kind::Secret, Kind::Number, Kind::Phone][n(7) as usize], caps: n(4) as u8, lines: n(2) == 0, guess: n(4) > 0, learn: n(2) == 0, enter: ["", "send", "search"][n(3) as usize].into() }, "");
+            for _ in 0..150 { let (w, h) = (384.0, k.high()); let (x, y) = (n(384) as f32, n(h as u32) as f32); match n(12) {
+                0 => { k.down(0, x, y); let m = n(50); for _ in 0..n(20) { k.tick(0.02); k.moved(0, x + n(m + 1) as f32 * 3.0 - m as f32, y + n(m + 1) as f32 - m as f32 / 2.0); } k.up(0, x, y); } 1 => { k.down(0, x, y); k.tick(0.03); k.down(1, w - x, y); k.up(0, x, y); k.tick(0.03); if n(3) == 0 { k.cancel(); } else { k.up(1, w - x, y); } }
+                2 => { k.down(0, x, y); for _ in 0..60 { k.tick(0.01); } k.up(0, x + 30.0, y); } 3 => { k.size([320.0, 384.0, 780.0][n(3) as usize], 3.0); k.size(384.0, 3.0); } 4 => k.copy("ciao\n\u{1f600} a"), 5 => k.heard("domani"), 6 if n(4) == 0 => { s.clear(); k.text("", false); } _ => { k.down(0, x, y); k.tick(0.02); k.up(0, x, y); } }
+                let was = s.clone(); for o in std::mem::take(&mut k.out) { if o[0] == "put" { let mut m = o[1][0].as_u64().unwrap(); while m > 0 { let Some(c) = s.pop() else { /* (a step back in an empty field is no harm) */ assert!(o[1][1].as_str() == Some(""), "{lang} {seed}: it takes away more than there was: {o:?}, {:?} before {was:?}, {:?}", k.word, k.before); break }; m -= (c.len_utf16() as u64).min(m); } s.push_str(o[1][1].as_str().unwrap()); } } k.tick(0.01); if n(9) == 0 { k.draw(&mut Rec::new(384, 330, 1.0)); }
+            } k.cancel(); k.wait(); for i in 0..800 { k.tick(0.01); if i % 40 == 0 { k.draw(&mut Rec::new(384, 330, 1.0)); } } if (0..20).all(|_| { let m = k.tick(0.01); k.draw(&mut Rec::new(384, 330, 1.0)); m }) { l.push(format!("{lang} {seed}")); }
+        } } assert!(l.is_empty(), "never at rest: {l:?}");
+    }
     #[test] fn it_writes_what_was_meant() {
         let mut k = new("it"); assert_eq!(k.shift, Shift::Once); assert_eq!(kind(&mut k, "ciao cisa fai "), "Ciao cosa fai "); assert_eq!(k.shift, Shift::Off);
         // a step back right after it gives back what was written, and it is left alone from then on
