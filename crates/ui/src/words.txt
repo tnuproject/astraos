@@ -36,6 +36,8 @@ section(title)	A small title above what follows
 card { }	A raised piece
 sheet(close:, width:) { }	Above the window, until it is answered
 qr("https://…", 160)	A code for the camera of a phone
+bars("4006381333931", width: 260, height: 90)	A code of bars, as on goods
+barKinds("4006381333931")	In which codes of bars this can be said
 canvas(width, height) { }	To draw: rect, circle, line, shape, arc, path, write
 gap(size)	Empty room; without a size it takes all there is
 divider()	A thin line

@@ -5,6 +5,9 @@
 # all of them, a82 with the dot product (Cortex-A76 and later, Apple, Snapdragon).
 # The system takes the quickest one that fits (sysboard/src/models.rs). Needs zig,
 # cmake and ninja; the results are in build/miria/{v2,v3,v4} or build/miria/{a80,a82}.
+# With ASTRA_NDK=FOLDER they are made for a phone, with the NDK instead of zig: an
+# app there may only make the calls to the kernel that Android's own libc makes, and
+# is ended at the first other one (musl has some: poll on x86_64, accept).
 set -e
 cd "$(dirname "$0")/.."; here=$PWD; to=$here/build/miria; w=$to/work; mkdir -p "$w"
 A=${ASTRA_ARCH:-x86_64}; case $A in x86_64) all="v2 v3 v4";; aarch64) all="a80 a82";; *) echo "ASTRA_ARCH=$A?" >&2; exit 1;; esac
@@ -15,7 +18,7 @@ get() { # name address sum
 }
 get llama https://github.com/ggml-org/llama.cpp/archive/refs/tags/v1.2.0.tar.gz 37b7738ab4410424bc0534720c39b9cfd0157f2ee99f971b2428f512c386f895
 get whisper https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.6.tar.gz 7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445
-for t in cc c++ ar ranlib; do case $t in c*) a="-target $A-linux-musl";; *) a="";; esac; printf '#!/bin/sh\nexec zig %s %s "$@"\n' "$t" "$a" > "$w/z$t-$A"; chmod +x "$w/z$t-$A"; done
+[ -n "$ASTRA_NDK" ] || for t in cc c++ ar ranlib; do case $t in c*) a="-target $A-linux-musl";; *) a="";; esac; printf '#!/bin/sh\nexec zig %s %s "$@"\n' "$t" "$a" > "$w/z$t-$A"; chmod +x "$w/z$t-$A"; done
 make() { # source program level
   case $3 in
     v2) m=x86_64_v2; f="-DGGML_SSE42=ON -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF";;
@@ -24,13 +27,22 @@ make() { # source program level
     a80) m=generic; f="";;
     a82) m=generic+v8_2a+dotprod+fullfp16; f="";;
   esac
-  cmake -S "$w/$1" -B "$w/$1-$3" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=$A \
-    -DCMAKE_C_COMPILER="$w/zcc-$A" -DCMAKE_CXX_COMPILER="$w/zc++-$A" -DCMAKE_AR="$w/zar-$A" -DCMAKE_RANLIB="$w/zranlib-$A" \
-    -DCMAKE_C_FLAGS="-mcpu=$m" -DCMAKE_CXX_FLAGS="-mcpu=$m" -DCMAKE_EXE_LINKER_FLAGS="-static -s" -DBUILD_SHARED_LIBS=OFF \
+  if [ -n "$ASTRA_NDK" ]; then
+    case $3 in v2) m=x86-64-v2;; v3) m=x86-64-v3;; a80) m=armv8-a;; a82) m=armv8.2-a+dotprod+fp16;; *) echo "no phone has $3"; exit 1;; esac; case $A in x86_64) abi=x86_64;; *) abi=arm64-v8a;; esac
+    set -- "$1" "$2" "$3" -DCMAKE_TOOLCHAIN_FILE="$ASTRA_NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-35 -DANDROID_STL=c++_static \
+      -DCMAKE_C_FLAGS="-march=$m" -DCMAKE_CXX_FLAGS="-march=$m" -DCMAKE_EXE_LINKER_FLAGS="-s"
+    f="$f -DGGML_STATIC=OFF"
+  else
+    set -- "$1" "$2" "$3" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=$A \
+      -DCMAKE_C_COMPILER="$w/zcc-$A" -DCMAKE_CXX_COMPILER="$w/zc++-$A" -DCMAKE_AR="$w/zar-$A" -DCMAKE_RANLIB="$w/zranlib-$A" \
+      -DCMAKE_C_FLAGS="-mcpu=$m" -DCMAKE_CXX_FLAGS="-mcpu=$m" -DCMAKE_EXE_LINKER_FLAGS="-static -s"
+  fi
+  p=$1; q=$2; l=$3; shift 3
+  cmake -S "$w/$p" -B "$w/$p-$l" -G Ninja -DCMAKE_BUILD_TYPE=Release "$@" -DBUILD_SHARED_LIBS=OFF \
     -DGGML_STATIC=ON -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_ACCELERATE=OFF -DGGML_BLAS=OFF -DGGML_METAL=OFF \
     -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_APP=OFF \
-    -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF $f > "$w/$1-$3.log" 2>&1
-  ninja ${JOBS:+-j "$JOBS"} -C "$w/$1-$3" "$2" >> "$w/$1-$3.log" 2>&1 || { tail -20 "$w/$1-$3.log"; exit 1; }
-  mkdir -p "$to/$3"; cp "$w/$1-$3/bin/$2" "$to/$3/$2"; ls -la "$to/$3/$2"
+    -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF $f > "$w/$p-$l.log" 2>&1 || { tail -20 "$w/$p-$l.log"; exit 1; }
+  ninja ${JOBS:+-j "$JOBS"} -C "$w/$p-$l" "$q" >> "$w/$p-$l.log" 2>&1 || { tail -20 "$w/$p-$l.log"; exit 1; }
+  mkdir -p "$to/$l"; cp "$w/$p-$l/bin/$q" "$to/$l/$q"; ls -la "$to/$l/$q"
 }
 for l in ${*:-$all}; do make llama llama-server "$l"; make whisper whisper-cli "$l"; done

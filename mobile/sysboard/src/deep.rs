@@ -73,7 +73,7 @@ fn line(i: &Item, p: &str, wrote: &HashMap<String, String>, sure: &str, a: &mut 
             column().gap(16.0).align(Side::Fill).fill_w().pad4(16.0, 15.0, 16.0, 13.0).key(("item", &i.id)).add(column().gap(0.0).align(Side::Fill).fill_w().add(text(say(i), 14.5).weight(500).col(Tone::Text2)).add(text(i.now.clone(), 29.0).weight(700).col(Tone::Text))).add(b) }
         "bar" => { let mut b = row().gap(2.0).fill_w().h(18.0).round(6.0).clip().bg(Tone::Field); for (f, c, _, _) in &i.parts { if *f > 0.004 && *c != 0 { b = b.add(pile().w((f * 330.0).max(3.0)).h(18.0).bg(hex(*c))); } }
             let mut v = column().gap(13.0).align(Side::Fill).fill_w().pad4(16.0, 15.0, 16.0, 15.0).key(("item", &i.id)).add(row().fill_w().add(text(say(i), 16.0).weight(600).col(Tone::Text).fill_w()).add(text(i.now.clone(), 14.0).col(Tone::Text2))).add(b); for (_, c, n, w) in &i.parts { v = v.add(row().gap(9.0).fill_w().add(pile().size(10.0, 10.0).round(5.0).bg(if *c == 0 { Col::from(Tone::Field) } else { hex(*c).into() })).add(text(t(n), 14.5).col(Tone::Text).fill_w()).add(text(w.clone(), 14.0).col(Tone::Text2))); } v }
-        _ => base().add(if i.note.is_empty() { text(say(i), 16.0).weight(500).lines(1).col(Tone::Text) } else { words(ink) }).add_if(i.note.is_empty(), gap).add_if(!i.now.is_empty(), || text(t(&i.now), 14.5).lines(2).col(Tone::Text2).align(Side::End).max_w(230.0)),
+        _ => base().add(if i.note.is_empty() { text(say(i), 16.0).weight(500).lines(1).col(Tone::Text) } else { words(ink) }).add_if(i.note.is_empty(), gap).add_if(!i.now.is_empty(), || text(t(&i.now), 14.5).lines(2).col(Tone::Text2).align(Side::End).max_w(crate::pages::beside(&say(i), 292.0, 110.0, 230.0))),
     }
 }
 /// It is seen at once; the phone says a moment later whether it is so.

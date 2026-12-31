@@ -190,7 +190,7 @@ impl Phone {
         let Some(s) = self.held[i].take() else { return }; if b == Button::Power && self.now - s < 0.6 { if self.awake.goal() < 0.5 { self.sleep(false); } else if self.power.goal() > 0.5 { self.power.set(0.0); } else { self.sleep(true); } }
     }
     /// The power button was held for three seconds, with the lower volume button or without.
-    pub fn hold(&mut self, both: bool) { if both { for b in &mut self.bars { b.snap(0.0); } self.power.set(1.0); } else if !self.locked && self.setup.is_none() { self.asked.clear(); self.mind.clear(); self.miria_ui.ui.root = None; self.miria.set(1.0); self.host.go("mind", "here"); if self.host.sys().mind.ear { self.does(Msg::Go("miria".into(), "hear".into())); } } self.stale = true; }
+    pub fn hold(&mut self, both: bool) { if both { for b in &mut self.bars { b.snap(0.0); } self.power.set(1.0); } else if !self.locked && self.setup.is_none() { self.power.set(0.0); self.asked.clear(); self.mind.clear(); self.miria_ui.ui.root = None; self.miria.set(1.0); self.host.go("mind", "here"); if self.host.sys().mind.ear { self.does(Msg::Go("miria".into(), "hear".into())); } } self.stale = true; }
     /// The home button of the system (or an app that asks for the home screen): away with everything, and to the first page if one is there already.
     pub fn home_now(&mut self) { if self.visit.is_some() { return self.part(); } if self.locked || self.setup.is_some() { return; } let there = self.front.is_none() && self.top().is_none() && self.cards.goal() < 0.5; self.home.edit = false; if there { self.home.at.set(1.0); } self.go_home([0.0; 2]); }
     /// One step back, from a key.

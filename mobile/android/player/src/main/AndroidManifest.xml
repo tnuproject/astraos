@@ -35,7 +35,7 @@
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
     </queries>
     <application android:label="LYRA-LABEL" android:icon="@mipmap/icon" android:theme="@style/Plain" android:hasCode="true" android:allowBackup="true" android:extractNativeLibs="false" android:usesCleartextTraffic="true">
-        <activity android:name="it.astraos.player.Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|locale|layoutDirection|fontScale">
+        <activity android:name="it.astraos.player.Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="stateHidden|adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|locale|layoutDirection|fontScale">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
         <service android:name="it.astraos.player.Stay" android:exported="false" android:foregroundServiceType="mediaPlayback|microphone" />
@@ -83,7 +83,7 @@
             <intent-filter><action android:name="android.telecom.InCallService" /></intent-filter>
         </service>
         <!-- somebody waits for what is chosen or photographed here -->
-        <activity android:name="it.astraos.player.Give" android:exported="true" android:taskAffinity="" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|locale|layoutDirection|fontScale">
+        <activity android:name="it.astraos.player.Give" android:exported="true" android:taskAffinity="" android:excludeFromRecents="true" android:windowSoftInputMode="stateHidden|adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|locale|layoutDirection|fontScale">
             <intent-filter><action android:name="it.astraos.action.CHOOSE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity>
         <activity-alias android:name="it.astraos.player.Shots" android:targetActivity="it.astraos.player.Give" android:exported="true">

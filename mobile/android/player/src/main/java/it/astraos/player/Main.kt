@@ -108,7 +108,7 @@ open class Main : Activity() {
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (!has) return; val s = getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() ?: ""; Run.does { Engine.tell("clip", s) }; if (writes) keys(true) }
     override fun onDestroy() { super.onDestroy(); Web.left(this); if (Run.seen == this) Run.seen = null }
 
-    private fun keys(on: Boolean) { val k = getSystemService(InputMethodManager::class.java); if (on) { pane.requestFocus(); pane.post { k.showSoftInput(pane, 0) } } else k.hideSoftInputFromWindow(pane.windowToken, 0) }
+    private fun keys(on: Boolean) { val k = getSystemService(InputMethodManager::class.java); pane.writes = on; if (on) { pane.requestFocus(); k.restartInput(pane); pane.post { k.showSoftInput(pane, 0) } } else k.hideSoftInputFromWindow(pane.windowToken, 0) }
     /** Whether words are written now; and that the app has come to its end, with what was wrong. */
     fun now(words: Boolean, end: String?) {
         if (words != writes) { writes = words; keys(words) }
@@ -129,7 +129,7 @@ open class Main : Activity() {
 class Pane(private val m: Main) : SurfaceView(m), SurfaceHolder.Callback {
     private var edge = IntArray(4)
     init {
-        holder.setFormat(android.graphics.PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = true; isFocusableInTouchMode = true
+        holder.setFormat(android.graphics.PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = true; isFocusableInTouchMode = true; defaultFocusHighlightEnabled = false
         setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); edge = intArrayOf(s.left, s.top, s.right, s.bottom); Web.edges(edge); size(); i }
     }
     private fun size() { val (w, h) = width to height; if (w == 0) return; val e = edge; val k = resources.displayMetrics.density; Run.does { Engine.size(w, h, k, e[0], e[1], e[2], e[3]) } }
@@ -141,7 +141,9 @@ class Pane(private val m: Main) : SurfaceView(m), SurfaceHolder.Callback {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(e); val k = when (e.actionMasked) { MotionEvent.ACTION_DOWN -> 0; MotionEvent.ACTION_MOVE -> 1; MotionEvent.ACTION_UP -> 2; MotionEvent.ACTION_CANCEL -> 3; else -> return true }
         val (x, y) = e.x to e.y; Run.does { Engine.touch(k, x, y) }; return true
     }
-    override fun onCheckIsTextEditor() = true
+    /** Whether words are written now. Without that this is no place to write in: else the keyboard comes by itself as soon as a key is pressed. */
+    var writes = false
+    override fun onCheckIsTextEditor() = writes
     private var pen = org.json.JSONObject()
     /** The field that is written in has changed: another one, or its words (`Pen` in crates/ui). */
     fun pen(o: org.json.JSONObject) { val m = context.getSystemService(android.view.inputmethod.InputMethodManager::class.java); val was = pen; pen = o; if (listOf("kind", "lines", "go").any { was.opt(it) != o.opt(it) }) m.restartInput(this) else { val n = o.optString("before").length; m.updateSelection(this, if (o.optBoolean("chosen")) 0 else n, n, -1, -1) } }
@@ -150,8 +152,8 @@ class Pane(private val m: Main) : SurfaceView(m), SurfaceHolder.Callback {
         val kind = o.optString("kind"); val lines = o.optBoolean("lines"); val go = o.optBoolean("go"); val t = android.text.InputType.TYPE_CLASS_TEXT; i.inputType = t or when (kind) { "secret" -> android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; "mail" -> android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; "code" -> android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE; else -> if (lines) android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else if (!go) android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0 }
         i.imeOptions = (if (lines || kind == "code") EditorInfo.IME_ACTION_NONE else if (go) EditorInfo.IME_ACTION_GO else EditorInfo.IME_ACTION_DONE) or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI; val n = o.optString("before").length; i.initialSelStart = n; i.initialSelEnd = n
     }
-    override fun onCreateInputConnection(i: EditorInfo): InputConnection {
-        info(i, pen)
+    override fun onCreateInputConnection(i: EditorInfo): InputConnection? {
+        if (!writes) return null; info(i, pen)
         return object : BaseInputConnection(this, false) {
             fun key(n: String, s: String) = Run.does { Engine.key(n, s) }
             override fun commitText(t: CharSequence, at: Int): Boolean { key("", t.toString()); return true }

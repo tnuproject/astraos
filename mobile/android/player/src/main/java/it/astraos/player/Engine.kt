@@ -26,6 +26,15 @@ object Engine {
     external fun word(s: String): String
     /** What a code says that is somewhere in a grey picture; empty if there is none. (on any thread) */
     external fun code(grey: ByteArray, w: Int, h: Int): String
+    /** The same for a code of bars: which one, a blank, what it says. */
+    external fun bars(grey: ByteArray, w: Int, h: Int): String
+    /** Both, in a picture that lies here: "qr …" or "ean13 …"; empty if there is none. */
+    fun reads(path: String): String {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; android.graphics.BitmapFactory.decodeFile(path, o); var n = 1; while (maxOf(o.outWidth, o.outHeight) / n > 2400) n *= 2
+        val b = android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = n }) ?: return ""; val (w, h) = b.width to b.height; val px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h); b.recycle()
+        val g = ByteArray(w * h) { val c = px[it]; val a = c ushr 24; val l = ((c shr 16 and 255) * 77 + (c shr 8 and 255) * 151 + (c and 255) * 28) shr 8; ((l * a + 255 * (255 - a)) / 255).toByte() }
+        val s = code(g, w, h); return if (s.isNotEmpty()) "qr $s" else bars(g, w, h)
+    }
     /** One of the small sounds, written to a file. Works also when no app runs. */
     external fun bell(name: String, to: String)
 }

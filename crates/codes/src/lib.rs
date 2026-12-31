@@ -1,6 +1,9 @@
-//! The codes of black and white squares that a camera sees.
+//! The codes of black and white squares that a camera sees, and those of bars ([`bars`]).
+
+pub mod bars;
 
 /// What the first one says that can be read; empty if there is none. `v`: how light each dot is, row by row.
+#[cfg(feature = "camera")]
 pub fn read(v: &[u8], w: usize, h: usize) -> String {
     if w < 32 || h < 32 || v.len() < w * h { return String::new(); }
     // (dark on light, as nearly all are; the other way round is looked at only if that finds nothing)
@@ -8,7 +11,7 @@ pub fn read(v: &[u8], w: usize, h: usize) -> String {
     String::new()
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "camera"))]
 mod tests {
     use super::*;
     /// A code as a camera sees it: turned a little, not quite black, with noise, somewhere on a table.

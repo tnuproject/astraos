@@ -34,6 +34,8 @@ needs a right stands in `"allow"` of `app.json`; the person is asked the first t
 | `"place"` | `place` | the town, roughly |
 | `"sense"`, `[lat:, lon:]` | – | `[north, deg, x, y, tilt, flat, sure]`: where the phone points and how it lies; with a place the north of the maps |
 | `"buzz"`, `"strong"` | – | a small knock under the finger |
+| `"reads"`, `path` | – | the code in a picture: `"qr …"`, `"ean13 …"`, `"code128 …"`, `"code39 …"`, `"itf …"`, or `""`; a `Player` with a camera says it in `player.code` (squares) and `player.bars` |
+| `"bright"`, `true` | – | the screen as bright as it can be, until `false` |
 | `"people"`, `"people.keep"` | `people` | the contacts, and writing them |
 | `"days"`, `"days.keep"` | `days` | the calendar, and writing it |
 | `"calls"`, `"near"` | `calls` | the calls that were, and the one that is on |

@@ -37,10 +37,10 @@ class Eye(private val which: String, private val pane: Surface, private val tex:
     /** A small grey picture several times a second, for the codes that may be in it (only behind: in front stands who holds the phone). */
     private val small: Size = sizes.getOutputSizes(ImageFormat.YUV_420_888)?.filter { it.width in 480..1100 && kotlin.math.abs(wide(it) - wide(still)) < 0.03f }?.maxByOrNull { it.width } ?: Size(640, 480)
     private val grey = if (front) null else ImageReader.newInstance(small.width, small.height, ImageFormat.YUV_420_888, 2).apply { setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use(::read) }, h) }
-    @Volatile private var reads = false; private var last = 0L; private var says = ""; private var empty = 0
+    @Volatile private var reads = false; private var last = 0L; private var says = ""; private var empty = 0; private var bars = ""; private var none = 0
     private fun read(i: android.media.Image) {
         val t = android.os.SystemClock.uptimeMillis(); if (reads || t - last < 300 || over) return; last = t; reads = true; val p = i.planes[0]; val (w, k) = i.width to i.height; val a = ByteArray(w * k); val b = p.buffer; for (y in 0 until k) { b.position(y * p.rowStride); b.get(a, y * w, w) }
-        Hands.slow.execute { val s = runCatching { Engine.code(a, w, k) }.getOrDefault(""); h.post { reads = false; if (s.isEmpty()) empty++ else empty = 0; if (s != says && (s.isNotEmpty() || empty > 5)) { says = s; prop("code", s) } } }
+        Hands.slow.execute { val s = runCatching { Engine.code(a, w, k) }.getOrDefault(""); val l = if (s.isEmpty()) runCatching { Engine.bars(a, w, k) }.getOrDefault("") else ""; h.post { reads = false; if (l.isEmpty()) none++ else none = 0; if (l != bars && (l.isNotEmpty() || none > 5)) { bars = l; prop("bars", l) }; if (s.isEmpty()) empty++ else empty = 0; if (s != says && (s.isNotEmpty() || empty > 5)) { says = s; prop("code", s) } } }
     }
     private var rec: MediaRecorder? = null; private var film = ""
     private val level = object : OrientationEventListener(c) { override fun onOrientationChanged(a: Int) { if (a != ORIENTATION_UNKNOWN) turned = (a + 45) / 90 * 90 % 360 } }

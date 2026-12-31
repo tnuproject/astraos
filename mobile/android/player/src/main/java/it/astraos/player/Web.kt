@@ -64,15 +64,22 @@ object Web {
     /** Something the page wants to know: answered once. */
     private class Ask(val id: Int, val tab: String, val kind: String, val host: String, val text: String, val had: String, val answer: (Boolean, String) -> Unit)
     private const val FIELD = "(()=>{let e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;if(!e||e.tagName!='INPUT')return '';if(e.type=='password')return 'word';if(!/^(text|email|tel)$/.test(e.type))return '';const f=e.form||document;return /user|e-?mail|login|account/i.test([e.autocomplete,e.name,e.id,e.placeholder].join(' '))||f.querySelector('input[type=password]')?'user':''})()"
+    private const val WORD = "(()=>{let e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;return e&&e.tagName=='INPUT'&&e.type=='password'&&e.value})()"
+    /** Whether a page has a dark dress of its own; if not, it counts on white paper. */
+    private const val DARK = "/dark/.test(getComputedStyle(document.documentElement).colorScheme+(document.querySelector('meta[name=color-scheme]')||{}).content)"
     /** In a page of our own, what can be done with chosen words is shown by the app: Android's bar over them stays away. */
     private class Leaf(c: Context, val t: Tab) : WebView(c) {
         /** The keyboard keeps names and passwords. Only the page knows what a field is for, and only we know whose page it is: a field in
          *  a frame of somebody else gets no answer, nor does a page that everybody on the way can read. */
         override fun onCreateInputConnection(o: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? {
             val c = super.onCreateInputConnection(o); if (t.quiet) o.imeOptions = o.imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING; if (c == null || t.own) return c
-            post { val u = Uri.parse(url ?: ""); if (u.scheme == "https" || u.host == "localhost") evaluateJavascript(FIELD) { r -> val role = r?.trim('"').orEmpty(); if (role == "user" || role == "word") context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.sendAppPrivateCommand(this, "it.astraos.site", android.os.Bundle().apply { putString("site", u.host.orEmpty()); putString("role", role) }) } }
+            post { val u = Uri.parse(url ?: ""); if (u.scheme == "https" || u.host == "localhost") evaluateJavascript(FIELD) { r -> val role = r?.trim('"').orEmpty(); if (role == "user" || role == "word") context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.sendAppPrivateCommand(this, "it.astraos.site", android.os.Bundle().apply { putString("site", u.host.orEmpty()); putString("role", role) }); if (role == "word" && !t.quiet) heard(u.host.orEmpty(), ++turn) } }
             return c
         }
+        private var turn = 0
+        /** What stands in a field for a password: Chromium gives the keyboard only dots, so we say it, for as long as somebody is in it. Without that nothing could be kept. */
+        private fun heard(site: String, n: Int) { if (n != turn || !isAttachedToWindow) return; evaluateJavascript(WORD) { r -> if (n != turn || r == null || r == "null" || r == "false") return@evaluateJavascript; val s = runCatching { JSONArray("[$r]").getString(0) }.getOrDefault("")
+            if (s.isNotEmpty()) context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.sendAppPrivateCommand(this, "it.astraos.site", android.os.Bundle().apply { putString("site", site); putString("role", "word"); putString("text", s) }); postDelayed({ heard(site, n) }, 350) } }
         override fun startActionMode(b: ActionMode.Callback, kind: Int): ActionMode? { if (!t.own) return super.startActionMode(b, kind); return Bare(this, b).takeIf { b.onCreateActionMode(it, it.getMenu()) }?.also { b.onPrepareActionMode(it, it.getMenu()) } }
     }
     private class Bare(val v: View, val b: ActionMode.Callback) : ActionMode() {
@@ -178,6 +185,7 @@ object Web {
         v.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val u = r.url; if (u.scheme == "http" || u.scheme == "https" || u.scheme == "about" || u.scheme == "blob" || u.scheme == "data" || u.scheme == "javascript") return false; if (r.isForMainFrame && r.hasGesture()) away(t, "$u"); return true }
             override fun onPageStarted(v: WebView, u: String, i: Bitmap?) { t.url = u; t.wrong = ""; t.bad = false; t.icon = ""; t.busy = 10; t.kept = 0; t.found = 0; lay(); news() }
+            override fun onPageCommitVisible(v: WebView, u: String) { if (!t.own) v.evaluateJavascript(DARK) { r -> v.setBackgroundColor(if (r == "true" && Run.dark(c)) 0xff1c1c1e.toInt() else -1) } }
             override fun onPageFinished(v: WebView, u: String) { t.busy = 0; t.url = v.url ?: u; t.title = v.title ?: ""; if (!t.quiet) CookieManager.getInstance().flush(); news() }
             override fun doUpdateVisitedHistory(v: WebView, u: String, again: Boolean) { t.url = u; news() }
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (!r.isForMainFrame) return; t.url = "${r.url}"; t.busy = 0; t.wrong = when (e.errorCode) { ERROR_HOST_LOOKUP -> "name"; ERROR_CONNECT, ERROR_IO -> "connect"; ERROR_TIMEOUT -> "time"; ERROR_FAILED_SSL_HANDSHAKE -> "safe"; else -> "other" }; lay(); news() }

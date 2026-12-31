@@ -8,5 +8,6 @@ description = "The parts of which every window of astraOS is made"
 
 [dependencies]
 gfx = { path = "../gfx" }
+codes = { path = "../codes", default-features = false }
 sysanim = { path = "../sysanim" }
 serde = { version = "1", features = ["derive"] }

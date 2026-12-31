@@ -37,5 +37,12 @@ pub fn view(text: &str, z: f32) -> crate::View {
         // (along the rows and along the columns, so that no light line stays where two of them meet)
         runs(false); runs(true); } crate::canvas(z, z, o)
 }
+/// A code of bars, black on nothing, as large as fits in here with bars that are sharp. None: this cannot be said in this code.
+pub fn bars(kind: &str, text: &str, w: f32, h: f32) -> Option<crate::View> {
+    use crate::Draw; let v = codes::bars::draw(kind, text)?; let sum: f32 = v.iter().map(|n| *n as f32).sum(); let q = ((w / sum * 3.0).floor() / 3.0).max(w / sum * 0.8).min(w / sum); let mut x = (w - q * sum) / 2.0; let mut o = vec![];
+    for (i, n) in v.iter().enumerate() { let z = *n as f32 * q; if i % 2 == 0 { o.push(Draw::Rect([x, 0.0, z, h], 0.0, gfx::hex(0x000000).into())); } x += z; } Some(crate::canvas(w, h, o))
+}
+/// The codes of bars that can say this, the likeliest first.
+pub fn kinds(text: &str) -> Vec<&'static str> { codes::bars::kinds(text) }
 #[test]
 fn dump() { for t in ["https://astraos.it/phone", "a", "https://petal.astraos.it/#x7Kq2P-0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"] { let (n, m) = modules(t).unwrap(); println!("{n} {}", m.iter().map(|b| if *b { '1' } else { '0' }).collect::<String>()); } }

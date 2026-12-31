@@ -193,7 +193,7 @@ class Shell : Application(), Choreographer.FrameCallback {
 
 /** One of the windows: a surface that the engine draws on. */
 class Pane(private val sh: Shell, private val which: Int) : SurfaceView(sh), SurfaceHolder.Callback {
-    init { setZOrderOnTop(true); holder.setFormat(PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = which == 0; isFocusableInTouchMode = which == 0; if (which == 0) setOnApplyWindowInsetsListener { _, i -> sh.sys.say("keys" to i.getInsets(android.view.WindowInsets.Type.ime()).bottom / sh.scale); i } }
+    init { setZOrderOnTop(true); holder.setFormat(PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = which == 0; isFocusableInTouchMode = which == 0; defaultFocusHighlightEnabled = false; if (which == 0) setOnApplyWindowInsetsListener { _, i -> sh.sys.say("keys" to i.getInsets(android.view.WindowInsets.Type.ime()).bottom / sh.scale); i } }
     override fun surfaceCreated(h: SurfaceHolder) = sh.surface(which, h)
     private var tall = 0; private var wide = 0
     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, x: Int) { if (which != 0 && tall != 0 && (tall != x || wide != w)) sh.surface(which, h); tall = x; wide = w }

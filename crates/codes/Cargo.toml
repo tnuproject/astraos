@@ -4,10 +4,15 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Reads the codes of black and white squares that a camera sees"
+description = "Reads the codes of squares and of bars that a camera sees, and draws those of bars"
+
+[features]
+default = ["camera"]
+# codes of squares are read, too (whoever only draws bars does not need it)
+camera = ["dep:rqrr"]
 
 [dependencies]
-rqrr = { version = "0.9", default-features = false }
+rqrr = { version = "0.9", default-features = false, optional = true }
 
 [dev-dependencies]
 qrcode = { version = "0.14", default-features = false }

@@ -119,6 +119,10 @@ impl All {
 #[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_code<'a>(e: JNIEnv<'a>, _: JClass<'a>, grey: jni::objects::JByteArray<'a>, w: jint, h: jint) -> jstring {
     let s = e.convert_byte_array(&grey).ok().map(|v| codes::read(&v, w.max(0) as usize, h.max(0) as usize)).unwrap_or_default(); e.new_string(s).map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
+/// What the bars in a grey picture say: which code, a blank, what it says.
+#[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_bars<'a>(e: JNIEnv<'a>, _: JClass<'a>, grey: jni::objects::JByteArray<'a>, w: jint, h: jint) -> jstring {
+    let s = e.convert_byte_array(&grey).ok().and_then(|v| codes::bars::read(&v, w.max(0) as usize, h.max(0) as usize)).map(|(k, s)| format!("{k} {s}")).unwrap_or_default(); e.new_string(s).map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
 /// A word in the language of the person.
 #[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_word<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, s: JString<'a>) -> jstring { let s = tongue::t(&text(&mut e, &s)).to_string(); e.new_string(s).map_or(std::ptr::null_mut(), |s| s.into_raw()) }
 #[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_bell<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, to: JString<'a>) { let (n, to) = (text(&mut e, &name), text(&mut e, &to)); let _ = std::fs::write(to, sound::wav(&n)); }
