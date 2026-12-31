@@ -28,6 +28,11 @@ impl Board {
         let own = self.win_items(id, &mut a); if v.is_empty() { v.extend(own); v.push(line()); } else { v.push(item(&t("Window"), 0).sym("app-window").sub(own)); } v.push(item(&t("Close Window"), a.on(Msg::Win(id, W::Close))).sym("x").keys("cmd+w"));
         if !matches!(owner, Owner::Own(_)) { let n = self.apps.name(&app); v.push(item(&tf("Quit {}", &n), a.on(Msg::Quit(app))).sym("x-circle").keys("cmd+q")); } let [x, y] = self.mouse; self.shell_menu(v, a, rect(x, y, 0.0, 0.0), true);
     }
+    /// Programs that are not ours: another window, and whatever else their entry says they can be started for.
+    pub fn again_items(&self, id: &str, run: bool, a: &mut Acts) -> Vec<Item> {
+        let Some(x) = self.apps.get(id).filter(|x| !x.exec.is_empty() && (!x.system || id == "browser")) else { return vec![] }; let mut v = vec![]; let new = x.acts.iter().any(|(n, e)| e.contains("new-window") || *n == t("New Window"));
+        if run && !new { v.push(item(&t("New Window"), a.on(Msg::Again(id.into(), None))).sym("plus")); } for (i, (n, _)) in x.acts.iter().enumerate() { v.push(item(n, a.on(Msg::Again(id.into(), Some(i)))).sym("plus")); } v
+    }
     /// The menu of a program in the Dock.
     pub fn dock_items(&self, id: &str, run: bool, a: &mut Acts) -> Vec<Item> {
         let mut v = vec![]; let run = run || self.clients.strangers().iter().any(|s| s == id); let top = self.active().map(|w| w.id); let wins: Vec<(u32, String, bool)> = self.wins.iter().filter(|w| w.app == id && w.ready && !w.dying).map(|w| (w.id, w.title.clone(), w.min)).collect();
@@ -35,7 +40,7 @@ impl Board {
         if !run { v.push(item(&t("Open"), a.on(Msg::Open(id.into()))).sym("arrow-square-out")); }
         // (what the program itself offers for a new one: a window, a tab, a note, a message)
         if let Some(c) = self.clients.by_app(id) { let new: Vec<Item> = self.clients.menus(c).iter().flat_map(|m| m.items.iter()).filter(|m| !m.off && m.act != 0 && matches!(m.keys.as_str(), "cmd+n" | "cmd+t" | "cmd+shift+n")).cloned().collect(); let any = !new.is_empty(); for m in carry(&new, c, a) { v.push(m); } if any { v.push(line()); } }
-        else if run && id == "browser" { v.push(item(&t("New Window"), a.on(Msg::Again(id.into()))).sym("plus")); v.push(line()); }
+        else { let more = self.again_items(id, run, a); let any = !more.is_empty(); v.extend(more); if any { v.push(line()); } }
         let pin = self.conf.dock.iter().any(|d| d == id); let login = self.conf.login.iter().any(|d| d == id); let path = self.apps.get(id).map(|x| x.path.clone()).filter(|p| !p.as_os_str().is_empty()); let known = self.apps.get(id).is_some_and(|_| !self.apps.guests.iter().any(|g| g.id == id));
         let mut o = vec![item(&t("Keep in Dock"), a.on(Msg::Pin(id.into(), !pin))).sym("push-pin").on(pin)]; if known { let mut l = self.conf.login.clone(); if login { l.retain(|x| x != id); } else { l.push(id.into()); } o.push(item(&t("Open at Login"), a.on(conf("login", l))).sym("sign-in").on(login)); } if let Some(p) = path.as_ref().and_then(|p| p.parent()) { o.push(item(&t("Show in Files"), a.on(Msg::OpenFile(p.display().to_string()))).sym("folder-open")); o.push(item(&t("Add to Desktop"), a.on(conf("desk_app", id))).sym("desktop")); }
         v.push(item(&t("Options"), 0).sym("dots-three-circle").sub(o)); if !run { return v; }

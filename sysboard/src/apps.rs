@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 pub struct App { pub id: String, pub name: String, pub icon: String, pub path: PathBuf, pub cat: String, pub words: String, /// not one of ours: a command to run
     pub exec: String, pub hidden: bool, pub system: bool, pub developer: bool, pub opens: Vec<String>, pub term: bool, pub wm: String, /// the person put it into Applications
     pub linked: bool, pub version: String, /// it asks for the stronger graphics card
-    pub strong: bool }
+    pub strong: bool, /// what else it can be started for (a new window, a private one): the name and the command
+    pub acts: Vec<(String, String)> }
 #[derive(Default)]
 pub struct Apps { pub all: Vec<App>, /// pictures that somebody gave to some
     pub own: std::collections::BTreeMap<String, String>, /// running, but not installed
@@ -65,7 +66,16 @@ fn desktop(p: &Path, lang: &str) -> Option<App> {
     if g("TryExec").is_some_and(|x| !x.is_empty() && if x.starts_with('/') { !Path::new(&x).exists() } else { !std::env::var("PATH").unwrap_or_default().split(':').any(|d| Path::new(d).join(&x).exists()) }) { return None; }
     if g("Exec").is_some_and(|x| { let w = x.trim_start_matches('"').split([' ', '"']).next().unwrap_or("").to_string(); w.starts_with('/') && !Path::new(&w).exists() }) { return None; }
     let icon = icon_file(&g("Icon").unwrap_or_default()); let icon = if icon == "app" { icon } else { format!("plate:{icon}") }; let c = g("Categories").unwrap_or_default(); let cat = [("Game", "games"), ("Graphics", "create"), ("AudioVideo", "media"), ("Office", "work"), ("Network", "internet"), ("Development", "develop"), ("Education", "learn")].iter().find(|x| c.contains(x.0)).map_or("tools", |x| x.1);
-    Some(App { id: p.file_stem()?.to_string_lossy().into(), name: g(&format!("Name[{lang}]")).or(g("Name"))?, icon, path: p.into(), cat: cat.into(), words: g("Keywords").unwrap_or_default(), exec: g("Exec")?, opens: kinds(&g("MimeType").unwrap_or_default()), developer: g("Terminal").as_deref() == Some("true"), term: g("Terminal").as_deref() == Some("true"), wm: g("StartupWMClass").unwrap_or_default(), strong: g("PrefersNonDefaultGPU").as_deref() == Some("true"), ..Default::default() })
+    Some(App { id: p.file_stem()?.to_string_lossy().into(), name: g(&format!("Name[{lang}]")).or(g("Name"))?, icon, path: p.into(), cat: cat.into(), words: g("Keywords").unwrap_or_default(), exec: g("Exec")?, opens: kinds(&g("MimeType").unwrap_or_default()), developer: g("Terminal").as_deref() == Some("true"), term: g("Terminal").as_deref() == Some("true"), wm: g("StartupWMClass").unwrap_or_default(), strong: g("PrefersNonDefaultGPU").as_deref() == Some("true"), acts: acts(&t, lang), ..Default::default() })
+}
+/// The "Desktop Action" parts of an entry, in the order in which "Actions" names them.
+fn acts(t: &str, lang: &str) -> Vec<(String, String)> {
+    let mut v = vec![]; let get = |s: &str, k: &str| s.lines().find_map(|l| l.strip_prefix(k)?.trim_start().strip_prefix('=')).map(|x| x.trim().to_string()); let Some(names) = get(t.split("\n[").next().unwrap_or(""), "Actions") else { return v };
+    for n in names.split(';').map(str::trim).filter(|n| !n.is_empty()).take(8) { let Some(s) = t.split("\n[").skip(1).find(|s| s.strip_prefix("Desktop Action ").and_then(|r| r.split(']').next()) == Some(n)) else { continue }; if let (Some(a), Some(x)) = (get(s, &format!("Name[{lang}]")).or_else(|| get(s, "Name")), get(s, "Exec")) { if !x.is_empty() { v.push((a, x)); } } } v
+}
+#[test] fn what_else_a_program_can_do() {
+    let t = "[Desktop Entry]\nName=Fire\nExec=fire %u\nActions=new-window;private;gone;\n\n[Desktop Action private]\nName=New Private Window\nExec=fire --private-window %u\n\n[Desktop Action new-window]\nName=New Window\nName[it]=Nuova finestra\nExec=fire --new-window %u\n";
+    assert_eq!(acts(t, "it"), [("Nuova finestra", "fire --new-window %u"), ("New Private Window", "fire --private-window %u")].map(|x| (x.0.to_string(), x.1.to_string()))); assert!(acts("[Desktop Entry]\nName=A\n", "it").is_empty());
 }
 /// What a program of Linux opens: the kinds as it names them, and the endings of
 /// files that go with those, as our own apps say it. "http": it shows the web.
