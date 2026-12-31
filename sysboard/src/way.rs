@@ -580,6 +580,8 @@ fn take(b: &Buffer, i: &Image, d: &Region) {
 }
 /// Can memory of the graphics card be read here? Then its device number.
 fn dma_works() -> Option<u64> {
-    if std::env::var_os("ASTRA_NO_DMABUF").is_some() { return None; } let m = std::fs::metadata("/dev/dri/renderD128").ok()?; use std::os::unix::fs::MetadataExt; let f = std::fs::OpenOptions::new().read(true).write(true).open("/dev/dri/card0").ok()?; let fd = f.as_raw_fd();
+    if std::env::var_os("ASTRA_NO_DMABUF").is_some() { return None; } let card = crate::cast::CARD.load(std::sync::atomic::Ordering::Relaxed); let f = if card < 0 { Some(std::fs::OpenOptions::new().read(true).write(true).open("/dev/dri/card0").ok()?) } else { None }; let fd = f.as_ref().map_or(card, |f| f.as_raw_fd());
+    // (with two cards: the one whose screen this is, not whichever came first)
+    let m = std::fs::metadata(crate::twocards::render(fd)).ok()?; use std::os::unix::fs::MetadataExt;
     let mut d = [64u32, 64, 32, 0, 0, 0, 0, 0]; if unsafe { libc::ioctl(fd, 0xc020_64b2u64 as _, d.as_mut_ptr()) } != 0 { return None; } let mut p = [d[4], 0x80000, u32::MAX]; if crate::egl::shares() { unsafe { libc::ioctl(fd, 0xc004_64b4u64 as _, &mut d[4]); } return Some(m.rdev()); } let ok = unsafe { libc::ioctl(fd, 0xc00c_642du64 as _, p.as_mut_ptr()) } == 0 && { let x = unsafe { libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ, libc::MAP_SHARED, p[2] as i32, 0) }; let ok = x != libc::MAP_FAILED; if ok { unsafe { libc::munmap(x, 4096); } } unsafe { libc::close(p[2] as i32); } ok }; unsafe { libc::ioctl(fd, 0xc004_64b4u64 as _, &mut d[4]); } ok.then(|| m.rdev())
 }

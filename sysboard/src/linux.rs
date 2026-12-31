@@ -150,14 +150,16 @@ fn plugs(fd: i32, probe: bool) -> Vec<Plug> {
         let mut dpms = 0; for q in &p { let mut x: Prop = unsafe { std::mem::zeroed() }; x.id = *q; if ctl(fd, 0xaa, &mut x) && x.name.starts_with(b"DPMS\0") { dpms = *q; } }
         let mut crtc = 0; let mut first = vec![k.enc]; first.extend(&es); for q in first { let mut x = Enc { id: q, ..Default::default() }; if q == 0 || !ctl(fd, 0xa6, &mut x) { continue; } let free = |c: u32| !out.iter().any(|o| o.crtc == c); if x.crtc != 0 && free(x.crtc) { crtc = x.crtc; break; } if let Some((_, c)) = c.iter().enumerate().find(|(i, c)| x.can >> i & 1 != 0 && free(**c)) { crtc = *c; break; } }
         if crtc == 0 { continue; } let mut edid = vec![]; for (q, v) in p.iter().zip(&v) { let mut x: Prop = unsafe { std::mem::zeroed() }; x.id = *q; if ctl(fd, 0xaa, &mut x) && x.name.starts_with(b"EDID\0") { edid = blob(fd, *v as u32); } } let (id_, name) = beside::who(k.ty, k.tyid, &edid); out.push(Plug { fd, id: id_, name, conn: id, crtc, modes: m, mm: (k.mmw, k.mmh), inner: matches!(k.ty, 7 | 14 | 16), dpms, glow: glow(fd, &p, &v) });
-    } out.sort_by_key(|p| !p.inner); out
+    } if out.iter().any(|p| p.inner) && crate::twocards::number_of(fd).is_some_and(crate::twocards::phantom) { out.retain(|p| !p.inner); } out.sort_by_key(|p| !p.inner); out
 }
 /// The resolution the screen is made for, as fast as it goes.
 fn best(l: &[Info]) -> Info { let mut b = *l.iter().find(|m| m.ty & 8 != 0).unwrap_or(&l[0]); for m in l { if (m.hd, m.vd) == (b.hd, b.vd) && m.hz > b.hz && m.flags & 0x10 == 0 { b = *m; } } b }
 fn asked(s: &str) -> Option<(u32, u32, u32)> { let (z, hz) = s.split_once('@')?; let (w, h) = z.split_once('x')?; Some((w.parse().ok()?, h.parse().ok()?, hz.parse().ok()?)) }
 impl Screen {
-    pub fn open() -> Option<Screen> {
-        for i in 0..4 { let fd = open(&format!("/dev/dri/card{i}"), libc::O_RDWR | libc::O_NONBLOCK); if fd < 0 { continue; } unsafe { libc::ioctl(fd, ioc(0, b'd', 0x1e, 0) as _); }
+    /// `late`: whatever shows a picture is good. Before that, the card of the firmware is waited for.
+    pub fn open(late: bool) -> Option<Screen> {
+        if !late && crate::twocards::due() { return None; }
+        for i in crate::twocards::order() { let fd = open(&format!("/dev/dri/card{i}"), libc::O_RDWR | libc::O_NONBLOCK); if fd < 0 { continue; } unsafe { libc::ioctl(fd, ioc(0, b'd', 0x1e, 0) as _); }
             let mut cap = [1u64, 0]; let dumb = loop { let r = unsafe { libc::ioctl(fd, ioc(3, b'd', 0x0c, 16) as _, cap.as_mut_ptr()) }; break r == 0 && cap[1] != 0 }; let v = plugs(fd, true); if !dumb || v.is_empty() { unsafe { libc::close(fd); } continue; }
             let plug = v[0].clone(); let mode = best(&plug.modes);
             let mut old: Crtc = unsafe { std::mem::zeroed() }; old.id = plug.crtc; let saved = ctl(fd, 0xa1, &mut old).then_some(old); cap = [8, 0]; unsafe { libc::ioctl(fd, ioc(3, b'd', 0x0c, 16) as _, cap.as_mut_ptr()); } let cw = (cap[1] as u32).clamp(64, 256);
@@ -165,7 +167,7 @@ impl Screen {
             s.cur = if safe() { None } else { Buf::new(fd, cw, cw, false, crate::egl::XR24) }; if s.plug.glow.is_some_and(|g| g.left) { s.words(false); } s.hw = s.cur.is_some(); crate::cast::CARD.store(fd, std::sync::atomic::Ordering::Relaxed); return Some(s); } None
     }
     /// Is there a card now that shows pictures?
-    pub fn card() -> bool { (0..4).any(|i| { let fd = open(&format!("/dev/dri/card{i}"), libc::O_RDWR | libc::O_NONBLOCK); if fd < 0 { return false; } let y = !plugs(fd, false).is_empty(); unsafe { libc::close(fd); } y }) }
+    pub fn card() -> bool { (0..8).any(|i| { let fd = open(&format!("/dev/dri/card{i}"), libc::O_RDWR | libc::O_NONBLOCK); if fd < 0 { return false; } let y = !plugs(fd, false).is_empty(); unsafe { libc::close(fd); } y }) }
     /// No driver knows the card (or it was left out): the firmware's picture is ours, as the kernel hands it to everybody. The processor draws, and nobody is asked for anything.
     pub fn bare() -> Option<Screen> {
         let fd = open("/dev/fb0", libc::O_RDWR); if fd < 0 { return None; } let mut v: Var = unsafe { std::mem::zeroed() }; let mut fix = [0u64; 10]; let ok = unsafe { libc::ioctl(fd, 0x4600 as _, &mut v) == 0 && libc::ioctl(fd, 0x4602 as _, fix.as_mut_ptr()) == 0 }; let (w, h, bytes) = (v.xres, v.yres, v.bpp as usize / 8);
@@ -375,7 +377,7 @@ fn rung(fd: i32) -> bool { let mut hit = false; let mut b = [0u8; 4096]; loop { 
 
 pub fn run() -> i32 {
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN); } let wake = crate::waker(); gfx::assets::bell(crate::wake); let conf = Conf::load();
-    let mut scr = { let t = now(); loop { if let Some(s) = Screen::open() { break s; } /* (udev has nothing left to do, so no driver is on its way) */ if now() - t > if std::path::Path::new("/run/udev/queue").exists() { 8.0 } else { 1.5 } { if let Some(s) = Screen::bare() { break s; } } if now() - t > 9.0 { crate::log("no screen"); return 3; } std::thread::sleep(std::time::Duration::from_millis(120)); } };
+    let mut scr = { let t = now(); loop { /* (udev has nothing left to do, so no driver is on its way) */ let late = now() - t > if std::path::Path::new("/run/udev/queue").exists() { 8.0 } else { 1.5 }; if let Some(s) = Screen::open(late) { break s; } if late { if let Some(s) = Screen::bare() { break s; } } if now() - t > 9.0 { crate::log("no screen"); return 3; } std::thread::sleep(std::time::Duration::from_millis(120)); } };
     if !conf.mode.is_empty() { scr.want(&conf.mode); } scr.light(); let grow = |c: &Conf| if c.scale < 0.1 { 1.0 } else { c.scale }; let (w, h) = scr.size(); let mut factor = grow(&conf); let locked = std::env::args().any(|a| a == "--locked"); let mut b = Board::new(w, h, scr.scale() * factor, conf, false); scr.look(&b.conf.mode, true, how(&b)); { let (w, h) = scr.size(); if (w, h) != (b.screen.w, b.screen.h) { b.resize(w, h, scr.scale() * factor); } } b.modes = scr.modes(); if locked && b.setup.is_none() { b.lock_at_start(); } if b.setup.is_none() { crate::models::resume(&b.conf.lang, b.conf.miria, b.conf.miria_voice); }
     if let Err(e) = b.clients.listen() { crate::log(&format!("socket: {e}")); } crate::music::start(); crate::portal::start(); crate::rights::start(); let mut way = crate::way::Server::new(); let mut hands = Hands::new(); let mut keys = Keymap::load(&b.conf.keys); let mut layout = b.conf.keys.clone(); let mut rep = Repeat::default(); way.keymap(&keys); tell_beside(&mut scr, &mut b, &mut way, true);
     let mut cur = (ui::Cursor::Wait, crate::cursor::picture(ui::Cursor::Arrow, b.scale, 512)); let mut size = 1.0; let mut turned = 0; let mut last = now(); let mut next = last; let mut again: Option<f64> = None; let mut woke = clock(libc::CLOCK_BOOTTIME) - last; let mut naps = crate::host::naps_had(); let (mut woken, mut mend, mut owes) = (-99.0f64, None::<f64>, None::<(bool, u32, u32)>); let mut napped = last; let mut soft_at: Option<(usize, IRect)> = None; let mut lamps = (false, true); let mut looked = 0.0; let mut slow = 0; let mut moving = true; /* the last pass had nothing to show */ let mut still = false; let mut pace = Pace { always: std::env::var_os("ASTRA_PACE").is_some(), ..Default::default() }; let mut laid = b.conf.screen_lay.clone(); let mut flowing = false; let mut shown = 0.0; let mut lit = crate::egl::on(); let mut most = 96;

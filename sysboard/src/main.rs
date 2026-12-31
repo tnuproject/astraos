@@ -4,6 +4,7 @@ mod agenda; mod aside; mod apps; mod ask; mod bar; mod board; mod brain; mod cam
 mod setup; mod signin; mod shot; mod talk; mod sky; mod sound; mod stand; mod stay; mod reel; mod pick; mod signs; mod usage; mod dictate; mod spot; mod voice; mod widgets; mod win; mod pen; mod speak; mod writer;
 #[cfg(target_os = "linux")] mod egl;
 #[cfg(target_os = "linux")] mod linux;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] mod twocards;
 #[cfg(target_os = "linux")] mod way;
 #[cfg(target_os = "linux")] mod xw;
 use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
