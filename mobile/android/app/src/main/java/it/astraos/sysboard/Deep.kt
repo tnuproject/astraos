@@ -26,6 +26,7 @@ import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.BlockedNumberContract.BlockedNumbers as Blocked
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.text.format.DateFormat
@@ -100,14 +101,14 @@ class Deep(private val sh: Shell) {
 
     private fun leaf(p: String): Leaf { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) {
         "wifi" -> wifi(); "net" -> net(raw(x)); "share" -> share(raw(x)); "bt" -> bt(); "dev" -> dev(x); "cell" -> cell(); "kind" -> kinds(); "spot" -> spot()
-        "lock" -> lock(); "aid" -> aid.leaf(); "sound" -> sound(); "tone" -> tone(x); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "clockface" -> clockface(); "photo" -> photo()
+        "lock" -> lock(); "aid" -> aid.leaf(); "sound" -> sound(); "tone" -> tone(x); "calls" -> calls(); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "clockface" -> clockface(); "photo" -> photo()
         "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools(); "keyboard" -> keyboard(); "writes" -> writes(); "keys" -> sh.vault.leaf(); "keyone" -> sh.vault.one(x); "keynew" -> sh.vault.new()
         else -> rest.leaf(p) ?: Leaf()
     } }
     private fun did(p: String, id: String, x: String) { val on = x == "1"; val arg = p.substringAfter(' ', ""); when (p.substringBefore(' ')) {
         "wifi" -> when (id) { "on" -> sh.sys.set("wifi", if (on) 1.0 else 0.0); "join" -> { sh.first.act("join " + JSONObject().put("name", raw(x.removeSuffix(" 1"))).put("word", "")) } }
         "net" -> netDid(raw(arg), id, x, on); "bt" -> btDid(id, x, on); "dev" -> devDid(arg, id, on); "cell" -> cellDid(id, on); "kind" -> kindDid(id); "spot" -> spotDid(id, x, on)
-        "lock" -> lockDid(id, x); "sound" -> soundDid(id, x, on); "tone" -> toneDid(arg, id, x); "focus" -> focusDid(id, on); "display" -> displayDid(id, x, on); "off" -> Settings.System.putInt(r, Settings.System.SCREEN_OFF_TIMEOUT, id.toInt())
+        "lock" -> lockDid(id, x); "sound" -> soundDid(id, x, on); "tone" -> toneDid(arg, id, x); "calls" -> callsDid(id, x, on); "focus" -> focusDid(id, on); "display" -> displayDid(id, x, on); "off" -> Settings.System.putInt(r, Settings.System.SCREEN_OFF_TIMEOUT, id.toInt())
         "wall", "photo" -> wallDid(id, x); "clockface" -> clockDid(id, x); "access" -> accessDid(id, x, on); "colours" -> colourDid(id); "clock" -> clockDid(id, on); "zone" -> if (id == "seek") seekZone = x else sh.first.act("zone $id")
         "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on); "keyboard" -> keyDid(id, x, on); "writes" -> writeDid(id, on); "aid" -> aid.did(id, x, on); "keys", "keyone", "keynew", "share" -> sh.vault.did(p, id, x)
         else -> rest.did(p, id, x)
@@ -206,6 +207,14 @@ class Deep(private val sh: Shell) {
     private fun flag(k: String, d: Int = 1) = Settings.System.getInt(r, k, d) != 0
     private val tones = mapOf("ring" to RingtoneManager.TYPE_RINGTONE, "note" to RingtoneManager.TYPE_NOTIFICATION, "alarm" to RingtoneManager.TYPE_ALARM)
     private fun toneName(k: String): String { val u = RingtoneManager.getActualDefaultRingtoneUri(sh, tones.getValue(k)) ?: return "None"; return or("") { RingtoneManager.getRingtone(sh, u)?.getTitle(sh).orEmpty() } }
+    /** Who may not call, and who does not make it ring. The list is the phone's own: calls and SMS both ask it. */
+    private fun shut(): List<String> = or(emptyList()) { r.query(Blocked.CONTENT_URI, arrayOf(Blocked.COLUMN_ORIGINAL_NUMBER), null, null, null)?.use { q -> generateSequence { if (q.moveToNext()) q.getString(0).orEmpty() else null }.filter { it.isNotEmpty() }.toList() } ?: emptyList() }
+    private fun whose(n: String): String? = or(null) { r.query(Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(n)), arrayOf("display_name"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }
+    private fun calls(): Leaf { val l = Leaf("Phone")
+        l.group("", "Calls from numbers that are not among your contacts, and that you have not called lately, do not ring. They are among the missed calls.") { switch("quiet", "Silence unknown callers", Settings.Secure.getInt(r, "astra_quiet_calls", 0) == 1) }
+        l.group("Blocked", "Calls and SMS from these numbers do not arrive. They are not told.") { shut().forEachIndexed { i, n -> line("ask", "free $i", whose(n)?.let { "$it, $n" } ?: n, "raw" to true, "now" to "Unblock", "note" to "They can call and write to you again.") }; line("text", "add", "Block a number", "v" to 3f) }; return l }
+    private fun callsDid(id: String, x: String, on: Boolean) { when (id) { "quiet" -> Settings.Secure.putInt(r, "astra_quiet_calls", if (on) 1 else 0); "free" -> shut().getOrNull(x.trim().substringBefore(' ').toInt())?.let { android.provider.BlockedNumberContract.unblock(sh, it) }
+        "add" -> { val n = x.filter { it.isDigit() || it in "+*#" }; if (n.length > 2) r.insert(Blocked.CONTENT_URI, android.content.ContentValues().apply { put(Blocked.COLUMN_ORIGINAL_NUMBER, n) }) } } }
     private fun sound(): Leaf { val l = Leaf("Sound"); val m = audio.ringerMode; l.group { pick("mode 2", "Ring", m == AudioManager.RINGER_MODE_NORMAL); pick("mode 1", "Vibrate", m == AudioManager.RINGER_MODE_VIBRATE); pick("mode 0", "Silent", m == AudioManager.RINGER_MODE_SILENT) }
         l.group("Volume") { for ((k, n, s) in streams) slide("vol-$k", n, loud(s), "speaker") }
         l.group { go("tone ring", "Ringtone", "now" to toneName("ring")); go("tone note", "Notification sound", "now" to toneName("note")); go("tone alarm", "Alarm sound", "now" to toneName("alarm")) }
@@ -351,7 +360,7 @@ class Door : Activity() {
         if (a == "android.intent.action.VIEW_DOWNLOADS") { val d = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS); runCatching { d.mkdirs(); startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName("it.astraos.files", "it.astraos.player.Main").putExtra("files", org.json.JSONArray().put(d.path).toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Log.w(Shell.TAG, "downloads: $it") }; finish(); return }
         val app = p?.takeIf { n -> runCatching { packageManager.getPackageInfo(n, 0) }.isSuccess }
         val to = when { app != null -> "x>apps>app $app"; a == "SETTINGS" -> "settings"; "UPDATE" in a -> "update"; "VPN" in a || "vpn" in a || "PRIVATE_DNS" in a -> "x>general>vpn"; "APP_USAGE" in a -> "x>time"; "BLUETOOTH" in a -> "x>bt"; a == "TETHER_SETTINGS" || "HOTSPOT" in a -> "x>cell>spot"; "WIFI" in a || a == "INTERNET_CONNECTIVITY" -> "x>wifi"; "ROAMING" in a || "NETWORK" in a || "APN" in a || "WIRELESS" in a || "AIRPLANE" in a || "DATA_USAGE" in a -> "x>cell"; "SECURITY" in a || "BIOMETRIC" in a || "FINGERPRINT" in a || a == "android.app.action.SET_NEW_PASSWORD" -> "x>lock"
-            "ZEN" in a -> "x>focus"; "NOTIFICATION" in a -> "x>notes"; "SOUND" in a || a == "VOLUME" -> "x>sound"; "DISPLAY" in a || "NIGHT" in a || "DARK" in a || "AUTO_ROTATE" in a -> "x>display"; "SET_WALLPAPER" in a -> "x>wall"; "LOCK_SCREEN" in a -> "x>wall>clockface"; "BATTERY" in a || "POWER_USAGE" in a -> "x>battery"; "DEFAULT_APPS" in a || "HOME_SETTINGS" in a -> "x>apps>defaults"; "APPLICATION" in a -> "x>apps"; "ACCESSIBILITY" in a || "TEXT_READING" in a -> "x>access"
+            "ZEN" in a -> "x>focus"; "NOTIFICATION" in a -> "x>notes"; "SOUND" in a || a == "VOLUME" -> "x>sound"; "DISPLAY" in a || "NIGHT" in a || "DARK" in a || "AUTO_ROTATE" in a -> "x>display"; "SET_WALLPAPER" in a -> "x>wall"; "LOCK_SCREEN" in a -> "x>wall>clockface"; "CALL_SETTINGS" in a -> "x>calls"; "BATTERY" in a || "POWER_USAGE" in a -> "x>battery"; "DEFAULT_APPS" in a || "HOME_SETTINGS" in a -> "x>apps>defaults"; "APPLICATION" in a -> "x>apps"; "ACCESSIBILITY" in a || "TEXT_READING" in a -> "x>access"
             "ACCOUNT" in a || "SYNC" in a -> "x>google"; "LOCATION" in a || "PRIVACY" in a -> "x>privacy"; "CREDENTIAL" in a || "AUTOFILL" in a -> "x>keys"; "INPUT_METHOD" in a -> "x>general>keyboard"; "LOCALE" in a || "LANGUAGE" in a -> "x>general>lang"; "DATE" in a -> "x>general>clock"; "STORAGE" in a -> "x>general>store"; "DEVICE_INFO" in a || "ABOUT" in a -> "x>general>about"; "DEVELOPMENT" in a -> "x>general>tools"; "ACCESS" in a || "OVERLAY" in a || "MANAGE" in a -> "x>apps"; else -> "settings" }
         Log.i(Shell.TAG, "settings: $a leads to $to"); Shell.now?.tell("page", JSONObject.quote(to)); setResult(RESULT_OK); finish() }
 }

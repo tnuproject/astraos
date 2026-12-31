@@ -1577,3 +1577,9 @@ On its side at the charger the phone shows a large clock, a month or the day.
 Bedside clock
 At the charger and on its side it comes by itself.
 On its side at the charger the phone shows a large clock, a month or the day.
+Silence unknown callers
+Calls from numbers that are not among your contacts, and that you have not called lately, do not ring. They are among the missed calls.
+Block a number
+Calls and SMS from these numbers do not arrive. They are not told.
+They can call and write to you again.
+They cannot call you or write SMS to you any more, and are not told.

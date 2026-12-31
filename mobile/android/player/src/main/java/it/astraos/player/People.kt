@@ -14,6 +14,8 @@ import android.os.Bundle
 import android.os.Parcel
 import android.os.ResultReceiver
 import android.provider.CalendarContract as Cal
+import android.provider.BlockedNumberContract
+import android.provider.BlockedNumberContract.BlockedNumbers as Blocked
 import android.provider.CallLog
 import android.provider.ContactsContract as Con
 import android.provider.ContactsContract.CommonDataKinds as Kind
@@ -115,8 +117,17 @@ object Place {
 }
 
 object Calls {
+    /** Who may not call or write any more. The phone itself keeps the list, and turns them away before anything rings. */
+    fun shut(c: Context): JSONArray { val o = JSONArray(); c.contentResolver.query(Blocked.CONTENT_URI, arrayOf(Blocked.COLUMN_ORIGINAL_NUMBER), null, null, null)?.use { q -> while (q.moveToNext()) q.getString(0)?.let(o::put) }; return o }
+    fun shut(c: Context, n: String, on: Boolean) { if (on) c.contentResolver.insert(Blocked.CONTENT_URI, android.content.ContentValues().apply { put(Blocked.COLUMN_ORIGINAL_NUMBER, n) }) else BlockedNumberContract.unblock(c, n) }
+    /** Nobody that is known: neither among the people nor called from here in the last month. Such calls do not ring, if the person wants it so (Settings, Phone). */
+    fun strange(c: Context, n: String): Boolean {
+        if (android.provider.Settings.Secure.getInt(c.contentResolver, "astra_quiet_calls", 0) != 1) return false; if (n.isEmpty()) return true
+        fun any(u: Uri, w: String? = null, a: Array<String>? = null) = c.contentResolver.query(u, arrayOf("_id"), w, a, null)?.use { it.count > 0 } ?: false
+        return runCatching { !any(Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(n))) && !any(Uri.withAppendedPath(CallLog.Calls.CONTENT_FILTER_URI, Uri.encode(n)), "type = ? AND date > ?", arrayOf("${CallLog.Calls.OUTGOING_TYPE}", "${System.currentTimeMillis() - 30L * 86_400_000}")) }.getOrDefault(false)
+    }
     fun all(c: Context): JSONArray {
-        may(c, Manifest.permission.READ_CALL_LOG); val o = JSONArray(); c.contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION), null, null, "${CallLog.Calls.DATE} DESC")?.use { q -> while (q.moveToNext() && o.length() < 300) o.put(JSONObject().put("id", "${q.getLong(0)}").put("number", q.getString(1) ?: "").put("name", q.getString(2) ?: "").put("kind", when (q.getInt(3)) { CallLog.Calls.OUTGOING_TYPE -> "out"; CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE -> "missed"; else -> "in" }).put("time", q.getLong(4) / 1000.0).put("len", q.getLong(5))) }; return o
+        may(c, Manifest.permission.READ_CALL_LOG); val o = JSONArray(); c.contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION), null, null, "${CallLog.Calls.DATE} DESC")?.use { q -> while (q.moveToNext() && o.length() < 300) o.put(JSONObject().put("id", "${q.getLong(0)}").put("number", q.getString(1) ?: "").put("name", q.getString(2) ?: "").put("how", when (q.getInt(3)) { CallLog.Calls.OUTGOING_TYPE -> "out"; CallLog.Calls.MISSED_TYPE -> "missed"; CallLog.Calls.REJECTED_TYPE -> "no"; CallLog.Calls.BLOCKED_TYPE -> "shut"; else -> "in" }).put("at", q.getLong(4)).put("secs", q.getLong(5))) }; return o
     }
 }
 

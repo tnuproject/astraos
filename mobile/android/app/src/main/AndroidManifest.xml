@@ -103,6 +103,8 @@
     <uses-permission android:name="android.permission.INTERNAL_DELETE_CACHE_FILES" />
     <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.READ_BLOCKED_NUMBERS" />
+    <uses-permission android:name="android.permission.WRITE_BLOCKED_NUMBERS" />
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
     <uses-permission android:name="android.permission.LOCAL_MAC_ADDRESS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -170,6 +172,7 @@
                 <action android:name="android.settings.SOUND_SETTINGS" />
                 <action android:name="android.settings.DISPLAY_SETTINGS" />
                 <action android:name="android.settings.LOCK_SCREEN_SETTINGS" />
+                <action android:name="android.settings.CALL_SETTINGS" />
                 <action android:name="android.settings.AUTO_ROTATE_SETTINGS" />
                 <action android:name="android.settings.NIGHT_DISPLAY_SETTINGS" />
                 <action android:name="android.settings.DARK_THEME_SETTINGS" />

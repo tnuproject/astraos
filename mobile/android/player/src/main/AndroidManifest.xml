@@ -83,6 +83,9 @@
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
             <intent-filter><action android:name="android.telecom.InCallService" /></intent-filter>
         </service>
+        <service android:name="it.astraos.player.Sieve" android:permission="android.permission.BIND_SCREENING_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.telecom.CallScreeningService" /></intent-filter>
+        </service>
         <!-- somebody waits for what is chosen or photographed here -->
         <activity android:name="it.astraos.player.Give" android:exported="true" android:taskAffinity="" android:excludeFromRecents="true" android:windowSoftInputMode="stateHidden|adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|locale|layoutDirection|fontScale">
             <intent-filter><action android:name="it.astraos.action.CHOOSE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>

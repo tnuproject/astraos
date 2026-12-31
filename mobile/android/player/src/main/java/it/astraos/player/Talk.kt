@@ -13,10 +13,15 @@ import android.os.Build
 import android.os.PowerManager
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.CallScreeningService
 import android.telecom.InCallService
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import org.json.JSONObject
+
+/** Asked by the phone before it rings. Who is not known does not make a sound; the call stands among those missed. */
+class Sieve : CallScreeningService() { override fun onScreenCall(d: Call.Details) { val n = d.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart ?: ""
+    respondToCall(d, CallResponse.Builder().apply { if (d.callDirection == Call.Details.DIRECTION_INCOMING && Calls.strange(this@Sieve, n)) setSilenceCall(true) }.build()) } }
 
 /** Calls, for the app that is the phone's own for them (it "opens" tel). The page is written in Lyra; here is only what goes on. */
 class Talk : InCallService() {
@@ -30,7 +35,7 @@ class Talk : InCallService() {
     private var dark: PowerManager.WakeLock? = null
     private fun near(on: Boolean) { val p = getSystemService(PowerManager::class.java); if (on && dark == null && p.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) dark = p.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "astra:ear").also { it.acquire(4 * 3600_000L) } else if (!on) { dark?.let { if (it.isHeld) it.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY) }; dark = null } }
     /** Somebody calls: over everything when nobody uses the phone, else as a notice with two buttons. */
-    private fun rings(c: Call) {
+    private fun rings(c: Call) { if (Calls.strange(this, number(c))) return
         val m = getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel("calls", applicationInfo.loadLabel(packageManager), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) })
         val to = PendingIntent.getActivity(this, 5, page(this), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE); val who = Person.Builder().setName(name(c).ifEmpty { number(c) }.ifEmpty { Engine.word("Unknown number") }).setImportant(true).build()
         fun act(w: String): PendingIntent { return PendingIntent.getBroadcast(this, w.hashCode(), Intent(this, Bell::class.java).setAction("talk:$w"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }

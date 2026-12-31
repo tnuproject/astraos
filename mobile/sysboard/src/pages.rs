@@ -46,6 +46,7 @@ const THERE: &[(&str, &str, u32, &str, &str)] = &[
     ("Add a password", "key.fill", 0x8a8a94, "x>keys>keynew", "Passwords"),
     ("Notifications", "bell.fill", 0xff3b30, "x>notes", ""),
     ("Hide contents on the lock screen", "eye-slash.fill", 0xff3b30, "x>notes", "Notifications"),
+    ("Phone", "phone.fill", 0x32c75a, "x>calls", ""), ("Silence unknown callers", "phone.fill", 0x32c75a, "x>calls", "Phone"), ("Blocked", "phone.fill", 0x32c75a, "x>calls", "Phone"),
     ("Sound", "speaker-high.fill", 0xff2d6b, "x>sound", ""),
     ("Volume", "speaker-high.fill", 0xff2d6b, "x>sound", "Sound"),
     ("Vibrate", "vibrate.fill", 0xff2d6b, "x>sound", "Sound"),
@@ -121,7 +122,7 @@ pub fn settings(s: &Sys, h: f32, words: &str, a: &mut Acts) -> View {
     let mut safe = vec![]; if s.finger || s.finger_there { safe.push(line("fingerprint.bold", hex(0x32c75a), "Fingerprint and passcode", "", to("lock"))); } else { safe.push(line("lock-key.fill", hex(0x32c75a), "Passcode", "", to("lock"))); }
     safe.push(line("key.fill", hex(0x8a8a94), "Passwords", "", to("keys")));
     let c = column().gap(18.0).align(Side::Fill).fill_w().add(bar).add(group(d, vec![who])).add(group(d, near)).add(group(d, vec![line("arrow-clockwise.bold", hex(0x8a8a94), "Updates", &state, u), line("puzzle-piece.fill", hex(0xff9f0a), "Drivers", &if s.parts.is_empty() { String::new() } else { format!("{}", s.parts.iter().filter(|p| p.1).count()) }, v)]))
-        .add(group(d, vec![line("bell.fill", hex(0xff3b30), "Notifications", "", to("notes")), line("speaker-high.fill", hex(0xff2d6b), "Sound", "", to("sound")), line("moon.fill", hex(0x5a54d8), "Focus", &on(s.focus), to("focus")), line("hourglass-medium.fill", hex(0x7f63e8), "Screen Time", "", to("time"))]))
+        .add(group(d, vec![line("bell.fill", hex(0xff3b30), "Notifications", "", to("notes")), line("phone.fill", hex(0x32c75a), "Phone", "", to("calls")), line("speaker-high.fill", hex(0xff2d6b), "Sound", "", to("sound")), line("moon.fill", hex(0x5a54d8), "Focus", &on(s.focus), to("focus")), line("hourglass-medium.fill", hex(0x7f63e8), "Screen Time", "", to("time"))]))
         .add(group(d, vec![line("sun.fill", hex(0x2f8bf0), "Display", "", to("display")), line("image.fill", hex(0x23b0d8), "Wallpaper", "", to("wall")), line("battery-full.fill", hex(0x32c75a), "Battery", &format!("{} %", (s.battery * 100.0).round() as u32), to("battery"))])).add(group(d, safe)).add(group(d, vec![line("gear-six.fill", hex(0x8a8a94), "General", "", to("general")), line("squares-four.fill", hex(0x5a54d8), "Apps", "", to("apps")), line("hand.fill", hex(0x2f6df0), "Privacy", "", to("privacy")), line("person-arms-spread.fill", hex(0x2f8bf0), "Accessibility", "", to("access"))]))
         .add_if(!s.other.is_empty(), || group(d, vec![named("arrow-u-up-left.bold", hex(0x5a5a64), tongue::tf("Back to {}", &s.other), "", leave)]));
     page("Settings", None, h, c)

@@ -90,7 +90,7 @@ object Hands {
         "web.shot" -> Web.shot(w as String)
         "calls" -> Calls.all(app)
         // (the app for calls asks the same on a computer, of the phone that is near: crates/near)
-        "near" -> { val j = w as JSONObject; when (j.optString("do")) { "look" -> Talk.look(app); "calls" -> JSONObject().put("list", Calls.all(app)); "say" -> { val d = j.getJSONObject("with"); main.post { runCatching { Talk.say(app, d.getString("do"), d.optJSONObject("with") ?: JSONObject()) }.onFailure { Log.w("Lyra", "call: $it") } }; true }; else -> throw Exception("This is only on astraOS for computers") } }
+        "near" -> { val j = w as JSONObject; when (j.optString("do")) { "look" -> Talk.look(app); "calls" -> JSONObject().put("list", Calls.all(app)); "shut" -> { j.optString("number").takeIf { it.isNotEmpty() }?.let { Calls.shut(app, it, j.optBoolean("on")) }; Calls.shut(app) }; "say" -> { val d = j.getJSONObject("with"); main.post { runCatching { Talk.say(app, d.getString("do"), d.optJSONObject("with") ?: JSONObject()) }.onFailure { Log.w("Lyra", "call: $it") } }; true }; else -> throw Exception("This is only on astraOS for computers") } }
         "pdf" -> Paper.about(w as String)
         "pdf.page" -> { val j = w as JSONObject; Paper.page(j.getString("path"), j.getInt("at"), j.getString("to"), j.optInt("wide", 1400)) }
         "zip" -> { val j = w as JSONObject; Paper.pack(j.getJSONArray("of").let { l -> List(l.length()) { File(l.getString(it)) } }, File(j.getString("to"))); true }
