@@ -33,6 +33,9 @@ waits for messages says so with `"stays": true` in its `app.json` and `app.stay(
 notice about that is not shown. **Programs of its own** lie in `bin/android-aarch64/NAME` (built with the NDK, 16 KB pages) and are
 started with `process.start([app.program("NAME")])`; other programs there are not.
 
+What an app may use (`"allow"`) is asked for when it is opened first. An app that does not know yet whether it needs the camera, the
+microphone or the place, like a browser, says `"asks": "late"`: then it is asked when it is wanted.
+
 | Asked | Right | Answer |
 |---|---|---|
 | `"where"`, `[on: true, way: true]` | `where` | `[lat, lon, acc, head, speed, high, at]`, or `[no: "may"/"off"/"yet"]`; with `on` it goes on listening and tells `news("where")` |

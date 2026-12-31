@@ -89,8 +89,10 @@ open class Main : Activity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); take(i) }
     /** Files, or a word (an alarm that rings), that the app was opened with. */
     private fun take(i: Intent?) { if (i == null) return; i.action?.let { if (it.startsWith("due:")) Due.hush(this, it.substringAfter(':')) }; if (i.action?.startsWith("due:") == true || i.action == "talk" || i.action == "bed") { setShowWhenLocked(true); setTurnScreenOn(true) }; if (i.action?.endsWith("_SECURE") == true) { guest = true; setShowWhenLocked(true) }; val l = Door.taken(this, i); if (l.isNotEmpty()) Run.does { Engine.tell("files", l.joinToString("\n")) } }
-    /** What the app may use has been said when it was made; the person is asked once, when it is opened first. */
-    private fun ask() { val l = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.filter { it in ASKED && checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ?: return; val p = getPreferences(0); if (l.isNotEmpty() && !p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); requestPermissions(l.toTypedArray(), 1) } else room() }
+    /** What the app may use has been said when it was made; the person is asked once, when it is opened first. A browser
+     *  (`"asks": "late"` in its app.json) does not know yet what it needs: that is asked when a page wants it (Web.kt). */
+    private val late by lazy { runCatching { org.json.JSONObject(assets.open("app/app.json").use { it.readBytes().decodeToString() }).optString("asks") == "late" }.getOrDefault(false) }
+    private fun ask() { val l = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.filter { it in ASKED && !(late && it in LATE) && checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ?: return; val p = getPreferences(0); if (l.isNotEmpty() && !p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); requestPermissions(l.toTypedArray(), 1) } else room() }
     override fun onRequestPermissionsResult(n: Int, p: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(n, p, r); if (n == Web.MAY) Web.may() else room() }
     @Deprecated("the new way needs a library") override fun onActivityResult(n: Int, r: Int, d: Intent?) { super.onActivityResult(n, r, d); if (n == Web.PICK) Web.picked(r, d) }
     /** All files are a question of their own in Android, on a page of the settings: asked once too. What was begun without them begins again with them. */
@@ -115,6 +117,7 @@ open class Main : Activity() {
         if (words != writes) { writes = words; keys(words) }
         if (end != null) { val go = { finishAndRemoveTask(); Process.killProcess(Process.myPid()) }; if (end.isEmpty()) go() else Sorry.say(this, "${applicationInfo.loadLabel(packageManager)}", end, Run.letters) { go() } }
     }
+    private val LATE = setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
     private val ASKED = setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS)
     /** What the app wants of Android. */
     fun act(what: String, with: String) { when (what) {
