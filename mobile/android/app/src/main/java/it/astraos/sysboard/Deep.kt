@@ -246,16 +246,13 @@ class Deep(private val sh: Shell) {
     private fun off(): Leaf { val l = Leaf("Turn the screen off after"); val n = offs.minByOrNull { Math.abs(it.first - offNow()) }!!.first; l.group { for ((ms, t) in offs) pick("$ms", t, ms == n) }; return l }
 
     // ---- the picture behind everything
-    private val ours by lazy { (sh.assets.list("astra/wallpapers") ?: arrayOf()).filter { it.endsWith(".png") }.sorted() }
     private val shown = HashSet<String>()
-    private fun small(b: Bitmap): Bitmap { val k = 360f / b.width; return if (k >= 1) b else Bitmap.createScaledBitmap(b, 360, (b.height * k).toInt().coerceAtLeast(1), true) }
-    private fun wall(): Leaf { val l = Leaf("Wallpaper"); val on = sh.store().getString("wall", ours.firstOrNull { "dark" in it }); for (n in ours) if (shown.add(n)) safe(n) { sh.assets.open("astra/wallpapers/$n").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 }) }?.let { sh.picture("pic.wall.$n", small(it)) } }
-        l.group { line("pics", "take", "", "pics" to JSONArray(ours.map { JSONArray(listOf(it, "pic.wall.$it", it == on)) })) }; l.group { go("photo", "Choose a photo", "sym" to "images-square.fill", "col" to 0x7f63e8) }; return l }
+    private fun wall(): Leaf { val l = Leaf("Wallpaper"); val on = sh.walls.on(); val d = dark(); val k = if (d) "dark" else "light"; for (n in sh.walls.names) if (shown.add("$n.$k")) safe(n) { sh.walls.draw(n, d, 360, 360 * sh.h / sh.w)?.let { sh.picture("pic.wall.$n.$k", it) } }
+        l.group("", "They turn light or dark with the rest of the phone.") { line("pics", "take", "", "pics" to JSONArray(sh.walls.names.map { JSONArray(listOf(it, "pic.wall.$it.$k", it == on)) })) }; l.group { go("photo", "Choose a photo", "sym" to "images-square.fill", "col" to 0x7f63e8) }; return l }
     private fun photo(): Leaf { val l = Leaf("Choose a photo"); val u = MediaStore.Images.Media.EXTERNAL_CONTENT_URI; val v = ArrayList<Long>(); r.query(u, arrayOf("_id"), null, null, "date_added DESC")?.use { while (it.moveToNext() && v.size < 60) v += it.getLong(0) }
         for (n in v) if (shown.add("photo.$n")) safe("photo") { sh.picture("pic.photo.$n", r.loadThumbnail(Uri.withAppendedPath(u, "$n"), Size(360, 640), null)) }
         if (v.isEmpty()) l.group { line("hero", "", "No photos yet", "sym" to "images-square.fill", "col" to 0x7f63e8, "note" to "What you take with the camera appears here.") } else l.group { line("pics", "photo", "", "pics" to JSONArray(v.map { JSONArray(listOf("$it", "pic.photo.$it", false)) })) }; return l }
-    private fun wallDid(id: String, x: String) { val m = android.app.WallpaperManager.getInstance(sh); val n = x.removeSuffix(" 1"); if (id == "take") { if (n !in ours) return; sh.assets.open("astra/wallpapers/$n").use { m.setStream(it) } } else r.openInputStream(Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, n))!!.use { m.setStream(it) }
-        sh.store().edit().putString("wall", if (id == "take") n else "photo").apply(); sh.wall(); if (id != "take") sh.tell("page", "\"x>wall\"") }
+    private fun wallDid(id: String, x: String) { val n = x.removeSuffix(" 1"); if (id == "take") sh.walls.take(n) else { r.openInputStream(Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, n))!!.use { sh.walls.photo(it) }; sh.tell("page", "\"x>wall\"") } }
 
     // ---- easier to see, to hear and to touch
     private fun secure(k: String, d: Int = 0) = Settings.Secure.getInt(r, k, d)

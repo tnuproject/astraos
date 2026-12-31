@@ -80,9 +80,9 @@ impl Setup {
     }
     fn end(&mut self) { if !self.done { self.done = true; self.began = !self.only; self.leave.set(1.0); self.pan.ui.focus = 0; } }
     pub fn page(&self) -> St { ORDER[self.at] }
-    /// It stands before everything: nothing behind it is seen.
     /// Its pages lie over the picture, and darken it.
     pub fn veils(&self) -> bool { self.card.val() > 0.4 && self.leave.val() < 0.5 }
+    /// It stands before everything: nothing behind it is seen.
     pub fn covers(&self) -> bool { self.leave.val() < 0.001 }
     pub fn gone(&self) -> bool { self.done && self.leave.val() > 0.995 }
     /// It has just begun to leave.

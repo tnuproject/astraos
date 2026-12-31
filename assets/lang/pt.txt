@@ -2836,6 +2836,7 @@ They do not see that you have read this until you accept. = Até você aceitar, 
 They have said no = Recusado
 They read what is on the screen and can act for you. Turn on only those you trust. = Leem o que está no ecrã e podem agir por si. Ative só aqueles em que confia.
 They receive your name and picture, but no other data. = Recebem o teu nome e a tua imagem, mas nenhum outro dado.
+They turn light or dark with the rest of the phone. = Ficam claros ou escuros com o resto do telefone.
 Thinking… = A pensar…
 This account has been stopped = Esta conta foi suspensa
 This account is in use = Esta conta está a ser usada

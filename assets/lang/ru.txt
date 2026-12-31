@@ -2836,6 +2836,7 @@ They do not see that you have read this until you accept. = Собеседник
 They have said no = Отказано
 They read what is on the screen and can act for you. Turn on only those you trust. = Они читают то, что на экране, и могут действовать за вас. Включайте только те, которым доверяете.
 They receive your name and picture, but no other data. = Собеседник получит ваше имя и фото, но никаких других данных.
+They turn light or dark with the rest of the phone. = Они становятся светлыми или тёмными вместе с телефоном.
 Thinking… = Думаю…
 This account has been stopped = Эта учётная запись остановлена
 This account is in use = Эта учётная запись используется

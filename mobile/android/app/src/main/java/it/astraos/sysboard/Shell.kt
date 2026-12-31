@@ -176,7 +176,8 @@ class Shell : Application(), Choreographer.FrameCallback {
         val f = bigAt.flags; bigAt.flags = (if (quiet) f or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else f and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()).let { if (writes) it and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else it or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE }; if (bigAt.flags != f) wm.updateViewLayout(big, bigAt); upright()
         val k = getSystemService(InputMethodManager::class.java); if (writes) { big.requestFocus(); big.post { k.showSoftInput(big, 0) } } else if (f and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0) k.hideSoftInputFromWindow(big.windowToken, 0)
     }
-    fun wall() { val m = android.app.WallpaperManager.getInstance(this); val b = runCatching { if (m.wallpaperInfo == null && m.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM) > 0) (m.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap else null }.getOrNull() ?: runCatching { assets.open("astra/wallpapers/wallpaper_dark.png").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() ?: return; val k = maxOf(w.toFloat() / b.width, h.toFloat() / b.height); val ww = (w / k).roundToInt(); val hh = (h / k).roundToInt(); picture("wall", Bitmap.createScaledBitmap(Bitmap.createBitmap(b, (b.width - ww) / 2, (b.height - hh) / 2, ww, hh), w, h, true)) }
+    val walls by lazy { Walls(this) }
+    fun wall() = walls.show()
 
     /** What SysBoard wants done. */
     private fun act(what: String, with: String) { when {

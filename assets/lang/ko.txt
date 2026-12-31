@@ -2836,6 +2836,7 @@ They do not see that you have read this until you accept. = 수락하기 전에�
 They have said no = 거부됨
 They read what is on the screen and can act for you. Turn on only those you trust. = 화면 내용을 읽고 대신 동작할 수 있습니다. 믿을 수 있는 것만 켜세요.
 They receive your name and picture, but no other data. = 상대방은 이름과 사진만 받고 다른 데이터는 받지 않습니다.
+They turn light or dark with the rest of the phone. = 휴대전화의 모드에 따라 밝거나 어둡게 바뀝니다.
 Thinking… = 생각하는 중…
 This account has been stopped = 이 계정은 정지되었습니다
 This account is in use = 이 계정은 사용 중입니다

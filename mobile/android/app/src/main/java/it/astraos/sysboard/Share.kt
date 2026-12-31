@@ -127,6 +127,6 @@ class Hang : Activity() {
             val z = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(bytes, 0, bytes.size, z); val small = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = maxOf(1, minOf(z.outWidth, z.outHeight) / 300) })!!
             val m = minOf(small.width, small.height); s.picture("offer", android.graphics.Bitmap.createBitmap(small, (small.width - m) / 2, (small.height - m) / 2, m, m))
             runOnUiThread { Offers.show(s, JSONObject().put("title", "Wallpaper").put("text", "For the home screen and the lock screen.").put("face", "plate:offer").put("goods", JSONArray()).put("more", JSONArray().put(Offers.row("set", "Use as wallpaper", "image")))) { x ->
-                finish(); if (x == "set") Thread { runCatching { bytes.inputStream().use { android.app.WallpaperManager.getInstance(s).setStream(it) }; s.store().edit().putString("wall", "photo").apply(); s.wall() }.onFailure { Log.w(Shell.TAG, "wall: $it") } }.start() } }
+                finish(); if (x == "set") Thread { runCatching { bytes.inputStream().use { s.walls.photo(it) } }.onFailure { Log.w(Shell.TAG, "wall: $it") } }.start() } }
         }.onFailure { Log.w(Shell.TAG, "wall: $it"); runOnUiThread { finish() } } }.start() }
 }

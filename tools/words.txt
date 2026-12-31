@@ -1487,3 +1487,4 @@ With this it is kept.
 Photos, documents and downloads. Settings, Apps can change this at any time.
 “{}” would like to see the files on this phone
 Photos, documents and downloads. Settings, Apps can change this at any time.
+They turn light or dark with the rest of the phone.

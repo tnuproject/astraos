@@ -2836,6 +2836,7 @@ They do not see that you have read this until you accept. = 承認するまで�
 They have said no = 拒否されました
 They read what is on the screen and can act for you. Turn on only those you trust. = 画面の内容を読み取り、代わりに操作できます。信頼できるものだけをオンにしてください。
 They receive your name and picture, but no other data. = 相手に伝わるのは名前と写真だけで、ほかのデータは伝わりません。
+They turn light or dark with the rest of the phone. = 端末の外観に合わせてライトまたはダークに変わります。
 Thinking… = 考え中…
 This account has been stopped = このアカウントは停止されています
 This account is in use = このアカウントは使用中です

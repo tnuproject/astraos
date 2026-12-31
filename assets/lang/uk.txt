@@ -2836,6 +2836,7 @@ They do not see that you have read this until you accept. = Співрозмов
 They have said no = Відмовлено
 They read what is on the screen and can act for you. Turn on only those you trust. = Вони читають те, що на екрані, і можуть діяти за вас. Вмикайте лише ті, яким довіряєте.
 They receive your name and picture, but no other data. = Співрозмовник отримає ваше ім’я та фото, але жодних інших даних.
+They turn light or dark with the rest of the phone. = Вони стають світлими або темними разом із телефоном.
 Thinking… = Думаю…
 This account has been stopped = Цей обліковий запис зупинено
 This account is in use = Цей обліковий запис використовується

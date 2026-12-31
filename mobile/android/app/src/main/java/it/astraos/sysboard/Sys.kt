@@ -122,7 +122,7 @@ class Sys(private val sh: Shell) {
         val s = sh.contentResolver; val max = audio!!.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         say("wifi" to (wifi?.isWifiEnabled == true), "bt" to (bt?.isEnabled == true), "volume" to audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat(), "saver" to power.isPowerSaveMode, "nfc_there" to (nfc != null), "nfc" to (nfc?.isEnabled == true),
             "plane" to (Settings.Global.getInt(s, Settings.Global.AIRPLANE_MODE_ON, 0) == 1), "turn" to (Settings.System.getInt(s, Settings.System.ACCELEROMETER_ROTATION, 0) == 1), "light" to light(), "night" to (Settings.Secure.getInt(s, "night_display_activated", 0) == 1), "petal" to (Settings.Secure.getInt(s, "astra_petal", 1) == 1),
-            "dark" to (get(UiModeManager::class.java)?.nightMode != UiModeManager.MODE_NIGHT_NO), "focus" to ((get(NotificationManager::class.java)?.currentInterruptionFilter ?: 1) > NotificationManager.INTERRUPTION_FILTER_ALL)); cell()
+            "dark" to (get(UiModeManager::class.java)?.nightMode != UiModeManager.MODE_NIGHT_NO), "focus" to ((get(NotificationManager::class.java)?.currentInterruptionFilter ?: 1) > NotificationManager.INTERRUPTION_FILTER_ALL)); cell(); sh.walls.turn()
     }
     private val display = get(android.hardware.display.DisplayManager::class.java)
     fun light(): Float = (Hidden.call(display, "getBrightness", 0) as? Float)?.takeIf { it in 0f..1f }?.let { Math.pow(it.toDouble(), 1 / 2.2).toFloat() } ?: (Settings.System.getInt(sh.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
@@ -139,7 +139,7 @@ class Sys(private val sh: Shell) {
         "nfc" -> Hidden.call(nfc, if (on) "enable" else "disable")
         "turn" -> Settings.System.putInt(r, Settings.System.ACCELEROMETER_ROTATION, if (on) 1 else 0)
         "night" -> Hidden.call(sh.getSystemService("color_display"), "setNightDisplayActivated", on)
-        "dark" -> Hidden.call(get(UiModeManager::class.java), "setNightModeActivated", on)
+        "dark" -> Hidden.call(get(UiModeManager::class.java), "setNightModeActivated", on).also { sh.walls.turn() }
         "focus" -> get(NotificationManager::class.java)!!.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
         "petal" -> Settings.Secure.putInt(r, "astra_petal", if (on) 1 else 0)
     } } }

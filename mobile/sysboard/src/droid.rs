@@ -109,6 +109,9 @@ fn list(e: &mut JNIEnv, l: &JByteArray, sig: &JString, here: &JString) -> Result
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_up<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, at: JString<'a>, here: JString<'a>) { let (at, here) = (text(&mut e, &at), text(&mut e, &here)); rom::Rooms::new(at).up(&here); }
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_old<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, at: JString<'a>) -> jstring { let at = text(&mut e, &at); back(&e, rom::Rooms::new(at).old().unwrap_or_default()) }
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_back<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, at: JString<'a>) -> jstring { let at = text(&mut e, &at); back(&e, rom::Rooms::new(at).back().err().unwrap_or_default()) }
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_art<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, s: JString<'a>, dark: jboolean, w: jint, h: jint) -> jni::sys::jintArray {
+    let s = text(&mut e, &s); let none = std::ptr::null_mut(); let Some(i) = gfx::art::Art::read(&s, dark != 0).map(|a| a.paint(w, h)) else { return none }; let v: Vec<i32> = i.px().iter().map(|p| *p as i32).collect(); let Ok(o) = e.new_int_array(v.len() as i32) else { return none }; if e.set_int_array_region(&o, 0, &v).is_err() { return none; } o.into_raw()
+}
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_word<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, s: JString<'a>) -> jstring { let s = text(&mut e, &s); back(&e, tongue::t(&s)) }
 
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_asks<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, dir: JString<'a>, how: JString<'a>, path: JString<'a>, with: JString<'a>) -> jstring {

@@ -2836,6 +2836,7 @@ They do not see that you have read this until you accept. = 在你接受之前�
 They have said no = 已拒绝
 They read what is on the screen and can act for you. Turn on only those you trust. = 它们会读取屏幕内容并可代您操作。请只开启您信任的工具。
 They receive your name and picture, but no other data. = 对方会收到你的姓名和图片，但不会收到其他数据。
+They turn light or dark with the rest of the phone. = 随手机外观一起变为浅色或深色。
 Thinking… = 正在思考…
 This account has been stopped = 此账户已被停用
 This account is in use = 此账户正在使用中
