@@ -15,6 +15,19 @@ astraOS for phones, under construction. It has the version number of astraOS for
 update of the system (`crates/rom`) never touches that. A driver holds what we wrote (settings, permissions, values), never a
 maker's closed files: those stay where they are, on the phone's own `vendor`.
 
+**The apps** are `.apkg` for phones, written in Lyra: those of the computer that make sense on a phone (`apps/`), those that only a
+phone has (`mobile/apps/`: Maps, Books, Translate, Compass) and the clients of the Market (`mobile/clients`). `apps.py` packs them;
+[docs/phone-apps.md](../docs/phone-apps.md) says how to write one. An astraID that is signed in on the phone serves all of them
+([docs/astraid.md](../docs/astraid.md)).
+
+**Nothing of Android is to be seen**: its launcher, its files, its pickers, its sheets, its keyboard, its settings and its sounds are
+not in the image, or are never opened. What another app asks Android for comes from ours: `Door`, `Choose`, `Share`, `Ask…`, `Rings`,
+`Shot`, `Reel`, `Keys` in `android/app`. What is still Android's own and only has our colours: the sheet for the finger, the one for
+passkeys, and printing.
+
+**Root is off** and no app can ask for it. Only `astra root on` turns it on, on a computer with the cable, while the maker's own system
+is running and its root app allows it; it holds from the next start of astraOS until `astra root off`.
+
 **The kernel** is the phone's own (Linux, with the maker's drivers), as everywhere on Android phones: FreeTNU has no drivers for
 these chips.
 

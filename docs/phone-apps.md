@@ -5,7 +5,7 @@ is an `app.apk` that the packer makes by itself (`crates/apk`): the player (`mob
 name, its icon and only the rights it asks for. Nobody has to write Kotlin, and neither Gradle nor the Android SDK is needed.
 
     apkg check DIR                       # reads app.json and the code, says what is wrong
-    apkg pack DIR OUT.apkg -k KEY        # ASTRA_PLAYER=player.apk says with which player
+    apkg pack DIR -o OUT.apkg -k KEY     # ASTRA_PLAYER=player.apk says with which player
 
 One folder can serve both. What is only for phones lies in `phone/` beside the rest and is laid over it (`mobile/apps.py`): most
 apps of the system are the same file on both, with `app.phone ? … : …` where a finger needs more room than a mouse.
