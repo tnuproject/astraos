@@ -81,6 +81,9 @@ def main():
             # (with libVLC: the player that has it, beside the other)
             by = player.with_name(f"player-{j.pop('player')}.apk") if "player" in j else player
             films = "vlc" in by.name
+            # (a player without the engine in it says that it wants the one of the system; one that says nothing closes at the start)
+            with zipfile.ZipFile(by) as z:
+                if not any(i.endswith("/libplayer.so") for i in z.namelist()) and "libplayer.astra.so".encode("utf-16-le") not in (m := z.read("AndroidManifest.xml")) and b"libplayer.astra.so" not in m: sys.exit(f"{by.name}: no engine, and its manifest does not name that of the system")
             if (only := os.environ.get("ASTRA_ABI")): by = lean(by, only, pathlib.Path(t) / "player.apk")
             j["allow"] = [x for x in j.get("allow", []) if x != "programs"] + [x for x in more.get("allow", []) if x not in j.get("allow", [])]
             # (what somebody sends or keeps is chosen in the page of the system: only what goes through all videos itself needs all files)

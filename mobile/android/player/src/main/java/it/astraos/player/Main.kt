@@ -51,6 +51,7 @@ object Run : Choreographer.FrameCallback {
         if (begun) return; begun = true; small = !Environment.isExternalStorageManager(); Hands.app = c.applicationContext; thread.start(); board = Handler(thread.looper); val app = c.applicationContext
         board.post {
             val at = System.nanoTime(); val l = app.resources.configuration.locales[0]; val way = (if (android.text.format.DateFormat.is24HourFormat(app)) "24" else "12") + if (l.country == "US") "us" else ""; val (dir, there) = lay(app); val own = app.filesDir.path; val all = if (Environment.isExternalStorageManager()) Environment.getExternalStorageDirectory().path else (app.getExternalFilesDir(null)?.path ?: own)
+            android.system.Os.setenv("ASTRA_APK", app.applicationInfo.sourceDir, true)
             val name = Engine.begin(there, "$dir/app", own, all, if (l.country.isEmpty() || l.language != "zh" && l.language != "pt") l.language else "${l.language}-${l.country}", way, dark(app)); Log.i("Lyra", "$name, begun after ${(System.nanoTime() - at) / 1000000} ms")
             Thread({ while (true) { Engine.listen(); board.post { kick() } } }, "listens").start(); kick()
         }

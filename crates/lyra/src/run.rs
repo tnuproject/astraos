@@ -45,6 +45,8 @@ pub struct Host {
 pub struct Tx(pub Sender<Msg>);
 impl Default for Tx { fn default() -> Tx { Tx(channel().0) } }
 impl std::ops::Deref for Tx { type Target = Sender<Msg>; fn deref(&self) -> &Sender<Msg> { &self.0 } }
+/// On phones a program of the app lies among the libraries of its .apk: from there, and only there, Android lets it be started.
+fn lib(n: &str) -> Option<PathBuf> { if !cfg!(target_os = "android") { return None; } let a = std::env::var("ASTRA_APK").ok()?; Some(format!("{a}!/lib/{}/lib{n}.so", if cfg!(target_arch = "x86_64") { "x86_64" } else { "arm64-v8a" }).into()) }
 const HELD: u32 = 1 << 20;
 fn sum(s: &str) -> String { let mut h = 0xcbf29ce484222325u64; for b in s.bytes() { h = (h ^ b as u64).wrapping_mul(0x100000001b3); } format!("{h:016x}") }
 pub fn cache() -> PathBuf { Path::new(&crate::kit::home()).join(".cache/astra") }
@@ -64,7 +66,7 @@ impl Host {
     pub fn program(&self, n: &str) -> Option<PathBuf> {
         if n.is_empty() || n.contains(['/', '\\']) || n.starts_with('.') { return None; }
         for k in [format!("bin/{}-{}/{n}", std::env::consts::OS, std::env::consts::ARCH), format!("bin/{n}")] {
-            let p = match &self.files { Some(Files::Dir(d)) => { let p = d.join(&k); if !p.is_file() { continue; } p } Some(f) => {
+            let p = match &self.files { Some(Files::Dir(d)) => { let p = d.join(&k); if !p.is_file() { continue; } if let Some(l) = lib(n) { return Some(l); } p } Some(f) => {
                 let Some(len) = f.size(&k) else { continue }; let p = self.kept().join(&k);
                 // (as long as it should be: whole; anything else is written anew, beside it and then in one step)
                 if std::fs::metadata(&p).map(|m| m.len()).ok() != Some(len) { let b = f.read(&k)?; std::fs::create_dir_all(p.parent()?).ok()?; let t = p.with_extension(format!("part{}", std::process::id())); std::fs::write(&t, b).ok()?; #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(0o755)); } std::fs::rename(&t, &p).ok()?; } p

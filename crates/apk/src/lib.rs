@@ -26,6 +26,9 @@ pub fn code(v: &str) -> u32 { let mut p = v.split(['.', '-']).map(|p| p.chars().
 /// Android wants two parts at least, and a letter at the beginning of each.
 pub fn fits(id: &str) -> bool { id.contains('.') && id.len() < 200 && id.split('.').all(|p| p.starts_with(|c: char| c.is_ascii_alphabetic()) && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) }
 
+/// `bin/android-aarch64/NAME` → what Android calls this kind of processor, and NAME.
+pub fn program(n: &str) -> Option<(&'static str, &str)> { let (a, p) = n.strip_prefix("bin/android-")?.split_once('/')?; let abi = match a { "aarch64" => "arm64-v8a", "x86_64" => "x86_64", _ => return None }; (!p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))).then_some((abi, p)) }
+
 /// The app as Android takes it. `seed`: the key of whoever makes it.
 pub fn make(player: &[u8], app: &App, seed: &[u8; 32]) -> Result<Vec<u8>, String> { of(player, app, seed, [ID, LABEL, VERSION]) }
 fn of(player: &[u8], app: &App, seed: &[u8; 32], says: [&str; 3]) -> Result<Vec<u8>, String> {
@@ -34,11 +37,14 @@ fn of(player: &[u8], app: &App, seed: &[u8; 32], says: [&str; 3]) -> Result<Vec<
     let gone: Vec<&str> = RIGHTS.iter().filter(|r| !RIGHTS.iter().any(|x| x.1 == r.1 && app.allow.iter().any(|a| a == x.0))).map(|r| r.1).chain(DOORS.iter().filter(|d| !d.1.iter().any(|x| app.opens.iter().any(|o| o == x))).map(|d| d.0)).collect();
     let door = |i: &str| format!("{i}.door"); let x = axml::dress(&m.whole()?, &[(says[0], &app.id), (&door(says[0]), &door(&app.id)), (says[1], &app.name), (says[2], &app.version)], code(&app.version), &gone)?; *m = zip::Entry::new("AndroidManifest.xml", &x, true);
     if let Some(i) = &app.icon { let mut had = false; for e in &mut z { if e.name.starts_with("res/") && e.name.ends_with(".png") { let n = e.name.clone(); *e = zip::Entry::new(&n, i, false); had = true; } } if !had { return Err("the player has no picture".into()); } }
-    z.retain(|e| !e.name.starts_with("META-INF/") && !e.name.starts_with("assets/app/")); for (n, b) in &app.files { if n.starts_with('/') || n.split('/').any(|p| p == ".." || p.is_empty()) { return Err(format!("{n}: this name cannot be in an app")); } z.push(zip::Entry::new(&format!("assets/app/{n}"), b, true)); }
+    z.retain(|e| !e.name.starts_with("META-INF/") && !e.name.starts_with("assets/app/")); for (n, b) in &app.files { if n.starts_with('/') || n.split('/').any(|p| p == ".." || p.is_empty()) { return Err(format!("{n}: this name cannot be in an app")); }
+        // (a program of the app: Android starts only what lies among the libraries; beside the app stays its name)
+        if let Some((abi, p)) = program(n) { z.push(zip::Entry::new(&format!("lib/{abi}/lib{p}.so"), b, false)); z.push(zip::Entry::new(&format!("assets/app/{n}"), &[], false)); } else { z.push(zip::Entry::new(&format!("assets/app/{n}"), b, true)); } }
     let (body, dir, end) = zip::write(&z); sign::sign(body, dir, end, seed)
 }
 #[cfg(test)]
 mod tests { use super::*;
+    #[test] fn programs() { assert_eq!(program("bin/android-aarch64/telegram-engine"), Some(("arm64-v8a", "telegram-engine"))); assert_eq!(program("bin/linux-aarch64/x"), None); assert_eq!(program("bin/android-aarch64/a/b"), None); assert_eq!(program("bin/android-mips/x"), None); }
     #[test] fn names_and_numbers() { assert_eq!(code("1.4.2"), 1_004_002); assert_eq!(code("27.0"), 27_000_000); assert_eq!(code(""), 1); assert!(fits("app.todo") && fits("it.my_app.x2")); assert!(!fits("todo") && !fits("app.2048") && !fits("app..x") && !fits("app.più")); }
     /// With a player at hand (APK_PLAYER; or another app, and what that one says: APK_SAYS=id|label|version) the whole way is gone; `apksigner verify` says the rest.
     #[test] fn a_whole_app() {
