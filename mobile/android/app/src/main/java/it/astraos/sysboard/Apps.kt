@@ -72,7 +72,7 @@ class Apps(private val sh: Shell) {
         "open" -> { val c = synchronized(at) { at[with] } ?: return; sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), still()); wait(with, c.packageName) }
         "home" -> { look(); sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(sh.packageName).putExtra(Home.OURS, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still()) }
         "close" -> { val p = (if (with.startsWith("?")) with.drop(1) else synchronized(at) { at[with] }?.packageName) ?: return; tasks().filter { it.baseActivity?.packageName == p }.forEach { Hidden.call(atm, "removeTask", it.taskId) } }
-        "note" -> Notices.now?.open(with.toInt()); "faces" -> look()
+        "note" -> Notices.now?.open(with.toInt()); "act" -> Notices.now?.act(with); "faces" -> look()
         "web" -> start(Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(with)))); "file" -> start(Intent(Intent.ACTION_VIEW, Uri.parse(with)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         "camera" -> { start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)); over() }; "part" -> { parted = above; act("home", "") }
         "settings" -> page(with)

@@ -1,7 +1,7 @@
 //! What lies over the home screen: control centre, search, all apps, the code, the power menu, Miria. All of it is
 //! made of views, as on the desktop.
 use crate::acts::{Acts, Msg};
-use crate::host::{App, Pack, Offer, Sys};
+use crate::host::{App, Note, Offer, Pack, Sys};
 use gfx::{hex, white, Color, Rec, Rect};
 use tongue::{t, tf};
 use ui::kit::pane::card;
@@ -104,6 +104,14 @@ pub fn help(typed: &str, known: &[String], bad: bool, a: &mut Acts) -> View {
     c = c.add(row().gap(24.0).add(pile().size(z, z).round(z / 2.0).press(0.88).tap(a.on(say("close"))).add(text(t("Cancel"), 14.0).weight(500).col(white(1.0)).center())).add(pile().size(z, z).round(z / 2.0).bg(hex(0x30d158)).press(0.9).light().tap(a.on(say("call"))).key("call").add(symbol("phone.fill", 32.0).col(white(1.0))))
         .add(if typed.is_empty() { pile().size(z, z) } else { pile().size(z, z).round(z / 2.0).press(0.88).tap(a.on(say("erase"))).key("erase").add(symbol("backspace.fill", 28.0).col(white(1.0))) }));
     column().gap(14.0).align(Side::Center).fill_w().add(pile().h(48.0).add(head)).add(under).add(quick).add(space(2.0)).add(c)
+}
+/// An answer to a notice, written right here: what was said, and a field over the keyboard.
+pub fn reply(n: &Note, ic: &str, words: &str, keys: f32, a: &mut Acts) -> View {
+    let out = a.on(Msg::Cancel); let go = a.on(Msg::Go("reply".into(), "go".into())); let ready = !words.trim().is_empty(); let mut f = field(words, t("Message"), a.text(|x| Msg::Go("reply".into(), format!("w{x}")))).fill_w().focus().key("words"); if let Kind::Field { bare, size, done, .. } = &mut f.kind { *bare = true; *size = 16.5; *done = go; }
+    let who = row().gap(12.0).fill_w().add(app_icon(if n.pic.is_empty() { ic } else { &n.pic }, 44.0).round(if n.pic.is_empty() { 0.0 } else { 22.0 }).clip()).add(column().gap(1.0).fill_w().align(Side::Start).add(text(n.title.clone(), 17.0).weight(650).lines(1).col(white(1.0))).add(text(n.text.clone(), 15.0).lines(4).lead(1.3).col(white(0.72))));
+    let send = pile().size(38.0, 38.0).round(19.0).bg(if ready { Col::from(Tone::Bright) } else { white(0.16).into() }).press(0.88).tap(if ready { go } else { 0 }).key("send").add(symbol("arrow-up.bold", 19.0).col(white(if ready { 1.0 } else { 0.5 })));
+    let c = column().gap(16.0).align(Side::Fill).fill_w().pad4(18.0, 20.0, 18.0, 14.0 + if keys > 1.0 { keys } else { 24.0 }).add(who).add(row().gap(8.0).fill_w().h(50.0).pad4(18.0, 0.0, 6.0, 0.0).round(25.0).bg(white(0.11)).add(f).add(send));
+    column().gap(0.0).align(Side::Fill).fill().add(pile().fill().tap(out)).add(c.bg(hex(0x15151a)).round4([34.0, 34.0, 0.0, 0.0]))
 }
 /// The code: as many dots as there are digits, and the digits.
 pub fn code(n: usize, long: usize, word: &str, helps: bool, a: &mut Acts) -> View {
