@@ -42,7 +42,9 @@ impl Win { fn rect(&self) -> Rect { self.r.rect() } fn new(app: App, r: Rect, t:
 /// A card that was thrown out of the switcher, and when it may go.
 struct Gone { app: App, r: Fly, wait: f32 }
 const OPEN: Spring = Spring::new(0.42, 0.9);
-const EDGE: f32 = 40.0; const BAR: f32 = 26.0;
+const EDGE: f32 = 40.0; /// how high the pad of the code is
+const PAD: f32 = 460.0;
+const BAR: f32 = 26.0;
 /// Above this white can no longer be read on a picture (of 1: how much light it gives).
 const PALE: f32 = 0.5;
 /// How high the two strips are that stay over an app.
@@ -395,7 +397,7 @@ impl Phone {
         self.stale = true; let (what, x) = b.split_once(' ').unwrap_or((b, "")); match what {
             "sure" => self.twice = x.into(),
             // (the code is asked for on the page that also makes one)
-            "do" if matches!(x, "code" | "finger" | "nocode") => self.guard(x), "do" if matches!(x, "sim" | "simnew" | "simlock 1" | "simlock 0") => { crate::deep::flip(&mut self.host.sys_mut().deep, x); self.about_sim(match x { "simlock 1" => "simon", "simlock 0" => "simoff", x => x }); }
+            "do" if matches!(x, "code" | "finger" | "face" | "nocode") => self.guard(x), "do" if matches!(x, "sim" | "simnew" | "simlock 1" | "simlock 0") => { crate::deep::flip(&mut self.host.sys_mut().deep, x); self.about_sim(match x { "simlock 1" => "simon", "simlock 0" => "simoff", x => x }); }
             "do" => { self.twice.clear(); crate::deep::flip(&mut self.host.sys_mut().deep, x); self.host.go("deep", b); if x.ends_with(" 1") || x.ends_with(" 0") { self.host.go("tick", "light"); } }
             "send" => { let v = self.wrote.remove(x).unwrap_or_default(); self.set_ui.get_mut().ui.focus = 0; let j = format!("do {x} {}", v.trim()); self.host.go("deep", &j); }
             _ => {}
@@ -487,9 +489,9 @@ impl Phone {
         if self.on(Over::Pack) { let p = &mut self.pans[Over::Pack as usize]; let f = fresh(p); p.view(full, f, |a| if s.offer.title.is_empty() { panel::pack(&s.pack, a) } else { panel::offer(&s.offer, a) }); }
         if self.on(Over::Drop) { if let Some(d) = s.beside.drops.iter().find(|d| d.x == self.drop) { let p = &mut self.pans[Over::Drop as usize]; let f = fresh(p); p.view(full, f, |a| crate::mine::sheet(d, a)); } }
         if let Some((n, ids, _)) = &self.fold { if self.on(Over::Folder) { let v: Vec<&App> = ids.iter().filter_map(|i| self.home.apps.iter().find(|a| a.id == *i)).collect(); let ww = w - 56.0; let hh = 58.0 + ww; let p = &mut self.pans[Over::Folder as usize]; let f = fresh(p); p.view(rect(28.0, ((h - hh) * 0.44).max(60.0), ww, hh.min(h - 120.0)), f, |a| panel::folder(n, &v, ww, a)); } }
-        if self.locked { let (n, long) = (self.typed.len(), self.digits()); let word = match s.hold { 0 => t(if s.finger { "Touch the sensor or enter the code" } else { "Enter the code" }), n if n > 90 => tongue::tf("Try again in {} minutes", &n.div_ceil(60).to_string()), n => tongue::tf("Try again in {} seconds", &n.to_string()) }; let f = fresh(&self.pad_ui); let (sos, bad) = (self.sos.clone(), self.unhelped); self.pad_ui.view(rect(20.0, if sos.is_some() { h * 0.12 } else { h * 0.2 }, w - 40.0, if sos.is_some() { h * 0.8 } else { h * 0.7 }), f, |a| match &sos { Some(_) if self.aided => panel::aid(&s.aid, h * 0.62, a), Some(x) => panel::help(x, &s.sos, bad, !s.aid.is_empty(), a), None => panel::code(n, long, &word, s.phone_there, a) }); }
+        if self.locked { let (n, long) = (self.typed.len(), self.digits()); let word = match s.hold { 0 => t(if s.finger { "Touch the sensor or enter the code" } else if s.face { "Look at the phone or enter the code" } else { "Enter the code" }), n if n > 90 => tongue::tf("Try again in {} minutes", &n.div_ceil(60).to_string()), n => tongue::tf("Try again in {} seconds", &n.to_string()) }; let f = fresh(&self.pad_ui); let (sos, bad) = (self.sos.clone(), self.unhelped); let top = match s.spot(w, h).filter(|_| s.finger) { Some([_, y, z]) => (y - z / 2.0 - PAD - 14.0).clamp(96.0, h * 0.2), None => h * 0.2 }; self.pad_ui.view(rect(20.0, if sos.is_some() { h * 0.12 } else { top }, w - 40.0, if sos.is_some() { h * 0.8 } else { h * 0.7 }), f, |a| match &sos { Some(_) if self.aided => panel::aid(&s.aid, h * 0.62, a), Some(x) => panel::help(x, &s.sos, bad, !s.aid.is_empty(), a), None => panel::code(n, long, &word, s.phone_there, a) }); }
         if self.miria.goal() > 0.5 { let said = self.asked.clone(); let f = fresh(&self.miria_ui); let low = if s.keys > 0.0 { h - s.keys - 12.0 } else { h - 34.0 }; let top = 96.0; let mind = &self.mind; self.miria_ui.view(rect(14.0, top, w - 28.0, low - top), f, |a| crate::miria::view(mind, &said, &s.mind, (low - top - 74.0).min(h * 0.62), a)); }
-        if self.locked && !self.on(Over::Notes) { self.notes.stand(rect(0.0, h * 0.3, w, h - 122.0 - h * 0.3), true); } else { self.notes.stand(rect(0.0, 176.0, w, h - 176.0 - 44.0), false); }
+        if self.locked && !self.on(Over::Notes) { let low = match s.spot(w, h).filter(|_| s.finger) { Some([_, y, z]) => (y - z / 2.0 - 14.0).min(h - 122.0), None => h - 122.0 }; self.notes.stand(rect(0.0, h * 0.3, w, low - h * 0.3), true); } else { self.notes.stand(rect(0.0, 176.0, w, h - 176.0 - 44.0), false); }
     }
 
     pub fn draw(&mut self, c: &mut Rec) {
@@ -598,6 +600,8 @@ impl Phone {
             for (i, (sym, on)) in [("flashlight.fill", s.torch), ("camera.fill", false)].iter().enumerate() { if i == 0 && !s.torch_there { continue; } let r = self.knob(i); if *on { c.fill(r, r.w / 2.0, white(0.95)); } else { glass(c, r, r.w / 2.0, true); } c.symbol(sym, r.mid(25.0, 25.0), if *on { hex(0x17161a) } else { white(1.0) }); }
             if s.charging { let n = format!("{:.0}%", s.battery * 100.0); let z = word_w(&n, 15.0); c.symbol("lightning.fill", rect((w - z) / 2.0 - 11.0, 223.0, 15.0, 15.0), hex(0x5fe08a)); word(c, &n, 15.0, 600, Align::Start, rect((w - z) / 2.0 + 7.0, 220.0, z + 12.0, 21.0), ink(self.pale, 0.95)); }
             word(c, &t("Swipe up to open"), 13.0, 500, Align::Center, rect(0.0, h - 42.0, w, 18.0), ink(self.home.pale, 0.55 + 0.25 * sysanim::curve::pulse(self.now, 3.0))); });
+        // (the sensor lies beneath the screen: its sign says where, over the lock and beside the digits)
+        if let Some([x, y, z]) = s.spot(w, h).filter(|_| s.finger && self.locked && !self.known && self.sos.is_none()) { c.with(|c| { c.shift(0.0, -(1.0 - lk) * h * 0.55); c.fade(ramp(lk, 0.25, 0.9)); let r = rect(x - z / 2.0, y - z / 2.0, z, z); glass(c, r, z / 2.0, true); c.symbol("fingerprint.bold", r.mid(z * 0.54, z * 0.54), white(0.92)); }); }
         if pd > 0.004 { let x = self.wrong.val(); let p = &mut self.pad_ui; c.with(|c| { c.shift(x, (1.0 - pd) * 90.0 - (1.0 - lk) * h * 0.3); c.fade(ramp(pd, 0.2, 0.9) * ramp(lk, 0.3, 0.9)); p.draw(c); }); }
     }
     fn status(&self, c: &mut Rec, s: &Sys, up: f32, sw: f32) {

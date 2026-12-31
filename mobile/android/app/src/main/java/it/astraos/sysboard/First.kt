@@ -60,7 +60,7 @@ class First(private val sh: Shell) {
         "join" -> { val j = JSONObject(x); join(j.getString("name"), j.getString("word")) }
         "sim" -> Thread { safe("sim") { card(x.split(' ')) } }.start()
         "page" -> Log.d(Shell.TAG, "page $x")
-        "code" -> code(x); "finger" -> learn(); "old" -> word = x; "nocode" -> code(null); "over" -> { word = null; sh.deep.fresh() } "still" -> { seeks = false; stop?.cancel(); stop = null }
+        "code" -> code(x); "finger" -> learn(); "face" -> look(); "old" -> word = x; "nocode" -> code(null); "over" -> { word = null; sh.deep.fresh() } "still" -> { seeks = false; stop?.cancel(); stop = null }
         "place" -> Hidden.call(get(LocationManager::class.java), "setLocationEnabledForUser", x == "1", Process.myUserHandle())
         "done" -> { sh.store().edit().putBoolean("met", true).apply(); seeks = false; word = null; sh.sys.act("unlocked", "") }
         else -> Log.i(Shell.TAG, "first: $what") } } }
@@ -130,5 +130,27 @@ class First(private val sh: Shell) {
         // (its arguments grew over the versions: what is new at the end may be absent)
         val a = arrayOfNulls<Any?>(e.parameterCount); a[0] = hat; a[1] = s; for (i in 2 until a.size) a[i] = when { e.parameterTypes[i] == Int::class.javaPrimitiveType -> if (i == 2) 0 else 2; e.parameterTypes[i].isInstance(l) -> l; else -> runCatching { val b = Hidden.cls(e.parameterTypes[i].name + "\$Builder")!!.getConstructor().newInstance(); Hidden.call(b, "build") }.getOrNull() }
         e.isAccessible = true; e.invoke(m, *a)
+    }
+    /** The face goes the same way; what its owner has to do comes back as one word. */
+    private fun look() { val m = sh.getSystemService("face") ?: return say("wrong", 0f); val c = word ?: return say("wrong", 0f); hint(""); say("goes", 0f); Thread { safe("face") {
+        val r = Hidden.call(locks, "verifyCredential", pin(c), 0, 1); val handle = Hidden.call(r, "getGatekeeperPasswordHandle") as? Long ?: return@safe say("wrong", 0f)
+        val kind = Hidden.cls("android.hardware.face.FaceManager\$GenerateChallengeCallback") ?: return@safe say("wrong", 0f)
+        val back = java.lang.reflect.Proxy.newProxyInstance(kind.classLoader, arrayOf(kind)) { p, f, a -> when (f.name) { "onGenerateChallengeResult" -> { val n = a.last() as Long; val sensor = a[0] as Int; Thread { safe("face") { show(m, handle, sensor, n) } }.start(); null }; "hashCode" -> System.identityHashCode(p); "equals" -> p === a?.get(0); "toString" -> "challenge"; else -> null } }
+        Hidden.call(m, "generateChallenge", 0, back)
+    } }.start() }
+    private var hinted = ""
+    private fun hint(s: String) { if (s != hinted) { hinted = s; sh.sys.say("enroll_say" to s) } }
+    private fun show(m: Any, handle: Long, sensor: Int, number: Long) {
+        val r = Hidden.call(locks, "verifyGatekeeperPasswordHandle", handle, number, 0); val hat = Hidden.call(r, "getGatekeeperHAT") as? ByteArray ?: return say("wrong", 0f); var all = 0; var last = -1; val s = CancellationSignal(); stop = s
+        // (Samsung's counts from 100 down and waits at about a third and at two thirds until the head turns; it does not say so to everybody)
+        val turn = Runnable { if (stop === s) hint("turn") }
+        val l = Finger.looks(object : Finger.Say {
+            override fun left(n: Int) { all = maxOf(all, n + 1); Log.i(Shell.TAG, "the face: $n left"); sh.main.removeCallbacks(turn)
+                if (n == 0) { stop = null; hint(""); say("done", 1f); for (k in listOf("face_unlock_keyguard_enabled", "face_unlock_dismisses_keyguard", "face_unlock_app_enabled")) safe(k) { android.provider.Settings.Secure.putInt(sh.contentResolver, k, 1) }; Hidden.call(m, "revokeChallenge", sensor, 0, number); sh.sys.look(); sh.sys.lock() }
+                else { if (n != last) hint(""); last = n; say("goes", (all - n).toFloat() / all); sh.main.postDelayed(turn, 1500) } }
+            override fun help(code: Int) { val x = when (code) { 2 -> "bright"; 3 -> "dark"; 4 -> "near"; 5 -> "far"; 6, 7, 8, 9, 11, 19 -> "nobody"; 14, 15, 16, 17, 18, 2050, 2051 -> "turn"; else -> return }; if (stop === s) hint(x) }
+            override fun wrong(code: Int) { Log.i(Shell.TAG, "the face was not learnt: $code"); sh.main.removeCallbacks(turn); if (stop === s) { stop = null; say("wrong", 0f) } } })
+        sh.main.postDelayed(turn, 4000); if (Hidden.cls(m.javaClass.name)?.declaredMethods?.none { it.name == "enroll" && it.parameterCount == 5 } == true) return say("wrong", 0f)
+        Hidden.call(m, "enroll", 0, hat, s, l, IntArray(0))
     }
 }

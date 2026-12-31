@@ -60,6 +60,8 @@
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
     <uses-permission android:name="android.permission.OVERRIDE_WIFI_CONFIG" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.MANAGE_FINGERPRINT" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.MANAGE_BIOMETRIC" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.MANAGE_FACE" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RESET_FINGERPRINT_LOCKOUT" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -170,6 +172,8 @@
                 <action android:name="android.settings.REQUEST_SET_AUTOFILL_SERVICE" />
                 <action android:name="android.settings.BIOMETRIC_ENROLL" />
                 <action android:name="android.settings.FINGERPRINT_ENROLL" />
+                <action android:name="android.settings.FACE_ENROLL" />
+                <action android:name="android.settings.FACE_SETTINGS" />
                 <action android:name="android.settings.FINGERPRINT_SETTINGS" />
                 <action android:name="android.settings.SOUND_SETTINGS" />
                 <action android:name="android.settings.DISPLAY_SETTINGS" />

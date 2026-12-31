@@ -19,8 +19,10 @@ import org.json.JSONObject
 
 /** A texture that Android draws into; what is in it is shown by the app under a name. */
 class Glass(private val name: String, private val ready: (Surface, SurfaceTexture) -> Unit) {
+    /** So many pictures have come. */
+    @Volatile var n = 0
     @Volatile var w = 0; @Volatile var h = 0; private var st: SurfaceTexture? = null; private var sf: Surface? = null; private val m = FloatArray(16); @Volatile private var over = false
-    init { Run.does { val t = Engine.film(name, true); if (t != 0) { val s = SurfaceTexture(t); st = s; s.setOnFrameAvailableListener({ x -> Run.does { if (!over) { x.updateTexImage(); x.getTransformMatrix(m); Engine.shown(name, w, h, m) } } }, Run.board); val f = Surface(s); sf = f; Hands.main.post { if (!over) ready(f, s) } } } }
+    init { Run.does { val t = Engine.film(name, true); if (t != 0) { val s = SurfaceTexture(t); st = s; s.setOnFrameAvailableListener({ x -> Run.does { if (!over) { try { x.updateTexImage(); x.getTransformMatrix(m); val ok = Engine.shown(name, w, h, m); if (n++ == 0 || !ok && n % 200 == 1) Log.i("Lyra", "$name: picture $n of $w x $h, ${if (ok) "shown" else "not shown"}") } catch (e: RuntimeException) { if (n++ % 200 == 0) Log.w("Lyra", "$name: $e") } } } }, Run.board); val f = Surface(s); sf = f; Hands.main.post { if (!over) ready(f, s) } } } }
     fun end() { over = true; Run.does { sf?.release(); st?.release(); Engine.film(name, false) } }
 }
 

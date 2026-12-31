@@ -1244,6 +1244,12 @@ Your calendar
 Phone calls
 Nearby devices
 Fingerprint and passcode
+Face, fingerprint and passcode
+Face and passcode
+Face
+Your face opens the phone, and confirms who you are in apps.
+My face
+Add a face
 An unusual number of accounts was created on this phone.
 Several suspended accounts were used on this phone.
 Too many incorrect passwords were entered on this phone.

@@ -22,7 +22,7 @@ object Engine {
     external fun answer(v: String)
     /** A texture for a film of this name, or its end; and that there is a new picture in it. */
     external fun film(name: String, on: Boolean): Int
-    external fun shown(name: String, w: Int, h: Int, m: FloatArray)
+    external fun shown(name: String, w: Int, h: Int, m: FloatArray): Boolean
     external fun word(s: String): String
     /** What a code says that is somewhere in a grey picture; empty if there is none. (on any thread) */
     external fun code(grey: ByteArray, w: Int, h: Int): String

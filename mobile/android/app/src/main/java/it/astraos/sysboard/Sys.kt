@@ -173,7 +173,18 @@ class Sys(private val sh: Shell) {
 
     // the lock: the code is Android's own, and Android looks at it
     private val locks by lazy { Hidden.cls("com.android.internal.widget.LockPatternUtils")?.getConstructor(Context::class.java)?.newInstance(sh) }
-    fun lock() { helps(); val k = get(KeyguardManager::class.java)!!; say("code" to k.isDeviceSecure, "digits" to ((Hidden.call(locks, "getPinLength", 0) as? Int)?.takeIf { it in 4..16 } ?: 6)) }
+    /** A sensor for faces is there, and Android has taken it up. */
+    fun faced() = sh.packageManager.hasSystemFeature("android.hardware.biometrics.face") && (Hidden.call(sh.getSystemService("face"), "getSensorPropertiesInternal") as? List<*>)?.isNotEmpty() == true
+    /** Where the sensor for fingers lies beneath the screen, in parts of it: middle and how far around (none: it is elsewhere). */
+    private fun spot(): List<Double> { val none = listOf(0.0, 0.0, 0.0); val p = (Hidden.call(get(android.hardware.fingerprint.FingerprintManager::class.java), "getSensorPropertiesInternal") as? List<*>)?.firstOrNull() ?: return none; if (Hidden.call(p, "isAnyUdfpsType") != true) return none
+        val l = Hidden.call(p, "getLocation") ?: return none; val f = { n: String -> (l.javaClass.getField(n).get(l) as Int).toDouble() }; val m = get(android.hardware.display.DisplayManager::class.java)!!.getDisplay(0).mode; val w = minOf(m.physicalWidth, m.physicalHeight); val h = maxOf(m.physicalWidth, m.physicalHeight); val r = f("sensorRadius"); if (r <= 0 || f("sensorLocationY") > h) return none
+        return listOf(f("sensorLocationX") / w, f("sensorLocationY") / h, r / w) }
+    private var known = ""
+    /** Which fingers and faces there are: asked for whenever the lock is, for they may have come or gone. */
+    private fun bodies() = safe("fingers and faces") { val touch = sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT); val face = faced(); val f = if (touch) runCatching { spot() }.getOrDefault(listOf(0.0, 0.0, 0.0)) else listOf(0.0, 0.0, 0.0)
+        val on = touch && Hidden.call(get(android.hardware.fingerprint.FingerprintManager::class.java), "hasEnrolledFingerprints") == true; val seen = face && Hidden.call(sh.getSystemService("face"), "hasEnrolledTemplates", 0) == true
+        val now = "sensors: finger $touch at $f learnt $on, face $face learnt $seen"; if (now != known) { known = now; Log.i(Shell.TAG, now) }; say("finger" to on, "face" to seen, "face_there" to face, "finger_spot" to org.json.JSONArray(f)) }
+    fun lock() { helps(); bodies(); val k = get(KeyguardManager::class.java)!!; say("code" to k.isDeviceSecure, "digits" to ((Hidden.call(locks, "getPinLength", 0) as? Int)?.takeIf { it in 4..16 } ?: 6)) }
     /** Is this the code of the phone? Not on the main thread. A wrong one counts, as everywhere. */
     fun right(c: String): Boolean { val pin = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c); val r = Hidden.call(locks, "checkCredential", pin, 0, null); val ok = r as? Boolean ?: (r != null && Hidden.call(r, "isMatched") == true); if (!ok) Hidden.call(locks, "reportFailedPasswordAttempt", 0); return ok }
     private fun code(c: String) { Thread {
