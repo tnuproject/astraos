@@ -92,7 +92,7 @@ H
 echo '<!doctype html><meta name=viewport content="width=device-width"><title>Orbita</title><h1>Dentro</h1>' > "$B/door/in.html"
 python3 -m http.server 8099 --bind 127.0.0.1 -d "$B/door" > /dev/null 2>&1 & W=$!; a reverse tcp:8099 tcp:8099 >/dev/null
 if a shell pm path it.astraos.browser | grep -q package; then door() { go -a android.intent.action.VIEW -d http://localhost:8099/index.html -n it.astraos.browser/it.astraos.player.Main; sleep "$1"; }
-door 9; n 64d-page; tap 192 130; keys; a shell input text anna@example.org; tap 192 276 3; n 64e-new; a shell input text Vento-e-mare-7; sleep 1; a shell input keyevent 66; sleep 4; n 64f-keep; tap 192 648 3
+door 9; n 64d-page; tap 192 130; keys; a shell input text anna@example.org; tap 192 276 3; n 64e-new; a shell input text Vento-e-mare-7; sleep 3; a shell input keyevent 66; sleep 4; n 64f-keep; tap 192 648 3
 door 5; tap 192 276; keys; sleep 1; n 64g-offered; tap 90 526 2; n 64h-put; a logcat -d -s SysBoard | tr -d '\r' | grep -i "password" | tail -4; hide; out; fi; kill $W
 go -a android.settings.CREDENTIAL_PROVIDER; sleep 4; n 64i-keys; tap 192 200; keys; a shell input text 280419; sleep 1; n 64j-code; a shell input keyevent 66; sleep 4; n 64k-list; hide; out
 # the pages of the settings that other apps ask for
@@ -119,7 +119,7 @@ a shell mkdir -p /sdcard/Movies; for f in film.mp4 film.mkv; do a push "$H/../tr
 turn() { a shell settings put system accelerometer_rotation 0; a shell settings put system user_rotation "$1"; sleep "${2:-4}"; }
 go -n it.astraos.videos/it.astraos.player.Main; sleep 7; n 66b-films; tap 100 215 4; n 66c-film; sleep 4; n 66d-alone; turn 1; n 66e-side; drag 700 3 700 220 250 2; n 66f-centre; a shell input keyevent 4; sleep 2; drag 200 3 200 220 250 2; n 66g-notices; a shell input keyevent 4; sleep 2; n 66h-back; drag 416 381 416 150 200 3; n 66i-home; turn 0; n 66j-upright; out
 # the clients that people get from the Market: as they open, and what comes when one goes on from there
-if [ -d "$B/clients" ]; then for f in "$B"/clients/*.apk; do x=$(basename "$f" -for-astraos.apk); case $(basename "$f") in *-for-astraos.apk) p="app.$(echo "$x" | tr - _)_for_astraos";; *) p="app.$x";; esac; a install -r -g "$f" >/dev/null 2>&1 || echo "$x: not installed"; [ "$x" = vlc ] && a shell appops set "$p" MANAGE_EXTERNAL_STORAGE allow; go -n "$p/it.astraos.player.Main"; sleep 9; n "67-$x"
+if [ -d "$B/clients" ]; then for f in "$B"/clients/*.apk; do x=$(basename "$f" -for-astraos.apk); x=${x%.apk}; case $(basename "$f") in *-for-astraos.apk) p="app.$(echo "$x" | tr - _)_for_astraos";; *) p="app.$x";; esac; a install -r -g "$f" >/dev/null 2>&1 || echo "$x: not installed"; [ "$x" = vlc ] && a shell appops set "$p" MANAGE_EXTERNAL_STORAGE allow; go -n "$p/it.astraos.player.Main"; sleep 9; n "67-$x"
     case $x in youtube|twitch) tap 190 300 14; n "67-$x-on"; a shell input keyevent 4; sleep 3; n "67-$x-small" ;; soundcloud) tap 150 250 9; n "67-$x-on"; tap 150 690 4; n "67-$x-song" ;; vlc) tap 149 766 2; n "67-$x-films"; tap 100 285 5; n "67-$x-film"; sleep 5; n "67-$x-alone"; turn 1; n "67-$x-side"; turn 0 ;; plex|home-assistant|double|flashcards|focus|habits|mines|sketch|solitaire|sudoku) ;; *) tap 192 770 16; n "67-$x-on" ;; esac; out; a shell am force-stop "$p"; done
   a shell input keyevent 3; sleep 2; n 68-home; a logcat -d -s Lyra | tail -40; fi
 # the phone is shut: help without the code (a number that is none for it), and what may be seen over the lock: the camera, a call, an alarm; each

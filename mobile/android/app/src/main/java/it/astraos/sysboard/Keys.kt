@@ -49,7 +49,9 @@ class Keys : InputMethodService() {
         val caps = when { !text || kind != "" -> 0; f and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0 -> 3; f and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0 -> 2; f and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0 -> 1; else -> 0 }
         some = i.initialSelStart >= 0 && i.initialSelStart != i.initialSelEnd
         sh.keys("begin", JSONObject().put("w", wide()).put("kind", kind).put("enter", enter).put("lines", lines).put("caps", caps).put("guess", !plain && f and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 && kind == "").put("learn", i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0).put("before", before() ?: "").toString()); sh.typing(true)
-        if (!again || i.packageName != whose) { ask(); held = "" }; whose = i.packageName; role = if (secret) "word" else if (kind == "mail" || kind == "" && named(i)) "user" else ""; site = ""; learns = i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0; offers()
+        val now = if (secret) "word" else if (kind == "mail" || kind == "" && named(i)) "user" else ""
+        // (a page stays the same view when its password was sent off: that the field is another one is seen by what it is for)
+        if (!again || i.packageName != whose || role == "word" && now != "word") { ask(); held = "" }; whose = i.packageName; role = now; site = ""; learns = i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0; offers()
     }
     override fun onFinishInputView(done: Boolean) { super.onFinishInputView(done); ask(); role = ""; sh.keys("end", "null"); sh.mind.hush(); sh.typing(false) }
     private fun before() = runCatching { currentInputConnection?.getTextBeforeCursor(60, 0)?.toString() }.getOrNull()
