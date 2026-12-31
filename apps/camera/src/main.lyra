@@ -39,6 +39,24 @@ every 0.5 { if film != none { film.now = now() } }
 
 state lamp = false
 component round_(s, on, do) { stack { symbol(s, 23).color(on ? #ffd60a : #ffffff) }.size(50, 50).round(25).background(#ffffff26).onTap(do).press(0.88) }
+/// What a code says that the camera sees (on phones): a page, a network, a person, a number, or just words.
+func means(s) {
+    let low = s.lower()
+    if low.starts("wifi:") { let m = [:]; let k = ""; let now = ""; let at = 5; while at < s.count { let c = s[at]; if c == "\\" and at + 1 < s.count { at += 1; now += s[at] } else if c == ":" and k == "" { k = now; now = "" } else if c == ";" { if k != "" { m[k.lower()] = now }; k = ""; now = "" } else { now += c }; at += 1 }
+        if (m.s ?? "") != "" { return [icon: "wifi-high.bold", name: t("Connect to “{}”", m.s), sub: "Wi-Fi", go: { board.ask("wifi", [name: m.s, word: (m.t ?? "") == "nopass" ? "" : m.p ?? "", kind: m.t ?? ""]) }] } }
+    if low.starts("http://") or low.starts("https://") { let host = s.after("://").before("/").before("?"); return [icon: "globe", name: host.starts("www.") ? host.slice(4) : host, sub: t("Open the page"), go: { board.ask("open", s) }] }
+    if low.starts("tel:") { return [icon: "phone.fill", name: s.slice(4), sub: t("Call"), go: { board.ask("open", s) }] }
+    if low.starts("smsto:") or low.starts("sms:") { let r = s.after(":"); let n = r.before(":"); return [icon: "chat-circle.fill", name: n, sub: t("New message"), go: { board.ask("open", "smsto:" + n) }] }
+    if low.starts("mailto:") { return [icon: "envelope-simple.fill", name: s.slice(7).before("?"), sub: t("New message"), go: { board.ask("open", s) }] }
+    if low.starts("geo:") { return [icon: "map-pin.fill", name: t("Show on the map"), sub: s.slice(4).before("?"), go: { board.ask("open", s) }] }
+    if low.starts("begin:vcard") { let n = (s.split("\n").find({ it.upper().starts("FN") }) ?? "").after(":").trim(); return [icon: "user.fill", name: n == "" ? t("Contact") : n, sub: t("Add to the contacts"), go: { let f = files.path("~") + "/Download/" + (n == "" ? "contact" : n.replace("/", " ")) + ".vcf"; files.write(f, s); files.open(f) }] }
+    return [icon: "copy", name: s.split("\n")[0], sub: t("Copy"), go: { clip.set(s); copied = now() }]
+}
+state copied = 0
+component codeSays() { let m = means(player.code); let done = now() - copied < 2; row(gap: 11) {
+    symbol(done ? "check.bold" : m.icon, 22).color(#ffffff); column(gap: 0) { text(m.name, 15).weight(600).color(#ffffff).lines(1); text((done ? t("Copied") : m.sub), 12.5).color(#ffffffb0).lines(1) }
+}.padding(16, 10).background(#000000a0).round(24).onTap(m.go).press(0.95) }
+
 window "Camera", width: 760, height: 600, minWidth: 460, minHeight: 400 {
     stack { if app.phone { stack { gap() }.fill().background(#000000).bare(edges: true) }
         stack { gap() }.fill().background(#000000)
@@ -50,6 +68,7 @@ window "Camera", width: 760, height: 600, minWidth: 460, minHeight: 400 {
         if making { row(gap: 9) { ring(none, 18); text("Processing video…", 13).color(#ffffff) }.padding(14, 8).round(10).background(#00000090).at(0.5, 0).padding(16) }
         column(gap: 12, align: .fill) {
             gap()
+            if app.phone and player.code != "" and shut == 0 and film == none and shown == none { row { gap(); codeSays(); gap() }.id("code").enter(.up).exit(.fade) }
             if app.phone and real() and player.zooms[1] > 1.4 { row(gap: 6) { gap(); for z in [player.zooms[0] < 0.95 ? (player.zooms[0] * 10).round() / 10 : 0, 1, 2, 5, 10].filter({ it > 0 and it <= player.zooms[1] }) { let on = abs(zoom - z) < 0.05; text(on ? z + "×" : str(z), on ? 13.5 : 12.5).weight(700).digits().center().color(on ? #ffd60a : #ffffff).frame(on ? 40 : 34, on ? 40 : 34).round(20).background(#00000080).onTap { zoom = z; player.set("video-zoom", z) }.press(0.88).id("z" + z) }; gap() } }
             row { gap(); segment([photo: "Photo", video: "Video"], $mode).width(170); gap() }.opacity(film == none ? 1 : 0)
             row(gap: app.phone ? 6 : 14) {

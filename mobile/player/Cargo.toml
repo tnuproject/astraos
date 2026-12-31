@@ -17,5 +17,6 @@ tongue = { path = "../../crates/tongue" }
 wire = { path = "../../crates/wire" }
 home = { path = "../../crates/home" }
 lyra = { path = "../../crates/lyra" }
+codes = { path = "../../crates/codes" }
 serde_json = "1"
 jni = { version = "0.21", default-features = false }

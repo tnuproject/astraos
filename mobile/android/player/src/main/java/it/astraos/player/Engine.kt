@@ -24,6 +24,8 @@ object Engine {
     external fun film(name: String, on: Boolean): Int
     external fun shown(name: String, w: Int, h: Int, m: FloatArray)
     external fun word(s: String): String
+    /** What a code says that is somewhere in a grey picture; empty if there is none. (on any thread) */
+    external fun code(grey: ByteArray, w: Int, h: Int): String
     /** One of the small sounds, written to a file. Works also when no app runs. */
     external fun bell(name: String, to: String)
 }

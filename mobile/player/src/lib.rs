@@ -115,6 +115,10 @@ impl All {
 /// A film under this name: the texture that Android draws into. Without a size it ends.
 #[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_film<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, on: jboolean) -> jint { let n = text(&mut e, &name); with(|a| { if on == 0 { a.films.drop(&n); 0 } else { a.films.make(&n) as jint } }).unwrap_or(0) }
 #[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_shown<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, w: jint, h: jint, m: jni::objects::JFloatArray<'a>) { let n = text(&mut e, &name); let mut v = [0f32; 16]; if e.get_float_array_region(&m, 0, &mut v).is_err() { return; } with(|a| { if a.films.new(&n, w, h, &v) { a.again = true; } }); }
+/// What a code says that is somewhere in a grey picture.
+#[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_code<'a>(e: JNIEnv<'a>, _: JClass<'a>, grey: jni::objects::JByteArray<'a>, w: jint, h: jint) -> jstring {
+    let s = e.convert_byte_array(&grey).ok().map(|v| codes::read(&v, w.max(0) as usize, h.max(0) as usize)).unwrap_or_default(); e.new_string(s).map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
 /// A word in the language of the person.
 #[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_word<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, s: JString<'a>) -> jstring { let s = tongue::t(&text(&mut e, &s)).to_string(); e.new_string(s).map_or(std::ptr::null_mut(), |s| s.into_raw()) }
 #[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_bell<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, name: JString<'a>, to: JString<'a>) { let (n, to) = (text(&mut e, &name), text(&mut e, &to)); let _ = std::fs::write(to, sound::wav(&n)); }

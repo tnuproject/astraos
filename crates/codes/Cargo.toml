@@ -1,0 +1,13 @@
+[package]
+name = "codes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Reads the codes of black and white squares that a camera sees"
+
+[dependencies]
+rqrr = { version = "0.9", default-features = false }
+
+[dev-dependencies]
+qrcode = { version = "0.14", default-features = false }

@@ -69,6 +69,8 @@ object Hands {
         "sense" -> Sense.look(app, w as? JSONObject)
         // a small knock under the finger
         "buzz" -> { main.post { (Run.seen as? android.app.Activity)?.window?.decorView?.performHapticFeedback(if (w == "strong") android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CLOCK_TICK) }; true }
+        // a network that a code tells of: the phone asks, and joins it
+        "wifi" -> { val j = w as JSONObject; val b = android.net.wifi.WifiNetworkSuggestion.Builder().setSsid(j.getString("name")); val k = j.optString("word"); if (k.isNotEmpty()) { if (j.optString("kind") == "SAE") b.setWpa3Passphrase(k) else b.setWpa2Passphrase(k) }; val l = arrayListOf(b.build()); main.post { go(Intent(android.provider.Settings.ACTION_WIFI_ADD_NETWORKS).putParcelableArrayListExtra(android.provider.Settings.EXTRA_WIFI_NETWORK_LIST, l)) }; true }
         // what was open over the lock is done: the lock is there again
         "over" -> { main.post { (Run.seen as? Main)?.over() }; true }
         "me" -> Me.look(app, w as? JSONObject)

@@ -34,7 +34,7 @@ if [ -s "$B/orbita.apkg" ]; then a push "$B/orbita.apkg" /data/local/tmp/orbita.
 # MyAstra, PetalDrop and MeChat, which are parts of the system: words from another app wait in PetalDrop for a device; a picker
 # gets a window like an app, and gives it back; who is not signed in is asked to, in both
 a shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT Orbita -n it.astraos.beside/it.astraos.my.Share >/dev/null; sleep 6; n 20-petal; tap 280 528 6; n 21-files; back; n 22-back
-tap 28 80 2; n 23-settings; tap 120 427 2; n 24-myastra; tap 192 363 4; n 25-signin; tap 36 76 3; n 26-away; a shell input keyevent 3; sleep 2
+tap 28 80 2; n 23-settings; tap 120 481 2; n 24-myastra; tap 192 363 4; n 25-signin; tap 36 76 3; n 26-away; a shell input keyevent 3; sleep 2
 a shell am start -n it.astraos.mechat/.Main >/dev/null; sleep 9; n 27-mechat; a shell input keyevent 3; sleep 1
 # messages of the phone's number: who has them, one that was there, one written to oneself (the pretended network brings it back), one with a code
 a shell cmd role get-role-holders android.app.role.SMS; me=$(a shell content query --uri content://telephony/siminfo --projection number | tr -d '\r' | sed -n 's/.*number=\(+*[0-9][0-9]*\).*/\1/p' | head -1); [ -n "$me" ] || me=15551234567; echo "own number: $me"
@@ -93,7 +93,7 @@ if [ -d "$B/clients" ]; then for f in "$B"/clients/*.apk; do x=$(basename "$f" -
 # the phone is shut: help without the code (a number that is none for it), and what may be seen over the lock: the camera, a call, an alarm; each
 # of them is pushed away, and the lock is there again
 a shell input keyevent 3; sleep 1; a shell input keyevent 223; sleep 3; a shell input keyevent 224; sleep 3; drag 192 700 192 200 180 2; tap 92 590 2; n 70-help; tap 92 300; tap 92 300; tap 192 648 2; n 70b-none; tap 92 648 1; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3
-tap 332 762 9; n 71-camera; a shell dumpsys window | grep -m2 -E "mOccluded|isKeyguardShowing"; drag 192 826 192 400 200 3; n 71b-away; a shell am start -a talk -n it.astraos.calls/it.astraos.player.Main >/dev/null; sleep 7; n 72-call; drag 192 826 192 400 200 3
+tap 315 755 9; n 71-camera; a shell dumpsys window | grep -m2 -E "mOccluded|isKeyguardShowing"; drag 192 826 192 400 200 3; n 71b-away; a shell am start -a talk -n it.astraos.calls/it.astraos.player.Main >/dev/null; sleep 7; n 72-call; drag 192 826 192 400 200 3
 a shell am start -a due:x -n it.astraos.clock/it.astraos.player.Main --es files '\[\"timers\"\]' >/dev/null; sleep 7; n 73-alarm; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3; n 73b-lit; drag 192 700 192 200 180 2; unlock; n 74-home
 a logcat -d -b crash | grep -aE "FATAL|Process:|Exception|Error" | head -40; a shell settings get secure theme_customization_overlay_packages; a shell cmd overlay list | grep -iE "astra|x\] .*systemui" | head
 # astra platform-tools: without adb, over the line of their own

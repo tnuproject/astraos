@@ -17,17 +17,101 @@ pub(crate) fn named(sym: &str, c: Color, name: String, now: &str, act: u32) -> V
 pub(crate) fn page(title: &str, back: Option<(&str, u32)>, h: f32, c: View) -> View { let head = column().gap(8.0).align(Side::Fill).fill_w().add_if(back.is_some(), || row().gap(5.0).hug().press(0.94).tap(back.map_or(0, |b| b.1)).pad4(0.0, 4.0, 14.0, 4.0).add(symbol("caret-left.bold", 17.0).col(Tone::Text)).add(text(t(back.map_or("", |b| b.0)), 16.0).weight(500).col(Tone::Text))).add_if(!title.is_empty(), || text(t(title), 32.0).weight(700).col(Tone::Text)); scroll(column().gap(18.0).align(Side::Fill).fill_w().min_h(h).pad4(20.0, 58.0, 20.0, 46.0).add(head).add(c)).fill() }
 fn wide(d: bool, words: &str, act: u32, strong: bool) -> View { pile().fill_w().h(52.0).round(26.0).bg(if strong { Col::from(Tone::Bright) } else { plate(d).into() }).press(0.97).light().tap(act).key(("wide", words)).add(text(t(words), 16.5).weight(600).col(if strong { Col::from(white(1.0)) } else { Tone::Text.into() }).center()) }
 
+/// Where the words of the search stand among what is written on the pages.
+pub const FIND: &str = "look for";
+/// What the pages of the settings have on them, for whoever looks for it: its name, its picture, the way there and the page it stands on.
+const THERE: &[(&str, &str, u32, &str, &str)] = &[
+    ("MyAstra", "laptop.fill", 0xff0084, "myastra", ""),
+    ("PetalDrop", "flower-lotus.fill", 0x9a4dff, "petal", ""),
+    ("astraID", "user.fill", 0x7a3cff, "astraid", ""),
+    ("Google account", "google-logo.bold", 0x2f6df0, "x>google", "astraID"),
+    ("Apps with your astraID", "key.fill", 0x7a3cff, "x>enter", "astraID"),
+    ("Miria", "sparkle.fill", 0xd83cc8, "miria", ""),
+    ("Updates", "arrow-clockwise.bold", 0x8a8a94, "update", ""),
+    ("Drivers", "puzzle-piece.fill", 0xff9f0a, "drivers", ""),
+    ("Wi-Fi", "wifi-high.bold", 0x2f8bf0, "x>wifi", ""),
+    ("Bluetooth", "bluetooth.bold", 0x2f6df0, "x>bt", ""),
+    ("Mobile network", "cell-signal-full.fill", 0x32c75a, "x>cell", ""),
+    ("Mobile data", "cell-signal-full.fill", 0x32c75a, "x>cell", "Mobile network"),
+    ("Data abroad", "airplane-tilt.fill", 0x32c75a, "x>cell", "Mobile network"),
+    ("Network type", "cell-signal-full.fill", 0x32c75a, "x>cell>kind", "Mobile network"),
+    ("Personal hotspot", "broadcast.fill", 0x32c75a, "x>cell>spot", "Mobile network"),
+    ("Passcode", "lock-key.fill", 0x32c75a, "x>lock", ""),
+    ("Fingerprint", "fingerprint.bold", 0x32c75a, "x>lock", "Passcode"),
+    ("Notifications", "bell.fill", 0xff3b30, "x>notes", ""),
+    ("Hide contents on the lock screen", "eye-slash.fill", 0xff3b30, "x>notes", "Notifications"),
+    ("Sound", "speaker-high.fill", 0xff2d6b, "x>sound", ""),
+    ("Volume", "speaker-high.fill", 0xff2d6b, "x>sound", "Sound"),
+    ("Vibrate", "vibrate.fill", 0xff2d6b, "x>sound", "Sound"),
+    ("Silent", "bell-slash.fill", 0xff2d6b, "x>sound", "Sound"),
+    ("Ringtone", "music-notes.fill", 0xff2d6b, "x>sound>tone ring", "Sound"),
+    ("Notification sound", "bell-ringing.fill", 0xff2d6b, "x>sound>tone note", "Sound"),
+    ("Alarm sound", "alarm.fill", 0xff2d6b, "x>sound>tone alarm", "Sound"),
+    ("Vibrate on touch", "hand-tap.fill", 0xff2d6b, "x>sound", "Sound"),
+    ("Sounds on touch", "hand-tap.fill", 0xff2d6b, "x>sound", "Sound"),
+    ("Focus", "moon.fill", 0x5a54d8, "x>focus", ""),
+    ("Whoever calls twice", "phone-call.fill", 0x5a54d8, "x>focus", "Focus"),
+    ("Display", "sun.fill", 0x2f8bf0, "x>display", ""),
+    ("Appearance", "circle-half.fill", 0x2f8bf0, "x>display", "Display"),
+    ("Brightness", "sun.fill", 0x2f8bf0, "x>display", "Display"),
+    ("Night light", "moon-stars.fill", 0x2f8bf0, "x>display", "Display"),
+    ("Smooth motion", "waves.bold", 0x2f8bf0, "x>display", "Display"),
+    ("Rotate automatically", "device-rotate.fill", 0x2f8bf0, "x>display", "Display"),
+    ("Turn the screen off after", "timer.fill", 0x2f8bf0, "x>display>off", "Display"),
+    ("Wallpaper", "image.fill", 0x23b0d8, "x>wall", ""),
+    ("Battery", "battery-full.fill", 0x32c75a, "x>battery", ""),
+    ("Power saving", "leaf.fill", 0x32c75a, "x>battery", "Battery"),
+    ("General", "gear-six.fill", 0x8a8a94, "x>general", ""),
+    ("About", "info.fill", 0x8a8a94, "x>general>about", "General"),
+    ("Storage", "hard-drives.fill", 0x8a8a94, "x>general>store", "General"),
+    ("Language", "translate.bold", 0x8a8a94, "x>general>lang", "General"),
+    ("Country or region", "globe.fill", 0x8a8a94, "x>general>region", "General"),
+    ("Date & Time", "clock.fill", 0x8a8a94, "x>general>clock", "General"),
+    ("Time Zone", "globe-hemisphere-west.fill", 0x8a8a94, "x>general>clock>zone", "Date & Time"),
+    ("24 hours", "clock.fill", 0x8a8a94, "x>general>clock", "Date & Time"),
+    ("Keyboard", "keyboard.fill", 0x8a8a94, "x>general>keyboard", "General"),
+    ("Correct mistakes", "text-aa.bold", 0x8a8a94, "x>general>keyboard", "Keyboard"),
+    ("Suggest words", "text-aa.bold", 0x8a8a94, "x>general>keyboard", "Keyboard"),
+    ("Write by sliding", "hand-swipe-right.fill", 0x8a8a94, "x>general>keyboard", "Keyboard"),
+    ("Row of numbers", "numpad.fill", 0x8a8a94, "x>general>keyboard", "Keyboard"),
+    ("Sound of the keys", "keyboard.fill", 0x8a8a94, "x>general>keyboard", "Keyboard"),
+    ("For developers", "code.bold", 0x8a8a94, "x>general>tools", "General"),
+    ("Apps", "squares-four.fill", 0x5a54d8, "x>apps", ""),
+    ("Default apps", "squares-four.fill", 0x5a54d8, "x>apps>defaults", "Apps"),
+    ("Privacy", "hand.fill", 0x2f6df0, "x>privacy", ""),
+    ("Location", "map-pin.fill", 0x2f6df0, "x>privacy", "Privacy"),
+    ("Camera", "camera.fill", 0x2f6df0, "x>privacy", "Privacy"),
+    ("Microphone", "microphone.fill", 0x2f6df0, "x>privacy", "Privacy"),
+    ("Accessibility", "person-arms-spread.fill", 0x2f8bf0, "x>access", ""),
+    ("Text size", "text-aa.bold", 0x2f8bf0, "x>access", "Accessibility"),
+    ("Bold text", "text-b.bold", 0x2f8bf0, "x>access", "Accessibility"),
+    ("Text with more contrast", "circle-half.fill", 0x2f8bf0, "x>access", "Accessibility"),
+    ("Inverted colours", "circle-half.fill", 0x2f8bf0, "x>access", "Accessibility"),
+    ("Colour filters", "palette.fill", 0x2f8bf0, "x>access>colours", "Accessibility"),
+    ("Less motion in apps", "waves.bold", 0x2f8bf0, "x>access", "Accessibility"),
+    ("Balance", "sliders-horizontal.bold", 0x2f8bf0, "x>access", "Accessibility"),
+];
+/// The lines that a few letters lead to: those that begin with them before those that have them somewhere.
+fn hits(w: &str) -> Vec<&'static (&'static str, &'static str, u32, &'static str, &'static str)> {
+    let w = w.trim().to_lowercase(); if w.chars().count() < 2 { return vec![]; } let mut v: Vec<_> = THERE.iter().filter_map(|x| { let n = t(x.0).to_lowercase(); let e = x.0.to_lowercase(); if n.starts_with(&w) { Some((0, x)) } else if n.split([' ', '-', '’', '\'']).any(|q| q.starts_with(&w)) { Some((1, x)) } else if w.chars().count() > 2 && n.contains(&w) || e.starts_with(&w) { Some((2, x)) } else { None } }).collect(); v.sort_by_key(|x| x.0); v.into_iter().map(|x| x.1).collect()
+}
 /// Pages of the system that a word leads to, for the search.
-pub fn found(w: &str) -> Vec<[String; 4]> { let w = w.to_lowercase(); if w.chars().count() < 2 { return vec![]; } [("MyAstra", "laptop.fill", "myastra"), ("PetalDrop", "flower-lotus.fill", "petal"), ("astraID", "user.fill", "astraid"), ("Miria", "sparkle.fill", "miria"), ("Updates", "arrow-clockwise.bold", "update"), ("Drivers", "puzzle-piece.fill", "drivers"), ("Wi-Fi", "wifi-high.bold", "x>wifi"), ("Bluetooth", "bluetooth.bold", "x>bt"), ("Mobile network", "cell-signal-full.fill", "x>cell"), ("Personal hotspot", "broadcast.fill", "x>cell>spot"), ("Passcode", "lock-key.fill", "x>lock"), ("Fingerprint", "fingerprint.bold", "x>lock"), ("Notifications", "bell.fill", "x>notes"), ("Sound", "speaker-high.fill", "x>sound"), ("Ringtone", "music-notes.fill", "x>sound>tone ring"), ("Keyboard", "keyboard.fill", "x>general>keyboard"), ("Focus", "moon.fill", "x>focus"), ("Display", "sun.fill", "x>display"), ("Wallpaper", "image.fill", "x>wall"), ("Battery", "battery-full.fill", "x>battery"), ("Apps", "squares-four.fill", "x>apps"), ("Accessibility", "person-arms-spread.fill", "x>access"), ("Privacy", "hand.fill", "x>privacy"), ("Language", "translate.bold", "x>general>lang"), ("Storage", "hard-drives.fill", "x>general>store"), ("Date & Time", "clock.fill", "x>general>clock"), ("About", "info.fill", "x>general>about")].iter().map(|(n, s, p)| (t(n), s, p)).filter(|x| x.0.to_lowercase().split(' ').any(|q| q.starts_with(&w))).map(|(n, s, p)| [n, t("Settings"), s.to_string(), format!("page:{p}")]).collect() }
+pub fn found(w: &str) -> Vec<[String; 4]> { hits(w).into_iter().map(|(n, s, _, p, on)| [t(n), if on.is_empty() { t("Settings") } else { format!("{} › {}", t("Settings"), t(on)) }, s.to_string(), format!("page:{p}")]).collect() }
 
 /// The settings: what is most looked for, and the ways to all the rest (`deep`).
-pub fn settings(s: &Sys, h: f32, a: &mut Acts) -> View {
-    let d = s.dark; let mut go = |p: &str| a.on(Msg::Go("page".into(), p.into())); let (u, v, id, my, pd, mi) = (go("update"), go("drivers"), go("astraid"), go("myastra"), go("petal"), go("miria")); let leave = go("leave"); let mut to = |p: &str| a.on(Msg::Go("page".into(), format!("x>{p}")));
+pub fn settings(s: &Sys, h: f32, words: &str, a: &mut Acts) -> View {
+    let d = s.dark; let mut f = field(words, t("Search"), a.text(|x| Msg::Write(FIND.into(), x))).fill_w().key("words"); if let Kind::Field { bare, size, .. } = &mut f.kind { *bare = true; *size = 16.0; }
+    let mut bar = row().gap(10.0).fill_w().h(44.0).pad2(14.0, 0.0).round(22.0).bg(plate(d)).key("find").add(symbol("magnifying-glass.bold", 16.0).col(Tone::Text2)).add(f); if !words.is_empty() { bar = bar.add(pile().size(28.0, 28.0).round(14.0).press(0.88).tap(a.on(Msg::Write(FIND.into(), String::new()))).key("away").add(symbol("x-circle.fill", 19.0).col(Tone::Text3))); }
+    if !words.trim().is_empty() {
+        let v: Vec<View> = hits(words).into_iter().filter(|x| s.cell_there || !x.3.starts_with("x>cell")).take(12).map(|(n, sym, c, p, on)| { let act = a.on(Msg::Go("page".into(), p.to_string())); row().gap(13.0).fill_w().min_h(56.0).pad4(15.0, 5.0, 14.0, 5.0).press(0.985).light().tap(act).key(("hit", *n, *p)).add(mark(sym, hex(*c), 32.0)).add(column().gap(1.0).fill_w().add(text(t(n), 16.0).weight(500).lines(1).col(Tone::Text)).add_if(!on.is_empty(), || text(t(on), 13.0).lines(1).col(Tone::Text2))).add(symbol("caret-right.bold", 13.0).col(Tone::Text3)) }).collect();
+        let c = column().gap(18.0).align(Side::Fill).fill_w().add(bar).add(if v.is_empty() { text(t("Nothing found"), 15.0).col(Tone::Text2).center().pad2(0.0, 30.0) } else { group(d, v) }); return page("Settings", None, h, c);
+    }
+    let mut go = |p: &str| a.on(Msg::Go("page".into(), p.into())); let (u, v, id, my, pd, mi) = (go("update"), go("drivers"), go("astraid"), go("myastra"), go("petal"), go("miria")); let leave = go("leave"); let mut to = |p: &str| a.on(Msg::Go("page".into(), format!("x>{p}")));
     let who = row().gap(14.0).fill_w().h(84.0).pad4(15.0, 0.0, 14.0, 0.0).press(0.985).light().tap(id).key("who").add(pile().size(56.0, 56.0).round(28.0).bg(Fill::Slant(hex(0xff4fa0).into(), hex(0x7a3cff).into())).add(symbol("user.fill", 30.0).col(white(1.0)))).add(column().gap(1.0).fill_w().add(text(if s.who.is_empty() { t("Sign in with astraID") } else { s.who.clone() }, 18.0).weight(600).lines(1).col(Tone::Text)).add(text(t("astraID, cloud and Market"), 13.0).lines(1).col(Tone::Text2))).add(symbol("caret-right.bold", 13.0).col(Tone::Text3));
     let on = |b: bool| t(if b { "On" } else { "Off" }); let mut near = vec![line("laptop.fill", hex(0xff0084), "MyAstra", &s.computer, my), line("flower-lotus.fill", hex(0x9a4dff), "PetalDrop", &on(s.petal), pd), line("sparkle.fill", hex(0xd83cc8), "Miria", "", mi)]; near.insert(0, line("wifi-high.bold", hex(0x2f8bf0), "Wi-Fi", if s.wifi { &s.net } else { "" }, to("wifi"))); near.insert(1, line("bluetooth.bold", hex(0x2f6df0), "Bluetooth", &on(s.bt), to("bt"))); if s.cell_there { near.insert(2, line("cell-signal-full.fill", hex(0x32c75a), "Mobile network", &s.carrier, to("cell"))); }
     let state = match s.rom.state.as_str() { "new" => s.rom.version.clone(), "comes" | "lays" => format!("{} %", (s.rom.far * 100.0) as u32), "ready" => t("Restart"), _ => String::new() };
     let mut safe = vec![]; if s.finger || s.finger_there { safe.push(line("fingerprint.bold", hex(0x32c75a), "Fingerprint and passcode", "", to("lock"))); } else { safe.push(line("lock-key.fill", hex(0x32c75a), "Passcode", "", to("lock"))); }
-    let c = column().gap(18.0).align(Side::Fill).fill_w().add(group(d, vec![who])).add(group(d, near)).add(group(d, vec![line("arrow-clockwise.bold", hex(0x8a8a94), "Updates", &state, u), line("puzzle-piece.fill", hex(0xff9f0a), "Drivers", &if s.parts.is_empty() { String::new() } else { format!("{}", s.parts.iter().filter(|p| p.1).count()) }, v)]))
+    let c = column().gap(18.0).align(Side::Fill).fill_w().add(bar).add(group(d, vec![who])).add(group(d, near)).add(group(d, vec![line("arrow-clockwise.bold", hex(0x8a8a94), "Updates", &state, u), line("puzzle-piece.fill", hex(0xff9f0a), "Drivers", &if s.parts.is_empty() { String::new() } else { format!("{}", s.parts.iter().filter(|p| p.1).count()) }, v)]))
         .add(group(d, vec![line("bell.fill", hex(0xff3b30), "Notifications", "", to("notes")), line("speaker-high.fill", hex(0xff2d6b), "Sound", "", to("sound")), line("moon.fill", hex(0x5a54d8), "Focus", &on(s.focus), to("focus"))]))
         .add(group(d, vec![line("sun.fill", hex(0x2f8bf0), "Display", "", to("display")), line("image.fill", hex(0x23b0d8), "Wallpaper", "", to("wall")), line("battery-full.fill", hex(0x32c75a), "Battery", &format!("{} %", (s.battery * 100.0).round() as u32), to("battery"))])).add(group(d, safe)).add(group(d, vec![line("gear-six.fill", hex(0x8a8a94), "General", "", to("general")), line("squares-four.fill", hex(0x5a54d8), "Apps", "", to("apps")), line("hand.fill", hex(0x2f6df0), "Privacy", "", to("privacy")), line("person-arms-spread.fill", hex(0x2f8bf0), "Accessibility", "", to("access"))]))
         .add_if(!s.other.is_empty(), || group(d, vec![named("arrow-u-up-left.bold", hex(0x5a5a64), tongue::tf("Back to {}", &s.other), "", leave)]));
@@ -84,4 +168,14 @@ pub fn drivers(s: &Sys, h: f32, a: &mut Acts) -> View {
     let d = s.dark; let back = a.on(Msg::Go("page".into(), "settings".into())); let look = |p: &str| match p { "gpu" => ("cube.fill", 0x7a3cff), "display" => ("device-mobile.fill", 0x2f8bf0), "audio" => ("speaker-high.fill", 0xff2d6b), "touch" => ("pen-nib.fill", 0xff9f0a), "fingerprint" => ("fingerprint.bold", 0x32c75a), "camera" => ("camera.fill", 0x5a5a64), "wifi" => ("wifi-high.bold", 0x2f8bf0), "bluetooth" => ("bluetooth.bold", 0x2f6df0), "modem" => ("cell-signal-full.fill", 0x32c75a), "nfc" => ("contactless-payment.bold", 0x23b0d8), "battery" => ("battery-charging.fill", 0xff6a2a), "vibration" => ("vibrate.fill", 0x9a4dff), "sensors" => ("compass.fill", 0xff3b30), "security" => ("shield-check.fill", 0x32c75a), _ => ("smiley.fill", 0xff9f0a) };
     let v: Vec<View> = s.parts.iter().map(|(n, on, w)| { let (sym, c) = look(n); row().gap(13.0).fill_w().min_h(58.0).pad4(15.0, 0.0, 16.0, 0.0).key(("part", n)).alpha(if *on { 1.0 } else { 0.55 }).add(mark(sym, hex(c), 36.0)).add(text(t(w), 16.0).weight(600).lines(1).fill_w().col(Tone::Text)).add(symbol(if *on { "check-circle.fill" } else { "minus-circle" }, 21.0).col(if *on { hex(0x32c75a) } else { hex(0x8e8e93) })) }).collect();
     let c = if v.is_empty() { column().fill_w().add(text(t("No drivers were laid down for this phone."), 15.0).col(Tone::Text2)) } else { column().align(Side::Fill).fill_w().add(group(d, v)) }; page("Drivers", Some(("Settings", back)), h, c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn a_few_letters_lead_to_the_page() {
+        tongue::set("en"); let p = |w: &str| found(w).first().map(|x| x[3].clone()).unwrap_or_default(); assert_eq!(p("wi"), "page:x>wifi"); assert_eq!(p("night"), "page:x>display"); assert_eq!(p("RINGT"), "page:x>sound>tone ring"); assert_eq!(p("developers"), "page:x>general>tools"); assert!(found("w").is_empty() && found("qqq").is_empty());
+        // what begins with it stands before what has it somewhere, and each is there once
+        assert_eq!(found("text").iter().map(|x| x[0].as_str()).collect::<Vec<_>>()[..2], ["Text size", "Text with more contrast"]); for (i, a) in THERE.iter().enumerate() { assert!(!THERE[..i].iter().any(|b| b.0 == a.0), "{} twice", a.0); }
+    }
 }

@@ -55,6 +55,17 @@ abstract class Ask : Activity() {
         val n = i.loadLabel(packageManager).toString().filter { !it.isISOControl() && Character.getType(it).let { t -> t != Character.FORMAT.toInt() && t != Character.LINE_SEPARATOR.toInt() && t != Character.PARAGRAPH_SEPARATOR.toInt() } }.trim().take(40).ifEmpty { p }; return n to "plate:app.$p" }
 }
 
+/** A network that an app knows the word for: one that the camera has read from a code, or an app of a hotel. */
+class AskNets : Ask() {
+    private var l = listOf<android.net.wifi.WifiNetworkSuggestion>()
+    override fun ask(): JSONObject? {
+        l = intent.getParcelableArrayListExtra(android.provider.Settings.EXTRA_WIFI_NETWORK_LIST, android.net.wifi.WifiNetworkSuggestion::class.java).orEmpty().filter { !it.ssid.isNullOrEmpty() }.take(5); if (l.isEmpty()) return null
+        val n = l.joinToString(", ") { it.ssid!!.filter { c -> !c.isISOControl() }.take(32) }; return sheet(w("Connect to “{}”?", n), w("The phone remembers this network and connects to it whenever it is near."), "settings", knob("no", "Cancel"), knob("yes", "Connect", true))
+    }
+    override fun yes(id: String) { for (x in l) sh.first.act("join " + JSONObject().put("name", x.ssid).put("word", x.passphrase.orEmpty())); setResult(RESULT_OK, Intent().putIntegerArrayListExtra(android.provider.Settings.EXTRA_WIFI_NETWORK_RESULT_LIST, ArrayList(l.map { android.provider.Settings.ADD_WIFI_RESULT_SUCCESS }))) }
+    override fun no() { setResult(RESULT_CANCELED) }
+}
+
 /** A computer at the cable wants to work on the phone (Astra Code, `astra`, adb). */
 class AskComputer : Ask() {
     private val adb by lazy { Hidden.service("adb", "android.debug.IAdbManager") }; private var key = ""

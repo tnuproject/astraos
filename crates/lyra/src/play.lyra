@@ -1,6 +1,6 @@
 // A player of music and videos.
 struct Player {
-    pos = 0, length = 0, paused = true, volume = 100, speed = 1, path = "", title = "", artist = "", album = "", w = 0, h = 0, busy = false, wrong = "", over = none, picture = "", engine = none, tracks = [], sub = 0, audio = 0, muted = false, zooms = [1, 1], lamps = false
+    pos = 0, length = 0, paused = true, volume = 100, speed = 1, path = "", title = "", artist = "", album = "", w = 0, h = 0, busy = false, wrong = "", over = none, picture = "", engine = none, tracks = [], sub = 0, audio = 0, muted = false, zooms = [1, 1], lamps = false, code = ""
     func ready() {
         if self.engine != none { return }
         let me = self; self.engine = media.engine(picture: self.picture) { e in me.hear(e) }
@@ -8,7 +8,7 @@ struct Player {
     }
     func hear(e) {
         if e.event == "property-change" { let v = e.data
-            match e.name { "time-pos" { self.pos = v ?? 0 } "duration" { self.length = v ?? 0 } "pause" { self.paused = v ?? true } "volume" { self.volume = v ?? 100 } "speed" { self.speed = v ?? 1 } "dwidth" { self.w = v ?? 0 } "dheight" { self.h = v ?? 0 } "track-list" { self.tracks = v ?? [] } "zooms" { self.zooms = v ?? [1, 1] } "lamps" { self.lamps = v == true } "sid" { self.sub = v ?? 0 } "aid" { self.audio = v ?? 0 } "mute" { self.muted = v ?? false }
+            match e.name { "time-pos" { self.pos = v ?? 0 } "duration" { self.length = v ?? 0 } "pause" { self.paused = v ?? true } "volume" { self.volume = v ?? 100 } "speed" { self.speed = v ?? 1 } "dwidth" { self.w = v ?? 0 } "dheight" { self.h = v ?? 0 } "track-list" { self.tracks = v ?? [] } "zooms" { self.zooms = v ?? [1, 1] } "lamps" { self.lamps = v == true } "code" { self.code = v ?? "" } "sid" { self.sub = v ?? 0 } "aid" { self.audio = v ?? 0 } "mute" { self.muted = v ?? false }
                 "media-title" { self.title = v ?? "" } "paused-for-cache" { self.busy = v ?? false } "eof-reached" { if v == true and self.over != none { let f = self.over; f() } }
                 "metadata" { let m = v ?? [:]; let g = { k in for a, b in m { if a.lower() == k { return b } }; "" }; self.artist = g("artist"); self.album = g("album") } }
         } else if e.event == "end-file" { if e.reason == "error" { self.wrong = "This item cannot be played" } } else if e.event == "gone" { self.engine = none; self.paused = true }

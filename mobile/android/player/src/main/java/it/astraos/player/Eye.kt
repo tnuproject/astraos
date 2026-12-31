@@ -34,6 +34,14 @@ class Eye(private val which: String, private val pane: Surface, private val tex:
     private val seen: Size = sizes.getOutputSizes(SurfaceTexture::class.java).filter { it.width <= 1920 && it.height <= 1440 && kotlin.math.abs(wide(it) - wide(still)) < 0.03f }.maxByOrNull { it.width * it.height } ?: Size(1280, 960)
     private val moves: Size = sizes.getOutputSizes(MediaRecorder::class.java).filter { it.width <= 1920 && kotlin.math.abs(wide(it) - 16f / 9) < 0.03f }.maxByOrNull { it.width * it.height } ?: Size(1280, 720)
     private val photo = ImageReader.newInstance(still.width, still.height, ImageFormat.JPEG, 2); private var to = ""
+    /** A small grey picture several times a second, for the codes that may be in it (only behind: in front stands who holds the phone). */
+    private val small: Size = sizes.getOutputSizes(ImageFormat.YUV_420_888)?.filter { it.width in 480..1100 && kotlin.math.abs(wide(it) - wide(still)) < 0.03f }?.maxByOrNull { it.width } ?: Size(640, 480)
+    private val grey = if (front) null else ImageReader.newInstance(small.width, small.height, ImageFormat.YUV_420_888, 2).apply { setOnImageAvailableListener({ r -> r.acquireLatestImage()?.use(::read) }, h) }
+    @Volatile private var reads = false; private var last = 0L; private var says = ""; private var empty = 0
+    private fun read(i: android.media.Image) {
+        val t = android.os.SystemClock.uptimeMillis(); if (reads || t - last < 300 || over) return; last = t; reads = true; val p = i.planes[0]; val (w, k) = i.width to i.height; val a = ByteArray(w * k); val b = p.buffer; for (y in 0 until k) { b.position(y * p.rowStride); b.get(a, y * w, w) }
+        Hands.slow.execute { val s = runCatching { Engine.code(a, w, k) }.getOrDefault(""); h.post { reads = false; if (s.isEmpty()) empty++ else empty = 0; if (s != says && (s.isNotEmpty() || empty > 5)) { says = s; prop("code", s) } } }
+    }
     private var rec: MediaRecorder? = null; private var film = ""
     private val level = object : OrientationEventListener(c) { override fun onOrientationChanged(a: Int) { if (a != ORIENTATION_UNKNOWN) turned = (a + 45) / 90 * 90 % 360 } }
     /** How the picture has to be turned to stand as it was seen. */
@@ -51,7 +59,7 @@ class Eye(private val which: String, private val pane: Surface, private val tex:
     }
     private fun show(on: Surface? = null, then: () -> Unit = {}) {
         val d = dev ?: return; ses = null; val s = if (on != null) moves else seen; tex.setDefaultBufferSize(s.width, s.height); if (sits % 180 != 0) { glass.w = s.height; glass.h = s.width } else { glass.w = s.width; glass.h = s.height }; prop("dwidth", glass.w); prop("dheight", glass.h)
-        val l = listOf(pane, on ?: photo.surface).map(::OutputConfiguration)
+        val l = listOfNotNull(pane, on ?: photo.surface, if (on == null) grey?.surface else null).map(::OutputConfiguration)
         try { d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, l, c.mainExecutor, object : CameraCaptureSession.StateCallback() { override fun onConfigured(x: CameraCaptureSession) { if (over || dev == null) return; ses = x; go(); then() }; override fun onConfigureFailed(x: CameraCaptureSession) { wrong("not in this size") } })) } catch (e: Exception) { wrong(e) }
     }
     private fun ask(kind: Int) = dev!!.createCaptureRequest(kind).apply {
@@ -59,7 +67,7 @@ class Eye(private val which: String, private val pane: Surface, private val tex:
         look[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]?.let { set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom.coerceIn(it.lower, it.upper)) }; if (lamp && (rec != null || shining)) set(CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_TORCH)
         val steady = look[CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES] ?: intArrayOf(); if (rec != null && CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON in steady) set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON)
     }
-    private fun go() { val s = ses ?: return; runCatching { s.setRepeatingRequest(ask(if (rec != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(pane); rec?.let { addTarget(it.surface) } }.build(), null, h) }.onFailure { Log.w("Lyra", "camera: $it") } }
+    private fun go() { val s = ses ?: return; runCatching { s.setRepeatingRequest(ask(if (rec != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(pane); val r = rec; if (r != null) addTarget(r.surface) else grey?.let { addTarget(it.surface) } }.build(), null, h) }.onFailure { Log.w("Lyra", "camera: $it") } }
     fun lamp(on: Boolean) { lamp = on; if (rec != null) go() }
     fun zoom(x: Float) { zoom = x; go() }
 
@@ -79,7 +87,7 @@ class Eye(private val which: String, private val pane: Surface, private val tex:
         } catch (e: Exception) { r.release(); rec = null; Log.w("Lyra", "film: $e"); prop("filmed", "") }
     }
     fun endFilm() { val r = rec ?: return; rec = null; val good = runCatching { ses?.stopRepeating(); r.stop() }.isSuccess; r.release(); if (good) MediaScannerConnection.scanFile(c, arrayOf(film), null, null) else File(film).delete(); prop("filmed", if (good) film else ""); if (!over) show() }
-    fun end() { if (over) return; endFilm(); over = true; level.disable(); runCatching { ses?.close() }; dev?.close(); dev = null; photo.close() }
+    fun end() { if (over) return; endFilm(); over = true; level.disable(); runCatching { ses?.close() }; dev?.close(); dev = null; photo.close(); grey?.close() }
 
     companion object {
         /** The cameras there are: the first one behind and the first one in front are the ones that show everything the phone can do. */

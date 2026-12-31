@@ -1439,3 +1439,10 @@ left
 Emergency
 This number is not for emergencies.
 Only emergency numbers can be called.
+Connect to “{}”
+Connect to “{}”?
+The phone remembers this network and connects to it whenever it is near.
+Open the page
+Add to the contacts
+Show on the map
+New message
