@@ -23,6 +23,24 @@ apps of the system are the same file on both, with `app.phone ? … : …` where
 | `on news(what)` | something of the phone has changed: `"where"`, `"calls"`, `"people"`, `"vlc"` … |
 | `on open(l)` | files and addresses that were opened with the app |
 
+## What a finger does by itself
+
+A `split` page and a window over another go back with the finger, from the left edge or from anywhere that is not pulled sideways
+already, and the page before lies below meanwhile, scrolled to where it was. A `sheet` goes down with the finger. An app says nothing
+for that. These it can ask for:
+
+| | |
+| --- | --- |
+| `.falls { big = false }` | a page over the whole screen that comes from below (what plays, in Music): the one behind it stays as it is, and it goes down with the finger. On a computer it comes from below and goes there again |
+| `image(path).flies(path)` | a picture that is the same one as another of this name: it flies here from there, and back when it goes (from the rows of Photos to the large one) |
+| `.above()` | a page of your own over the whole screen, bar and all |
+| `.offset(x, y, held: true)` | it is at once where it is said to be, as long as a finger has it; without `held` it swings there |
+
+```
+stack { image(f.path).fill().flies(f.path) }.fill().offset(0, low, held: pulled)
+    .onDrag { p in if p.end { pulled = false; if low > 110 { open = none } else { low = 0 } } else { pulled = true; low = max(0, p.dy) } }
+```
+
 ## What an app may ask
 
 `board.ask(NAME, WITH)` gives an answer or `none`; put a `try` before it, so that it also runs where there is no such thing. What
