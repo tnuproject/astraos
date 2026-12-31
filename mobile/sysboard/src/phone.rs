@@ -570,6 +570,14 @@ pub fn spot(what: Thing) -> Spot { Spot::new(what) }
         }
         let mut l = std::collections::BTreeMap::new(); for w in &worst { *l.entry(w.3.clone()).or_insert(0) += 1; } assert!(worst.is_empty(), "{} never rest: {l:?}\n{:#?}", worst.len(), worst[0]);
     }
+    /// The first meeting, by somebody who touches everything.
+    #[test] fn the_setup_bears_every_hand() {
+        for seed in 1..=if std::env::var("LONG").is_ok() { 4000 } else { 150u64 } {
+            let mut r = seed.wrapping_mul(0x9e3779b97f4a7c15); let mut n = |m: u32| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; ((r >> 33) as u32) % m }; let mut p = phone(); p.unlock(); p.begin(["it", "en", "ja", "de"][n(4) as usize], None); run(&mut p, 1.0);
+            for _ in 0..80 { let (x, y) = (n(384) as f32, if n(3) > 0 { 640.0 + n(180) as f32 } else { n(832) as f32 }); match n(12) { 0 => p.back(), 1 => { let (a, b) = (n(384) as f32, n(832) as f32); drag(&mut p, [x, y], [a, b]) } 2 => { p.slept(true); run(&mut p, 0.5); p.slept(false); } 3 => { for c in ["1", "a", "@", "backspace", "enter"] { p.key(&ui::Key { name: c.into(), text: if c.len() == 1 { c.into() } else { String::new() }, ..Default::default() }); } }
+                _ => { p.touch(Touch::Down, x, y); p.tick(0.02); p.touch(Touch::Up, x, y); } } run(&mut p, n(8) as f32 / 10.0); p.draw(&mut Rec::new(384, 832, 1.0)); }
+        }
+    }
     #[test] fn what_lies_over_the_lock_goes_away_first() { let mut p = phone(); drag(&mut p, [330.0, 4.0], [330.0, 560.0]); assert_eq!(p.top(), Some(Over::Control)); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert_eq!(p.top(), None); assert!(p.locked && p.pad.goal() < 0.5); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert!(p.locked && p.pad.goal() > 0.5); }
     #[test] fn a_sim_card_that_is_shut_asks_once() {
         let mut p = phone(); p.host.sys_mut().sim = "pin".into(); run(&mut p, 1.0); assert!(p.setup.is_none(), "over the lock"); code(&mut p, "123456"); run(&mut p, 2.0); assert!(p.setup.is_some());
