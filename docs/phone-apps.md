@@ -28,7 +28,7 @@ apps of the system are the same file on both, with `app.phone ? … : …` where
 `board.ask(NAME, WITH)` gives an answer or `none`; put a `try` before it, so that it also runs where there is no such thing. What
 needs a right stands in `"allow"` of `app.json`; the person is asked the first time.
 
-**While nobody looks** an app sleeps, and what has to ring at a time is told to the system beforehand (`.local/share/astra/due`). One that
+**While nobody looks** an app sleeps, and what has to ring at a time is told to the system beforehand (`board.due`). One that
 waits for messages says so with `"stays": true` in its `app.json` and `app.stay()` in the code: then it goes on, and Android's lasting
 notice about that is not shown. **Programs of its own** lie in `bin/android-aarch64/NAME` (built with the NDK, 16 KB pages) and are
 started with `process.start([app.program("NAME")])`; other programs there are not.
