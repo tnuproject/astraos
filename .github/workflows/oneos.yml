@@ -35,7 +35,7 @@ jobs:
         # (one library of its lies on GitHub's own shelf, which wants a name even for what everybody may have: this run's own, that can only read)
         run: |
           python3 -I "$GITHUB_WORKSPACE/mobile/oneos/port.py" inside . || exit 1; sh scripts/build-guest-manager.sh debug > "$GITHUB_WORKSPACE/out/guest.txt" 2>&1 & G=$!
-          make() { APKTOOL="$PWD/tools-astra/apktool.jar" sh scripts/make-overlays.sh "$GITHUB_WORKSPACE/out/system.img" "$1" 2>&1 | tee "$GITHUB_WORKSPACE/out/$2.txt"; return "${PIPESTATUS[0]}"; }
+          make() { ONEOS_GUEST_FP_CHAIN=1 APKTOOL="$PWD/tools-astra/apktool.jar" sh scripts/make-overlays.sh "$GITHUB_WORKSPACE/out/system.img" "$1" 2>&1 | tee "$GITHUB_WORKSPACE/out/$2.txt"; return "${PIPESTATUS[0]}"; }
           if make out/overlays_astraos overlays; then ls -l out/overlays_astraos; wait $G || { tail -60 "$GITHUB_WORKSPACE/out/guest.txt"; exit 1; }; exit 0; fi
           # one patch does not fit: which others do not either? (once more, with a python3 that never says no; what it makes is thrown away)
           mkdir ../soft; printf '#!/bin/sh\n/usr/bin/python3 "$@" || { echo "::error::does not fit: $(basename "$2") ($?)" >&2; exit 0; }\n' > ../soft/python3; chmod +x ../soft/python3; echo "---- once more, all of them"; PATH="$PWD/../soft:$PATH" make out/soft all || true; exit 1

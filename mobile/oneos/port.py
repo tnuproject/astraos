@@ -79,6 +79,14 @@ def newer(top):
     if len(found) != 1: sys.stderr.write(bsrc[max(bsrc.find(" build()"), 0):][:3500] + "\n")
 """).sub('    pkg_empty = m.group(4)\n', '    pkg_empty = m.group(4); own = m.groupdict().get("own") or "p0"\n').sub('f"    if-eqz p0, :oneos_mmac_keep', 'f"    if-eqz {own}, :oneos_mmac_keep').sub('"    const/4 p0, 0x0\\n\\n    return-object p0\\n\\n    :oneos_mmac_keep\\n")', 'f"    const/4 {own}, 0x0\\n\\n    return-object {own}\\n\\n    :oneos_mmac_keep\\n")').save()
 
+def wires(top):
+    """How sockets are marked for a network changed in QPR2 as well (FwmarkClient::send(fd, CmdId, ...)), and netd is One UI's, which
+    reads the older way: every socket was refused with EBADMSG, so Wi-Fi was let go of a tenth of a second after it had its address
+    and nothing went through mobile data. OneOS binds One UI's own library over the image's for previews; our system needs it too."""
+    Text(top, "switcher/assets/guest_prepare.sh").sub('if [ -n "$PV_CODE" ] && [ "$PV_CODE" != REL ] && [ "${ONEOS_GUEST_HOST_NETD_CLIENT:-1}" = 1 ]; then\n',
+        'if { { [ -n "$PV_CODE" ] && [ "$PV_CODE" != REL ]; } || grep -q "^ro.astraos.version=" "$ROOTFS/system/build.prop" 2>/dev/null; } && [ "${ONEOS_GUEST_HOST_NETD_CLIENT:-1}" = 1 ]; then\n').sub(
+        """            echo "Preview image: One UI's $lib/libnetd_client.so (its netd's fwmark protocol)\"""", """            echo "One UI's $lib/libnetd_client.so is bound over the image's (its netd's fwmark protocol)\"""").save()
+
 def sets(top, img, gz, rom, oem, over):
     rom = json.load(open(rom)); ver = rom["version"]; ID, SET = "astraos27", "astraos"
     # ---- the drivers of the phone, as one file beside OneOS's scripts
@@ -201,7 +209,9 @@ def only(top, dev):
     Text(top, UI + "EditionHome.kt").sub("        return Intent(a, LauncherActivity::class.java)\n", "        return null\n").save()
     y = Text(top, UI + "SystemsActivity.kt"); y.sub(r"        val entries = listOfNotNull\(\n(?:.*\n)*?        \)\n", "        val entries = listOf(CatalogEntry(Images.ASTRAOS.name, Images.ASTRAOS, R.drawable.os_astraos, available.any { it.id == Images.ID_ASTRAOS }))\n", rx=True)
     y.sub("            override fun getItemCount() = Int.MAX_VALUE\n", "            override fun getItemCount() = entries.size\n").sub("            val target = Int.MAX_VALUE / 2 - (Int.MAX_VALUE / 2 % entries.size) + selected\n", "            val target = 0\n").sub(".takeIf { it >= 0 } ?: 2\n", ".takeIf { it >= 0 } ?: 0\n").save()
-    r = Text(top, SES + "SessionPrefs.kt"); r.sub(r"(    fun newLook\(ctx: Context\): Boolean = ).*", r"\1false", rx=True).save()
+    r = Text(top, SES + "SessionPrefs.kt"); r.sub(r"(    fun newLook\(ctx: Context\): Boolean = ).*", r"\1false", rx=True)
+    # while this is tried: what Android says during a session stays on the phone (nobody is sent anything, see below), so that a fault can be read afterwards
+    r.sub('getBoolean("full_logs", false)', 'getBoolean("full_logs", true)').save()
     # ---- no counting, no reports, no updates or fixes of OneOS: those are for its own systems
     Text(top, "app-android/app/src/main/kotlin/com/fahadali/oneos/report/UsageCheckIn.kt").sub('getBoolean("enabled", true)', 'getBoolean("enabled", false) && false').save()
     Text(top, "app-android/app/src/main/kotlin/com/fahadali/oneos/report/ReportSender.kt").sub('        get() = BuildConfig.REPORT_URL', '        get() = false && BuildConfig.REPORT_URL').save()
@@ -247,7 +257,7 @@ def only(top, dev):
 
 if __name__ == "__main__":
     c, a = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
-    if c == "vold" and len(a) == 2: (newer(a[0]), vold(*a))
+    if c == "vold" and len(a) == 2: (newer(a[0]), wires(a[0]), vold(*a))
     elif c == "sets" and len(a) == 6: sets(*a)
     elif c == "inside" and len(a) == 1: inside(*a)
     elif c == "only" and len(a) == 2: only(*a)
