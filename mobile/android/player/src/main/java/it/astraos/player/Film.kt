@@ -37,14 +37,14 @@ object Screen {
 }
 
 /** Plays music and films, and shows what the camera sees. It is spoken to like the player of the computer (mpv). */
-class Film(private val id: Int, private val name: String) {
+class Film(private val id: Int, private val name: String) : Hands.Reel {
     private var p: MediaPlayer? = null; private var eye: Eye? = null; private var glass: Glass? = null; private var pane: Surface? = null
     private var start = 0.0; private var paused = false; private var vol = 1f; private var mute = false; private var speed = 1f; private var path = ""; private var ready = false; private var ended = false; private var list = JSONArray(); private var lamp = false
     private val am = Hands.app.getSystemService(AudioManager::class.java); private var focus: AudioFocusRequest? = null
     private val tick = object : Runnable { override fun run() { val m = p ?: return; if (!ready) return; runCatching { Hands.prop(id, "time-pos", m.currentPosition / 1000.0); if (m.isPlaying) Hands.main.postDelayed(this, 250) } } }
     private val loud = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { hold(true) } }; private var hears = false
 
-    fun does(c: JSONArray) { when (c.getString(0)) {
+    override fun does(c: JSONArray) { when (c.getString(0)) {
         "loadfile" -> load(c.getString(1)); "stop" -> end(); "quit" -> { end(); glass?.end(); glass = null; pane = null }
         "seek" -> { val m = p; if (m != null && ready) { val at = c.getDouble(1) + if (c.optString(2).contains("absolute")) 0.0 else m.currentPosition / 1000.0; ended = false; m.seekTo((at * 1000).toLong().coerceIn(0, maxOf(0, m.duration).toLong()), MediaPlayer.SEEK_CLOSEST) } }
         "set_property" -> set(c.getString(1), c.opt(2))

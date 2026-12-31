@@ -23,11 +23,14 @@ import org.json.JSONObject
 @SuppressLint("StaticFieldLeak")
 object Hands {
     lateinit var app: Context; val main = Handler(Looper.getMainLooper()); val slow = Executors.newCachedThreadPool()
-    private val films = HashMap<Int, Film>(); private val ears = HashMap<Int, Ear>()
+    private val films = HashMap<Int, Reel>(); private val ears = HashMap<Int, Ear>()
 
     /** What only one app brings along (src/vlc). */
     interface More { fun ask(w: JSONObject): Any? }
     private var more: More? = null
+    /** Who plays: the kit of the phone (Film), or, in the apps that live from what comes over the net, src/stream. */
+    interface Reel { fun does(c: JSONArray) }
+    private val flow = runCatching { Class.forName("it.astraos.player.Stream").getDeclaredConstructor(Int::class.java, String::class.java) }.getOrNull()
 
     fun say(id: Int, v: JSONObject) = Engine.answer(JSONArray().put(id).put(v).toString())
     fun prop(id: Int, name: String, data: Any?) = say(id, JSONObject().put("event", "property-change").put("name", name).put("data", data ?: JSONObject.NULL))
@@ -36,7 +39,7 @@ object Hands {
     /** On the main thread. true: it was for here. */
     fun act(what: String, with: String): Boolean {
         when (what) {
-            "player" -> { val j = JSONObject(with); val id = j.getInt("id"); val c = j.optJSONArray("do"); if (c == null) films[id] = Film(id, j.optString("picture")) else { films[id]?.does(c); if (c.optString(0) == "quit") films.remove(id) } }
+            "player" -> { val j = JSONObject(with); val id = j.getInt("id"); val c = j.optJSONArray("do"); if (c == null) films[id] = flow?.newInstance(id, j.optString("picture")) as Reel? ?: Film(id, j.optString("picture")) else { films[id]?.does(c); if (c.optString(0) == "quit") films.remove(id) } }
             "recording" -> { val j = JSONObject(with); val id = j.getInt("id"); val c = j.optJSONArray("do"); if (c == null) ears[id] = Ear(j.getString("path")).also { it.start() } else if (c.optString(0) == "pause") ears[id]?.still = c.optBoolean(1, true) else ears.remove(id)?.end() }
             "ask" -> { val a = JSONArray(with); val (id, name) = a.getInt(0) to a.getString(1); val w = a.opt(2); if (name == "recorded") { val e = ears.remove(w as Int); slow.execute { reply(id) { e?.end(); e?.join(3000); true } } } else slow.execute { reply(id) { asked(name, w) } } }
             "due" -> { val s = with; slow.execute { runCatching { Due.keep(app, s) }.onFailure { Log.w("Lyra", "due: $it") } } }
