@@ -128,7 +128,7 @@ component episode(e, who = true) { let x = e; let c = comes[e.id]; column(gap: 9
     row(gap: 8) { go_(e); gap(); if c != none { ring(c, 22) } else if kept[e.id] != none { symbol("check-circle.fill", 19).color(.text3) } else { stack { symbol("download-simple", 20).color(.text2) }.size(38, 34).press(0.86).onTap { fetch_(x) } }; stack { symbol("dots-three.bold", 21).color(.text2) }.size(38, 34).press(0.86).menu { deeds(x) } }
 }.padding(18, 12).press(0.985).onTap { trail.add([kind: "one", e: x]) }.context { deeds(x) } }
 component lot_(l, who = true) { column(gap: 0, align: .fill) { for i, e in l { if i > 0 { divider().padding(18, 0) }; episode(e, who).id(e.id) } } }
-component tile_(p, z) { let x = p; column(gap: 7, align: .start) { art_(p.art, z, 18); text(p.name, 13.5).weight(600).lines(1); text(p.by, 12).color(.text2).lines(1) }.width(z).press(0.95).onTap { see_(x) } }
+component tile_(p, z) { let x = p; column(gap: 7, align: .start) { art_(p.art, z, 18).flies("s" + p.id); text(p.name, 13.5).weight(600).lines(1); text(p.by, 12).color(.text2).lines(1) }.width(z).press(0.95).onTap { see_(x) } }
 component goodbye(p) { command("Unfollow", symbol: "minus-circle", red: true) { follow_(p, none) } }
 
 component homePage() { let g = going_(); let n = news_(); scroll { column(gap: 0, align: .fill) { row { head_("Listen").fillWidth(); if looking { ring(none, 20); gap(24) } else if not shows.empty { round_("arrow-clockwise", { fresh_(true) }); gap(14) } }
@@ -157,7 +157,7 @@ func back_() { trail = trail.take(trail.count - 1) }
 component bar_(name) { row(gap: 4) { stack { symbol("caret-left.bold", 20) }.size(44, 44).press(0.86).onTap { back_() }; text(name, 17).weight(650).lines(1).fillWidth() }.padding(left: 8, right: 14) }
 component showPage(v) { let p = v.p; let x = v; let on = mine_(p) != none; let l = v.eps ?? []; let q = v.find.trim(); let l = q == "" ? l : l.filter({ it.name.like(q) or it.about.like(q) }); column(gap: 0, align: .fill) { bar_("")
     scroll { column(gap: 0, align: .fill) {
-        column(gap: 6, align: .center) { art_(p.art, 176, 24).shadow(24, 10, #00000050).padding(bottom: 8); text(p.name, 22).weight(750).lines(3).center(); text(p.by, 14).color(.accent).weight(600).lines(2).center(); if p.kind != "" { text(p.kind, 12.5).color(.text2) }
+        column(gap: 6, align: .center) { stack { art_(p.art, 176, 24).shadow(24, 10, #00000050).flies("s" + p.id) }.padding(bottom: 8); text(p.name, 22).weight(750).lines(3).center(); text(p.by, 14).color(.accent).weight(600).lines(2).center(); if p.kind != "" { text(p.kind, 12.5).color(.text2) }
             row(gap: 8) { symbol(on ? "check.bold" : "plus.bold", 15).color(on ? .accent : #ffffff); text(t(on ? "Following" : "Follow"), 15).weight(700).color(on ? .accent : #ffffff) }.padding(24, 11).round(22).background(on ? .field : .accent).press(0.94).onTap { if v.eps != none { follow_(p, v.eps) } }.padding(top: 8) }.padding(26, 4).fillWidth()
         if p.about != "" { text(p.about, 13.5).leading(1.4).color(.text2).lines(4).padding(18, 12) }
         if v.wrong != "" { nothing("wifi-slash", "The episodes do not answer", v.wrong) } else if v.eps == none { row { gap(); ring(none, 28); gap() }.padding(40) }
@@ -195,11 +195,10 @@ component bigPage() { let e = song; let w = win.width - 60; let v = pulls ?? (wh
 func speedText(v) { return str(v).replace(".", app.lang in ["en", "ja", "ko", "zh"] ? "." : ",") + "×" }
 
 window main "Podcasts", width: 384, height: 832 {
-    if big { app.back { big = false } } else if not trail.empty { app.back { back_() } } else if page != "home" { app.back { page = "home" } }
-    let v = trail.last
+    if big { app.back { big = false } } else if trail.empty and page != "home" { app.back { page = "home" } }
     stack {
         column(gap: 0, align: .fill) {
-            stack { if v != none { if v.kind == "show" { showPage(v) } else { onePage(v.e) } } else if page == "find" { findPage() } else if page == "shelf" { shelfPage() } else { homePage() } }.fill().id(v == none ? page : str(trail.count) + v.kind).enter(v == none ? .fade : .right).exit(.fade)
+            pages({ back_() }) { stack { stack { if page == "find" { findPage() } else if page == "shelf" { shelfPage() } else { homePage() } }.fill().id(page).enter(.fade).exit(.fade) }.fill(); for x in trail { if x.kind == "show" { showPage(x) } else { onePage(x.e) } } }.fill()
             tabBar([["home", "headphones", "Listen"], ["shelf", "books", "Library"], ["find", "magnifying-glass", "Search"]], page, room: song != none ? 68 : 0) { k in trail = []; if k == "find" { find_() } else { page = k } }
         }.fill().padding(top: app.top)
         if song != none { column(gap: 0, align: .fill) { gap(); mini_().enter(.up) }.fill().padding(bottom: app.bottom + 70) }
