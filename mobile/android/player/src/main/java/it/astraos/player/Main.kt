@@ -123,6 +123,7 @@ open class Main : Activity() {
     fun act(what: String, with: String) { when (what) {
         "open" -> Hands.open(with)
         "ground" -> { Run.ground = with; bars() }
+        "edge" -> pane.mine(with == "yes")
         "pen" -> pane.pen(org.json.JSONObject(with))
         "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", with))
         "note" -> { val a = JSONArray(with); val m = getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel("app", applicationInfo.loadLabel(packageManager), NotificationManager.IMPORTANCE_DEFAULT)); m.notify(a.getInt(0), Notification.Builder(this, "app").setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(a.getString(1)).setContentText(a.getString(2)).setStyle(Notification.BigTextStyle().bigText(a.getString(2))).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Main::class.java), PendingIntent.FLAG_IMMUTABLE)).build()) }
@@ -136,7 +137,11 @@ class Pane(private val m: Main) : SurfaceView(m), SurfaceHolder.Callback {
         holder.setFormat(android.graphics.PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = true; isFocusableInTouchMode = true; defaultFocusHighlightEnabled = false
         setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); edge = intArrayOf(s.left, s.top, s.right, s.bottom); Web.edges(edge); size(); i }
     }
-    private fun size() { val (w, h) = width to height; if (w == 0) return; val e = edge; val k = resources.displayMetrics.density; Run.does { Engine.size(w, h, k, e[0], e[1], e[2], e[3]) } }
+    /** A page of the app goes back with the finger: then the left edge of the screen is the app's (who heeds it: Sides.kt in SysBoard; elsewhere Android's own gesture stays). */
+    private var mine = false; private val ours by lazy { runCatching { context.packageManager.getPackageInfo("it.astraos.sysboard", 0) }.isSuccess }
+    fun mine(on: Boolean) { mine = on && ours; strip() }
+    private fun strip() { systemGestureExclusionRects = if (mine) listOf(android.graphics.Rect(0, 0, (24 * resources.displayMetrics.density).toInt(), height)) else emptyList() }
+    private fun size() { val (w, h) = width to height; if (w == 0) return; strip(); val e = edge; val k = resources.displayMetrics.density; Run.does { Engine.size(w, h, k, e[0], e[1], e[2], e[3]) } }
     override fun surfaceCreated(h: SurfaceHolder) { Run.does { Engine.surface(h.surface) } }
     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, x: Int) { size(); Run.does { Engine.surface(h.surface) } }
     override fun surfaceDestroyed(h: SurfaceHolder) { val l = CountDownLatch(1); Run.board.post { Engine.surface(null); l.countDown() }; l.await(400, TimeUnit.MILLISECONDS) }

@@ -66,7 +66,7 @@ fn glass(w: f32, h: f32) -> gfx::Rect { gfx::rect(0.0, 0.0, w, h) }
 static SAID: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 fn knock() { *SAID.0.lock().unwrap() = true; SAID.1.notify_one(); }
 
-struct All { s: Stage, rx: Receiver<Said>, card: Option<Card>, w: f32, h: f32, scale: f32, over: Option<Option<String>>, films: film::Films, ground: Option<bool>, pen: Option<ui::Pen>, still: bool, again: bool }
+struct All { s: Stage, rx: Receiver<Said>, card: Option<Card>, w: f32, h: f32, scale: f32, over: Option<Option<String>>, films: film::Films, ground: Option<bool>, pen: Option<ui::Pen>, still: bool, again: bool, edge: bool }
 thread_local! { static ALL: RefCell<Option<All>> = const { RefCell::new(None) }; }
 static CLIP: Mutex<String> = Mutex::new(String::new());
 fn with<R>(f: impl FnOnce(&mut All) -> R) -> Option<R> { ALL.with(|a| a.try_borrow_mut().ok().and_then(|mut a| a.as_mut().map(f))) }
@@ -83,6 +83,7 @@ impl All {
         } }
         if let Some(c) = &self.card { let again = std::mem::take(&mut self.again); if let Some(f) = self.s.front() { f.see(lyra::phone::clear()); if !c.top[0].is_null() && (f.dirty || again) { f.dirty = true; unsafe { eglMakeCurrent(c.dpy, c.none, c.none, c.ctx); } f.paint(); c.show(0, &f.img); go = true; } } }
         let g = lyra::phone::ground(); if g != self.ground { self.ground = g; near::want("ground", match g { Some(true) => "dark", Some(false) => "light", _ => "" }); }
+        let e = lyra::phone::turns(); if e != self.edge { self.edge = e; near::want("edge", if e { "yes" } else { "no" }); }
         self.still = !go; let writes = self.s.front().is_some_and(|f| f.ui.writes()); let pen = if writes { self.s.front().and_then(|f| f.ui.pen()) } else { None }; if pen != self.pen { if let Some(p) = &pen { near::want("pen", p.json()); } self.pen = pen; } let wait = if go { 0 } else { (ui::soon().min(3600.0) * 1000.0) as i32 }; go as i32 | (writes as i32) << 1 | (self.over.is_some() as i32) << 2 | wait << 3
     }
 }
@@ -93,7 +94,7 @@ impl All {
     for (k, v) in [("ASTRA_ASSETS", assets.as_str()), ("HOME", &home), ("ASTRA_FILES", &files), ("TMPDIR", &format!("{home}/.cache")), ("ASTRA_LANG", &lang), ("ASTRA_WAY", &way), ("SSL_CERT_DIR", "/apex/com.android.conscrypt/cacerts")] { std::env::set_var(k, v); } let _ = std::fs::create_dir_all(format!("{home}/.cache"));
     ui::kit::for_phones(true); tongue::set(&lang); let card = match Card::new() { Ok(c) => Some(c), Err(x) => { log(&x); None } }; let (tx, rx) = channel(); *near::SAID.lock().unwrap() = Some(tx.clone()); lyra::bridge::set(Box::new(|w, v| { near::want(w, v.to_string()); knock(); })); let name = lyra::run::Files::open(app.as_ref()).map(|(_, m)| m.name).unwrap_or_default();
     let mut s = Stage::new(app.into(), vec![], false, name, ui::Theme { dark: dark != 0, ..Default::default() }, move |m| { let _ = tx.send(m); knock(); }); s.bar = true; s.clip = Box::new(|| CLIP.lock().unwrap().clone());
-    let name = card.as_ref().map_or(String::new(), |c| c.name.clone()); ALL.with(|a| *a.borrow_mut() = Some(All { s, rx, card, w: 384.0, h: 832.0, scale: 1.0, over: None, films: Default::default(), ground: None, pen: None, still: false, again: false })); e.new_string(name).map_or(std::ptr::null_mut(), |s| s.into_raw())
+    let name = card.as_ref().map_or(String::new(), |c| c.name.clone()); ALL.with(|a| *a.borrow_mut() = Some(All { s, rx, card, w: 384.0, h: 832.0, scale: 1.0, over: None, films: Default::default(), ground: None, pen: None, still: false, again: false, edge: false })); e.new_string(name).map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 /// Waits until the app has something to say. On a thread of its own.
 #[no_mangle] pub extern "system" fn Java_it_astraos_player_Engine_listen<'a>(_: JNIEnv<'a>, _: JClass<'a>) { let mut g = SAID.0.lock().unwrap(); while !*g { g = SAID.1.wait(g).unwrap(); } *g = false; }

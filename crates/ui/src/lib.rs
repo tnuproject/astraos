@@ -51,7 +51,10 @@ pub struct Ui { /// written in the letters of the desktop itself (`gfx::Letters`
     pub pen: Option<[f32; 3]>, /// a page of glass tiles (`Glass::Thin`) that comes with the finger: how far it is open, and from where the tiles come. What is behind it is blurred already, so the tiles are only painted
     pub open: Option<(f32, [f32; 2])>, /// they come from below, not from above (see `open`)
     pub rises: bool, /// the sheet of a phone that a finger pulls down
-    sheet: Option<Sheet> }
+    sheet: Option<Sheet>, /// the page of a phone that goes back with the finger
+    turn: Option<Turn> }
+/// The page, how wide it is, how far the finger has it, and who wants to know. `left`: it was let go, so long is waited yet, and whether it goes.
+struct Turn { page: u32, w: f32, far: f32, act: Act, sp: Speed, left: Option<(f32, bool)> }
 /// Itself, its veil, how high it is, how far down the finger has it, and what closes it. `left`: it was let go, and so long it is waited for the app to take it away.
 struct Sheet { body: u32, veil: u32, high: f32, far: f32, close: Act, sp: Speed, left: Option<f32> }
 
@@ -73,7 +76,7 @@ fn lit(t: f32) -> (f32, Option<f32>) {
 
 impl Ui {
     pub fn new(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, gfx::Letters::now()) }
-    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, sheet: None } }
+    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, sheet: None, turn: None } }
     /// For windows and apps, whatever the letters around are.
     pub fn plain(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, false) }
     pub fn set(&mut self, v: View) { let _l = gfx::Letters::round(self.round);
@@ -103,7 +106,7 @@ impl Ui {
 
     /// Let time pass. true: it has to be drawn.
     pub fn tick(&mut self, dt: f32) -> bool { let _l = gfx::Letters::round(self.round);
-        self.now += dt as f64; self.busy = self.root.as_mut().is_some_and(|r| r.tick(dt)); let mut go = self.busy;
+        self.now += dt as f64; self.turning(dt); self.busy = self.root.as_mut().is_some_and(|r| r.tick(dt)); let mut go = self.busy;
         let a = gfx::assets::arrived(); if a != self.arrived { self.arrived = a; if self.waits { self.waits = false; if let Some(r) = &mut self.root { forget(r); } self.place(true); } }
         // what was written is told once the fingers rest
         let mut told = vec![]; if let Some(r) = &mut self.root { tell(r, &mut told); } for (a, s) in told { self.emit(a, Val::Str(s)); }
@@ -263,6 +266,26 @@ impl Ui {
         if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) { match &mut n.ex { Ex::Scroll(s) => { if step { s.s.wheel(d); } else { s.s.drag(d); let at = s.sp; let _ = at; s.sp.add(now, s.s.at, 0.0); } } Ex::Edit(e) => { let most = (e.height + if matches!(n.kind, Kind::Editor { grow: 1.., .. }) || e.height <= n.r.h + 1.0 { 0.0 } else { 40.0 } - n.r.h).max(0.0); let g = [(e.scroll.to[0] + if step { 0.0 } else { dx }).max(0.0), (e.scroll.to[1] + dy).clamp(0.0, most)]; if step { e.scroll.go(g) } else { e.scroll.jump(g) } e.blink = 0.06; } _ => {} } }
         if let Some([x, y]) = self.mouse { let p = self.path(x, y); if self.grab == Grab::None { self.enter(p); } } true
     }
+    /// A page that lies over another one (it has the key "turn:") goes away to the right with the finger, so far. Who made it is told, and lays
+    /// the page before below it ("below:"). false: there is none.
+    pub fn turn(&mut self, far: f32) -> bool {
+        if self.turn.as_ref().is_none_or(|t| t.left.is_some()) {
+            fn f(n: &Node) -> Option<(u32, f32, Act)> { if n.gone { return None; } n.m.keys.iter().find(|k| k.0 == "turn:").map(|k| (n.id, n.r.w, k.1)).or_else(|| n.kids.iter().rev().find_map(f)) } let Some((page, w, act)) = self.root.as_ref().and_then(f) else { return false };
+            if matches!(self.turn, Some(Turn { left: Some((_, true)), .. })) { return false; } self.turn = Some(Turn { page, w: w.max(1.0), far: 0.0, act, sp: Speed::default(), left: None }); self.emit(act, Val::Bool(true));
+        }
+        let now = self.now as f32; if let Some(t) = &mut self.turn { t.far = far.max(0.0); t.sp.add(now, t.far, 0.0); } self.turning(0.0); self.dirty = true; true
+    }
+    /// It is let go: true if the page goes, and then the app has to be told that one went back.
+    pub fn turned(&mut self) -> bool { let now = self.now as f32; let Some(t) = self.turn.as_mut().filter(|t| t.left.is_none()) else { return false }; let v = t.sp.get(now)[0]; let go = v > 420.0 || t.far > t.w * 0.42 && v > -160.0; t.left = Some((if go { 0.7 } else { 0.45 }, go)); self.swing(go, v); go }
+    fn swing(&mut self, go: bool, v: f32) { let Some(t) = &self.turn else { return }; let (page, v, s) = (t.page, v / t.w, Spring::new(0.4, 1.0)); self.dirty = true; if let Some(r) = &mut self.root { if let Some(n) = below(r) { n.tr.set_with(go as u8 as f32, s); n.tr.v[0] = v; } if let Some(n) = r.find(page).filter(|n| !n.gone) { n.tr.set_with(!go as u8 as f32, s); n.tr.v[0] = -v; } } }
+    fn turning(&mut self, dt: f32) {
+        let Some(t) = &mut self.turn else { return }; let Some(r) = &mut self.root else { return };
+        match &mut t.left {
+            None => { let k = (t.far / t.w).clamp(0.0, 1.0); if let Some(n) = below(r) { n.trans = Trans::Prev; n.tr.snap(k); } if let Some(n) = r.find(t.page).filter(|n| !n.gone) { n.trans = Trans::Next; n.tr.snap(1.0 - k); } }
+            // (an app that keeps the page although one went back gets it again)
+            Some((left, go)) => { *left -= dt; if *left > 0.0 { return; } let (go, act) = (*go, t.act); let stays = r.find(t.page).is_some_and(|n| !n.gone); if go && stays { t.left = Some((0.45, false)); self.swing(false, 0.0); } else { self.turn = None; self.emit(act, Val::Bool(false)); } }
+        }
+    }
     /// The sheet of a phone goes down with the finger, unless there is something in it that can still be scrolled that way.
     fn pulls(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> bool {
         if self.sheet.as_ref().is_none_or(|s| s.left.is_some()) {
@@ -400,6 +423,7 @@ fn forget(n: &mut Node) { n.forget(); for k in &mut n.kids { forget(k); } }
 /// The first place to write in, if `n` holds one.
 fn writes(n: &Node) -> Option<u32> { if n.gone { return None; } if matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { return Some(n.id); } n.kids.iter().find_map(writes) }
 fn tell(n: &mut Node, out: &mut Vec<(Act, String)>) { if let (Ex::Edit(e), Kind::Editor { act, .. }) = (&mut n.ex, &n.kind) { if e.changed && e.quiet > 0.22 { e.changed = false; e.told.push(e.s.clone()); if e.told.len() > 12 { e.told.remove(0); } out.push((*act, e.s.clone())); } } for k in &mut n.kids { tell(k, out); } }
+fn below(n: &mut Node) -> Option<&mut Node> { if n.gone { return None; } if n.m.keys.iter().any(|k| k.0 == "below:") { return Some(n); } n.kids.iter_mut().find_map(below) }
 fn find(n: &Node, id: u32) -> Option<&Node> { if n.id == id { return Some(n); } n.kids.iter().find_map(|k| find(k, id)) }
 fn wants(n: &Node) -> bool { let m = &n.m; m.tap != 0 || m.twice != 0 || m.alt != 0 || m.over != 0 || m.moved != 0 || m.pull != 0 || m.wheel != 0 || !m.menu.is_empty() || !m.ctx.is_empty() || m.drag.is_some() || m.drop != 0 || m.hover.is_some() || m.light || !m.tip.is_empty() || matches!(n.kind, Kind::Toggle { .. } | Kind::Check { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. } | Kind::Scroll { .. }) }
 /// Which parts lie under this point, from the outside in. true: it is taken
@@ -453,6 +477,20 @@ mod tests {
         pull(&mut u, 540.0, 9.0, 12); u.wheel_end(); assert!(closed(&mut u), "thrown"); run(&mut u, 1.0); assert!(at(&u).unwrap().abs() < 0.5, "the app keeps it");
         pull(&mut u, 700.0, -30.0, 3); u.wheel_end(); run(&mut u, 0.6); let s = u.under(190.0, 700.0); assert!(s > 20.0); pull(&mut u, 700.0, 4.0, 5); assert!(at(&u).unwrap().abs() < 0.5 && u.under(190.0, 700.0) < s); u.wheel_end();
         pull(&mut u, 540.0, 9.0, 12); u.wheel_end(); assert!(closed(&mut u)); u.set(pile().fill()); assert!(at(&u).is_some(), "it goes down, and is not gone at once"); run(&mut u, 1.5); assert!(at(&u).is_none()); crate::kit::for_phones(false);
+    }
+    /// Who comes back to a list finds it where it was; and a page goes back with the finger, or stays if it was let go too soon.
+    #[test] fn a_page_goes_back_with_the_finger() {
+        let list = || pile().fill().key("one").add(scroll(column().fill_w().kids((0..40).map(|i| row().h(40.0).fill_w().tap(100 + i as u32)).collect::<Vec<_>>())).fill()); let page = || { let mut v = pile().fill().key("two").enter(Trans::Next).add(row().h(50.0).fill_w().tap(3)); v.m.keys.push(("turn:".into(), 9)); v };
+        let mut u = Ui::new(384.0, 800.0, Theme { phone: Some(gfx::hex(0)), ..Theme::default() }); let run = |u: &mut Ui, s: f32| for _ in 0..(s * 120.0) as u32 { u.tick(1.0 / 120.0); }; let told = |u: &mut Ui| std::mem::take(&mut u.out).into_iter().filter_map(|o| if let Out::Event(e) = o { Some((e.act, e.val == Val::Bool(true))) } else { None }).collect::<Vec<_>>();
+        u.set(pile().fill().add(list().enter(Trans::Prev))); run(&mut u, 0.5); for _ in 0..10 { u.wheel(190.0, 400.0, 0.0, 30.0, false); } u.wheel_end(); run(&mut u, 2.0); let at = u.under(190.0, 400.0); assert!(at > 200.0); assert!(!u.turn(20.0), "nothing lies over another page");
+        u.set(pile().fill().add(page())); run(&mut u, 1.0); u.set(pile().fill().add(list().enter(Trans::Prev))); run(&mut u, 1.0); assert_eq!(u.under(190.0, 400.0), at); u.set(pile().fill().add(page())); run(&mut u, 1.0); told(&mut u);
+        // a little, slowly: it goes back to its place
+        let both = || { let mut b = list().enter(Trans::Prev); b.m.keys.push(("below:".into(), 0)); pile().fill().add(b).add(page()) }; let x = |u: &Ui| u.root.as_ref().unwrap().kids.iter().map(|k| (k.gone, (k.tr.val() * 100.0).round() as i32)).collect::<Vec<_>>();
+        assert!(u.turn(10.0)); assert_eq!(told(&mut u), [(9, true)]); u.set(both()); for i in 1..=30 { u.turn(10.0 + i as f32 * 2.2); u.tick(1.0 / 60.0); } assert_eq!(x(&u), [(false, 20), (false, 80)]); assert!(!u.turned()); run(&mut u, 1.0); assert_eq!(x(&u), [(false, 0), (false, 100)]); assert_eq!(told(&mut u), [(9, false)]); u.set(pile().fill().add(page())); run(&mut u, 1.0); assert_eq!(x(&u), [(false, 100)]);
+        // far: it goes, and the one below is there at once, where it was left
+        u.turn(5.0); u.set(both()); for i in 1..=20 { u.turn(i as f32 * 12.0); u.tick(1.0 / 60.0); } assert!(u.turned()); run(&mut u, 0.05); u.set(pile().fill().add(list().enter(Trans::Prev))); let l = x(&u); assert!(l.len() == 2 && !l[0].0 && l[0].1 > 60 && l[1].0 && l[1].1 < 40, "{l:?}"); run(&mut u, 1.0); assert_eq!(x(&u), [(false, 100)]); assert_eq!(u.under(190.0, 400.0), at); told(&mut u);
+        // the app does not let it go: it comes back
+        u.set(pile().fill().add(page())); run(&mut u, 1.0); u.turn(5.0); u.set(both()); for i in 1..=20 { u.turn(i as f32 * 12.0); u.tick(1.0 / 60.0); } assert!(u.turned()); run(&mut u, 2.0); assert_eq!(x(&u), [(false, 0), (false, 100)]);
     }
     /// Without a mouse: Tab and the arrows bring into sight what they go to.
     #[test] fn the_page_follows_the_keys() {

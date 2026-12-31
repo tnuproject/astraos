@@ -1,9 +1,11 @@
 package it.astraos.sysboard
 
+import android.graphics.Region
 import android.hardware.input.InputManager
 import android.os.HandlerThread
 import android.os.Process
 import android.util.Log
+import android.view.ISystemGestureExclusionListener
 import android.view.InputEvent
 import android.view.InputEventReceiver
 import android.view.InputMonitor
@@ -21,12 +23,17 @@ class Sides(private val sh: Shell) {
     fun begin() { runCatching {
         val m = Hidden.call(sh.getSystemService(InputManager::class.java), "monitorGestureInput", "SysBoard sides", 0) as InputMonitor; all = m; own.start()
         ear = object : InputEventReceiver(m.inputChannel, own.looper) { override fun onInputEvent(e: InputEvent) { try { if (e is MotionEvent) see(e) } catch (x: Throwable) { Log.w(Shell.TAG, "sides: $x") } finally { finishInputEvent(e, true) } } }
+        Hidden.call(Hidden.service("window", "android.view.IWindowManager"), "registerSystemGestureExclusionListener", hears, 0)
         Log.i(Shell.TAG, "back comes from the sides")
     }.onFailure { Log.w(Shell.TAG, "no way back from the sides: $it") } }
+    /** What the app in front keeps of the edges for itself (an app of ours whose page goes back with the finger; others get no more than Android gives them). */
+    @Volatile private var kept: Region? = null
+    private val hears = object : ISystemGestureExclusionListener.Stub() { override fun onSystemGestureExclusionChanged(display: Int, r: Region?, asked: Region?) { kept = r?.takeIf { !it.isEmpty }?.let { Region(it) } } }
+    private fun its(x: Float, y: Float): Boolean { val r = kept ?: return false; if (!r.contains(x.toInt(), y.toInt())) return false; val b = r.bounds; val k = sh.scale; return b.height() <= 200 * k || b.left <= 1 && b.right <= 32 * k }
     private fun see(e: MotionEvent) {
         val k = sh.scale; val x = e.rawX; val y = e.rawY; val f = from
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { has = false; val (w, h) = if (sh.turned) sh.h to sh.w else sh.w to sh.h; left = x < w / 2f; from = if (sh.under && (x < WIDE * k || x > w - WIDE * k) && y > 40 * k && y < h - 26 * k) floatArrayOf(x, y) else null }
+            MotionEvent.ACTION_DOWN -> { has = false; val (w, h) = if (sh.turned) sh.h to sh.w else sh.w to sh.h; left = x < w / 2f; from = if (sh.under && (x < WIDE * k || x > w - WIDE * k) && y > 40 * k && y < h - 26 * k && !its(x, y)) floatArrayOf(x, y) else null }
             MotionEvent.ACTION_POINTER_DOWN -> if (!has) from = null
             MotionEvent.ACTION_MOVE -> if (f != null) {
                 val d = if (left) x - f[0] else f[0] - x; val v = abs(y - f[1])

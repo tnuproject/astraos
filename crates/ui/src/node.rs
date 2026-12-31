@@ -17,7 +17,8 @@ pub struct Node {
     /// where it belongs, in its parent; and where it is now
     pub r: Rect, pub at: Motion<4>, pub tr: Anim, pub trans: Trans, pub gone: bool, fresh: bool,
     pub alpha: Anim, pub zoom: Anim, pub shift: Motion<2>, pub bg: Option<Motion<4>>, pub fg: Option<Motion<4>>, pub hover: Anim, pub press: Anim, pub gel: Gel, pub pulled: Option<[f32; 2]>, pub val: Anim, pub sel: Option<(Motion<4>, Anim, u32)>, pub ex: Ex, /// how long it has been there (only for what happens once)
-    pub age: f32,
+    pub age: f32, /// pages that made room for one that lies deeper, as they were left: a list is found again where it was
+    aside: Vec<Node>,
 }
 
 pub fn style(t: &TextView) -> Style { Style { size: t.size, weight: t.weight, mono: t.mono, italic: t.italic, track: t.track, lead: t.lead, digits: t.digits, round: gfx::Letters::now(), face: t.face } }
@@ -45,7 +46,7 @@ impl Node {
             Kind::Field { v, .. } => { let mut e = Edit::new(v, false, ""); e.go_to(v.len(), false); Ex::Edit(Box::new(e)) } Kind::Editor { v, lang, names, grow, .. } => { let mut e = Edit::new(v, true, lang); e.near = names.clone(); if *grow > 0 { e.go_to(v.len(), false); /* (one goes on writing where the draft ends) */ } Ex::Edit(Box::new(e)) },
             Kind::Text(_) => Ex::Text(Box::new(Tx { t: None, old: None })), _ => Ex::None,
         };
-        let mut n = Node { id, alpha: Anim::at(m.alpha.unwrap_or(1.0)).with(Spring::SMOOTH), zoom: Anim::at(m.zoom.unwrap_or(1.0)).with(Spring::BOUNCY), shift: Motion::new(m.shift).eps(0.05), kids: kids.into_iter().enumerate().map(|(i, k)| { let c = cascade && i < 40; Node::make(k, ids, c, part, if c { i as f32 * 0.013 } else { 0.0 }) }).collect(), kind, m, memo: vec![], fills: [false; 2], soft: false, shows: false, inside: false, r: Rect::default(), at: Motion::new([0.0; 4]).eps(0.05), tr, trans, gone: false, fresh: true, bg: None, fg: None, hover: Anim::at(0.0).with(Spring::QUICK), press: Anim::at(0.0).with(Gel::DOWN), gel: Gel::default(), pulled: None, val: Anim::at(val).with(if check { Spring::new(0.4, 0.5) } else if dust { Spring::new(0.95, 1.0) } else { Spring::new(0.32, 0.78) }), sel: None, ex, age: 0.0 };
+        let mut n = Node { id, alpha: Anim::at(m.alpha.unwrap_or(1.0)).with(Spring::SMOOTH), zoom: Anim::at(m.zoom.unwrap_or(1.0)).with(Spring::BOUNCY), shift: Motion::new(m.shift).eps(0.05), kids: kids.into_iter().enumerate().map(|(i, k)| { let c = cascade && i < 40; Node::make(k, ids, c, part, if c { i as f32 * 0.013 } else { 0.0 }) }).collect(), kind, m, memo: vec![], fills: [false; 2], soft: false, shows: false, inside: false, r: Rect::default(), at: Motion::new([0.0; 4]).eps(0.05), tr, trans, gone: false, fresh: true, bg: None, fg: None, hover: Anim::at(0.0).with(Spring::QUICK), press: Anim::at(0.0).with(Gel::DOWN), gel: Gel::default(), pulled: None, val: Anim::at(val).with(if check { Spring::new(0.4, 0.5) } else if dust { Spring::new(0.95, 1.0) } else { Spring::new(0.32, 0.78) }), sel: None, ex, age: 0.0, aside: vec![] };
         n.sum(); n
     }
     /// Take over what the view says now. true: something is different.
@@ -74,7 +75,9 @@ impl Node {
             let enter = match k.m.enter { Some(Trans::Next) => Some(Trans::Prev), Some(Trans::Prev) => Some(Trans::Next), _ => None };
             let same = |o: &Option<Node>| o.as_ref().is_some_and(|o| std::mem::discriminant(&o.kind) == std::mem::discriminant(&k.kind));
             let hit = if k.m.key != 0 { by_key.get(&k.m.key).copied().filter(|i| same(&old[*i])) } else { let h = (cur..old.len()).find(|i| same(&old[*i]) && old[*i].as_ref().unwrap().m.key == 0 && !old[*i].as_ref().unwrap().gone); if let Some(h) = h { cur = h + 1; } h };
-            match hit { Some(i) => { let mut n = old[i].take().unwrap(); if n.gone { way = way.or(enter); } ch |= n.update(k, ids); fresh.push(n); from.push(Some(i)); } None => { ch = true; way = way.or(enter); fresh.push(Node::new(k, ids, !self.m.still && !self.m.rigid)); from.push(None); } }
+            match hit { Some(i) => { let mut n = old[i].take().unwrap(); if n.gone { way = way.or(enter); } ch |= n.update(k, ids); fresh.push(n); from.push(Some(i)); } None => { ch = true; way = way.or(enter);
+                let was = if k.m.key != 0 { self.aside.iter().position(|a| a.m.key == k.m.key).map(|i| self.aside.remove(i)).filter(|a| k.m.enter == Some(Trans::Prev) && std::mem::discriminant(&a.kind) == std::mem::discriminant(&k.kind)) } else { None };
+                fresh.push(match was { Some(mut n) => { n.gone = false; n.trans = Trans::Prev; n.tr = Anim::at(0.0).with(trans_spring(Trans::Prev)); n.tr.set(1.0); n.update(k, ids); n } None => Node::new(k, ids, !self.m.still && !self.m.rigid) }); from.push(None); } }
         }
         // those that are not named any more go, from where they are
         for i in (0..old.len()).rev() {
@@ -196,6 +199,7 @@ impl Node {
     }
     /// The place of a part inside this one.
     pub fn find_key(&self, key: u64) -> Option<Rect> { if self.m.key == key { return Some(rect(0.0, 0.0, self.r.w, self.r.h)); } self.kids.iter().filter(|k| !k.gone).find_map(|k| k.find_key(key).map(|r| r.shift(k.r.x + k.m.shift[0], k.r.y + k.m.shift[1]))) }
+    fn scrolled(&self) -> bool { matches!(&self.ex, Ex::Scroll(s) if s.s.at > 1.0) || self.kids.iter().any(|k| !k.gone && k.scrolled()) }
     pub fn find(&mut self, id: u32) -> Option<&mut Node> { if self.id == id { return Some(self); } self.kids.iter_mut().find_map(|k| k.find(id)) }
     /// Its place in the window, as it is seen now.
     pub fn where_is(&self, id: u32) -> Option<Rect> { let o = self.origin(); let a = Rect::from(self.at.x).shift(self.shift.x[0], self.shift.x[1]); if self.id == id { return Some(a); } self.kids.iter().find_map(|k| k.where_is(id)).map(|r| r.shift(a.x + o[0], a.y + o[1])) }
@@ -220,7 +224,9 @@ impl Node {
             Ex::Text(x) => if !self.val.moving { x.old = None; }, Ex::None => {}
         }
         if matches!(self.kind, Kind::Progress { v: None, .. } | Kind::Drift { .. } | Kind::Dots { .. } | Kind::Ink { open: false, .. }) { go = true; } if let Kind::Party { what, .. } = &self.kind { if self.age <= crate::party::secs(what) { self.age += dt.min(0.05); go = true; } }
-        let mut lost = false; for k in &mut self.kids { go |= k.tick(dt); lost |= k.gone && !k.tr.moving; } if lost { self.kids.retain(|k| !(k.gone && !k.tr.moving)); }
+        let mut lost = false; for k in &mut self.kids { go |= k.tick(dt); lost |= k.gone && !k.tr.moving; } if lost {
+            let mut i = 0; while i < self.kids.len() { if !(self.kids[i].gone && !self.kids[i].tr.moving) { i += 1; continue; } let k = self.kids.remove(i); if k.m.key != 0 && k.trans == Trans::Prev && k.scrolled() { self.aside.retain(|a| a.m.key != k.m.key); if self.aside.len() > 5 { self.aside.remove(0); } self.aside.push(k); } }
+        }
         go
     }
 }

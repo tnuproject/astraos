@@ -102,21 +102,23 @@ impl Frame {
     }
     pub fn up(&mut self) {
         let [x, y] = self.mouse; self.dirty = true; match std::mem::replace(&mut self.grab, Grab::None) {
-            Grab::Ui => self.ui.up(x, y), Grab::Finger => { match self.finger.0 { 1 => { self.ui.up(x, y); self.ui.leave(); } 2 => self.ui.wheel_end(), _ => {} } self.finger.0 = 0; } Grab::Sheet => if let Some(s) = self.sheets.last_mut() { s.ui.up(x - s.r.x, y - s.r.y); }, Grab::Toast(i) => if i < self.toasts.len() { let r = self.place(&self.toasts[i]); self.toasts[i].ui.up(x - r.x, y - r.y); },
+            Grab::Ui => self.ui.up(x, y), Grab::Finger => { match self.finger.0 { 1 => { self.ui.up(x, y); self.ui.leave(); } 2 => self.ui.wheel_end(), 4 => if self.ui.turned() { self.ui.out.push(Out::Event(ui::Event { act: lyra::phone::BACK, val: ui::Val::None })); }, _ => {} } self.finger.0 = 0; } Grab::Sheet => if let Some(s) = self.sheets.last_mut() { s.ui.up(x - s.r.x, y - s.r.y); }, Grab::Toast(i) => if i < self.toasts.len() { let r = self.place(&self.toasts[i]); self.toasts[i].ui.up(x - r.x, y - r.y); },
             Grab::Light(k) => { self.held.set(0.0); if self.light_at(x, y) == Some(k) { self.want.push(match k { 0 => Want::Close(self.n), 1 => Want::Min(self.n), _ => Want::Zoom(self.n) }); } } Grab::None | Grab::List => {}
         }
     }
     fn pull(&mut self, x: f32, y: f32) {
         let [fx, fy] = self.finger.2; let [lx, ly] = std::mem::replace(&mut self.finger.3, [x, y]); self.dirty = true;
         match self.finger.0 {
-            1 => { let (dx, dy) = (x - fx, y - fy); if self.ui.holds() || dx.hypot(dy) <= 9.0 { return self.ui.moved(x, y); } self.ui.cancel(); self.ui.leave(); let (a, b) = if dy.abs() >= dx.abs() { (0.0, 0.0001f32.copysign(-dy)) } else { (0.0001f32.copysign(-dx), 0.0) }; self.finger.0 = if self.ui.wheel(fx, fy, a, b, false) { 2 } else { 3 }; }
-            2 => { self.ui.wheel(fx, fy, lx - x, ly - y, false); } _ => {}
+            1 => { let (dx, dy) = (x - fx, y - fy); if self.ui.holds() || dx.hypot(dy) <= 9.0 { return self.ui.moved(x, y); } self.ui.cancel(); self.ui.leave();
+                // (from the edge a page goes back before anything else hears of it; elsewhere if nothing there wants to be moved to the side)
+                let side = dx > 0.0 && dx > dy.abs() * 1.2; if side && fx - self.glass.map_or(0.0, |g| g.x) < 24.0 && self.ui.turn(dx - 9.0) { self.finger.0 = 4; return; } let (a, b) = if dy.abs() >= dx.abs() { (0.0, 0.0001f32.copysign(-dy)) } else { (0.0001f32.copysign(-dx), 0.0) }; self.finger.0 = if self.ui.wheel(fx, fy, a, b, false) { 2 } else if side && self.ui.turn(dx - 9.0) { 4 } else { 3 }; }
+            2 => { self.ui.wheel(fx, fy, lx - x, ly - y, false); } 4 => { self.ui.turn(x - fx - 9.0); } _ => {}
         }
     }
     /// It has lain there for a while: what the other button of a mouse does.
     fn long(&mut self) { let [x, y] = self.finger.2; self.finger.0 = 3; self.ui.cancel(); self.ui.down(x, y, 1, false); self.ui.up(x, y); self.dirty = true; }
     /// The system has taken the mouse (to move the window): nothing is held.
-    pub fn free(&mut self) { if self.grab == Grab::Finger { self.ui.cancel(); self.ui.leave(); if self.finger.0 == 2 { self.ui.wheel_end(); } self.finger.0 = 0; } self.grab = Grab::None; self.held.set(0.0); }
+    pub fn free(&mut self) { if self.grab == Grab::Finger { self.ui.cancel(); self.ui.leave(); if self.finger.0 == 2 { self.ui.wheel_end(); } else if self.finger.0 == 4 { self.ui.turn(0.0); self.ui.turned(); } self.finger.0 = 0; } self.grab = Grab::None; self.held.set(0.0); }
     pub fn wheel(&mut self, dx: f32, dy: f32, step: bool) { let [x, y] = self.mouse; if self.menu.any() { return; } if self.asking().is_none() { self.ui.wheel(x, y, dx, dy, step); self.dirty = true; } }
     pub fn key(&mut self, k: &ui::Key) -> bool {
         self.dirty = true; if self.menu.any() { if self.menu.key(k) { self.menu.close(); } return true; }
