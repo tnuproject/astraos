@@ -1503,3 +1503,11 @@ Enter the PIN
 With it nobody else can use your number in another phone.
 Ask for the PIN after a restart
 Change the PIN
+VPN and DNS
+No VPN app
+Apps for a VPN are on the Market. A key at the top of the screen shows when one is connected.
+Always on
+It connects by itself, and nothing goes to the internet without it.
+Private DNS
+Which site is where is asked encrypted, so that nobody on the way sees what you visit.
+A provider you choose

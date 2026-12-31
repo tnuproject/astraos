@@ -22,11 +22,25 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
     private val pm = sh.packageManager; private val me = Process.myUserHandle(); private val r get() = sh.contentResolver
     private fun <T> or(d: T, f: () -> T): T = runCatching(f).getOrDefault(d)
 
-    fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); "enter" -> enter(); "google" -> google(); else -> null } }
+    fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); "enter" -> enter(); "google" -> google(); "vpn" -> vpn(); else -> null } }
     fun did(p: String, id: String, x: String) { val a = p.substringAfter(' ', ""); val on = x == "1"; when (p.substringBefore(' ')) {
         "app" -> appDid(a, id, x, on); "notes" -> if (id == "shy") { Settings.Secure.putInt(r, Notices.SHY, if (on) 0 else 1); Notices.now?.all() } else { val q = x.substringBefore(' '); tellNotes(q, x.endsWith(" 1")) }; "battery" -> if (id == "saver") sh.sys.set("saver", if (on) 1.0 else 0.0) else Settings.Global.putInt(r, "adaptive_battery_management_enabled", if (on) 1 else 0)
-        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> sh.enter.drop(x); "google" -> { val then = { sh.tell("shop", "[\"anew\",0]"); fresh() }; if (id == "in") sh.main.post { sh.google.sign(then) } else if (id == "out") { sh.google.leave(); then() } }
+        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> sh.enter.drop(x); "vpn" -> vpnDid(id, x); "google" -> { val then = { sh.tell("shop", "[\"anew\",0]"); fresh() }; if (id == "in") sh.main.post { sh.google.sign(then) } else if (id == "out") { sh.google.leave(); then() } }
     } }
+
+    // ---- the tunnels of other apps, and who is asked where a site is
+    private val tunnels by lazy { sh.getSystemService("vpn_management") }
+    private fun always(): String? = or(null) { Hidden.call(tunnels, "getAlwaysOnVpnPackageForUser", 0) as? String }
+    private fun vpn(): Leaf { val l = Leaf("VPN and DNS"); val v = pm.queryIntentServices(android.content.Intent("android.net.VpnService"), 0).map { it.serviceInfo.packageName }.distinct().map { one(it) }; val on = always()
+        if (v.isEmpty()) l.group { line("hero", "", "No VPN app", "sym" to "key.fill", "col" to 0x2f6df0, "note" to "Apps for a VPN are on the Market. A key at the top of the screen shows when one is connected.") }
+        for (o in v) l.group { app("act", "open ${o.pack}", o); switch("always ${o.pack}", "Always on", o.pack == on, "note" to "It connects by itself, and nothing goes to the internet without it.") }
+        val how = Settings.Global.getString(r, "private_dns_mode") ?: "opportunistic"; l.group("Private DNS", "Which site is where is asked encrypted, so that nobody on the way sees what you visit.") { pick("auto", "Automatic", how == "opportunistic"); pick("off", "Off", how == "off"); pick("own", "A provider you choose", how == "hostname") }
+        if (how == "hostname") l.group { line("text", "name", "dns.example.com", "v" to 1f, "now" to (Settings.Global.getString(r, "private_dns_specifier") ?: "")) }; return l }
+    private fun vpnDid(id: String, x: String) { val g = { k: String, v: String -> Settings.Global.putString(r, k, v) }; when (id) {
+        "open" -> pm.getLaunchIntentForPackage(x.removeSuffix(" 1"))?.let { sh.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        "always" -> { val p = x.substringBefore(' '); val yes = x.endsWith(" 1"); if (yes) Hidden.call(tunnels, "prepareVpn", null, p, 0); val ok = Hidden.call(tunnels, "setAlwaysOnVpnPackageForUser", 0, if (yes) p else null, yes, null); Log.i(Shell.TAG, "$p always on, $yes: $ok") }
+        "auto" -> g("private_dns_mode", "opportunistic"); "off" -> g("private_dns_mode", "off"); "own" -> { if (Settings.Global.getString(r, "private_dns_specifier").isNullOrBlank()) g("private_dns_specifier", "dns.quad9.net"); g("private_dns_mode", "hostname") }
+        "name" -> { val n = x.trim().removePrefix("https://").removePrefix("tls://").trimEnd('/', '.'); if (n.length in 3..253 && '.' in n && n.all { it.isLetterOrDigit() || it == '.' || it == '-' }) g("private_dns_specifier", n) } } }
 
     // ---- what is there
     private class One(val pack: String, val name: String, val icon: String, val ours: Boolean, val system: Boolean)
