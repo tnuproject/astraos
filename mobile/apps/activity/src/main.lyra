@@ -66,7 +66,7 @@ component longPage(w) { let d = date(now()); let y = d.year; let m = d.month - m
 component set_(name, v, unit, less_, more_) { row(gap: 12) { column(gap: 1, align: .start) { text(name, 14).weight(600).color(.text2); row(gap: 5, align: .end) { text(v, 27).weight(740).digits(); text(unit, 14).weight(600).color(.text2) } }.fillWidth(); round_("minus.bold", less_); round_("plus.bold", more_) }.padding(17, 13).round(24).background(.field) }
 component goalPage(w) { column(gap: 14, align: .fill) { gap(6)
     stack { ring_(150, 17, min(1, sum_(key_(0)) / goal)); symbol("target.bold", 46).color(A) }.fillWidth()
-    set_(t("Steps a day"), big_(goal), "", { goal = max(1000, goal - 500); try board.ask("buzz") }, { goal = min(50000, goal + 500); try board.ask("buzz") })
+    set_(t("Steps a day"), big_(goal), "", { goal = max(1000, goal - 500); try board.ask("steps", goal); try board.ask("buzz") }, { goal = min(50000, goal + 500); try board.ask("steps", goal); try board.ask("buzz") })
     set_(t("How tall you are"), str(tall), "cm", { tall = max(100, tall - 1); try board.ask("buzz") }, { tall = min(230, tall + 1); try board.ask("buzz") })
     set_(t("What you weigh"), str(heavy), "kg", { heavy = max(25, heavy - 1); try board.ask("buzz") }, { heavy = min(250, heavy + 1); try board.ask("buzz") })
     text(t("Distance and calories are worked out from these, so they are a guess and no measurement. Your steps and what you write here stay on this phone."), 13).color(.text2).lines(5).padding(6, 0)

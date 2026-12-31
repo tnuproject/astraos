@@ -32,14 +32,17 @@ class Steps(private val sh: Shell) : SensorEventListener2 {
 
     /** What was counted is kept with the passcode: this begins when the phone was opened once. */
     fun begin() { if (on || one == null || !sh.getSystemService(android.os.UserManager::class.java).isUserUnlocked || sh.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) return
-        on = m.registerListener(this, one, SensorManager.SENSOR_DELAY_NORMAL, 600_000_000, sh.main); Log.i(Shell.TAG, "steps are counted: $on") }
+        on = m.registerListener(this, one, SensorManager.SENSOR_DELAY_NORMAL, 600_000_000, sh.main); Log.i(Shell.TAG, "steps are counted: $on"); if (on) show() }
     private fun all(): JSONObject { if (!read) { read = true; o = runCatching { JSONObject(file.readText()) }.getOrDefault(JSONObject()) }; return o }
     @Synchronized override fun onSensorChanged(e: SensorEvent) {
         val o = all(); val n = e.values[0].toLong(); val was = if (o.optInt("boot", -1) == boot) o.optLong("last") else 0L; val new = !o.has("boot"); o.put("boot", boot).put("last", n); val more = (n - was).toInt()
         // (what it had counted before we were there belongs to no hour)
         if (!new && more in 1..100_000) { val at = Instant.ofEpochMilli(System.currentTimeMillis() - (SystemClock.elapsedRealtimeNanos() - e.timestamp).coerceAtLeast(0) / 1_000_000).atZone(ZoneId.systemDefault()); val days = o.optJSONObject("days") ?: JSONObject().also { o.put("days", it) }; val k = at.toLocalDate().toString(); val h = days.optJSONArray(k) ?: JSONArray(List(24) { 0 }).also { days.put(k, it) }; h.put(at.hour, h.optInt(at.hour) + more) }
-        if (new || System.currentTimeMillis() - wrote > 120_000) keep()
+        if (new || System.currentTimeMillis() - wrote > 120_000) keep(); show()
     }
+    /** For the widget: how many today, and how many it should be. */
+    @Synchronized fun show() { val o = all(); var n = 0; o.optJSONObject("days")?.optJSONArray(LocalDate.now().toString())?.let { for (i in 0 until it.length()) n += it.optInt(i) }; sh.sys.say("steps" to JSONArray(listOf(n, o.optInt("goal", 8000)))) }
+    @Synchronized fun goal(n: Int) { all().put("goal", n.coerceIn(100, 100_000)); keep(); show() }
     @Synchronized private fun keep() { wrote = System.currentTimeMillis(); val o = all(); o.optJSONObject("days")?.let { d -> val old = LocalDate.now().minusDays(800).toString(); d.keys().asSequence().filter { it < old }.toList().forEach(d::remove) }; val t = File(file.path + ".new"); runCatching { t.writeText(o.toString()); t.renameTo(file) } }
     override fun onAccuracyChanged(s: Sensor?, n: Int) {}
     private var said: java.util.concurrent.CountDownLatch? = null
@@ -53,7 +56,7 @@ class StepsDoor : ContentProvider() {
     override fun onCreate() = true
     override fun call(what: String, with: String?, more: Bundle?): Bundle? {
         val sh = Shell.now ?: return null; val uid = Binder.getCallingUid(); val pass = Binder.clearCallingIdentity()
-        try { val a = runCatching { sh.packageManager.getApplicationInfo("it.astraos.activity", 0) }.getOrNull(); if (a == null || a.uid != uid || a.flags and ApplicationInfo.FLAG_SYSTEM == 0) return null; return Bundle().apply { putString("days", sh.steps.days().toString()) } } finally { Binder.restoreCallingIdentity(pass) }
+        try { val a = runCatching { sh.packageManager.getApplicationInfo("it.astraos.activity", 0) }.getOrNull(); if (a == null || a.uid != uid || a.flags and ApplicationInfo.FLAG_SYSTEM == 0) return null; if (what == "goal") { sh.steps.goal(with?.toIntOrNull() ?: 8000); return null } return Bundle().apply { putString("days", sh.steps.days().toString()) } } finally { Binder.restoreCallingIdentity(pass) }
     }
     override fun query(u: Uri, a: Array<String>?, s: String?, b: Array<String>?, o: String?) = null
     override fun getType(u: Uri): String? = null

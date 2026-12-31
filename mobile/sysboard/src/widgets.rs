@@ -12,7 +12,7 @@ pub const Z: f32 = 164.0; const RAD: f32 = 28.0;
 /// What there is: kind, name, the app it belongs to, how many cells it takes.
 pub const ALL: &[(&str, &str, &str, (u8, u8))] = &[
     ("weather", "Weather", "weather", (2, 2)), ("day", "Calendar", "calendar", (2, 2)), ("clock", "Clock", "clock", (2, 2)), ("battery", "Battery", "settings", (2, 2)),
-    ("storage", "Storage", "files", (2, 2)), ("system", "System", "settings", (2, 2)), ("voice", "Voice Memos", "voice", (2, 2)), ("notes", "Notes", "notes", (2, 2)),
+    ("storage", "Storage", "files", (2, 2)), ("system", "System", "settings", (2, 2)), ("voice", "Voice Memos", "voice", (2, 2)), ("notes", "Notes", "notes", (2, 2)), ("steps", "Activity", "activity", (2, 2)),
     ("play", "Music", "music", (2, 2)), ("music", "Music", "music", (4, 2)), ("hours", "Weather", "weather", (4, 2)), ("calendar", "Calendar", "calendar", (4, 4)),
 ];
 fn of(kind: &str) -> Option<&'static (&'static str, &'static str, &'static str, (u8, u8))> { ALL.iter().find(|w| w.0 == kind) }
@@ -23,7 +23,7 @@ pub fn cells(kind: &str) -> (u8, u8) { of(kind).map_or((2, 2), |w| w.3) }
 pub fn draw(c: &mut Rec, kind: &str, r: Rect, s: &Sys, dark: bool) {
     let (cw, _) = cells(kind); let k = r.w / if cw > 2 { Z * 2.0 + 14.0 } else { Z };
     c.with(|c| { c.shift(r.x, r.y); c.zoom(k, 0.0, 0.0); let r = rect(0.0, 0.0, r.w / k, r.h / k);
-        match kind { "weather" => weather(c, r, &s.sky), "hours" => hours(c, r, &s.sky), "day" => day(c, r, s, dark), "calendar" => month(c, r, s, dark), "clock" => clock(c, r, s, dark), "battery" => battery(c, r, s), "storage" => storage(c, r, s, dark), "system" => system(c, r, s), "voice" => voice(c, r, dark), "music" => music(c, r, s, true), "play" => music(c, r, s, false), _ => notes(c, r) }
+        match kind { "weather" => weather(c, r, &s.sky), "hours" => hours(c, r, &s.sky), "day" => day(c, r, s, dark), "calendar" => month(c, r, s, dark), "clock" => clock(c, r, s, dark), "battery" => battery(c, r, s), "storage" => storage(c, r, s, dark), "system" => system(c, r, s), "steps" => steps(c, r, s, dark), "voice" => voice(c, r, dark), "music" => music(c, r, s, true), "play" => music(c, r, s, false), _ => notes(c, r) }
     });
 }
 
@@ -92,6 +92,12 @@ fn battery(c: &mut Rec, r: Rect, s: &Sys) {
 fn storage(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
     let col = hex(0x2f8bf0); let (ink, low) = card(c, r, dark); let [all, apps, media, rest] = s.store; let used = apps + media + rest; title(c, &t("Storage"), r.w - 25.0, col); hero(c, &format!("{:.0}", (all - used).max(0.0)), "GB", ink, low); foot(c, r, &tongue::tf("free of {}", &format!("{all:.0}\u{a0}GB")), "", ink, low); gauge(c, r, used / all.max(1.0), col, "", ink);
 }
+/// How much one has walked today.
+fn steps(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
+    let col = hex(0xff0084); let (ink, low) = card(c, r, dark); let [n, goal] = [s.steps[0], s.steps[1].max(1)]; let n_ = thousands(n); title(c, &t("Activity"), r.w - 25.0, col); big(c, &n_, if n_.len() > 6 { 37.0 } else if n_.len() > 5 { 42.0 } else { 50.0 }, 500, PAD, if n_.len() > 5 { 37.0 } else { 32.0 }, ink);
+    foot(c, r, &t(if n >= goal { "Goal reached" } else { "Steps" }), &if n >= goal { String::new() } else { tongue::tf("of {}", &thousands(goal)) }, ink, low); gauge(c, r, n as f32 / goal as f32, col, "sneaker-move.fill", ink);
+}
+fn thousands(n: u32) -> String { if n < 1000 { n.to_string() } else { format!("{} {:03}", n / 1000, n % 1000) } }
 /// How much of the memory is in use, and how warm it is.
 fn system(c: &mut Rec, r: Rect, s: &Sys) {
     let (ink, low) = tinted(c, r, 0x5a2bd0, 0xa274ff); let col = ink; title(c, &t("System"), r.w - 25.0, col); hero(c, &format!("{:.0}", s.memory * 100.0), "%", ink, low); foot(c, r, &t("Memory"), &format!("{:.0}°", s.heat), ink, low); gauge(c, r, s.memory, col, "", ink);
