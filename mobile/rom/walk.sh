@@ -77,9 +77,13 @@ for x in WIFI BLUETOOTH DISPLAY SOUND APPLICATION INPUT_METHOD LOCATION_SOURCE B
 # every app of the system, as it opens
 for x in books browser calculator calendar camera chess clock contacts calls editor files mail maps music photos preview reminders stickies videos voice; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
 go -a android.intent.action.VIEW_DOWNLOADS; sleep 7; n 66a-downloads; out
+# a film: with its buttons, alone on the screen, on its side, with what our two strips do there; then upright again
+a shell mkdir -p /sdcard/Movies; for f in film.mp4 film.mkv; do a push "$H/../try/$f" /sdcard/Movies/ >/dev/null; done; sleep 3
+turn() { a shell settings put system accelerometer_rotation 0; a shell settings put system user_rotation "$1"; sleep "${2:-4}"; }
+go -n it.astraos.videos/it.astraos.player.Main; sleep 7; n 66b-films; tap 100 215 4; n 66c-film; sleep 4; n 66d-alone; turn 1; n 66e-side; drag 700 3 700 220 250 2; n 66f-centre; a shell input keyevent 4; sleep 2; drag 200 3 200 220 250 2; n 66g-notices; a shell input keyevent 4; sleep 2; n 66h-back; drag 416 381 416 150 200 3; n 66i-home; turn 0; n 66j-upright; out
 # the clients that people get from the Market: as they open, and what comes when one goes on from there
 if [ -d "$B/clients" ]; then for f in "$B"/clients/*.apk; do x=$(basename "$f" -for-astraos.apk); a install -r -g "$f" >/dev/null 2>&1 || echo "$x: not installed"; go -n "app.$(echo "$x" | tr - _)_for_astraos/it.astraos.player.Main"; sleep 9; n "67-$x"
-    case $x in youtube|twitch) tap 190 300 14; n "67-$x-on"; a shell input keyevent 4; sleep 3; n "67-$x-small" ;; soundcloud) tap 150 250 9; n "67-$x-on"; tap 150 690 4; n "67-$x-song" ;; plex|home-assistant) ;; *) tap 192 770 16; n "67-$x-on" ;; esac; out; a shell am force-stop "app.$(echo "$x" | tr - _)_for_astraos"; done
+    case $x in youtube|twitch) tap 190 300 14; n "67-$x-on"; a shell input keyevent 4; sleep 3; n "67-$x-small" ;; soundcloud) tap 150 250 9; n "67-$x-on"; tap 150 690 4; n "67-$x-song" ;; vlc) tap 149 766 2; n "67-$x-films"; tap 100 285 5; n "67-$x-film"; sleep 5; n "67-$x-alone"; turn 1; n "67-$x-side"; turn 0 ;; plex|home-assistant) ;; *) tap 192 770 16; n "67-$x-on" ;; esac; out; a shell am force-stop "app.$(echo "$x" | tr - _)_for_astraos"; done
   a shell input keyevent 3; sleep 2; n 68-home; a logcat -d -s Lyra | tail -40; fi
 a logcat -d -b crash | grep -aE "FATAL|Process:|Exception|Error" | head -40; a shell settings get secure theme_customization_overlay_packages; a shell cmd overlay list | grep -iE "astra|x\] .*systemui" | head
 # astra platform-tools: without adb, over the line of their own
