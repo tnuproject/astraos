@@ -58,7 +58,7 @@ class Film(private val id: Int, private val name: String) {
         "speed" -> { speed = ((v as? Number)?.toFloat() ?: 1f).coerceIn(0.25f, 4f); fast(); Hands.prop(id, "speed", speed) }
         "sid", "aid" -> pick(k, (v as? Number)?.toInt() ?: 0)
         "loop-file" -> p?.isLooping = "$v" == "inf" || "$v" == "yes"
-        "stream-record" -> { val f = "$v"; if (f.isEmpty() || v == JSONObject.NULL) eye?.endFilm() else eye?.film(f) } "lamp" -> { lamp = v == true || v == "stay"; eye?.lamp(lamp, v == "stay") } "tint" -> eye?.tint((v as? Number)?.toInt() ?: 0) "video-zoom" -> eye?.zoom((v as? Number)?.toFloat() ?: 1f)
+        "stream-record" -> { val f = "$v"; if (f.isEmpty() || v == JSONObject.NULL) eye?.endFilm() else eye?.film(f) } "lamp" -> { lamp = v == true || v == "stay"; eye?.lamp(lamp, v == "stay") } "tint" -> { eye?.tint((v as? Number)?.toInt() ?: 0) } "video-zoom" -> eye?.zoom((v as? Number)?.toFloat() ?: 1f)
     } }
     private fun noise() { val x = if (mute) 0f else vol * vol; p?.setVolume(x, x) }
     /** (to say how fast is also to say: go) */
