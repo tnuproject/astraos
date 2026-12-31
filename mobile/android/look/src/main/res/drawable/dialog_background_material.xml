@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the plate of every question that Android asks by itself -->
+<!-- the plate of every question that Android asks by itself, in the colour of ours -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="18dp">
     <shape android:shape="rectangle">
         <corners android:radius="?android:attr/dialogCornerRadius" />
-        <solid android:color="?android:attr/colorBackground" />
+        <solid android:color="#ffffff" />
         <stroke android:width="0.7dp" android:color="#22808088" />
     </shape>
 </inset>

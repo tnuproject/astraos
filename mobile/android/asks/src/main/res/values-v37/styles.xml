@@ -48,7 +48,7 @@
         <item name="android:textSize">19sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
     </style>
     <style name="PermissionGrantDetailMessage" parent="@android:style/TextAppearance.DeviceDefault">
         <item name="android:layout_width">match_parent</item>
@@ -57,7 +57,7 @@
         <item name="android:layout_marginTop">10dp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textSize">15sp</item>
-        <item name="android:textColor">?android:attr/textColorSecondary</item>
+        <item name="android:textColor">#8a17161a</item>
     </style>
     <style name="PermissionGrantTitleMessageExpressive" parent="@android:style/TextAppearance.DeviceDefault">
         <item name="android:layout_width">match_parent</item>
@@ -66,7 +66,7 @@
         <item name="android:textSize">19sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
     </style>
     <style name="PermissionGrantDetailMessageExpressive" parent="@android:style/TextAppearance.DeviceDefault">
         <item name="android:layout_width">match_parent</item>
@@ -75,7 +75,7 @@
         <item name="android:layout_marginTop">10dp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textSize">15sp</item>
-        <item name="android:textColor">?android:attr/textColorSecondary</item>
+        <item name="android:textColor">#8a17161a</item>
     </style>
     <style name="PermissionGrantButtonList" parent="">
         <item name="android:layout_width">match_parent</item>
@@ -124,7 +124,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -139,7 +139,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -169,7 +169,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -184,7 +184,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -199,7 +199,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -250,7 +250,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -265,7 +265,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -295,7 +295,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -310,7 +310,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -325,7 +325,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -376,7 +376,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -391,7 +391,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -421,7 +421,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -436,7 +436,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -451,7 +451,7 @@
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
@@ -465,7 +465,7 @@
         <item name="android:button">@null</item>
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">0dp</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
     </style>
     <style name="PermissionLocationAccuracyRadioNewLocationDesign" parent="@android:style/TextAppearance.DeviceDefault">
         <item name="android:button">@null</item>
@@ -475,7 +475,7 @@
         <item name="android:textSize">14sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
     </style>
     <style name="PermissionLocationAccuracyRadioFineNewLocationDesign" parent="@android:style/TextAppearance.DeviceDefault">
         <item name="android:button">@null</item>
@@ -486,6 +486,6 @@
         <item name="android:textSize">14sp</item>
         <item name="android:fontFamily">poppins</item>
         <item name="android:textFontWeight">600</item>
-        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColor">#17161a</item>
     </style>
 </resources>
