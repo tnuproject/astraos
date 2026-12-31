@@ -454,6 +454,8 @@ impl Phone {
         for o in [Over::Pack, Over::Drop, Over::Reply] { let q = self.open(o); if q > 0.004 { c.fill(full, 0.0, black(0.5 * q.clamp(0.0, 1.0))); c.with(|c| { c.shift(0.0, (1.0 - q) * h * 0.6); self.pans[o as usize].draw(c); }); } }
         if draw > 0.004 { veil(c, full, draw, 0.25); let q = self.open(Over::Drawer); c.with(|c| { c.shift(0.0, (1.0 - q) * 90.0); c.fade(ramp(q, 0.15, 0.9)); self.pans[Over::Drawer as usize].draw(c); }); }
         if find > 0.004 { veil(c, full, find, 0.2 + dim); let q = self.open(Over::Search); c.with(|c| { c.shift(0.0, (q - 1.0) * 70.0); c.fade(ramp(q, 0.15, 0.9)); self.pans[Over::Search as usize].draw(c); }); }
+        // (what was open when the phone went to sleep is not seen on a locked one)
+        if lk > 0.003 && (bare || self.front.is_some() || !self.leaving.is_empty() || sw > 0.004) { c.with(|c| { c.fade(ramp(lk, 0.0, 0.5)); self.ground(c, depth); }); }
         if lk > 0.003 { self.lock_draw(c, &s, lk); }
         let nt = self.open(Over::Notes); if nt > 0.004 { let k = nt.clamp(0.0, 1.0); veil(c, full, k, 0.28 + dim); c.with(|c| { c.shift(0.0, (nt - 1.0) * h * 0.4); c.fade(ramp(k, 0.1, 0.7)); self.clock(c, &s, 70.0, 64.0, false); self.notes.draw(c, w, true); }); }
         let ct = self.open(Over::Control); if ct > 0.004 { let k = ct.clamp(0.0, 1.0); veil(c, full, k, 0.34 + dim * 0.7); let p = &mut self.pans[Over::Control as usize]; c.with(|c| { c.shift(0.0, (ct - 1.0) * 150.0); c.zoom(0.9 + 0.1 * ct, w * 0.86, 0.0); c.fade(ramp(k, 0.08, 0.75)); p.draw(c); }); }
