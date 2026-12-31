@@ -25,9 +25,9 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-/** The apps of Google Play in the Market, without an account and without Google on the phone: with gplayapi of the Aurora project
+/** The apps of Google Play in the Market, without Google on the phone and without an account, or with that of the person (Google.kt): with gplayapi of the Aurora project
  *  (GPL-3.0-or-later, https://gitlab.com/AuroraOSS/gplayapi). What is asked goes from the phone to Google itself, nobody is in between.
- *  Only what costs nothing can be fetched. Answers have the shape that our server gives its own lists (mobile/sysboard/src/shop.rs). */
+ *  Without an account only what costs nothing can be fetched; with it, also what the person has bought. Answers have the shape that our server gives its own lists (mobile/sysboard/src/shop.rs). */
 class Play(private val sh: Shell) {
     /** One file of an app: the app itself or a part of it, or a large one that lies beside it. */
     class Part(val name: String, val url: String, val size: Long, val sum: String, val beside: Boolean)
@@ -42,19 +42,21 @@ class Play(private val sh: Shell) {
     private val web by lazy { WebPlayClient(engine, { locale() }) }
     /** The phone as it is; it is looked at once, that takes a moment. */
     private val phone by lazy { runCatching { DeviceRegistry.parse("phone", NativeDeviceProperties.read(sh)) }.onFailure { Log.w(Shell.TAG, "market, this phone: $it") }.getOrDefault(DeviceRegistry.default) }
-    private val client by lazy { PlayClient(engine, DefaultPlaySessions(engine, { phone }, { locale() })) }
+    private val client by lazy { PlayClient(engine, DefaultPlaySessions(engine, { phone }, { locale() }, authenticated = sh.google)) }
+    /** With the account, if there is one; when Google does not know it any more, it is signed in once more first. */
+    private suspend fun <T> asked(f: suspend () -> T): T { sh.google.ready(engine, phone, locale()); return try { f() } catch (e: PlayException.Unauthorized) { if (sh.google.mail.isEmpty()) throw e; sh.google.ready(engine, phone, locale(), true); f() } }
 
     /** "/play/home", "/play/cat/ID", "/play/find?q=", "/play/app/ID", "/play/updates?have=a:1,b:2". */
     fun answer(path: String): Any {
         val u = Uri.parse(path); val l = u.pathSegments; u.getQueryParameter("lang")?.let { tongue = it }; val with = l.getOrElse(2) { "" }
-        return try { runBlocking { when (l.getOrNull(1)) {
+        return try { runBlocking { asked { when (l.getOrNull(1)) {
             "home" -> coroutineScope { val a = async { chart("APPLICATION") }; val g = async { chart("GAME") }; JSONObject().put("apps", list(a.await())).put("games", list(g.await())) }
             "cat" -> JSONObject().put("apps", list(mixed(KINDS[with] ?: emptyList())))
             "find" -> JSONObject().put("apps", list(web.search.results(u.getQueryParameter("q").orEmpty()).clusters.flatMap { it.apps }))
             "app" -> page(client.apps.details(named(with)))
             "updates" -> newer(u.getQueryParameter("have").orEmpty())
             else -> throw IOException("no such page")
-        } } } catch (e: PlayException.NotFound) { throw IOException("not there", e) } catch (e: PlayException) { throw IOException("Google Play: ${e.javaClass.simpleName} ${e.message?.take(120)}", e) }
+        } } } } catch (e: PlayException.NotFound) { throw IOException("not there", e) } catch (e: PlayException) { throw IOException("Google Play: ${e.javaClass.simpleName} ${e.message?.take(120)}", e) }
     }
     private fun named(id: String): String { if (!Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+").matches(id)) throw IOException("not a name"); return id }
     private suspend fun chart(kind: String): List<App> = web.charts.cluster(kind, TopChartType.TOP_SELLING_FREE).apps.ifEmpty { web.streams.categoryStream(kind).clusters.flatMap { it.apps } }
@@ -72,7 +74,7 @@ class Play(private val sh: Shell) {
     private fun list(l: List<App>): JSONArray { val o = JSONArray(); l.asSequence().filter { it.packageName.isNotEmpty() && it.displayName.isNotEmpty() }.distinctBy { it.packageName }.take(60).forEach { o.put(short(it)) }; return o }
     private fun short(a: App) = JSONObject().put("id", a.packageName).put("name", a.displayName).put("by", a.developerName).put("about", plain(a.shortDescription)).put("icon", a.iconArtwork.url).put("version", a.versionName).put("price", if (a.isFree) "" else a.price.ifEmpty { "–" })
     /** Why it cannot be fetched; nothing when it can. */
-    private fun no(a: App) = when { !a.isFree -> "paid"; a.restriction == Restriction.UNAVAILABLE_COUNTRY || a.restriction == Restriction.UNAVAILABLE_COUNTRY_OR_CARRIER -> "country"
+    private fun no(a: App) = when { !a.isFree && sh.google.mail.isEmpty() -> "paid"; a.restriction == Restriction.UNAVAILABLE_COUNTRY || a.restriction == Restriction.UNAVAILABLE_COUNTRY_OR_CARRIER -> "country"
         a.restriction == Restriction.UNAVAILABLE_DEVICE_HARDWARE || a.restriction == Restriction.UNAVAILABLE_DEVICE_CARRIER || a.restriction == Restriction.UNAVAILABLE_INSUFFICIENT_RAM || a.restriction == Restriction.UNAVAILABLE_DEVICE_SDK_LEVEL -> "phone"
         a.restriction != Restriction.AVAILABLE || a.versionCode <= 0 -> "gone"; else -> "" }
     private fun page(a: App): JSONObject {
@@ -82,12 +84,12 @@ class Play(private val sh: Shell) {
     }
 
     /** Where the files of it are, right now: these addresses hold for a while only. Libraries that it needs come first, the app is last. */
-    fun files(id: String): List<Lot> = runBlocking {
-        try {
-            val a = client.apps.details(named(id)); no(a).let { if (it.isNotEmpty()) throw No(it) }; val o = ArrayList<Lot>()
+    fun files(id: String): List<Lot> = runBlocking { var bought = true
+        try { asked {
+            val a = client.apps.details(named(id)); no(a).let { if (it.isNotEmpty()) throw No(it) }; bought = a.isFree; val o = ArrayList<Lot>()
             for (l in a.dependencies.dependentLibraries) if (l.versionCode > 0 && l.packageName.isNotEmpty()) o += of(l.packageName, l.versionCode, l.offerType.takeIf { it > 0 } ?: 1)
-            o += of(id, a.versionCode, a.offerType); o
-        } catch (e: PlayException.AppNotPurchased) { throw No("country") } catch (e: PlayException.AppNotSupported) { throw No("phone") } catch (e: PlayException.AppRemoved) { throw No("gone") } catch (e: PlayException.NotFound) { throw No("gone") } catch (e: PlayException.NoFilesAvailable) { throw No("gone") } catch (e: PlayException) { throw IOException("Google Play: ${e.javaClass.simpleName} ${e.message?.take(120)}", e) }
+            o += of(id, a.versionCode, a.offerType); o }
+        } catch (e: PlayException.AppNotPurchased) { throw No(if (bought) "country" else "buy") } catch (e: PlayException.AppNotSupported) { throw No("phone") } catch (e: PlayException.AppRemoved) { throw No("gone") } catch (e: PlayException.NotFound) { throw No("gone") } catch (e: PlayException.NoFilesAvailable) { throw No("gone") } catch (e: PlayException) { throw IOException("Google Play: ${e.javaClass.simpleName} ${e.message?.take(120)}", e) }
     }
     private suspend fun of(id: String, code: Long, offer: Int) = Lot(id, code, client.delivery.resolve(id, code, offer).map { f -> val beside = f.type == AppFile.Type.OBB || f.type == AppFile.Type.PATCH; Part(f.name, f.url, f.size, f.sha256.ifEmpty { f.sha1 }, beside) })
 

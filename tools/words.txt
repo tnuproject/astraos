@@ -887,7 +887,7 @@ Read and write the SMS of this phone in MeChat on the computer.
 Popular on Google Play
 Popular games
 Free software from F-Droid
-The apps for Android come from Google Play and F-Droid. No Google account is used; what you search for is sent to both.
+The other apps come from Google Play and F-Droid; what you search for is sent to both. You do not need a Google account.
 This app costs money. What is bought needs Google's own store, which astraOS does not have.
 This app is not offered in your country.
 This app is not made for this phone.
@@ -1359,7 +1359,7 @@ Switching off…
 Starting again…
 Popular apps
 Free and open
-All other apps come from Google Play and F-Droid. No Google account is used; what you search for is sent to both.
+The other apps come from Google Play and F-Droid; what you search for is sent to both. You do not need a Google account.
 Security update
 Your calendars
 Your calls
@@ -1393,3 +1393,19 @@ Not affiliated
 Made with
 App Info
 An unofficial app, not affiliated with {}.
+Google account
+Your apps from Google Play
+Sign in, and the Market also gets the apps that you have bought there.
+The Market uses this account for the apps from Google Play.
+You sign in on Google's own page. astraOS never sees your password and keeps the access on this phone only, encrypted. Google does not plan for other stores than its own: whether you use yours here is up to you.
+On your other devices
+Signing in…
+Sign in with Google
+Your astraID remembers the address, so that your other devices know it. The access itself never leaves this phone.
+Apps that you have already installed stay.
+Google does not answer. Try again later.
+Google did not accept this. Try again.
+Google wants you to sign in again.
+This app costs money. With your Google account you get here what you have bought at Google Play.
+You do not have this app yet. Buy it at Google Play with your account, then come back here.
+Buy at Google Play

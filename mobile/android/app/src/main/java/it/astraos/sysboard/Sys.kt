@@ -105,7 +105,7 @@ class Sys(private val sh: Shell) {
         Intent.ACTION_BATTERY_CHANGED -> { low(i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1), i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0); say("battery" to i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1).toFloat(), "charging" to (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0), "heat" to i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 250) / 10f,
             // (the strength of the charger comes in millionths of ampere and volt)
             "watts" to i.getIntExtra("max_charging_current", 0) / 1e6f * i.getIntExtra("max_charging_voltage", 0) / 1e6f, "left" to left(i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)) }
-        Intent.ACTION_SCREEN_OFF -> sh.tell("sleep", "true"); Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock() }
+        Intent.ACTION_SCREEN_OFF -> { free = false; sh.tell("sleep", "true") } Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock() }
         // (the finger, or the face: Android opened its lock by itself)
         Intent.ACTION_USER_PRESENT -> sh.tell("unlock", "null")
         Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> time()
@@ -149,7 +149,7 @@ class Sys(private val sh: Shell) {
         "tick" -> get(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(when (with) { "heavy" -> VibrationEffect.EFFECT_HEAVY_CLICK; "error" -> VibrationEffect.EFFECT_DOUBLE_CLICK; else -> VibrationEffect.EFFECT_TICK }))
         "stream" -> { val (n, v) = with.split(" "); audio!!.setStreamVolume(n.toInt(), Math.round(v.toFloat() * audio.getStreamMaxVolume(n.toInt())), 0) }
         "sound" -> Sounds.play(sh, with)
-        "back" -> back(); "code" -> code(with); "unlocked" -> open(); "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
+        "back" -> back(); "code" -> code(with); "unlocked" -> { free = true; watch(); open() } "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
         "rom" -> sh.update.go(with); "wake" -> {} "mind" -> sh.mind.act(with); "timer" -> sh.mind.timer(with); "alarm" -> sh.mind.alarm(with); "call" -> sh.mind.call(with); else -> Log.i(Shell.TAG, "not done yet: $what")
     } }
     private fun back() { val t = SystemClock.uptimeMillis(); val m = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance"); for (a in 0..1) Hidden.call(m, "injectInputEvent", android.view.KeyEvent(t, t, a, android.view.KeyEvent.KEYCODE_BACK, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, android.view.KeyEvent.FLAG_FROM_SYSTEM or android.view.KeyEvent.FLAG_VIRTUAL_HARD_KEY, android.view.InputDevice.SOURCE_KEYBOARD), 0) }
@@ -167,6 +167,12 @@ class Sys(private val sh: Shell) {
      *  counts only if it is there when the right code is told; then it is waited for, for the keyguard goes away only after it. */
     private fun trusted() { val k = get(KeyguardManager::class.java)!!; for (n in 0..2) { Trust.now?.let { t -> sh.main.post { t.yes() } }; Thread.sleep(40L + 80 * n); Hidden.call(locks, "reportSuccessfulPasswordAttempt", 0); for (i in 0..15) { if (!k.isDeviceLocked) return; Thread.sleep(20) } }; Log.w(Shell.TAG, "the code is right, and Android keeps the phone locked") }
     private fun open() { Hidden.call(Hidden.static("android.view.WindowManagerGlobal", "getWindowManagerService"), "dismissKeyguard", null, null) }
+
+    /** Android's own lock can come back while the phone is open: when the part of Android that draws it has begun anew. It goes at
+     *  once; if it does not, ours comes in front of it. */
+    @Volatile private var free = false; private var watched = false
+    private fun watch() { if (watched) return; watched = true; val k = get(KeyguardManager::class.java)!!; runCatching { k.addKeyguardLockedStateListener(java.util.concurrent.Executors.newSingleThreadExecutor()) { on ->
+        if (on && free) { for (n in 0..4) { Thread.sleep(250); if (!free || !k.isKeyguardLocked) return@addKeyguardLockedStateListener; safe("keyguard") { if (k.isDeviceLocked) trusted(); open() } }; Thread.sleep(400); if (free && k.isKeyguardLocked) { Log.w(Shell.TAG, "Android's lock stays: ours"); free = false; sh.tell("sleep", "true"); sh.tell("sleep", "false") } } } }.onFailure { Log.w(Shell.TAG, "keyguard: $it") } }
 
     private fun find(words: String) { if (get(UserManager::class.java)?.isUserUnlocked != true) return; Thread { safe("find") {
         val a = JSONArray(); val u = android.provider.MediaStore.Files.getContentUri("external"); val q = "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

@@ -22,10 +22,10 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
     private val pm = sh.packageManager; private val me = Process.myUserHandle(); private val r get() = sh.contentResolver
     private fun <T> or(d: T, f: () -> T): T = runCatching(f).getOrDefault(d)
 
-    fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); "enter" -> enter(); else -> null } }
+    fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); "enter" -> enter(); "google" -> google(); else -> null } }
     fun did(p: String, id: String, x: String) { val a = p.substringAfter(' ', ""); val on = x == "1"; when (p.substringBefore(' ')) {
         "app" -> appDid(a, id, x, on); "notes" -> { val q = x.substringBefore(' '); tellNotes(q, x.endsWith(" 1")) }; "battery" -> if (id == "saver") sh.sys.set("saver", if (on) 1.0 else 0.0) else Settings.Global.putInt(r, "adaptive_battery_management_enabled", if (on) 1 else 0)
-        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> sh.enter.drop(x)
+        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> sh.enter.drop(x); "google" -> { val then = { sh.tell("shop", "[\"anew\",0]"); fresh() }; if (id == "in") sh.main.post { sh.google.sign(then) } else if (id == "out") { sh.google.leave(); then() } }
     } }
 
     // ---- what is there
@@ -119,6 +119,15 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
     // ---- who knows whose phone it is (Enter.kt)
     private fun enter(): Leaf { val l = Leaf("Apps with your astraID"); val v = sh.enter.all().mapNotNull { k -> or(null) { one(k.pack) }?.let { k to it } }
         l.group(foot = if (v.isEmpty()) "Apps that you sign in to with your astraID appear here." else "Apps that you remove here have to ask you again.") { if (v.isEmpty()) info("No apps yet", " "); for ((k, o) in v) app("ask", "drop ${o.pack}", o, "note" to if (k.mail) "Knows your name and address" else "Knows your name", "now" to "Remove", "red" to true) }; return l }
+
+    /** The account of Google Play (Google.kt). */
+    private var looked = false
+    private fun google(): Leaf { val g = sh.google; val l = Leaf("Google account"); val m = g.mail; if (!looked) { looked = true; Thread { g.look(); if (g.there.isNotEmpty()) fresh() }.start() }
+        l.group { line("hero", "", if (m.isEmpty()) "Your apps from Google Play" else m, "raw" to m.isNotEmpty(), "sym" to "google-logo.bold", "col" to 0x4285f4, "note" to if (m.isEmpty()) "Sign in, and the Market also gets the apps that you have bought there." else "The Market uses this account for the apps from Google Play.") }
+        if (g.wrong.isNotEmpty()) l.group { info(g.wrong, " ") }
+        if (m.isEmpty()) l.group(foot = "You sign in on Google's own page. astraOS never sees your password and keeps the access on this phone only, encrypted. Google does not plan for other stores than its own: whether you use yours here is up to you.") { if (g.there.isNotEmpty()) info("On your other devices", g.there); if (g.busy) line("busy", "", "Signing in…") else act("in", "Sign in with Google") }
+        else l.group(foot = "Your astraID remembers the address, so that your other devices know it. The access itself never leaves this phone.") { line("ask", "out", "Sign out", "red" to true, "now" to "Sign out", "note" to "Apps that you have already installed stay.") }
+        return l }
 
     // ---- which app opens what
     private val roles = listOf(Triple("BROWSER", "Browser", Intent(Intent.ACTION_VIEW, Uri.parse("https://astraos.it")).addCategory(Intent.CATEGORY_BROWSABLE)), Triple("DIALER", "Calls", Intent(Intent.ACTION_DIAL)), Triple("SMS", "Messages", Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))))

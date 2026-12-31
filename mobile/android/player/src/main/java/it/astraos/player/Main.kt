@@ -59,7 +59,7 @@ object Run : Choreographer.FrameCallback {
     private fun lay(c: Context): Pair<String, String> {
         val dir = File(c.noBackupFilesDir, "lyra"); val mark = File(dir, "of"); val of = "${c.packageManager.getPackageInfo(c.packageName, 0).lastUpdateTime}"
         fun put(p: String) { val l = c.assets.list(p) ?: return; if (l.isEmpty()) { val f = File(dir, p); f.parentFile?.mkdirs(); c.assets.open(p).use { i -> f.outputStream().use { i.copyTo(it) } } } else l.forEach { put("$p/$it") } }
-        if (runCatching { mark.readText() }.getOrNull() != of) { dir.deleteRecursively(); put("astra"); put("app"); mark.writeText(of) }; return dir.path to (if (File(dir, "astra/symbols.txt").exists()) "$dir/astra" else SYSTEM)
+        if (runCatching { mark.readText() }.getOrNull() != of) { dir.deleteRecursively(); if (c.assets.list("")?.contains("astra") == true) put("astra"); put("app"); mark.writeText(of) }; return dir.path to (if (File(dir, "astra/symbols.txt").exists()) "$dir/astra" else SYSTEM)
     }
     /** Letters, symbols and words, where the system has them for all apps. */
     private const val SYSTEM = "/system_ext/etc/astra"

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <overlay android:targetPackage="android" android:isStatic="true" android:priority="40" />
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="40" android:resourcesMap="@xml/overlays" />
     <application android:hasCode="false" android:label="astraOS config" />
 </manifest>

@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.STATUS_BAR" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.CONTROL_KEYGUARD" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SUBSCRIBE_TO_KEYGUARD_LOCKED_STATE" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.ACCESS_KEYGUARD_SECURE_STORAGE" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.PROVIDE_TRUST_AGENT" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.BIND_DEVICE_ADMIN" tools:ignore="ProtectedPermissions" />
@@ -319,6 +320,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Google's own page for signing in (Google.kt) -->
+        <activity android:name=".GoogleIn" android:exported="false" android:process=":google" android:excludeFromRecents="true" android:taskAffinity="it.astraos.google" android:launchMode="singleTask" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:enableOnBackInvokedCallback="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
         <service android:name=".Shot" android:exported="true" android:permission="android.permission.READ_FRAME_BUFFER" />
         <!-- a picture from Photos for the wall -->
         <activity android:name=".Hang" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">

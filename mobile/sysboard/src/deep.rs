@@ -19,14 +19,14 @@ pub struct Item { pub id: String, pub kind: String, pub name: String, /// a name
     pub icon: String, pub red: bool, pub parts: Vec<(f32, u32, String, String)>, pub pics: Vec<(String, String, bool)> }
 
 /// So many steps from the first page.
-pub fn depth(p: &str) -> usize { if p == "x>enter" { 2 } else if p.starts_with("x>") { p.matches('>').count() } else { match p { "settings" => 0, "wait" | "before" => 2, _ => 1 } } }
-pub fn parent(p: &str) -> String { match p.rsplit_once('>') { Some(("x", "enter")) => "astraid".into(), Some(("x", _)) | None => "settings".into(), Some((a, _)) => a.into() } }
+pub fn depth(p: &str) -> usize { if p == "x>enter" || p == "x>google" { 2 } else if p.starts_with("x>") { p.matches('>').count() } else { match p { "settings" => 0, "wait" | "before" => 2, _ => 1 } } }
+pub fn parent(p: &str) -> String { match p.rsplit_once('>') { Some(("x", "enter" | "google")) => "astraid".into(), Some(("x", _)) | None => "settings".into(), Some((a, _)) => a.into() } }
 /// What the phone calls it.
 pub fn key(p: &str) -> Option<&str> { p.strip_prefix("x>").map(|p| p.rsplit('>').next().unwrap_or(p)) }
 /// Names that are known before the phone has answered (so that the page does not come in without one).
 fn title(k: &str) -> &'static str {
     match k { "settings" => "Settings", "wifi" => "Wi-Fi", "bt" => "Bluetooth", "cell" => "Mobile network", "spot" => "Personal hotspot", "lock" => "Passcode", "notes" => "Notifications", "sound" => "Sound", "focus" => "Focus", "display" => "Display", "wall" => "Wallpaper", "battery" => "Battery", "apps" => "Apps", "access" => "Accessibility", "general" => "General", "privacy" => "Privacy",
-        "astraid" => "astraID", "enter" => "Apps with your astraID", "about" => "About", "store" => "Storage", "clock" => "Date & Time", "lang" => "Language", "region" => "Country or region", "zone" => "Time Zone", "defaults" => "Default apps", "tools" => "For developers", "off" => "Turn the screen off after", "tone ring" => "Ringtone", "tone note" => "Notification sound", "tone alarm" => "Alarm sound", "colours" => "Colour filters", "kind" => "Network type", "keyboard" => "Keyboard", "writes" => "Languages", _ => "" }
+        "astraid" => "astraID", "enter" => "Apps with your astraID", "google" => "Google account", "about" => "About", "store" => "Storage", "clock" => "Date & Time", "lang" => "Language", "region" => "Country or region", "zone" => "Time Zone", "defaults" => "Default apps", "tools" => "For developers", "off" => "Turn the screen off after", "tone ring" => "Ringtone", "tone note" => "Notification sound", "tone alarm" => "Alarm sound", "colours" => "Colour filters", "kind" => "Network type", "keyboard" => "Keyboard", "writes" => "Languages", _ => "" }
 }
 /// Into the language; what stands behind the marks is put into the places that the word has for it.
 pub fn t(s: &str) -> String { let mut v = s.split('\u{1f}'); let mut o = tongue::t(v.next().unwrap_or("")); for x in v { o = o.replacen("{}", x, 1); } o }
