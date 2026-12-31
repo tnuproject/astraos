@@ -1,0 +1,113 @@
+app "Cards"
+// The cards of shops, tickets and passes, each with its code: read by the camera or from a picture, or written by hand. When one is
+// open the screen is as bright as it can be, so that a reader at the till can see it. Nothing of it leaves this phone.
+
+save cards = []                 // [id, name, note, code, kind, hue, at]; the first lies on top
+state open_ = none              // the card that is shown
+state form = none               // one that is being made or changed: the same, and [step: "scan" or "form", hand: true]
+state wrong = ""; state cams = none; state look_ = false; state copied = 0
+state player = Player(picture: "live:cards")
+
+let HUES = [[#ff5f7a, #c01f56], [#ff8a3c, #d94a00], [#d9a200, #9c6a00], [#35c46a, #0b7f46], [#23b7c9, #086c86], [#4f8dff, #2347c9], [#8f6bff, #5226b6], [#e05ad0, #8d1f86], [#5d6270, #22242c]]
+let KINDS = [ean13: "EAN-13", ean8: "EAN-8", code128: "Code 128", code39: "Code 39", itf: "ITF", qr: "QR"]
+
+on quit { bright_(false); player.close() }
+func bright_(on) { try board.ask("bright", on) }
+func buzz_(strong = false) { try board.ask("buzz", strong ? "strong" : "") }
+
+// ---- a new one
+func new_() { form = [step: "scan", id: "", name: "", note: "", code: "", kind: "", hue: cards.count % HUES.count, hand: false]; wrong = ""; eye_() }
+func eye_() {
+    let l = try board.ask("cameras") ?? []; cams = l; let c = l.find({ (it.name ?? "").lower().has("back") }) ?? l.first; if c == none { return }
+    player.code = ""; player.bars = ""; player.load(c.path); player.set("mute", true); look_ = true
+}
+func shut_() { if look_ { look_ = false; player.stop(); player.close() } }
+/// "ean13 8001234567897"
+func read_(s) { let k = s.before(" "); let c = s.after(" ").trim(); if c == "" or KINDS[k] == none { return false }; form.code = c; form.kind = k; form.step = "form"; form.hand = false; wrong = ""; shut_(); buzz_(true); return true }
+every 0.2 { if not look_ or form == none or form.step != "scan" { return }; if player.bars != "" { read_(player.bars) } else if player.code != "" { read_("qr " + player.code) } }
+func hand_() { shut_(); form.step = "form"; form.hand = true; wrong = "" }
+func picture_() {
+    let f = files.pick(kinds: ["png", "jpg", "jpeg", "webp"]); if f == none { return }; let s = try board.ask("reads", f.path) ?? ""
+    if s == "" or not read_(s) { wrong = "There is no code in this picture that can be read" }
+}
+/// In what this can be drawn: codes of bars where they can say it, the one of squares always.
+func ways_(c) { return c.trim() == "" ? [] : barKinds(c.trim()) + ["qr"] }
+func way_() { let l = ways_(form.code); return form.kind in l ? form.kind : l.first ?? "" }
+func able_() { return form.name.trim() != "" and form.code.trim() != "" }
+func keep_() {
+    if not able_() { return }; let k = way_(); let c = [id: form.id == "" ? str(floor(now() * 1000)) : form.id, name: form.name.trim(), note: form.note.trim(), code: form.code.trim(), kind: k, hue: form.hue, at: now()]
+    if form.id == "" { cards = [c] + cards } else { cards = cards.map({ it.id == c.id ? c : it }); if open_ != none { open_ = c } }
+    form = none; buzz_()
+}
+func change_(c) { form = [step: "form", id: c.id, name: c.name, note: c.note, code: c.code, kind: c.kind, hue: c.hue, hand: true]; wrong = "" }
+func gone_(c) { if confirm(t("Delete “{}”?", c.name), "Its code goes with it.", yes: "Delete") { cards = cards.filter({ it.id != c.id }); close_(); form = none } }
+func up_(c) { cards = [c] + cards.filter({ it.id != c.id }); buzz_() }
+func show_(c) { open_ = c; bright_(true); buzz_() }
+func close_() { open_ = none; bright_(false) }
+func leave_() { shut_(); form = none; wrong = "" }
+
+// ---- what is drawn
+func spaced_(s) { if s.count > 24 or s.has(" ") { return s }; let o = []; let i = 0; let n = s.count == 13 ? [1, 6, 6] : s.count == 12 ? [6, 6] : none; if n != none { for k in n { o.add(s.slice(i, i + k)); i += k } } else { while i < s.count { o.add(s.slice(i, i + 4)); i += 4 } }; return o.join("  ") }
+func wash_(h) { return gradient(HUES[h % HUES.count][0], HUES[h % HUES.count][1], kind: "slant") }
+func sign_(k) { return k == "qr" ? "qr-code" : "barcode" }
+/// The upper part of a card, with its name.
+component head_(name, note, kind, hue) { row(gap: 12) {
+    column(gap: 1, align: .start) { text(name == "" ? t("Name of the card") : name, 20).weight(700).lines(1).color(name == "" ? #ffffff90 : #ffffff); if note != "" { text(note, 13.5).weight(500).lines(1).color(#ffffffc0) } }.fillWidth()
+    symbol(sign_(kind) + ".bold", 26).color(#ffffffd8)
+}.padding(20, 0).height(68) }
+component code_(c, k, w) { let q = w - 44
+    if k == "qr" { let z = min(q, 252); qr(c, z) } else if k != "" { bars(c, kind: k, width: q, height: 118) }
+}
+/// The whole card, with its code on white paper.
+component card_(c, k, w) { column(gap: 0, align: .fill) { head_(c.name, c.note, k, c.hue)
+    stack { column(gap: 12, align: .center) { code_(c.code, k, w - 28); if k != "qr" or c.code.count < 40 { text(spaced_(c.code), 16).weight(600).digits().color(#111114).lines(2).center() } }.padding(18, 22).fillWidth().round(18).background(#ffffff) }.padding(left: 12, right: 12, bottom: 12)
+}.background(wash_(c.hue)).round(26).border(#ffffff30, 1) }
+component round_(sym, act_) { stack { symbol(sym, 20) }.size(44, 44).round(22).background(.field).press(0.88).onTap(act_) }
+component big_(words, sym, act_, main_ = false) { row(gap: 9) { gap(); symbol(sym, 19).color(main_ ? #ffffff : .text); text(words, 16).weight(650).color(main_ ? #ffffff : .text).lines(1); gap() }.height(52).round(26).background(main_ ? .accent : .field).press(0.96).onTap(act_) }
+
+component listPage(w) { let n = cards.count; column(gap: 0, align: .fill) {
+    row { text(t("Cards"), 32).weight(750).fillWidth(); round_("plus.bold", { new_() }) }.padding(20, 6)
+    if n == 0 { column(gap: 10, align: .center) { gap(); stack {
+            for i, h in [6, 3, 0] { stack { gap() }.size(178, 108).round(20).background(wash_(h)).border(#ffffff30, 1).shadow(22, 10, #00000050).offset(0, i * 20 - 20) }
+        }.height(170); gap(18); text(t("Your cards, always at hand"), 21).weight(700).center(); text(t("The cards of your shops, tickets and passes: point the camera at the code, and it is here when you need it."), 15).color(.text2).center().lines(4)
+        gap(12); big_(t("Add a Card"), "scan", { new_() }, true).width(230); gap(); gap() }.padding(34, 0).fill()
+    } else { scroll { stack(align: .top) { stack { gap() }.size(4, (n - 1) * 74 + 214)
+        for i, c in cards { let x = c; column(gap: 0, align: .fill) { head_(x.name, x.note, x.kind, x.hue); gap() }.width(w - 32).height(208).background(wash_(x.hue)).round(26).border(#ffffff38, 1).shadow(18, -3, #00000048).at(0.5, 0).offset(0, i * 74).id(x.id).press(0.985).onTap { show_(x) }
+            .context { command("Edit", symbol: "pencil-simple") { change_(x) }; if i > 0 { command("Move to Top", symbol: "arrow-up") { up_(x) } }; line(); command("Delete", symbol: "trash", red: true) { gone_(x) } } }
+    }.fillWidth() }.padding(top: 10).fill() }
+}.fill() }
+
+component openPage(w) { let c = open_; column(gap: 0, align: .fill) {
+    row { round_("caret-left.bold", { close_() }); gap(); round_("pencil-simple.bold", { change_(c) }) }.padding(16, 4)
+    gap(); stack { card_(c, c.kind, w - 36) }.padding(18, 0).id(c.id).enter(.pop); gap(18)
+    row(gap: 7) { gap(); symbol(now() - copied < 2 ? "check.bold" : "copy", 16).color(.text2); text(now() - copied < 2 ? t("Copied") : t("Copy the number"), 14).weight(600).color(.text2); gap() }.padding(0, 10).press(0.96).onTap { clip.set(c.code); copied = now(); buzz_() }
+    gap(); gap()
+}.fill() }
+
+component scanPage(w) { let z = w - 40; column(gap: 0, align: .fill) {
+    row { round_("x.bold", { leave_() }); text(t("New Card"), 18).weight(700).center().fillWidth(); stack { gap() }.size(44, 44) }.padding(16, 4)
+    gap(); stack { stack { gap() }.fill().background(#141417)
+        if look_ and player.wrong == "" { image("live:cards").cover().fill() } else { column(gap: 9, align: .center) { symbol("camera-slash", 44).color(#ffffff70); text(t("There is no camera to look with"), 14.5).color(#ffffff90) } }
+        stack { gap() }.size(z - 64, 150).round(24).border(#ffffffe0, 3)
+    }.size(z, min(z * 1.14, win.height * 0.46)).round(34).clip().at(0.5, 0.5).padding(20, 0)
+    gap(18); text(wrong != "" ? t(wrong) : t("Hold the code of the card in the frame"), 15.5).weight(600).color(wrong != "" ? .red : .text2).center().lines(2).padding(30, 0)
+    gap(); column(gap: 10, align: .fill) { big_(t("From a Picture"), "image", { picture_() }); big_(t("Write the Number"), "keyboard", { hand_() }) }.padding(20, 0).padding(bottom: 12)
+}.fill() }
+
+component formPage(w) { let f = form; let k = way_(); column(gap: 0, align: .fill) {
+    row { round_("x.bold", { leave_() }); text(t(f.id == "" ? "New Card" : "Edit Card"), 18).weight(700).center().fillWidth(); stack { symbol("check.bold", 20).color(#ffffff) }.size(44, 44).round(22).background(able_() ? .accent : .field).opacity(able_() ? 1 : 0.5).press(0.88).onTap { keep_() } }.padding(16, 4)
+    scroll { column(gap: 14, align: .fill) {
+        if k != "" { stack { card_([name: f.name, note: f.note, code: f.code.trim(), hue: f.hue], k, w - 72) }.padding(16, 0) } else { column { head_(f.name, f.note, "ean13", f.hue) }.background(wash_(f.hue)).round(26) }
+        column(gap: 10, align: .fill) { field($form.name, hint: t("Name, as of the shop"), size: 17); field($form.note, hint: t("Note"), size: 17); if f.hand { field($form.code, hint: t("Number or words of the code"), size: 17) } }
+        if f.hand and k != "" { let l = ways_(f.code); if l.count > 1 { row(gap: 7) { for x in l { let y = x; text(KINDS[y], 13.5).weight(650).color(y == k ? #ffffff : .text).padding(12, 9).round(17).background(y == k ? .accent : .field).press(0.93).onTap { form.kind = y; form = form.copy() } }; gap() } } }
+        row(gap: 0) { for i, h in HUES { let j = i; stack { stack { gap() }.size(28, 28).round(14).background(wash_(j)); if f.hue == j { stack { gap() }.size(37, 37).round(19).border(.text, 2.5).enter(.pop) } }.fillWidth().height(44).press(0.86).onTap { form.hue = j; form = form.copy() } } }
+        if f.id != "" { let id = f.id; big_(t("Delete the Card"), "trash", { gone_(cards.find({ it.id == id })) }) }
+    }.padding(20, 12) }.fill()
+}.fill() }
+
+window main "Cards", width: 384, height: 832 { let w = win.width
+    if form != none { app.back { leave_() } } else if open_ != none { app.back { close_() } }
+    let p = form != none ? form.step : open_ != none ? "open" : "list"
+    stack { if p == "scan" { scanPage(w) } else if p == "form" { formPage(w) } else if p == "open" { openPage(w) } else { listPage(w) } }.fill().id(p).enter(p == "list" ? .fade : .up).exit(.fade)
+        .padding(top: app.top, bottom: app.bottom).bare(edges: true, dark: app.dark)
+}

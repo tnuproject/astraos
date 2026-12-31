@@ -69,6 +69,7 @@ object Hands {
         "sense" -> Sense.look(app, w as? JSONObject)
         // a code in a picture: which one, a blank, what it says
         "reads" -> Engine.reads(w as String)
+        "net" -> Net.go(w as JSONObject)
         // as bright as it can be, for as long as a code is held to a reader
         "bright" -> { main.post { (Run.seen as? android.app.Activity)?.window?.let { v -> v.attributes = v.attributes.apply { screenBrightness = if (w == true) 1f else -1f } } }; true }
         // a small knock under the finger

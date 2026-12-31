@@ -1422,6 +1422,7 @@ Notification
 Hide contents on the lock screen
 Until the phone is unlocked it only says which app has something new.
 Compass
+Cards
 Personal
 No answer to {}
 The operator refused the code, or it asks something back. Then it has to be dialled as a call.
@@ -1520,3 +1521,5 @@ NFC
 Sensors and location
 Touch and pen
 Vibration
+1 word
+1 letter

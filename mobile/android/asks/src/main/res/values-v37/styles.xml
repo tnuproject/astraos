@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- (the pills are drawables of the framework that mobile/android/look replaces) -->
+    <!-- (the pills are drawables of the framework that mobile/android/look replaces. -v37 in the name of the folder: a value of ours
+         only counts when it is at least as fitting as Android's, and its newer ones stand in values-v36 and values-v37.) -->
     <bool name="config_useMaterial3PermissionGrantDialog">false</bool>
     <bool name="config_enableExpressiveDesignInRequestPermissionDialog">false</bool>
     <style name="PermissionGrantDialog" parent="">
@@ -453,5 +454,38 @@
         <item name="android:textColor">?android:attr/textColorPrimary</item>
         <item name="android:background">@android:drawable/alert_light_frame</item>
         <item name="android:stateListAnimator">@null</item>
+    </style>
+    <!-- The place: the little map says nothing that the words do not say, unless there is a choice between exact and rough. -->
+    <style name="PermissionLocationAccuracyContainer" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">14dp</item>
+    </style>
+    <style name="PermissionLocationAccuracySingleRadio" parent="">
+        <item name="android:button">@null</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+    <style name="PermissionLocationAccuracyRadioNewLocationDesign" parent="@android:style/TextAppearance.DeviceDefault">
+        <item name="android:button">@null</item>
+        <item name="android:layout_width">140dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+    <style name="PermissionLocationAccuracyRadioFineNewLocationDesign" parent="@android:style/TextAppearance.DeviceDefault">
+        <item name="android:button">@null</item>
+        <item name="android:layout_width">140dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_marginEnd">10dp</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">poppins</item>
+        <item name="android:textFontWeight">600</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
     </style>
 </resources>

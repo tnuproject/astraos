@@ -77,7 +77,7 @@ window "Notes", width: 900, height: 580, minWidth: 640, minHeight: 360 {
                         iconButton("trash", tip: "Delete") { remove(n) }
                     } }.height(52).padding(x: 16)
                     editor(n.text, size: look.size) { s in change(n, s) }.id("text" + n.id).focus().padding(left: 18, right: 12)
-                    row { small(t("{} words", n.text.words().count) + " · " + t("{} letters", n.text.count)) ; gap(); let c = n.text.letters().tally({ it == "☐" }); let d = n.text.letters().tally({ it == "☑" }); if c + d > 0 { small("\(d) / \(c + d)"); progress(d / (c + d)).width(70) } }.height(30).padding(x: 18)
+                    row { small((n.text.words().count == 1 ? t("1 word") : t("{} words", n.text.words().count)) + " · " + (n.text.count == 1 ? t("1 letter") : t("{} letters", n.text.count))) ; gap(); let c = n.text.letters().tally({ it == "☐" }); let d = n.text.letters().tally({ it == "☑" }); if c + d > 0 { small("\(d) / \(c + d)"); progress(d / (c + d)).width(70) } }.height(30).padding(x: 18)
                 }.fill()
             }
     }

@@ -11,6 +11,7 @@ let KINDS = ["mp3", "flac", "ogg", "opus", "m4a", "aac", "wav", "wma"]
 state player = Player(picture: "")
 
 on start { player.over = { step(1) }; gather(); if last != none and songs[last] != none { queue = [last]; at = 0 } }
+on active { if not reading { gather() } }
 on open(l) { let p = l.filter { it.ext.lower() in KINDS }; for f in p { learn(f) }; if not p.empty { queue = p; go(0) } }
 on quit { player.close() }
 func walk(d, o, deep) { for f in try files.list(d) ?? [] { if f.dir { if deep < 6 { walk(f.path, o, deep + 1) } } else if (f.ext ?? "").lower() in KINDS { o.add(f) } } }

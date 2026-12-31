@@ -17,8 +17,9 @@ pub fn set(f: Do) { let _ = DO.set(f); }
 pub fn there() -> bool { DO.get().is_some() }
 pub fn tell(what: &str, with: Value) { if let Some(f) = DO.get() { f(what, with); } }
 /// Waits for the answer: only for threads that have the time.
-pub fn ask(what: &str, with: Value) -> Result<Value, String> {
-    if !there() { return Err("This is only on a phone".into()); } let id = LAST.fetch_add(1, Relaxed); let (tx, rx) = mpsc::channel(); WAIT.lock().unwrap().get_or_insert_default().insert(id, tx); tell("ask", json!([id, what, with])); let r = rx.recv_timeout(std::time::Duration::from_secs(120)); WAIT.lock().unwrap().get_or_insert_default().remove(&id); r.unwrap_or_else(|_| Err("The phone does not answer".into()))
+pub fn ask(what: &str, with: Value) -> Result<Value, String> { ask_for(what, with, 120.0) }
+pub fn ask_for(what: &str, with: Value, seconds: f64) -> Result<Value, String> {
+    if !there() { return Err("This is only on a phone".into()); } let id = LAST.fetch_add(1, Relaxed); let (tx, rx) = mpsc::channel(); WAIT.lock().unwrap().get_or_insert_default().insert(id, tx); tell("ask", json!([id, what, with])); let r = rx.recv_timeout(std::time::Duration::from_secs_f64(seconds)); WAIT.lock().unwrap().get_or_insert_default().remove(&id); r.unwrap_or_else(|_| Err("The phone does not answer".into()))
 }
 pub fn answer(id: u32, r: Result<Value, String>) { let t = WAIT.lock().unwrap().get_or_insert_default().remove(&id); if let Some(t) = t { let _ = t.send(r); } }
 /// Something has happened to a player or a recording.

@@ -1,0 +1,5 @@
+{
+  "id": "cards", "name": "Cards", "names": { "it": "Tessere", "es": "Tarjetas", "fr": "Cartes", "de": "Kundenkarten", "pt": "Cartões", "ru": "Карточки", "uk": "Картки", "ja": "カード", "ko": "카드", "zh": "卡包" },
+  "version": "27.1", "author": "astraOS", "about": "The cards of your shops, tickets and passes: their codes, ready at the till.", "icon": "cards", "category": "tools", "device": "phone",
+  "words": ["cards", "loyalty", "tickets", "barcode", "wallet", "pass", "qr", "tessere", "fedeltà", "biglietti", "codice a barre", "portafoglio"], "allow": ["camera"]
+}
