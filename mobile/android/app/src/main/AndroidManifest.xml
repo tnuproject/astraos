@@ -183,6 +183,8 @@
                 <action android:name="android.settings.INPUT_METHOD_SETTINGS" />
                 <action android:name="android.settings.INPUT_METHOD_SUBTYPE_SETTINGS" />
                 <action android:name="android.settings.DATE_SETTINGS" />
+                <action android:name="android.settings.SYNC_SETTINGS" />
+                <action android:name="android.settings.ADD_ACCOUNT_SETTINGS" />
                 <action android:name="android.settings.INTERNAL_STORAGE_SETTINGS" />
                 <action android:name="android.settings.MEMORY_CARD_SETTINGS" />
                 <action android:name="android.settings.DEVICE_INFO_SETTINGS" />
