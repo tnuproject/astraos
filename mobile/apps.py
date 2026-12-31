@@ -53,9 +53,15 @@ def main():
         with tempfile.TemporaryDirectory() as t:
             own = "/" in n; a = pathlib.Path(n).resolve() if own else next(x for x in (H / "apps" / n, H / "mobile/apps" / n) if x.is_dir()); n = json.loads((a / "app.json").read_text())["id"] if own else n; d = pathlib.Path(t) / n; shutil.copytree(a, d, ignore=lambda p, l: ["phone", "bin", "pics", "api.json"] if pathlib.Path(p) == a and (own or (a / "phone/app.json").exists()) else [])
             # (programs beside it, and keys of a service that belong to them, stay on the computer)
-            if own or (a / "phone/app.json").exists(): shutil.copytree(a / "phone", d, dirs_exist_ok=True)
+            # (the phone's half of a client lies with it, or here: mobile/clients/NAME; its words come to those that are there)
+            ph = a / "phone" if not own or (a / "phone").is_dir() else H / "mobile/clients" / a.parent.name
+            if own or (ph / "app.json").exists():
+                shutil.copytree(ph, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns("lang") if own else None)
+                for w in [*ph.glob("lang/*.txt"), *(H / "mobile/clients/site/lang").glob("*.txt")] if own and ph != a / "phone" else []:
+                    (d / "lang").mkdir(exist_ok=True); f = d / "lang" / w.name; old = f.read_text().rstrip("\n") + "\n" if f.exists() else ""; had = {x.split(" = ")[0] for x in old.split("\n")}
+                    f.write_text(old + "".join(x + "\n" for x in w.read_text().split("\n") if " = " in x and x.split(" = ")[0] not in had))
             # (a client that shows a site has only what is its own; how it is shown is the same for all)
-            if own and (a / "phone/src/site.lyra").exists() and not (a / "phone/src/main.lyra").exists(): shutil.rmtree(d / "src"); shutil.copytree(H / "mobile/clients/site/src", d / "src"); shutil.copy(a / "phone/src/site.lyra", d / "src")
+            if own and (ph / "src/site.lyra").exists() and not (ph / "src/main.lyra").exists(): shutil.rmtree(d / "src"); shutil.copytree(H / "mobile/clients/site/src", d / "src"); shutil.copy(ph / "src/site.lyra", d / "src")
             # (phone/app.json of a client says only what is different there: "about" for one)
             j = json.loads((a / "app.json").read_text()) if own else {}; j.update(json.loads((d / "app.json").read_text())); more = APPS.get(n, {}); j["device"] = "phone"
             for k in ("run", "guest"): j.pop(k, None)

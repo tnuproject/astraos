@@ -1,0 +1,12 @@
+App Info = App-Info
+Open = Öffnen
+Version {} = Version {}
+An unofficial app, not affiliated with {}. = Inoffizielle App, nicht mit {} verbunden.
+Only yours = Nur deins
+Sign-in and history are kept in this app, apart from your browser. = Anmeldung und Verlauf bleiben in dieser App, getrennt von deinem Browser.
+Not affiliated = Keine Verbindung
+Made with = Gemacht mit
+This is not an official app. {} neither made, approves nor supports it. = Dies ist keine offizielle App. {} hat sie weder gemacht noch genehmigt und unterstützt sie nicht.
+Free software = Freie Software
+Signing in = Anmelden
+more = mehr

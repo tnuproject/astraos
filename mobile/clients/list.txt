@@ -1,10 +1,12 @@
 chat-and-code-for-astraos
+discord-for-astraos
 figma-for-astraos
 home-assistant-for-astraos
 instagram-for-astraos
 plex-for-astraos
 reddit-for-astraos
 soundcloud-for-astraos
+spotify-for-astraos
 telegram-for-astraos
 tiktok-for-astraos
 twitch-for-astraos

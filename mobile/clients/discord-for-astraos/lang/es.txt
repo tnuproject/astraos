@@ -1,0 +1,3 @@
+All of Discord = Todo Discord
+Your servers, channels and direct messages, voice and video, from Discord's own web app. = Tus servidores, canales y mensajes directos, voz y vídeo, desde la app web oficial de Discord.
+With your e-mail or phone number and your password, or with a passkey. = Con tu correo o número de teléfono y tu contraseña, o con una clave de acceso.

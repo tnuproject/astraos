@@ -1,0 +1,3 @@
+All of Spotify = Todo Spotify
+Your library, playlists, podcasts and search, from Spotify's own web player. = Tu biblioteca, tus listas, los pódcast y la búsqueda, desde el reproductor web oficial de Spotify.
+With your e-mail and password, or with the code that Spotify sends you. = Con tu correo y contraseña, o con el código que Spotify te envía.
