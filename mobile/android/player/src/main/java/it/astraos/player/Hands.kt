@@ -59,7 +59,7 @@ object Hands {
         "days" -> Days.all(app)
         "days.keep" -> { Days.keep(app, w as JSONArray); true }
         "place" -> Place.now(app)
-        "me" -> Me.look(app)
+        "me" -> Me.look(app, w as? JSONObject)
         "web" -> Web.ask(w as JSONObject)
         "web.shot" -> Web.shot(w as String)
         "calls" -> Calls.all(app)

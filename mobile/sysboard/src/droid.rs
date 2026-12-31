@@ -105,6 +105,11 @@ fn list(e: &mut JNIEnv, l: &JByteArray, sig: &JString, here: &JString) -> Result
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_back<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, at: JString<'a>) -> jstring { let at = text(&mut e, &at); back(&e, rom::Rooms::new(at).back().err().unwrap_or_default()) }
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_word<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, s: JString<'a>) -> jstring { let s = text(&mut e, &s); back(&e, tongue::t(&s)) }
 
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_asks<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, dir: JString<'a>, how: JString<'a>, path: JString<'a>, with: JString<'a>) -> jstring {
+    let (dir, how, path, with) = (text(&mut e, &dir), text(&mut e, &how), text(&mut e, &path), text(&mut e, &with)); let r = std::fs::read(std::path::Path::new(&dir).join("astraid.json")).ok().and_then(|b| serde_json::from_slice::<link::site::Me>(&b).ok()).ok_or("Nobody is signed in".to_string()).and_then(|m| m.call(&how, &path, serde_json::from_str(&with).ok().as_ref()));
+    back(&e, match r { Ok(v) if v.is_object() => v, Ok(_) => serde_json::json!({}), Err(x) => serde_json::json!({ "wrong": x }) }.to_string())
+}
+
 // ---- apps of astraOS (Packs.kt)
 /// What an .apkg says of itself, if nobody has changed it, and what Android takes of it, laid down at `to`.
 fn unpack(path: &std::path::Path, to: &std::path::Path) -> serde_json::Value {

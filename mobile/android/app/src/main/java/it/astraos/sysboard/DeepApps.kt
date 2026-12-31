@@ -22,10 +22,10 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
     private val pm = sh.packageManager; private val me = Process.myUserHandle(); private val r get() = sh.contentResolver
     private fun <T> or(d: T, f: () -> T): T = runCatching(f).getOrDefault(d)
 
-    fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); else -> null } }
+    fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); "enter" -> enter(); else -> null } }
     fun did(p: String, id: String, x: String) { val a = p.substringAfter(' ', ""); val on = x == "1"; when (p.substringBefore(' ')) {
         "app" -> appDid(a, id, x, on); "notes" -> { val q = x.substringBefore(' '); tellNotes(q, x.endsWith(" 1")) }; "battery" -> if (id == "saver") sh.sys.set("saver", if (on) 1.0 else 0.0) else Settings.Global.putInt(r, "adaptive_battery_management_enabled", if (on) 1 else 0)
-        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id)
+        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> sh.enter.drop(x)
     } }
 
     // ---- what is there
@@ -115,6 +115,10 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
     private fun privacy(): Leaf { val l = Leaf("Privacy"); val place = or(false) { sh.getSystemService(android.location.LocationManager::class.java).isLocationEnabled }; l.group(foot = "Switched off here, no app at all can use it.") { switch("place", "Location", place); if (can(2)) switch("eye", "Camera", !hushed(2)); if (can(1)) switch("mic", "Microphone", !hushed(1)) }
         val v = all().map { it to or(null) { info(it.pack) } }; l.group("Who may use what") { for (m in groups) { val n = v.count { (_, i) -> i != null && wants(i, m).any { it.second } }; if (v.any { (_, i) -> i != null && wants(i, m).isNotEmpty() }) go("may ${m.id}", m.name, "sym" to m.sym, "col" to m.col, "now" to "$n") } }; return l }
     private fun may(id: String): Leaf { val m = group(id); val l = Leaf(m.name); l.group { for (o in all()) { val v = wants(or(null) { info(o.pack) } ?: continue, m); if (v.isEmpty()) continue; if (v.all { fixed(o.pack, it.first) }) app("info", "", o, "now" to "Always") else app("switch", "may ${o.pack}", o, "on" to v.any { it.second }) } }; return l }
+
+    // ---- who knows whose phone it is (Enter.kt)
+    private fun enter(): Leaf { val l = Leaf("Apps with your astraID"); val v = sh.enter.all().mapNotNull { k -> or(null) { one(k.pack) }?.let { k to it } }
+        l.group(foot = if (v.isEmpty()) "Apps that you sign in to with your astraID appear here." else "Apps that you remove here have to ask you again.") { if (v.isEmpty()) info("No apps yet", " "); for ((k, o) in v) app("ask", "drop ${o.pack}", o, "note" to if (k.mail) "Knows your name and address" else "Knows your name", "now" to "Remove", "red" to true) }; return l }
 
     // ---- which app opens what
     private val roles = listOf(Triple("BROWSER", "Browser", Intent(Intent.ACTION_VIEW, Uri.parse("https://astraos.it")).addCategory(Intent.CATEGORY_BROWSABLE)), Triple("DIALER", "Calls", Intent(Intent.ACTION_DIAL)), Triple("SMS", "Messages", Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))))

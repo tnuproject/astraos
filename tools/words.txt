@@ -1369,3 +1369,16 @@ Can read and change the contacts of a phone
 Can read and change the calendars of a phone
 Can make calls and see the list of them
 Can see where the phone is
+Sign in to {} with astraID?
+You are not signed in on this phone yet. You do it once, for every app that asks.
+The app gets your name, {}, and your email address if you like. It never sees your password.
+The app gets your name, {}. It never sees your password.
+Continue without the address
+Apps with your astraID
+Apps that you sign in to with your astraID appear here.
+Apps that you remove here have to ask you again.
+No apps yet
+Knows your name and address
+Knows your name
+They have said no
+Nobody is signed in

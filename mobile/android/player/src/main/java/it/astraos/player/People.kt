@@ -10,6 +10,9 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
+import android.os.Bundle
+import android.os.Parcel
+import android.os.ResultReceiver
 import android.provider.CalendarContract as Cal
 import android.provider.CallLog
 import android.provider.ContactsContract as Con
@@ -101,5 +104,15 @@ object Calls {
 
 /** Who the phone belongs to, if it is one of ours: only what the person has agreed to show to this app (astraID services). */
 object Me {
-    fun look(c: Context): JSONObject? = runCatching { c.contentResolver.call(Uri.parse("content://it.astraos.sysboard.id"), "who", null, null) }.getOrNull()?.getString("me")?.let(::JSONObject)
+    private val AT = Uri.parse("content://it.astraos.sysboard.id")
+    /** `w`: nothing (what is known already), or what to ask for: {mail, client, proof, nonce}. Then the person sees a question, unless they have said yes before. */
+    fun look(c: Context, w: JSONObject? = null): JSONObject? {
+        if (w == null) return runCatching { c.contentResolver.call(AT, "who", null, null) }.getOrNull()?.getString("me")?.let(::JSONObject)
+        val said = java.util.concurrent.LinkedBlockingQueue<Pair<Int, Bundle>>(); val ear = object : ResultReceiver(null) { override fun onReceiveResult(n: Int, b: Bundle?) { said.put(n to (b ?: Bundle.EMPTY)) } }
+        // (what goes to another process must be the class that both know)
+        val p = Parcel.obtain(); ear.writeToParcel(p, 0); p.setDataPosition(0); val out = ResultReceiver.CREATOR.createFromParcel(p); p.recycle()
+        runCatching { c.contentResolver.call(AT, "ask", null, Bundle().apply { putParcelable("ear", out); putBoolean("mail", w.optBoolean("mail")); for (k in listOf("client", "proof", "nonce")) putString(k, w.optString(k)) }) }.getOrNull() ?: throw Exception("astraID is only on astraOS")
+        val (n, b) = said.poll(5, java.util.concurrent.TimeUnit.MINUTES) ?: throw Exception("Nobody has answered"); if (n != 1) throw Exception(b.getString("wrong") ?: "They have said no")
+        return JSONObject(b.getString("me") ?: "{}").apply { for (k in listOf("code", "to")) b.getString(k)?.let { put(k, it) } }
+    }
 }

@@ -35,6 +35,8 @@ object Rom {
     /** That one is taken at the next start; what is wrong comes back, or nothing. */
     external fun back(at: String): String
     external fun word(s: String): String
+    /** Our server is asked in the name of who is signed in (`dir`: where the account lies); `{"wrong": …}` if it says no. */
+    external fun asks(dir: String, how: String, path: String, with: String): String
     /** What an app of astraOS (.apkg) says of itself; what Android takes of it is laid down at `to`. */
     external fun pack(path: String, to: String): String
 }
