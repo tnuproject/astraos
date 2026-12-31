@@ -82,6 +82,16 @@ drag 300 10 300 600 250; tap 234 757 2; n 63b-ask; tap 192 704 2; n 63c-three; s
 f=$(a shell ls "/sdcard/DCIM/Screen?recordings" | tr -d '\r' | tail -1); [ -n "$f" ] && a pull "/sdcard/DCIM/Screen recordings/$f" "$O/screen.mp4" >/dev/null; ls -l "$O/screen.mp4"; out
 # our keyboard under the fingers: five letters, the signs, the faces
 if a shell pm path it.astraos.notes | grep -q package; then go -n it.astraos.notes/it.astraos.player.Main; sleep 8; n 64-notes; tap 348 780 3; keys; n 64a-keys; for k in "154 705" "286 595" "42 650" "323 595"; do tap $k 0.4; done; sleep 1; n 64b-typed; tap 30 760 1.5; n 64c-signs; hide; a shell input keyevent 4; sleep 1; out; fi
+# a page that wants a name and a password: a new one is asked about, and offered the next time
+mkdir -p "$B/door"; cat > "$B/door/index.html" <<'H'
+<!doctype html><meta name=viewport content="width=device-width"><title>Orbita</title><style>body{margin:0;font:22px sans-serif}input,button{display:block;box-sizing:border-box;width:92%;margin:16px 4%;height:130px;font-size:24px;padding:0 20px}</style><form action="in.html"><input name=user placeholder="E-mail"><input name=word type=password placeholder="Password"><button>Entra</button></form>
+H
+echo '<!doctype html><meta name=viewport content="width=device-width"><title>Orbita</title><h1>Dentro</h1>' > "$B/door/in.html"
+python3 -m http.server 8099 --bind 127.0.0.1 -d "$B/door" > /dev/null 2>&1 & W=$!; a reverse tcp:8099 tcp:8099 >/dev/null
+if a shell pm path it.astraos.browser | grep -q package; then door() { go -a android.intent.action.VIEW -d http://localhost:8099/index.html -n it.astraos.browser/it.astraos.player.Main; sleep "$1"; }
+door 9; n 64d-page; tap 192 130; keys; a shell input text anna@example.org; tap 192 276 3; n 64e-new; a shell input text Vento-e-mare-7; sleep 1; a shell input keyevent 66; sleep 4; n 64f-keep; tap 192 648 3
+door 5; tap 192 276; keys; sleep 1; n 64g-offered; tap 90 526 2; n 64h-put; a logcat -d -s SysBoard | tr -d '\r' | grep -i "password" | tail -4; hide; out; fi; kill $W
+go -a android.settings.CREDENTIAL_PROVIDER; sleep 4; n 64i-keys; tap 192 200; keys; a shell input text 280419; sleep 1; n 64j-code; a shell input keyevent 66; sleep 4; n 64k-list; hide; out
 # the pages of the settings that other apps ask for
 for x in WIFI BLUETOOTH DISPLAY SOUND APPLICATION INPUT_METHOD LOCATION_SOURCE BATTERY_SAVER DATE PRIVACY SYNC; do go -a android.settings.${x}_SETTINGS; sleep 4; n "65-$x"; done; out
 # every app of the system, as it opens

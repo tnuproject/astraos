@@ -157,6 +157,8 @@
                 <action android:name="android.settings.APN_SETTINGS" />
                 <action android:name="android.settings.TETHER_SETTINGS" />
                 <action android:name="android.settings.SECURITY_SETTINGS" />
+                <action android:name="android.settings.CREDENTIAL_PROVIDER" />
+                <action android:name="android.settings.REQUEST_SET_AUTOFILL_SERVICE" />
                 <action android:name="android.settings.BIOMETRIC_ENROLL" />
                 <action android:name="android.settings.FINGERPRINT_ENROLL" />
                 <action android:name="android.settings.FINGERPRINT_SETTINGS" />
