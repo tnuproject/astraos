@@ -1,5 +1,5 @@
 {
-  "id": "calculator", "name": "Calculator", "names": { "it": "Calcolatrice", "es": "Calculadora", "fr": "Calculatrice", "de": "Rechner", "pt": "Calculadora", "ru": "Калькулятор", "tr": "Hesap Makinesi", "uk": "Калькулятор", "ja": "計算機", "ko": "계산기", "zh": "计算器" },
+  "id": "calculator", "name": "Calculator", "names": { "it": "Calcolatrice", "es": "Calculadora", "fr": "Calculatrice", "de": "Rechner", "pt": "Calculadora", "ru": "Калькулятор", "tr": "Hesap Makinesi", "uk": "Калькулятор", "pl": "Kalkulator", "ja": "計算機", "ko": "계산기", "zh": "计算器" },
   "version": "27.0", "author": "astraOS", "about": "Calculations and unit conversions.", "icon": "calculator", "category": "tools",
   "words": ["math", "sum", "convert", "currency", "conto", "convertire", "valuta", "matematica"], "allow": ["network"]
 }

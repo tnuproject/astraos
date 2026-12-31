@@ -1,5 +1,5 @@
 {
-  "id": "files", "name": "Files", "names": { "it": "File", "es": "Archivos", "fr": "Fichiers", "de": "Dateien", "pt": "Ficheiros", "ru": "Файлы", "tr": "Dosyalar", "uk": "Файли", "ja": "ファイル", "ko": "파일", "zh": "文件" },
+  "id": "files", "name": "Files", "names": { "it": "File", "es": "Archivos", "fr": "Fichiers", "de": "Dateien", "pt": "Ficheiros", "ru": "Файлы", "tr": "Dosyalar", "uk": "Файли", "pl": "Pliki", "ja": "ファイル", "ko": "파일", "zh": "文件" },
   "version": "27.0", "author": "astraOS", "about": "All your files in one place.", "icon": "filemanager", "category": "system",
   "words": ["finder", "folder", "documents", "cartella", "documenti", "disk", "usb", "trash", "cestino"], "opens": [], "allow": ["files", "programs", "system"]
 }

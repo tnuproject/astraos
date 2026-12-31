@@ -1,5 +1,5 @@
 {
-  "id": "reminders", "name": "Reminders", "names": { "it": "Promemoria", "es": "Recordatorios", "fr": "Rappels", "de": "Erinnerungen", "pt": "Lembretes", "ru": "Напоминания", "tr": "Anımsatıcılar", "uk": "Нагадування", "ja": "リマインダー", "ko": "미리 알림", "zh": "提醒事项" },
+  "id": "reminders", "name": "Reminders", "names": { "it": "Promemoria", "es": "Recordatorios", "fr": "Rappels", "de": "Erinnerungen", "pt": "Lembretes", "ru": "Напоминания", "tr": "Anımsatıcılar", "uk": "Нагадування", "pl": "Przypomnienia", "ja": "リマインダー", "ko": "미리 알림", "zh": "提醒事项" },
   "version": "27.0", "author": "astraOS", "about": "Keep track of your tasks.", "icon": "reminders", "category": "work",
   "words": ["todo", "task", "list", "cose da fare", "lista", "spesa", "remember"], "allow": []
 }

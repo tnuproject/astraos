@@ -1,5 +1,5 @@
 {
-  "id": "notes", "name": "Notes", "names": { "it": "Note", "es": "Notas", "fr": "Notes", "de": "Notizen", "pt": "Notas", "ru": "Заметки", "tr": "Notlar", "uk": "Нотатки", "ja": "メモ", "ko": "메모", "zh": "备忘录" },
+  "id": "notes", "name": "Notes", "names": { "it": "Note", "es": "Notas", "fr": "Notes", "de": "Notizen", "pt": "Notas", "ru": "Заметки", "tr": "Notlar", "uk": "Нотатки", "pl": "Notatki", "ja": "メモ", "ko": "메모", "zh": "备忘录" },
   "version": "27.0", "author": "astraOS", "about": "Write and organise notes.", "icon": "notes", "category": "work",
   "words": ["write", "memo", "idea", "scrivere", "appunti", "text"], "allow": []
 }

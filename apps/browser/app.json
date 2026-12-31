@@ -1,6 +1,6 @@
 {
   "id": "browser",
-  "name": "Browser", "names": { "es": "Navegador", "fr": "Navigateur", "pt": "Navegador", "ru": "Браузер", "tr": "Tarayıcı", "uk": "Браузер", "ja": "ブラウザ", "ko": "브라우저", "zh": "浏览器" },
+  "name": "Browser", "names": { "es": "Navegador", "fr": "Navigateur", "pt": "Navegador", "ru": "Браузер", "tr": "Tarayıcı", "uk": "Браузер", "pl": "Przeglądarka", "ja": "ブラウザ", "ko": "브라우저", "zh": "浏览器" },
   "version": "27.3",
   "author": "astraOS",
   "about": "Fast, private web browsing.",

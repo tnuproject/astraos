@@ -13,7 +13,7 @@ and cannot be found in the code is in tools/words.txt.
 import glob, json, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); # marks of file formats and words that are looked for in letters: the same everywhere
 SAME = {"HDR", "toggle-maximize", "none", "menu", "Astra", "astra", "Inter 10", "JetBrains Mono 10", "grayscale", "rgb", "Astra-dark", "QUOTED-PRINTABLE", "WORK", "CELL", "MOBILE", "END:VCARD", "Path=", "in allegato", "ti allego", "vi allego", "pièce jointe", "im anhang", "em anexo", '<incomingServer type="imap"', "LicenseRef-proprietary", "Name=", "h:mm a", "XXXX XXXX XXXX XXXX …", "SHELL", "ASTRA Bubble Motion", "MM-dd"}
-LANGS = ["it", "es", "fr", "de", "pt", "tr", "ru", "uk", "ja", "ko", "zh"]
+LANGS = ["it", "es", "fr", "de", "pt", "pl", "tr", "ru", "uk", "ja", "ko", "zh"]
 APKG = next((p for p in (ROOT + "/target/release/apkg", ROOT + "/target/debug/apkg") if os.path.exists(p)), None) or sys.exit("first: cargo build -p lyra")
 def lyra(*a): return subprocess.run([APKG, "words", *a], check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split("\n")
 def plain(s): return s.replace('\\"', '"').replace("\\u{2019}", "’").replace("\\u{201c}", "“").replace("\\u{201d}", "”").replace("\\u{2026}", "…")

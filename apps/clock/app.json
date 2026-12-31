@@ -1,5 +1,5 @@
 {
-  "id": "clock", "name": "Clock", "names": { "it": "Orologio", "es": "Reloj", "fr": "Horloge", "de": "Uhr", "pt": "Relógio", "ru": "Часы", "tr": "Saat", "uk": "Годинник", "ja": "時計", "ko": "시계", "zh": "时钟" },
+  "id": "clock", "name": "Clock", "names": { "it": "Orologio", "es": "Reloj", "fr": "Horloge", "de": "Uhr", "pt": "Relógio", "ru": "Часы", "tr": "Saat", "uk": "Годинник", "pl": "Zegar", "ja": "時計", "ko": "시계", "zh": "时钟" },
   "version": "27.0", "author": "astraOS", "about": "World clock, alarms, stopwatch and timers.", "icon": "clock", "category": "tools",
   "words": ["alarm", "timer", "stopwatch", "world", "sveglia", "cronometro", "ora", "fuso"], "allow": ["programs", "system"]
 }

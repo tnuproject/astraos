@@ -1,5 +1,5 @@
 {
-  "id": "calendar", "name": "Calendar", "names": { "it": "Calendario", "es": "Calendario", "fr": "Calendrier", "de": "Kalender", "pt": "Calendário", "ru": "Календарь", "tr": "Takvim", "uk": "Календар", "ja": "カレンダー", "ko": "캘린더", "zh": "日历" },
+  "id": "calendar", "name": "Calendar", "names": { "it": "Calendario", "es": "Calendario", "fr": "Calendrier", "de": "Kalender", "pt": "Calendário", "ru": "Календарь", "tr": "Takvim", "uk": "Календар", "pl": "Kalendarz", "ja": "カレンダー", "ko": "캘린더", "zh": "日历" },
   "version": "27.0", "author": "astraOS", "about": "Plan your days, weeks and months.", "icon": "calendar", "category": "work",
   "words": ["event", "appointment", "date", "agenda", "evento", "appuntamento", "impegno"], "opens": ["ics"], "allow": ["files"]
 }

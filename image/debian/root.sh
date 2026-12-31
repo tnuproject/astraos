@@ -17,7 +17,7 @@ in_ apt-get update -q; mkdir -p "$r/var/tmp/ours"; cp "$deb" "$r/var/tmp/ours/as
 in_ apt-get install -yq --no-install-recommends -o Dpkg::Options::=--force-confnew -o Dpkg::Use-Pty=0 -o APT::Sandbox::User=root $(cd "$r" && ls var/tmp/ours/*.deb | sed "s|^|/|") > "$out/apt.log" 2>&1 || { tail -60 "$out/apt.log"; exit 1; }
 in_ apt-get -yq -o Dpkg::Use-Pty=0 upgrade >> "$out/apt.log"; rm -r "$r/var/tmp/ours"
 # the languages of the system; others are made when somebody chooses them (astrad)
-for l in en_US en_GB it_IT tr_TR es_ES fr_FR de_DE pt_PT pt_BR es_MX es_AR ru_RU uk_UA ja_JP ko_KR zh_CN zh_TW; do echo "$l.UTF-8 UTF-8"; done > "$r/etc/locale.gen"; in_ locale-gen > /dev/null
+for l in en_US en_GB it_IT tr_TR es_ES fr_FR de_DE pt_PT pt_BR pl_PL es_MX es_AR ru_RU uk_UA ja_JP ko_KR zh_CN zh_TW; do echo "$l.UTF-8 UTF-8"; done > "$r/etc/locale.gen"; in_ locale-gen > /dev/null
 # nobody is here yet, nobody can sign in as root, and this computer has no number yet
 in_ usermod -p '!' root; : > "$r/etc/machine-id"; rm -f "$r/var/lib/dbus/machine-id"; ln -s /etc/machine-id "$r/var/lib/dbus/machine-id"; : > "$r/etc/issue"; : > "$r/etc/issue.net"; : > "$r/etc/motd"; rm -f "$r"/etc/ssh/ssh_host_*
 printf '# written when astraOS is installed\n' > "$r/etc/fstab"; ln -sf /run/NetworkManager/resolv.conf "$r/etc/resolv.conf"; ln -sf ../proc/self/mounts "$r/etc/mtab" 

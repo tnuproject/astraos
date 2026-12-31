@@ -1,5 +1,5 @@
 {
-  "id": "editor", "name": "Text Editor", "names": { "it": "Editor di testo", "es": "Editor de texto", "fr": "Éditeur de texte", "de": "Texteditor", "pt": "Editor de texto", "ru": "Текстовый редактор", "tr": "Metin Düzenleyici", "uk": "Текстовий редактор", "ja": "テキストエディタ", "ko": "텍스트 편집기", "zh": "文本编辑器" },
+  "id": "editor", "name": "Text Editor", "names": { "it": "Editor di testo", "es": "Editor de texto", "fr": "Éditeur de texte", "de": "Texteditor", "pt": "Editor de texto", "ru": "Текстовый редактор", "tr": "Metin Düzenleyici", "uk": "Текстовий редактор", "pl": "Edytor tekstu", "ja": "テキストエディタ", "ko": "텍스트 편집기", "zh": "文本编辑器" },
   "version": "27.0", "author": "astraOS", "about": "Write and edit text files.", "icon": "editor", "category": "work",
   "words": ["write", "txt", "text", "scrivere", "testo", "documento"], "opens": ["txt", "md", "log", "csv", "json", "xml", "ini", "conf", "yaml", "yml", "toml"], "allow": ["files"]
 }

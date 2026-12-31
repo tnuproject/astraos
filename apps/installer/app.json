@@ -1,5 +1,5 @@
 {
-  "id": "installer", "name": "Installer", "names": { "it": "Installazione", "es": "Instalador", "fr": "Installation", "de": "Installation", "pt": "Instalador", "ru": "Установщик", "tr": "Yükleyici", "uk": "Інсталятор", "ja": "インストーラ", "ko": "설치 프로그램", "zh": "安装器" },
+  "id": "installer", "name": "Installer", "names": { "it": "Installazione", "es": "Instalador", "fr": "Installation", "de": "Installation", "pt": "Instalador", "ru": "Установщик", "tr": "Yükleyici", "uk": "Інсталятор", "pl": "Instalator", "ja": "インストーラ", "ko": "설치 프로그램", "zh": "安装器" },
   "version": "27.0", "author": "astraOS", "about": "Installs apps from outside the Market and opens programs made for Windows and Linux.", "icon": "installer", "category": "system", "hidden": true,
   "opens": ["apkg", "exe", "msi", "deb", "appimage", "flatpak"], "allow": ["files", "programs", "network", "system"]
 }

@@ -1,6 +1,6 @@
 {
   "id": "choose",
-  "name": "Choose", "names": { "en": "Files", "it": "File", "es": "Archivos", "fr": "Fichiers", "de": "Dateien", "pt": "Ficheiros", "ru": "Файлы", "tr": "Dosyalar", "uk": "Файли", "ja": "ファイル", "ko": "파일", "zh": "文件" },
+  "name": "Choose", "names": { "en": "Files", "it": "File", "es": "Archivos", "fr": "Fichiers", "de": "Dateien", "pt": "Ficheiros", "ru": "Файлы", "tr": "Dosyalar", "uk": "Файли", "pl": "Pliki", "ja": "ファイル", "ko": "파일", "zh": "文件" },
   "version": "27.3",
   "author": "astraOS",
   "about": "File chooser for Linux and Windows apps.",

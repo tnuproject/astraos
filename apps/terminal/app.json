@@ -1,5 +1,5 @@
 {
-  "id": "terminal", "name": "Terminal", "names": { "it": "Terminale", "es": "Terminal", "fr": "Terminal", "de": "Terminal", "pt": "Terminal", "ru": "Терминал", "tr": "Terminal", "uk": "Термінал", "ja": "ターミナル", "ko": "터미널", "zh": "终端" },
+  "id": "terminal", "name": "Terminal", "names": { "it": "Terminale", "es": "Terminal", "fr": "Terminal", "de": "Terminal", "pt": "Terminal", "ru": "Терминал", "tr": "Terminal", "uk": "Термінал", "pl": "Terminal", "ja": "ターミナル", "ko": "터미널", "zh": "终端" },
   "version": "27.0", "author": "astraOS", "about": "Command-line access to the system.", "icon": "terminal", "category": "develop",
   "words": ["shell", "console", "command", "bash", "comandi"], "allow": ["programs", "files"]
 }

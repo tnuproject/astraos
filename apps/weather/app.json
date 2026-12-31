@@ -1,5 +1,5 @@
 {
-  "id": "weather", "name": "Weather", "names": { "it": "Meteo", "es": "Tiempo", "fr": "Météo", "de": "Wetter", "pt": "Tempo", "ru": "Погода", "tr": "Hava Durumu", "uk": "Погода", "ja": "天気", "ko": "날씨", "zh": "天气" },
+  "id": "weather", "name": "Weather", "names": { "it": "Meteo", "es": "Tiempo", "fr": "Météo", "de": "Wetter", "pt": "Tempo", "ru": "Погода", "tr": "Hava Durumu", "uk": "Погода", "pl": "Pogoda", "ja": "天気", "ko": "날씨", "zh": "天气" },
   "version": "27.0", "author": "astraOS", "about": "Current conditions and forecast.", "icon": "weather", "front": true, "category": "utilities",
   "words": ["forecast", "rain", "sun", "temperature", "previsioni", "pioggia", "sole", "temperatura"], "allow": ["network"]
 }

@@ -1,5 +1,5 @@
 {
-  "id": "photos", "name": "Photos", "names": { "it": "Foto", "es": "Fotos", "fr": "Photos", "de": "Fotos", "pt": "Fotos", "ru": "Фото", "tr": "Fotoğraflar", "uk": "Фото", "ja": "写真", "ko": "사진", "zh": "照片" },
+  "id": "photos", "name": "Photos", "names": { "it": "Foto", "es": "Fotos", "fr": "Photos", "de": "Fotos", "pt": "Fotos", "ru": "Фото", "tr": "Fotoğraflar", "uk": "Фото", "pl": "Zdjęcia", "ja": "写真", "ko": "사진", "zh": "照片" },
   "version": "27.0", "author": "astraOS", "about": "Organise and edit your photos.", "icon": "photos", "front": true, "category": "create",
   "words": ["pictures", "gallery", "album", "immagini", "galleria", "edit", "modifica"], "allow": ["files", "network"]
 }
