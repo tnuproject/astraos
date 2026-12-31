@@ -9,3 +9,5 @@ Small = Klein
 Large = Groß
 Dig = Graben
 Flag = Fahne
+A tap digs, holding sets a flag. = Tippen gräbt, gedrückt halten setzt eine Flagge.
+A tap sets a flag, holding digs. = Tippen setzt eine Flagge, gedrückt halten gräbt.

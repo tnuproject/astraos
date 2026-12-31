@@ -1,12 +1,13 @@
 app "Sketch"
 
-// A sheet is 1600 by 1000; what is drawn on it is kept as lines, never as points of a picture.
-let W = 1600; let H = 1000
+// A sheet is 1600 by 1000 points; what is drawn on it is kept as lines, never as points of a picture.
+// (on a phone it stands upright)
+let W = app.phone ? 1000 : 1600; let H = app.phone ? 1360 : 1000
 let COLORS = ["#1d1d26", "#8e8e93", "#ffffff", "#ff3b30", "#ff9f0a", "#ffd60a", "#30c559", "#12b8a6", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff0084"]
 let TOOLS = [pen: ["pen-nib", "Pen", "p"], marker: ["highlighter", "Marker", "m"], line: ["line-segment", "Line", "l"], arrow: ["arrow-up-right", "Arrow", "a"], box: ["rectangle", "Box", "r"], oval: ["circle", "Circle", "o"], rub: ["eraser", "Eraser", "e"]]
 let WIDTHS = [4, 9, 18, 34]; let PAPERS = [plain: "Plain", dots: "Dots", lines: "Lines", night: "Night"]
 save sheets = []              // [id, name, paper, marks, at]
-save cur = ""; save tool = "pen"; save color = "#1d1d26"; save wide = 1; save side = true
+save cur = ""; save tool = "pen"; save color = "#1d1d26"; save wide = 1; save side = not app.phone
 state now_ = none; state past = []; state next_ = []; state naming = none; state told = ""
 
 on start { if sheets.empty { fresh() } else if one() == none { cur = sheets[0].id } }
@@ -43,7 +44,7 @@ func edge(m) {
     if m.k == "oval" { for i in 0..48 { o.add([(a[0] + b[0]) / 2 + cos(i * pi / 24) * abs(b[0] - a[0]) / 2, (a[1] + b[1]) / 2 + sin(i * pi / 24) * abs(b[1] - a[1]) / 2]) }; return o }
     for i in 0..(n + 1) { let t_ = i / n; let x = a[0] + (b[0] - a[0]) * t_; let y = a[1] + (b[1] - a[1]) * t_; if m.k == "box" { o.addAll([[x, a[1]], [x, b[1]], [a[0], y], [b[0], y]]) } else { o.add([x, y]) } }; return o
 }
-func ink(m) { return m.k == "marker" ? m.c + "/0.42" : m.c }
+func ink_(m) { return m.k == "marker" ? m.c + "/0.42" : m.c }
 func paper(s) { return s.paper == "night" ? "#1b1c24" : "#fdfcfa" }
 /// The sheet as SVG, for whoever wants it.
 func svg(s) {
@@ -60,9 +61,9 @@ func drop_(s) { if s.marks.empty or confirm(t("Delete “{}”?", nameOf(s)), "W
 component sheet_(s, w, live) {
     let k = w / W; canvas(w, H * k) {
         rect(0, 0, w, H * k, paper(s)); let g = s.paper == "night" ? "#ffffff/0.12" : "#1d1d26/0.13"
-        if s.paper == "lines" { for i in 1..20 { rect(0, i * 50 * k, w, max(0.5, k * 1.6), g) } }
-        if s.paper == "dots" and live { for y in 1..20 { for x in 1..32 { circle(x * 50 * k, y * 50 * k, max(0.7, 2.2 * k), g) } } }
-        for m in s.marks { path(m.d, ink(m), line: m.w, scale: k) }; if live and now_ != none { path(now_.d, ink(now_), line: now_.w, scale: k) }
+        if s.paper == "lines" { for i in 1..ceil(H / 50) { rect(0, i * 50 * k, w, max(0.5, k * 1.6), g) } }
+        if s.paper == "dots" and live { for y in 1..ceil(H / 50) { for x in 1..ceil(W / 50) { circle(x * 50 * k, y * 50 * k, max(0.7, 2.2 * k), g) } } }
+        for m in s.marks { path(m.d, ink_(m), line: m.w, scale: k) }; if live and now_ != none { path(now_.d, ink_(now_), line: now_.w, scale: k) }
     }
 }
 component bar() {
@@ -75,9 +76,23 @@ component bar() {
     }.padding(9, 7).round(12).glass(.panel).shadow(30, 10)
 }
 
+component tools_() {
+    column(gap: 10, align: .fill) {
+        row(gap: 0) { for id, x in TOOLS { stack { symbol(tool == id ? x[0] + ".fill" : x[0], 23).color(tool == id ? #ffffff : .text) }.size(42, 42).round(21).background(tool == id ? .accent : .clear).onTap { tool = id }.press(0.86); if id != "rub" { gap() } } }
+        scroll(across: true) { row(gap: 7) { for c in COLORS { stack { stack { gap() }.size(27, 27).round(14).background(c).border(#80808060, 1) }.size(37, 37).round(19).border(c == color ? .accent : .clear, 2.5).onTap { color = c; if tool == "rub" { tool = "pen" } }.press(0.86) } } }.height(38)
+        row(gap: 0) { for i, w in WIDTHS { stack { stack { gap() }.size(6 + i * 5, 6 + i * 5).round(14).background(i == wide ? .accent : .text2) }.size(40, 32).round(12).background(i == wide ? .field : .clear).onTap { wide = i }.press(0.86); gap() }
+            iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.disabled(past.empty); gap(10); iconButton("arrow-clockwise", tip: "Redo") { forth() }.disabled(next_.empty) }
+    }.padding(14, 12).round(24).background(.card)
+}
 window "Sketch", width: 1080, height: 720, minWidth: 780, minHeight: 480 {
     let s = one()
-    if s != none { split {
+    if s != none and app.phone { column(gap: 0, align: .fill) {
+        let w = floor(min(win.width - 20, (win.height - 236) * W / H))
+        row(gap: 2) { button(nameOf(s), style: .plain, symbol: "stack") { side = true }.lines(1); gap(); picker(PAPERS, s.paper) { k in s.paper = k; if k == "night" and color == "#1d1d26" { color = "#ffffff" } }; iconButton("export", tip: "Save as a picture") { give() }; iconButton("plus", tip: "New sheet") { fresh() } }.height(44).padding(12, 0)
+        gap(); row { gap(); stack { sheet_(s, w, true) }.size(w, w * H / W).round(14).clip().shadow(22, 6).onDrag { d in pull(d, w / W) }; gap() }; gap()
+        column(align: .fill) { tools_() }.padding(12, 6)
+    }.fill(); if side { sheet(close: { side = false }) { heading("Sheets"); scroll { grid(columns: 3, gap: 12) { for x in sheets { column(gap: 5, align: .fill) { stack { sheet_(x, 98, false) }.round(9).clip().border(x.id == cur ? .accent : .line, x.id == cur ? 2.5 : 1); text(nameOf(x), 12).lines(1).center().color(x.id == cur ? .text : .text2) }.onTap { see(x); side = false }.press(0.97).id(x.id).context { command("Rename…", symbol: "pencil-simple") { side = false; naming = [of: x, name: x.name] }; command("Delete", symbol: "trash", red: true) { drop_(x) } } } } }.height(min(420, ceil(sheets.count / 3) * 172)) } } }
+    else if s != none { split {
         if side { sidebar(190) { section("Sheets"); scroll { column(gap: 12, align: .fill) { for x in sheets {
             column(gap: 5, align: .fill) { stack { sheet_(x, 158, false) }.round(7).clip().border(x.id == cur ? .accent : .line, x.id == cur ? 2.5 : 1); text(nameOf(x), 12).lines(1).center().color(x.id == cur ? .text : .text2) }.onTap { see(x) }.press(0.97).id(x.id).context { command("Rename…", symbol: "pencil-simple") { naming = [of: x, name: x.name] }; command("Delete", symbol: "trash", red: true) { drop_(x) } }
         } }.padding(8, 4) } } }
@@ -92,4 +107,4 @@ window "Sketch", width: 1080, height: 720, minWidth: 780, minHeight: 480 {
 }
 menu "File" { command("New sheet", symbol: "plus", keys: "cmd+n") { fresh() }; command("Rename…", symbol: "pencil-simple") { naming = [of: one(), name: one().name] }; command("Save as a picture…", symbol: "export", keys: "cmd+s") { give() }; line(); command("Delete the sheet", symbol: "trash", red: true) { drop_(one()) } }
 menu "Edit" { command("Undo", symbol: "arrow-counter-clockwise", keys: "cmd+z", disabled: past.empty) { back() }; command("Redo", symbol: "arrow-clockwise", keys: "cmd+shift+z", disabled: next_.empty) { forth() }; line(); command("Clear the sheet", disabled: one() == none or one().marks.empty) { keep(); one().marks = [] } }
-menu "View" { command("Show the sheets", on: side) { side = not side } }
+menu "View" { command("Show the sheets", on: side and not app.phone) { side = not side } }

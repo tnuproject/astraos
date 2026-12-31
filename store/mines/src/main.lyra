@@ -1,6 +1,7 @@
 app "Mines"
 
-let SIZES = [small: ["Small", 9, 9, 10], middle: ["Medium", 16, 16, 40], large: ["Large", 30, 16, 99]]
+// (on a phone the fields stand upright, with cells as large as a finger)
+let SIZES = app.phone ? [small: ["Small", 8, 11, 12], middle: ["Medium", 9, 15, 24], large: ["Large", 11, 19, 42]] : [small: ["Small", 9, 9, 10], middle: ["Medium", 16, 16, 40], large: ["Large", 30, 16, 99]]
 let INK = [.clear, #3b8bff, #30b45a, #ff453a, #8b5cf6, #ff9f0a, #14b8c4, #ec4899, #8e8e93]
 save game = none              // [size, w, h, n, mines, near, open, flag, how, time]
 save best = [:]
@@ -50,19 +51,22 @@ component field_(q) {
 }
 component count_(sign, value, color) { row(gap: 7) { symbol(sign, 17).color(color); text(value, 16).weight(600).digits() }.padding(13, 7).round(8).background(.field) }
 
+/// A row of deeds at the lower end of the screen of a phone: [symbol, name, what, may it].
+component deeds(l) { row(gap: 0) { for b in l { column(gap: 4, align: .center) { symbol(b[0], 24).color(.accent); text(b[1], 11).color(.text2).lines(1) }.fillWidth().padding(0, 8).opacity(b[3] ? 1 : 0.35).onTap { if b[3] { b[2]() } }.press(0.9) } }.padding(8, 0) }
+
 window "Mines", width: 620, height: 700, minWidth: 420, minHeight: 440 {
     front = win.active
     if game != none {
-        let q = min(floor(min((win.height - 146) / game.h, (win.width - 44) / game.w)), 58)
+        let q = min(floor(min((win.height - (app.phone ? 150 : 146)) / game.h, (win.width - (app.phone ? 16 : 44)) / game.w)), 58)
         column(gap: 0, align: .fill) {
-            header("") { tools { picker([small: "Small", middle: "Medium", large: "Large"], size) { k in begin(k) }; iconButton("arrow-counter-clockwise", tip: "New Game") { begin(size) } } }
+            if not app.phone { header("") { tools { picker([small: "Small", middle: "Medium", large: "Large"], size) { k in begin(k) }; iconButton("arrow-counter-clockwise", tip: "New Game") { begin(size) } } } }
             row(gap: 10) {
                 gap(); count_("flag.fill", str(game.n - game.flag.tally({ it })), #ff9f0a); count_("timer.fill", clockText(game.time), .accent)
-                segment([step: "Dig", flag: "Flag"], flags ? "flag" : "step") { k in flags = k == "flag" }.width(150); gap()
+                if not app.phone { segment([step: "Dig", flag: "Flag"], flags ? "flag" : "step") { k in flags = k == "flag" }.width(150) }; gap()
             }.padding(16, 4)
             gap()
             stack {
-                field_(q).onTap { p in let i = at(p, q); if flags and not game.open[i] { mark(i) } else { step(i) } }.press(1).onAlt { p in mark(at(p, q)) }.onMove { p in let i = at(p, q); if i != over { over = i } }.onHover { in_ in if not in_ { over = -1 } }
+                field_(q).onTap { p in let i = at(p, q); if flags and not game.open[i] { mark(i) } else { step(i) } }.press(1).onAlt { p in let i = at(p, q); if app.phone and flags { step(i) } else { mark(i) } }.onMove { p in let i = at(p, q); if i != over { over = i } }.onHover { in_ in if not in_ { over = -1 } }
                 if game.how in ["won", "lost"] {
                     column(gap: 8, align: .center) {
                         symbol(game.how == "won" ? "trophy.fill" : "bomb.fill", 44).color(game.how == "won" ? #ffd60a : #ff453a); text(game.how == "won" ? (record ? "Your best time!" : "The field is clear!") : "That was a mine", 20).weight(600)
@@ -71,7 +75,10 @@ window "Mines", width: 620, height: 700, minWidth: 420, minHeight: 440 {
                 }
             }.align(.center).size(game.w * q, game.h * q)
             gap()
-            small("A press digs, the other button or F sets a flag.").center().padding(0, 14)
+            if app.phone {
+                small(flags ? "A tap sets a flag, holding digs." : "A tap digs, holding sets a flag.").center().padding(0, 4)
+                deeds([[flags ? "flag.fill" : "shovel", flags ? "Flag" : "Dig", { flags = not flags }, true], ["grid-nine", SIZES[size][0], { begin([small: "middle", middle: "large", large: "small"][size]) }, true], ["plus", "New", { begin(size) }, true]])
+            } else { small("A press digs, the other button or F sets a flag.").center().padding(0, 14) }
         }.focus().onKey("any") { k in if k == "f" { if over >= 0 { mark(over) } else { flags = not flags } } }
     }
 }

@@ -1,6 +1,6 @@
 {
   "id": "sketch", "name": "Sketch", "names": { "it": "Schizzi", "es": "Bocetos", "fr": "Croquis", "de": "Skizzen", "pt": "Esboços" },
-  "version": "1.1", "system": "27.0", "author": "astraOS", "icon": "icon.svg", "category": "create",
+  "version": "1.2", "system": "27.1.3", "author": "astraOS", "icon": "icon.svg", "category": "create",
   "about": "Paper, pens and colours for a quick idea. Every sheet is kept, and goes out as a picture.",
   "words": ["draw", "paint", "drawing", "whiteboard", "disegno", "disegnare", "dibujo", "dessin", "zeichnen", "malen", "desenho"], "allow": ["files"]
 }

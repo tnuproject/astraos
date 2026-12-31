@@ -60,17 +60,25 @@ component tool_(name, sign, on, tap) { column(gap: 5, align: .center) { stack { 
 component fact(name, value) { column(gap: 1, align: .start) { small(name); text(value, 17).weight(600).digits().lines(1) }.fillWidth() }
 
 window "Sudoku", width: 880, height: 640, minWidth: 700, minHeight: 520 {
-    front = win.active; let q = floor(min(win.height - 84, win.width - 316) / 9)
-    if game == none { nothing("app", "Sudoku", "Nine numbers, one place for each.") } else {
-        row(gap: 0, align: .fill) {
-            column(gap: 0, align: .center) { gap(); stack {
+    front = win.active; let q = floor((app.phone ? min(win.width - 16, win.height - 250) : min(win.height - 84, win.width - 316)) / 9)
+    let board_ = { stack {
                 canvas(q * 9, q * 9) { for k in 1..9 { let w = k % 3 == 0 ? 2 : 0.7; let c = k % 3 == 0 ? .text3 : .line; rect(k * q - w / 2, 0, w, q * 9, c); rect(0, k * q - w / 2, q * 9, w, c) } }
                 for i in 0..81 { cell(i, q) }
-            }.size(q * 9, q * 9).round(10).background(.card).clip().shadow(24, 10); gap() }.fillWidth().padding(24, 0)
+            }.size(q * 9, q * 9).round(10).background(.card).clip().shadow(24, 10) }
+    let done_ = { column(gap: 10, align: .center) { symbol("trophy.fill", 46).color(#ffd60a).enter(.pop); text(fresh ? "Your best time!" : "Solved!", 21).weight(600); small(t("{} · Mistakes: {} · Hints: {}", clockText(game.time), game.slips, game.helps)).center(); gap(4); button("New Game", style: .main) { asking = true }.fillWidth() }.padding(20).round(12).background(.card).enter(.pop) }
+    if game == none { nothing("app", "Sudoku", "Nine numbers, one place for each.") } else if app.phone { column(gap: 0, align: .fill) {
+        row(gap: 8) { fact(LEVELS[game.level], clockText(game.time)); if look.tell { column(gap: 1, align: .end) { small("Mistakes"); text(str(game.slips), 17).weight(600).digits() } } }.padding(18, 8)
+        gap(); row { gap(); board_(); gap() }; gap()
+        if game.done { column { done_() }.padding(16, 8) } else {
+            row(gap: 0) { gap(); tool_("Undo", "arrow-counter-clockwise", false, back); gap(); tool_("Erase", "eraser", false, wipe); gap(); tool_("Notes", "pencil-simple", pencil, { pencil = not pencil }); gap(); tool_("Hint", "lightbulb", false, help_); gap(); tool_("New", "plus", false, { asking = true }); gap() }.padding(0, 10)
+            row(gap: 5) { for n in 1..10 { let left = 9 - game.put.tally({ it == n }); stack { text(str(n), 27).weight(500).digits().color(left <= 0 ? .text3 : pencil ? .text : .accent).at(0.5, 0.34); text(left > 0 ? str(left) : "✓", 11).digits().color(.text3).at(0.5, 0.86) }.height(62).fillWidth().round(13).background(.field).onTap { write_(n) }.press(0.92).disabled(left <= 0) } }.padding(10, 6)
+        }; gap(6)
+    }.fill() } else {
+        row(gap: 0, align: .fill) {
+            column(gap: 0, align: .center) { gap(); board_(); gap() }.fillWidth().padding(24, 0)
             column(gap: 14, align: .fill) { gap(26)
                 row(gap: 8) { fact(LEVELS[game.level], clockText(game.time)); if look.tell { fact("Mistakes", str(game.slips)) }; iconButton("plus", tip: "New Game") { asking = true } }
-                if game.done {
-                    column(gap: 10, align: .center) { symbol("trophy.fill", 46).color(#ffd60a).enter(.pop); text(fresh ? "Your best time!" : "Solved!", 21).weight(600); small(t("{} · Mistakes: {} · Hints: {}", clockText(game.time), game.slips, game.helps)).center(); gap(4); button("New Game", style: .main) { asking = true }.fillWidth() }.padding(20).round(12).background(.card).enter(.pop)
+                if game.done { done_()
                 } else {
                     row(gap: 0) { tool_("Undo", "arrow-counter-clockwise", false, back); gap(); tool_("Erase", "eraser", false, wipe); gap(); tool_("Notes", "pencil-simple", pencil, { pencil = not pencil }); gap(); tool_("Hint", "lightbulb", false, help_) }
                     grid(columns: 3, gap: 8) { for n in 1..10 { let left = 9 - game.put.tally({ it == n }); stack { text(str(n), 27).weight(500).digits().color(left <= 0 ? .text3 : pencil ? .text : .accent).at(0.5, 0.36); text(left > 0 ? str(left) : "✓", 11).digits().color(.text3).at(0.5, 0.86) }.height(66).fillWidth().round(16).background(.field).onTap { write_(n) }.press(0.92).disabled(left <= 0) } }

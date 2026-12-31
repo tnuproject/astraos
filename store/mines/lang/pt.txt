@@ -9,3 +9,5 @@ Small = Pequeno
 Large = Grande
 Dig = Escavar
 Flag = Bandeira
+A tap digs, holding sets a flag. = Um toque escava, manter premido põe uma bandeira.
+A tap sets a flag, holding digs. = Um toque põe uma bandeira, manter premido escava.

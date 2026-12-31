@@ -9,3 +9,5 @@ Small = Pequeño
 Large = Grande
 Dig = Excavar
 Flag = Bandera
+A tap digs, holding sets a flag. = Un toque excava, mantener pulsado pone una bandera.
+A tap sets a flag, holding digs. = Un toque pone una bandera, mantener pulsado excava.

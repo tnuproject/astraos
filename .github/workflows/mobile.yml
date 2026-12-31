@@ -81,7 +81,7 @@ jobs:
       # the clients, from their own places: only to be tried in the pretended phone (mobile/rom/walk.sh)
       - run: |
           for a in $(cat mobile/clients/list.txt); do git clone -q --depth 1 "https://github.com/tsryzenstech/$a.git" "$RUNNER_TEMP/clients/$a"; done
-          python3 mobile/apps.py clients "$RUNNER_TEMP/try.key" apk/player-thin.apk "$RUNNER_TEMP"/clients/*/app; rm -f clients/*.apkg; ls -l clients
+          python3 mobile/apps.py clients "$RUNNER_TEMP/try.key" apk/player-thin.apk "$RUNNER_TEMP"/clients/*/app store/*; rm -f clients/*.apkg; ls -l clients
       - uses: actions/upload-artifact@v4
         with: { name: clients, path: clients, retention-days: 5 }
   # what Miria thinks and hears with: built only when it changes

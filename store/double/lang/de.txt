@@ -4,3 +4,4 @@ Best = Rekord
 No move is left = Kein Zug mehr möglich
 {} points = {} Punkte
 Arrows push the tiles, or pull with the pointer. = Pfeile schieben die Kacheln, oder zieh mit dem Zeiger.
+Swipe to push the tiles. = Wische, um die Kacheln zu schieben.

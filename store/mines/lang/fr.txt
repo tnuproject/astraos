@@ -9,3 +9,5 @@ Small = Petit
 Large = Grand
 Dig = Creuser
 Flag = Drapeau
+A tap digs, holding sets a flag. = Un appui creuse, un appui long pose un drapeau.
+A tap sets a flag, holding digs. = Un appui pose un drapeau, un appui long creuse.

@@ -4,3 +4,4 @@ Best = Récord
 No move is left = No quedan movimientos
 {} points = {} puntos
 Arrows push the tiles, or pull with the pointer. = Las flechas empujan las fichas, o arrastra con el puntero.
+Swipe to push the tiles. = Desliza para empujar las fichas.

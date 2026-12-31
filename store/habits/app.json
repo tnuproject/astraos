@@ -1,6 +1,6 @@
 {
   "id": "habits", "name": "Habits", "names": { "it": "Abitudini", "es": "Hábitos", "fr": "Habitudes", "de": "Gewohnheiten", "pt": "Hábitos" },
-  "version": "1.1", "system": "27.0", "author": "astraOS", "icon": "icon.svg", "category": "work",
+  "version": "1.2", "system": "27.1.3", "author": "astraOS", "icon": "icon.svg", "category": "work",
   "about": "Small things, every day. See how long you keep them up.",
   "words": ["routine", "goals", "streak", "tracker", "obiettivi", "metas", "objectifs", "Ziele", "objetivos"], "allow": []
 }

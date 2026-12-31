@@ -4,3 +4,4 @@ Best = Recorde
 No move is left = Não há mais jogadas
 {} points = {} pontos
 Arrows push the tiles, or pull with the pointer. = As setas empurram as peças, ou arrasta com o ponteiro.
+Swipe to push the tiles. = Desliza para empurrar as peças.

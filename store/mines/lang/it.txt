@@ -9,3 +9,5 @@ Small = Piccolo
 Large = Grande
 Dig = Scava
 Flag = Bandierina
+A tap digs, holding sets a flag. = Un tocco scava, tenendo premuto metti una bandierina.
+A tap sets a flag, holding digs. = Un tocco mette una bandierina, tenendo premuto scavi.

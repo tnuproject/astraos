@@ -35,19 +35,29 @@ component tile_(m, q) {
 }
 component score_(name, n) { column(gap: 0, align: .center) { text(name, 11).color(.text2); text(str(n), 19).weight(600).digits().roll() }.padding(16, 7).minWidth(84).round(10).background(.field) }
 
+/// A row of deeds at the lower end of the screen of a phone: [symbol, name, what, may it].
+component deeds(l) { row(gap: 0) { for b in l { column(gap: 4, align: .center) { symbol(b[0], 24).color(.accent); text(b[1], 11).color(.text2).lines(1) }.fillWidth().padding(0, 8).opacity(b[3] ? 1 : 0.35).onTap { if b[3] { b[2]() } }.press(0.9) } }.padding(8, 0) }
+
 window "Double", width: 520, height: 680, minWidth: 400, minHeight: 520 {
     if game != none {
-        let q = floor(min(win.width - 56, win.height - 196) / game.n); let w = q * game.n
-        column(gap: 12, align: .center) {
-            gap(40)
-            row(gap: 10) { score_("Points", game.score); score_("Best", best.get(str(game.n), 0)); gap(); iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.disabled(past.empty); iconButton("plus", tip: "New Game") { begin(game.n) } }.width(w)
+        let q = floor((app.phone ? min(win.width - 24, win.height - 220) : min(win.width - 56, win.height - 196)) / game.n); let w = q * game.n
+        let board_ = {
             stack {
                 for i in 0..(game.n * game.n) { stack { gap() }.size(q - 10, q - 10).round(q * 0.2).background(.field).at(0, 0).offset(i % game.n * q + 5, floor(i / game.n) * q + 5) }
                 for m in game.tiles { tile_(m, q) }
                 if game.how in ["won", "over"] { column(gap: 8, align: .center) { symbol(game.how == "won" ? "trophy.fill" : "squares-four.fill", 42).color(game.how == "won" ? #ffd60a : .accent); text(game.how == "won" ? "2048!" : "No move is left", 22).weight(600); small(t("{} points", game.score)); gap(4); row(gap: 8) { if not past.empty { button("Undo") { back() } }; button(game.how == "won" ? "Continue" : "New Game", style: .main) { goOn() } } }.padding(26, 20).round(14).glass(.panel).shadow(40, 14).enter(.pop) }
             }.size(w, w).padding(0).round(q * 0.24).background(.card)
+        }
+        if app.phone { column(gap: 0, align: .fill) {
+            row(gap: 10) { score_("Points", game.score).fillWidth(); score_("Best", best.get(str(game.n), 0)).fillWidth() }.padding(16, 8)
+            gap(); row { gap(); board_(); gap() }; gap(14); small("Swipe to push the tiles.").center(); gap()
+            deeds([["arrow-counter-clockwise", "Undo", { back() }, not past.empty], ["squares-four", t("{} × {}", game.n, game.n), { begin(game.n == 6 ? 4 : game.n + 1) }, true], ["plus", "New", { begin(game.n) }, true]])
+        }.fill().onDrag { d in pull(d) } } else { column(gap: 12, align: .center) {
+            gap(40)
+            row(gap: 10) { score_("Points", game.score); score_("Best", best.get(str(game.n), 0)); gap(); iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.disabled(past.empty); iconButton("plus", tip: "New Game") { begin(game.n) } }.width(w)
+            board_()
             small("Arrows push the tiles, or pull with the pointer."); gap()
-        }.fill().focus().onKey("any") { k in key_(k) }.onDrag { d in pull(d) }
+        }.fill().focus().onKey("any") { k in key_(k) }.onDrag { d in pull(d) } }
     }
 }
 menu "Game" { command("New Game", symbol: "plus", keys: "cmd+n") { begin(game.n) }; command("Undo", symbol: "arrow-counter-clockwise", keys: "cmd+z", disabled: past.empty) { back() }; line(); for n in 4..7 { command(t("{} × {}", n, n), on: game != none and game.n == n) { begin(n) } } }

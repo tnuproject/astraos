@@ -43,22 +43,33 @@ component bars() {
 }
 
 window "Focus", width: 860, height: 620, minWidth: 720, minHeight: 540 {
-    let z = floor(min(win.height - 246, win.width - 400, 420)); let today = days.get(key_(now()), 0)
-    row(gap: 0, align: .fill) {
+    let z = app.phone ? floor(min(win.width - 120, win.height * 0.4)) : floor(min(win.height - 246, win.width - 400, 420)); let today = days.get(key_(now()), 0)
+    let x = tasks.find({ it.id == doing }); let main_ = button(run.on ? "Pause" : run.left < length(run.phase) ? "Continue" : "Start", style: .main, symbol: run.on ? "pause.fill" : "play.fill") { go() }.minWidth(150)
+    let today_ = { row(gap: 14) { stack { ring(min(1, today / set.goal), 54); symbol(today >= set.goal ? "check.bold" : "flame.fill", 19).color(.accent) }.size(54, 54); column(gap: 1, align: .start) { text(hours(today), 20).weight(600).digits(); small(t("of {}", hours(set.goal))) }; gap(); if streak() > 1 { column(gap: 1, align: .end) { text(str(streak()), 20).weight(600).digits(); small("days in a row") } } } }
+    if app.phone { scroll { column(gap: 18, align: .fill) {
+        row { segment([work: "Focus", rest: "Rest", long: "Long rest"], run.phase) { p in phase(p) }.fillWidth() }.padding(16, 4)
+        row { gap(); clock_(z); gap() }.padding(0, 6)
+        row(gap: 22) { gap(); iconButton("arrow-counter-clockwise", tip: "From the start") { phase(run.phase) }; main_; iconButton("skip-forward", tip: "The next one") { skip() }; gap() }
+        if x != none { small(x.text).lines(1).center() }
+        column(align: .fill) { column(gap: 14, align: .fill) { row { today_().fillWidth(); iconButton("sliders-horizontal", tip: "How long") { form = true } }; bars() }.padding(16, 14).round(18).background(.card) }.padding(16, 0)
+        column(gap: 6, align: .fill) { row { field($new, hint: "What are you working on?", bare: true, onEnter: add).fillWidth() }.padding(14, 13).round(14).background(.card)
+            for x in tasks { row(gap: 12) { check($x.done, round: true); text(x.text, 15).color(x.done ? .text3 : .text).lines(1).fillWidth(); if x.rounds > 0 { badge(str(x.rounds)) } }.padding(14, 12).round(14).background(x.id == doing and not x.done ? app.accent.fade(0.16) : .card).onTap { doing = doing == x.id ? "" : x.id }.press(0.98).id(x.id).context { command("Delete", symbol: "trash", red: true) { tasks.remove(x) } } }
+            if tasks.some({ it.done }) { button("Clear what is done", style: .plain) { tasks.removeWhere({ it.done }) } } }.padding(16, 0)
+        gap(10)
+    } }.fill() } else { row(gap: 0, align: .fill) {
         column(gap: 22, align: .center) {
             gap(44); segment([work: "Focus", rest: "Rest", long: "Long rest"], run.phase) { p in phase(p) }.width(300); gap()
             clock_(z); gap()
-            row(gap: 14) { iconButton("arrow-counter-clockwise", tip: "From the start") { phase(run.phase) }; button(run.on ? "Pause" : run.left < length(run.phase) ? "Continue" : "Start", style: .main, symbol: run.on ? "pause.fill" : "play.fill") { go() }.minWidth(150).key("space"); iconButton("skip-forward", tip: "The next one") { skip() } }
-            let x = tasks.find({ it.id == doing }); small(x == none ? "One thing at a time." : x.text).lines(1).center(); gap(18)
+            row(gap: 14) { iconButton("arrow-counter-clockwise", tip: "From the start") { phase(run.phase) }; main_.key("space"); iconButton("skip-forward", tip: "The next one") { skip() } }
+            small(x == none ? "One thing at a time." : x.text).lines(1).center(); gap(18)
         }.fillWidth()
         column(gap: 14, align: .fill) {
             gap(20); row { heading("Today"); gap(); iconButton("sliders-horizontal", tip: "How long") { form = true } }
-            row(gap: 14) { stack { ring(min(1, today / set.goal), 54); symbol(today >= set.goal ? "check.bold" : "flame.fill", 19).color(.accent) }.size(54, 54); column(gap: 1, align: .start) { text(hours(today), 20).weight(600).digits(); small(t("of {}", hours(set.goal))) }; gap(); if streak() > 1 { column(gap: 1, align: .end) { text(str(streak()), 20).weight(600).digits(); small("days in a row") } } }
-            bars(); divider(); field($new, hint: "What are you working on?", onEnter: add)
+            today_(); bars(); divider(); field($new, hint: "What are you working on?", onEnter: add)
             scroll { column(gap: 4, align: .fill) { for x in tasks { row(gap: 10) { check($x.done, round: true); text(x.text).color(x.done ? .text3 : .text).lines(1).fillWidth(); if x.rounds > 0 { badge(str(x.rounds)) } }.padding(10, 8).round(7).background(x.id == doing and not x.done ? app.accent.fade(0.14) : .clear).hover(.hover).onTap { doing = doing == x.id ? "" : x.id }.id(x.id).context { command("Delete", symbol: "trash", red: true) { tasks.remove(x) } } } } }.fill()
             if tasks.some({ it.done }) { button("Clear what is done", style: .plain) { tasks.removeWhere({ it.done }) } }; gap(12)
         }.width(318).padding(left: 18, right: 18).background(.side)
-    }
+    } }
     if form { sheet(close: { form = false; if not run.on { run.left = length(run.phase) } }, width: 380) {
         heading("How long")
         for x in [["work", "Focus", 5, 90, 5], ["rest", "Rest", 1, 30, 1], ["long", "Long rest", 5, 60, 5]] { column(gap: 4, align: .fill) { row { label(x[1]); gap(); text(t("{} min", set[x[0]]), 13).weight(600).digits() }; slider(set[x[0]], from: x[2], to: x[3], step: x[4]) { v in set[x[0]] = round(v) } } }

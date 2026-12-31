@@ -44,12 +44,12 @@ component choice(name, how, color, c) { column(gap: 2, align: .center) { text(na
 window "Flashcards", width: 920, height: 640, minWidth: 720, minHeight: 480 {
     if study != none {
         let s = study; column(gap: 0, align: .fill) {
-            row(gap: 14) { gap(76); text(s.deck.name, 15).weight(600).lines(1); progress(s.done / max(1, s.done + s.queue.count)).fillWidth(); small(t("{} left", s.queue.count)).digits(); button("Stop", style: .plain) { study = none } }.height(50).padding(18, 0)
+            row(gap: 14) { if not app.phone { gap(76) }; text(s.deck.name, 15).weight(600).lines(1); progress(s.done / max(1, s.done + s.queue.count)).fillWidth(); small(t("{} left", s.queue.count)).digits(); button("Stop", style: .plain) { study = none } }.height(50).padding(18, 0)
             if s.queue.empty { column(gap: 10, align: .center) { gap(); symbol("trophy.fill", 64).color(#ffd60a).enter(.pop); text("Done for now!", 27).weight(600); small(t("{} cards, {} of them more than once", s.done, s.again)); gap(8); button("Good", style: .main) { study = none }.key("enter").minWidth(140); gap() }.fill() }
             else { let c = s.queue.first
-                row(gap: 0) { gap(); big(c, s.open, s.deck.color).width(min(620, win.width - 120)).onTap { if not s.open { s.open = true } }.press(0.985).id(c.id + s.done + s.again).enter(.right).exit(.left); gap() }.fill().padding(0, 14)
-                row(gap: 10) { gap(); row(gap: 10) { if s.open { choice("Again", 0, #ff453a, c); choice("Hard", 1, #ff9f0a, c); choice("I knew it", 2, #30b45a, c); choice("Easy", 3, #0a84ff, c) } else { button("Show the answer", style: .main) { s.open = true }.fillWidth() } }.width(min(560, win.width - 80)); gap() }.height(56)
-                small("Space shows and goes on, 1 to 4 say how it went.").center().padding(0, 14)
+                row(gap: 0) { gap(); big(c, s.open, s.deck.color).width(min(620, win.width - (app.phone ? 32 : 120))).onTap { if not s.open { s.open = true } }.press(0.985).id(c.id + s.done + s.again).enter(.right).exit(.left); gap() }.fill().padding(0, 14)
+                row(gap: 10) { gap(); if app.phone and s.open { grid(columns: 2, gap: 9) { choice("Again", 0, #ff453a, c); choice("Hard", 1, #ff9f0a, c); choice("I knew it", 2, #30b45a, c); choice("Easy", 3, #0a84ff, c) }.width(win.width - 32) } else { row(gap: 10) { if s.open { choice("Again", 0, #ff453a, c); choice("Hard", 1, #ff9f0a, c); choice("I knew it", 2, #30b45a, c); choice("Easy", 3, #0a84ff, c) } else { button("Show the answer", style: .main) { s.open = true }.fillWidth() } }.width(min(560, win.width - (app.phone ? 32 : 80))) }; gap() }.height(app.phone and s.open ? 121 : 56)
+                if app.phone { gap(14) } else { small("Space shows and goes on, 1 to 4 say how it went.").center().padding(0, 14) }
             }
         }.focus().onKey("any") { k in key(k) }
     } else if decks.empty {
@@ -62,12 +62,14 @@ window "Flashcards", width: 920, height: 640, minWidth: 720, minHeight: 480 {
             let n = todo(d); column(gap: 0, align: .fill) { row(gap: 16) {
                 stack { symbol("cards.fill", 27).color(#ffffff) }.size(54, 54).round(10).background(d.color)
                 column(gap: 1, align: .start) { text(n > 0 ? t("{} cards for today", n) : d.cards.empty ? t("No cards yet") : t("Nothing left for today"), 17).weight(600); small(t("{} cards · {} known well", d.cards.count, d.cards.tally({ it.days >= 21 }))) }; gap()
-                button(n > 0 ? "Learn" : "Practise", style: .main, symbol: "play.fill") { begin(d) }.disabled(d.cards.empty)
-            }.padding(16, 13).round(12).background(.card) }.padding(20, 8)
+                if not app.phone { button(n > 0 ? "Learn" : "Practise", style: .main, symbol: "play.fill") { begin(d) }.disabled(d.cards.empty) }
+            }.padding(16, 13).round(app.phone ? 16 : 12).background(.card); if app.phone { gap(10); button(n > 0 ? "Learn" : "Practise", style: .main, symbol: "play.fill") { begin(d) }.fillWidth().disabled(d.cards.empty) } }.padding(app.phone ? 16 : 20, 8)
             let l = find.trim() == "" ? d.cards : d.cards.filter({ it.a.like(find.trim()) or it.b.like(find.trim()) })
-            scroll { column(gap: 6, align: .fill) { for c in l.take(300) { row(gap: 10) {
+            scroll { column(gap: 6, align: .fill) { for c in l.take(300) { if app.phone { column(gap: 0, align: .fill) {
+                row { field($c.a, hint: "Question", bare: true).fillWidth(); text(c.due == 0 ? "new" : inDays(max(0, ceil((c.due - now()) / DAY))), 12).color(c.due > 0 and c.due <= evening() ? .accent : .text3) }.padding(0, 11); divider(); row { field($c.b, hint: "Answer", bare: true).fillWidth(); iconButton("trash", tip: "Delete") { d.cards.remove(c) } }.padding(0, 5)
+            }.padding(14, 2).round(16).background(.card).id(c.id) } else { row(gap: 10) {
                 field($c.a, hint: "Question").fillWidth(); symbol("arrow-right", 14).color(.text3); field($c.b, hint: "Answer").fillWidth(); text(c.due == 0 ? "new" : inDays(max(0, ceil((c.due - now()) / DAY))), 11.5).color(c.due > 0 and c.due <= evening() ? .accent : .text3).width(66); iconButton("trash", tip: "Delete") { d.cards.remove(c) }
-            }.id(c.id) }; if l.count > 300 { small(t("and {} more", l.count - 300)).center() } }.padding(20, 6) }.fill()
+            }.id(c.id) } }; if l.count > 300 { small(t("and {} more", l.count - 300)).center() } }.padding(app.phone ? 16 : 20, 6) }.fill()
         }
     } }
     if form != none { sheet(close: { form = none }, width: 320) { heading(form.of == none ? "New deck" : "Name of the deck"); let ok = { let n = form.name.trim(); if n != "" { if form.of == none { add(n, []) } else { form.of.name = n }; form = none } }; field($form.name, hint: "Spanish, history, signs…", onEnter: ok).focus(); row { gap(); button("Cancel") { form = none }; button("Done", style: .main, action: ok).disabled(form.name.trim() == "") } } }

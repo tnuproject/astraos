@@ -4,3 +4,4 @@ Best = Record
 No move is left = Non ci sono più mosse
 {} points = {} punti
 Arrows push the tiles, or pull with the pointer. = Le frecce spingono le tessere, oppure trascina col puntatore.
+Swipe to push the tiles. = Trascina il dito per spingere le tessere.

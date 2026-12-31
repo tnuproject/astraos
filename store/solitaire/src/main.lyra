@@ -47,9 +47,9 @@ func finish() { running = true; while running and not game.done { let some_ = fa
 func tidy() { let more = true; while more { more = false; for c in game.piles.map({ it.cards.last }).addAll([game.waste.last]) { if c != none and goesHome(c) { more = toHome(c); sleep(0.12); break } } } }
 
 /// The table: what size a card has, and where each lies.
-func size_() { let w = min((win.width - 48) / (7 + 6 * 0.16), (win.height - 90) / 4.6); return floor(max(46, w)) }
+func size_() { let w = min((win.width - (app.phone ? 10 : 48)) / (7 + 6 * 0.16), (win.height - 90) / 4.6); return floor(app.phone ? w : max(46, w)) }
 func left_(cw) { return (win.width - cw * 7.96) / 2 }
-func gapOf(p, ch) { let n = p.cards.count - p.down; let room = win.height - 74 - ch * 1.18 - ch - 20; let d = ch * 0.11; let u = ch * 0.27; let need = p.down * d + max(0, n - 1) * u; let k = need > room ? room / need : 1; return [d * k, u * k] }
+func gapOf(p, ch) { let n = p.cards.count - p.down; let room = win.height - 74 - ch * 1.18 - ch - 20; let d = ch * (app.phone ? 0.16 : 0.11); let u = ch * (app.phone ? 0.36 : 0.27); let need = p.down * d + max(0, n - 1) * u; let k = need > room ? room / need : 1; return [d * k, u * k] }
 func pull(c, d, x, y) {
     if game.done or running { return }
     if held == none { let w = find_(c); if w == none { return }; held = [cards: w[0] == "pile" ? game.piles[w[1]].cards.drop(w[2]) : [c], dx: 0, dy: 0, x: x, y: y] }
@@ -86,7 +86,7 @@ window "Solitaire", width: 900, height: 700, minWidth: 560, minHeight: 480 {
                 let c = a.c; let on_ = a.held == true; let v = (a.up ? face(c, cw) : rear(cw)).at(0, 0).offset(a.x + (on_ ? held.dx : 0), a.y + (on_ ? held.dy : 0)).shadow(on_ ? 26 : 7, on_ ? 12 : 2, on_ ? #00000070 : #00000038).id("c" + c)
                 if a.tap == "deal" { v.onTap { deal() }.press(0.97) } else if a.tap == "card" { let w = v.onTap { tap(c) }.press(1).onDrag { d in pull(c, d, a.x, a.y) }; if on_ { w.still() } else { w } } else { v }
             }
-            row(gap: 14) { gap(78); text(clockText(game.time), 14).weight(600).digits().color(#ffffffc0); text(t("{} moves", game.moves), 14).color(#ffffff90).digits(); gap(); if open_() { button("Finish", style: .main, symbol: "magic-wand") { finish() }.disabled(running) }; iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.color(#ffffffe0).disabled(past.empty); iconButton("plus", tip: "New Game") { begin() }.color(#ffffffe0) }.height(48).fillWidth().padding(right: 14).at(0, 0)
+            row(gap: 14) { gap(app.phone ? 2 : 78); text(clockText(game.time), 14).weight(600).digits().color(#ffffffc0); text(t("{} moves", game.moves), 14).color(#ffffff90).digits(); gap(); if open_() { button("Finish", style: .main, symbol: "magic-wand") { finish() }.disabled(running) }; iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.color(#ffffffe0).disabled(past.empty); iconButton("plus", tip: "New Game") { begin() }.color(#ffffffe0) }.height(48).fillWidth().padding(right: 14).at(0, 0)
             if game.done { column(gap: 8, align: .center) { symbol("trophy.fill", 52).color(#ffd60a); text(record ? "Your best time!" : "You won!", 24).weight(600); small(t("{} · {} moves", clockText(game.time), game.moves)); small(t("{} games won of {}", best.won, best.played)); gap(6); button("New Game", style: .main) { begin() }.key("enter") }.padding(34, 24).round(14).glass(.panel).shadow(50, 18).at(0.5, 0.5).enter(.pop) }
         }.fill().background(gradient(#12543f, #0b2f33, kind: "down"))
     }

@@ -31,19 +31,28 @@ component dot(h, x, z) {
     let on_ = did(h, x); let can = x <= noon(now()) + 60
     stack { if on_ { symbol("check.bold", z * 0.5).color(#ffffff).enter(.pop) } else { text(str(date(x).day), z * 0.38).digits().color(due(h, x) ? .text2 : .text3) } }.size(z, z).round(z / 2).background(on_ ? h.color : due(h, x) and can ? .field : .clear).border(key_(x) == key_(now()) ? h.color : .clear, 1.6).opacity(can ? 1 : 0.4).onTap { turn(h, x) }.press(0.82)
 }
+/// On a phone the days are below the name, each as large as a finger.
+component slim_(h) {
+    let x0 = noon(now()); let n = streak(h)
+    column(gap: 12, align: .fill) {
+        row(gap: 12) { tile(h.sign + ".fill", h.color, 38); column(gap: 1, align: .start) { text(h.name, 16).weight(600).lines(1); small(n == 0 ? "Today is a good day to begin" : n == 1 ? "1 day" : t("{} days in a row", n)).lines(1) }.fillWidth(); symbol("caret-right", 15).color(.text3) }
+        row(gap: 0) { for i in 0..7 { let x = x0 - (6 - i) * 86400; column(gap: 4, align: .center) { text(dayName(date(x).weekday).slice(0, 1).upper(), 11).color(.text3); dot(h, x, 38) }.fillWidth() } }
+    }.padding(14, 13).round(18).background(.card).onTap { look = h.id; back_ = 0 }.press(0.985).id(h.id).context { command("Edit…", symbol: "pencil-simple") { edit_(h) }; command("Delete", symbol: "trash", red: true) { drop_(h) } }
+}
+func drop_(h) { if confirm(t("Delete “{}”?", h.name), "Its days are gone too.", yes: "Delete", red: true) { habits.remove(h); look = ""; tell() } }
 component line_(h) {
     let x0 = noon(now()); let n = streak(h)
     row(gap: 12) {
         tile(h.sign + ".fill", h.color, 38)
         column(gap: 1, align: .start) { text(h.name, 15).weight(600).lines(1); small(n == 0 ? "Today is a good day to begin" : n == 1 ? "1 day" : t("{} days in a row", n)).lines(1) }.fillWidth()
         row(gap: 5) { for i in 0..7 { let x = x0 - (6 - i) * 86400; column(gap: 3, align: .center) { text(dayName(date(x).weekday).slice(0, 1).upper(), 10).color(.text3); dot(h, x, 30) } } }
-    }.padding(14, 10).round(10).background(look == h.id ? app.accent.fade(0.12) : .card).onTap { look = look == h.id ? "" : h.id; back_ = 0 }.press(0.99).id(h.id).context { command("Edit…", symbol: "pencil-simple") { edit_(h) }; command("Delete", symbol: "trash", red: true) { if confirm(t("Delete “{}”?", h.name), "Its days are gone too.", yes: "Delete", red: true) { habits.remove(h); look = ""; tell() } } }
+    }.padding(14, 10).round(10).background(look == h.id ? app.accent.fade(0.12) : .card).onTap { look = look == h.id ? "" : h.id; back_ = 0 }.press(0.99).id(h.id).context { command("Edit…", symbol: "pencil-simple") { edit_(h) }; command("Delete", symbol: "trash", red: true) { drop_(h) } }
 }
 component month_(h) {
     let d = date(noon(now())); let m = d.month - 1 - back_; let y = d.year + floor(m / 12); m = m - floor(m / 12) * 12 + 1; let first = time(y, m, 1, 12, 0); let lead = wd(first)
     column(gap: 6, align: .fill) {
         row { iconButton("caret-left") { back_ += 1 }; gap(); text(monthName(m) + " " + y, 14).weight(600); gap(); iconButton("caret-right") { back_ -= 1 }.disabled(back_ == 0) }
-        grid(columns: 7, gap: 4) { for i in 0..7 { text(dayName(i).slice(0, 1).upper(), 10.5).color(.text3).center() }; for i in 0..lead { stack { gap() }.size(30, 30) }; for i in 0..monthDays(y, m) { dot(h, first + i * 86400, 30) } }
+        let z = app.phone ? 38 : 30; grid(columns: 7, gap: 4) { for i in 0..7 { text(dayName(i).slice(0, 1).upper(), 10.5).color(.text3).center() }; for i in 0..lead { stack { gap() }.size(z, z) }; for i in 0..monthDays(y, m) { dot(h, first + i * 86400, z) } }
     }
 }
 component fact(n, name) { column(gap: 1, align: .center) { text(n, 21).weight(600).digits(); small(name).center().lines(2) }.fillWidth() }
@@ -55,19 +64,24 @@ window "Habits", width: 900, height: 620, minWidth: 720, minHeight: 440 {
             header("") { tools { iconButton("plus", tip: "New habit") { edit_(none) } } }
             if habits.empty { nothing("app", "Small things, every day", "Choose one to begin with, or write your own.") { column(gap: 8, align: .fill) { for x in IDEAS { button(x[0], symbol: x[1]) { make(t(x[0]), x[1], x[2]); look = habits.last.id } }; button("Your own…", style: .main) { edit_(none) } }.width(260) } } else {
                 row(gap: 12) { column(gap: 2, align: .start) { text(k == mine.count and k > 0 ? "All done for today!" : t("{} of {} today", k, mine.count), 15).weight(600); small(when(now(), as: "EEEE d MMMM")) }; gap(); ring(mine.empty ? 0 : k / mine.count, 34) }.padding(24, 6)
-                scroll { column(gap: 9, align: .fill) { for x in habits { line_(x) } }.padding(20, 10) }.fill()
+                scroll { column(gap: 9, align: .fill) { for x in habits { if app.phone { slim_(x) } else { line_(x) } } }.padding(app.phone ? 16 : 20, 10) }.fill()
             }
         }.fillWidth()
-        if h != none { column(gap: 16, align: .fill) { gap(18)
+        if h != none and not app.phone { column(gap: 16, align: .fill) { gap(18)
             row(gap: 11) { tile(h.sign + ".fill", h.color, 34); text(h.name, 17).weight(600).lines(2).fillWidth(); iconButton("pencil-simple", tip: "Edit") { edit_(h) } }
             row(gap: 6) { fact(str(streak(h)), "in a row"); fact(str(longest(h)), "the longest"); fact(share(h) + "%", "of 30 days") }.padding(4, 12).round(10).background(.card)
             month_(h); gap(); small(h.at == none ? "No reminder" : t("Reminds you at {}", when(time(2026, 1, 1, floor(h.at / 60), h.at % 60), as: "time"))).center(); gap(14)
         }.width(290).padding(left: 18, right: 18).background(.side) }
     }
+    if h != none and app.phone and form == none { sheet(close: { look = "" }) {
+        row(gap: 11) { tile(h.sign + ".fill", h.color, 38); text(h.name, 19).weight(600).lines(2).fillWidth(); iconButton("pencil-simple", tip: "Edit") { edit_(h) } }
+        row(gap: 6) { fact(str(streak(h)), "in a row"); fact(str(longest(h)), "the longest"); fact(share(h) + "%", "of 30 days") }.padding(4, 12).round(14).background(.field)
+        month_(h); small(h.at == none ? "No reminder" : t("Reminds you at {}", when(time(2026, 1, 1, floor(h.at / 60), h.at % 60), as: "time"))).center()
+    } }
     if form != none { let f = form; sheet(close: { form = none }, width: 400) {
         heading(f.of == none ? "New habit" : "Edit"); field($f.name, hint: "Read, walk, drink water…", onEnter: ready).focus()
-        grid(columns: 10, gap: 6) { for s in SIGNS { stack { symbol(f.sign == s ? s + ".fill" : s, 18).color(f.sign == s ? #ffffff : .text2) }.size(31, 31).round(10).background(f.sign == s ? f.color : .field).onTap { f.sign = s }.press(0.86) } }
-        row(gap: 7) { for c in PALETTE { stack { gap() }.size(24, 24).round(12).background(c).border(f.color == c ? .text : .clear, 2).onTap { f.color = c }.press(0.86) } }
+        grid(columns: app.phone ? 7 : 10, gap: app.phone ? 9 : 6) { for s in SIGNS { stack { symbol(f.sign == s ? s + ".fill" : s, app.phone ? 22 : 18).color(f.sign == s ? #ffffff : .text2) }.size(app.phone ? 38 : 31, app.phone ? 38 : 31).round(10).background(f.sign == s ? f.color : .field).onTap { f.sign = s }.press(0.86) } }
+        row(gap: app.phone ? 6 : 7) { for c in PALETTE { stack { gap() }.size(app.phone ? 27 : 24, app.phone ? 27 : 24).round(14).background(c).border(f.color == c ? .text : .clear, 2).onTap { f.color = c }.press(0.86) } }
         label("On which days"); row(gap: 6) { for i in 0..7 { let on_ = i in f.days; stack { text(dayName(i).slice(0, 2), 12).weight(600).color(on_ ? #ffffff : .text2) }.height(34).fillWidth().round(11).background(on_ ? f.color : .field).onTap { f.days = on_ ? f.days.filter({ it != i }) : f.days.map({ it }).addAll([i]).sorted() }.press(0.9) } }
         row { label("Remind me"); gap(); if f.ring { text(when(time(2026, 1, 1, floor(f.at / 60), f.at % 60), as: "time"), 14).weight(600).digits() }; toggle($f.ring) }; if f.ring { slider(f.at, from: 300, to: 1425, step: 15) { v in f.at = round(v) } }
         row { gap(); button("Cancel") { form = none }; button(f.of == none ? "Add" : "Done", style: .main) { ready() }.disabled(f.name.trim() == "" or f.days.empty) }

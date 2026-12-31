@@ -1,6 +1,6 @@
 {
   "id": "flashcards", "name": "Flashcards", "names": { "it": "Schede", "es": "Tarjetas", "fr": "Fiches", "de": "Karteikarten", "pt": "Cartões" },
-  "version": "1.1", "system": "27.0", "author": "astraOS", "icon": "icon.svg", "category": "learn",
+  "version": "1.2", "system": "27.1.3", "author": "astraOS", "icon": "icon.svg", "category": "learn",
   "about": "Learn by heart with cards that come back just before you forget them.",
   "words": ["learn", "study", "vocabulary", "memory", "exam", "studiare", "vocaboli", "memoria", "estudiar", "vocabulario", "apprendre", "vocabulaire", "lernen", "Vokabeln", "estudar"], "allow": ["files"]
 }

@@ -4,3 +4,4 @@ Best = Record
 No move is left = Plus aucun coup possible
 {} points = {} points
 Arrows push the tiles, or pull with the pointer. = Les flèches poussent les tuiles, ou fais-les glisser.
+Swipe to push the tiles. = Balaie pour pousser les tuiles.
