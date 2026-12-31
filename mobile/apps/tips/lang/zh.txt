@@ -1,3 +1,4 @@
+A clock of your own = 属于你的时钟
 Back home = 返回主屏幕
 Control centre = 控制中心
 Folders = 文件夹
@@ -5,6 +6,7 @@ For an emergency = 以防紧急情况
 From one app to another = 在应用之间切换
 Hold the side button and volume down together for three seconds. = 同时按住侧边按钮和音量减三秒。
 Hold the side button for three seconds and speak. What she hears stays on this phone. = 按住侧边按钮三秒后说话。她听到的内容只留在本机。
+In Settings, Wallpaper, Lock Screen you choose the letters, the weight and the colour of the clock. = 在“设置”“墙纸”“锁定屏幕”中选择时钟的字体、粗细和颜色。
 Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = 长按应用，常用操作会立即出现，例如新建备忘录或拍照。长按通知也会显示它的按钮。
 Keep a finger on an empty place of the home screen: apps can be moved, widgets added. = 按住主屏幕空白处，可移动应用、添加小组件。
 Miria = Miria

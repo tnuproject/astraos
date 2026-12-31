@@ -1,3 +1,4 @@
+A clock of your own = 나만의 시계
 Back home = 홈으로 돌아가기
 Control centre = 제어 센터
 Folders = 폴더
@@ -5,6 +6,7 @@ For an emergency = 긴급 상황을 위해
 From one app to another = 앱 사이를 오가기
 Hold the side button and volume down together for three seconds. = 측면 버튼과 음량 작게 버튼을 함께 3초간 누르세요.
 Hold the side button for three seconds and speak. What she hears stays on this phone. = 측면 버튼을 3초간 누르고 말하세요. 들은 내용은 이 휴대폰에만 남습니다.
+In Settings, Wallpaper, Lock Screen you choose the letters, the weight and the colour of the clock. = 설정, 배경화면, 잠금 화면에서 시계의 글꼴, 굵기, 색을 고릅니다.
 Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = 앱을 길게 누르면 새 메모나 사진 찍기처럼 자주 쓰는 동작이 바로 나타납니다. 알림도 같은 방법으로 버튼을 보여 줍니다.
 Keep a finger on an empty place of the home screen: apps can be moved, widgets added. = 홈 화면의 빈 곳을 길게 누르면 앱을 옮기고 위젯을 추가할 수 있습니다.
 Miria = Miria

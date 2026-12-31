@@ -1,3 +1,4 @@
+A clock of your own = Un reloj a tu gusto
 Back home = Volver al inicio
 Control centre = Centro de control
 Folders = Carpetas
@@ -5,6 +6,7 @@ For an emergency = Para una emergencia
 From one app to another = De una app a otra
 Hold the side button and volume down together for three seconds. = Mantén pulsados a la vez el botón lateral y bajar volumen durante tres segundos.
 Hold the side button for three seconds and speak. What she hears stays on this phone. = Mantén pulsado el botón lateral tres segundos y habla. Lo que oye se queda en este teléfono.
+In Settings, Wallpaper, Lock Screen you choose the letters, the weight and the colour of the clock. = En Ajustes, Fondo, Pantalla de bloqueo eliges la letra, el grosor y el color del reloj.
 Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = Mantén el dedo sobre una app: aparece enseguida lo que más se usa, como una nota nueva o una foto. Las notificaciones muestran sus botones del mismo modo.
 Keep a finger on an empty place of the home screen: apps can be moved, widgets added. = Deja el dedo en un hueco de la pantalla de inicio: podrás mover apps y añadir widgets.
 Miria = Miria

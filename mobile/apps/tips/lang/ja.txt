@@ -1,3 +1,4 @@
+A clock of your own = 自分だけの時計
 Back home = ホームに戻る
 Control centre = コントロールセンター
 Folders = フォルダ
@@ -5,6 +6,7 @@ For an emergency = 緊急のときに
 From one app to another = アプリを切り替える
 Hold the side button and volume down together for three seconds. = サイドボタンと音量を下げるボタンを同時に3秒間長押しします。
 Hold the side button for three seconds and speak. What she hears stays on this phone. = サイドボタンを3秒長押しして話しかけます。聞いた内容はこのスマートフォンから出ません。
+In Settings, Wallpaper, Lock Screen you choose the letters, the weight and the colour of the clock. = 「設定」の「壁紙」「ロック画面」で、時計の書体、太さ、色を選べます。
 Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = アプリを長押しすると、新規メモや写真撮影などよく使う操作がすぐに表示されます。通知も同じように長押しするとボタンが表示されます。
 Keep a finger on an empty place of the home screen: apps can be moved, widgets added. = ホーム画面の空いた場所を長押しすると、アプリの移動やウィジェットの追加ができます。
 Miria = Miria

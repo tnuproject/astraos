@@ -1,3 +1,4 @@
+A clock of your own = Часы на ваш вкус
 Back home = Назад на главный экран
 Control centre = Центр управления
 Folders = Папки
@@ -5,6 +6,7 @@ For an emergency = На экстренный случай
 From one app to another = Из приложения в приложение
 Hold the side button and volume down together for three seconds. = Удерживайте вместе боковую кнопку и уменьшение громкости три секунды.
 Hold the side button for three seconds and speak. What she hears stays on this phone. = Удерживайте боковую кнопку три секунды и говорите. Услышанное остаётся на этом телефоне.
+In Settings, Wallpaper, Lock Screen you choose the letters, the weight and the colour of the clock. = В «Настройки», «Обои», «Экран блокировки» выбираются шрифт, толщина и цвет часов.
 Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = Удерживайте палец на приложении: сразу появятся его главные действия, например новая заметка или фото. Уведомления так же показывают свои кнопки.
 Keep a finger on an empty place of the home screen: apps can be moved, widgets added. = Задержите палец на пустом месте главного экрана: можно перемещать приложения и добавлять виджеты.
 Miria = Miria
