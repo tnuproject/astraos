@@ -119,7 +119,7 @@ class Rom:
 
     # what the apps of the system may do from the start: what they are for. (A third one asks, as every app does.)
     MAY = {"calls": "CONTACTS|CALL_LOG|CALL_PHONE|READ_PHONE|RECORD_AUDIO", "contacts": "CONTACTS|CALL_LOG|CALL_PHONE|READ_PHONE", "choose": "READ_CONTACTS", "calendar": "CALENDAR", "camera": "CAMERA|RECORD_AUDIO", "voice": "RECORD_AUDIO",
-           "weather": "LOCATION", "maps": "LOCATION", "compass": "LOCATION", "cards": "CAMERA", "clock": "ACCESS_COARSE_LOCATION|ACCESS_FINE_LOCATION", **{n: "NONE" for n in ("activity", "books", "browser", "calculator", "chess", "editor", "files", "mail", "music", "notes", "photos", "podcasts", "preview", "reminders", "stickies", "translate", "videos")}}
+           "weather": "LOCATION", "maps": "LOCATION", "compass": "LOCATION", "cards": "CAMERA", "clock": "ACCESS_COARSE_LOCATION|ACCESS_FINE_LOCATION", **{n: "NONE" for n in ("books", "browser", "calculator", "chess", "editor", "files", "mail", "music", "notes", "photos", "podcasts", "preview", "reminders", "steps", "stickies", "translate", "videos")}}
 
     def letters(s):
         """The letters of every app that brings none of its own: Inter, as in the apps of the computer. Poppins, in which SysBoard

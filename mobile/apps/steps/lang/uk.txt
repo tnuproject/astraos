@@ -1,5 +1,5 @@
-Activity = Активність
-Activity asks astraOS for them, and there was no answer. = Застосунок запитує їх у astraOS, але відповіді не було.
+Steps = Кроки
+This app asks astraOS for them, and there was no answer. = Застосунок запитує їх у astraOS, але відповіді не було.
 Average, last 7 days = Середнє за 7 днів
 Best day = Найкращий день
 Burned = Спалено

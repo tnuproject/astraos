@@ -1,5 +1,5 @@
-Activity = 활동
-Activity asks astraOS for them, and there was no answer. = astraOS에 요청했지만 응답이 없었습니다.
+Steps = 걸음
+This app asks astraOS for them, and there was no answer. = astraOS에 요청했지만 응답이 없었습니다.
 Average, last 7 days = 평균(지난 7일)
 Best day = 최고의 날
 Burned = 소모

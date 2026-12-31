@@ -1,5 +1,0 @@
-{
-  "id": "activity", "name": "Activity", "names": { "it": "Attività", "es": "Actividad", "fr": "Activité", "de": "Aktivität", "pt": "Atividade", "ru": "Активность", "uk": "Активність", "ja": "アクティビティ", "ko": "활동", "zh": "活动" },
-  "version": "27.1", "author": "astraOS", "about": "How much you walk: your steps hour by hour, how far they took you, and your best days.", "icon": "activity", "category": "tools", "device": "phone",
-  "words": ["activity", "steps", "walk", "fitness", "health", "distance", "goal", "calories", "attività", "passi", "camminare", "salute", "distanza", "obiettivo"]
-}

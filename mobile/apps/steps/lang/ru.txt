@@ -1,5 +1,5 @@
-Activity = Активность
-Activity asks astraOS for them, and there was no answer. = Приложение запрашивает их у astraOS, но ответа не было.
+Steps = Шаги
+This app asks astraOS for them, and there was no answer. = Приложение запрашивает их у astraOS, но ответа не было.
 Average, last 7 days = Среднее за 7 дней
 Best day = Лучший день
 Burned = Сожжено

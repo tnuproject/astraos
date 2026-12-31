@@ -22,7 +22,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** How many steps, hour by hour, for the app Activity. The phone counts them by itself in a small part of its chip that is always
+/** How many steps, hour by hour, for the app Steps. The phone counts them by itself in a small part of its chip that is always
  *  awake; it tells us now and then, and we write down in which hour they were. They stay on this phone, and only that app gets them. */
 class Steps(private val sh: Shell) : SensorEventListener2 {
     private val m = sh.getSystemService(SensorManager::class.java); private val one: Sensor? by lazy { m.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) }
@@ -51,12 +51,12 @@ class Steps(private val sh: Shell) : SensorEventListener2 {
     fun days(): JSONObject { if (on) { val l = java.util.concurrent.CountDownLatch(1); said = l; if (m.flush(this)) l.await(700, java.util.concurrent.TimeUnit.MILLISECONDS) }; synchronized(this) { return JSONObject().put("there", there).put("days", JSONObject((all().optJSONObject("days") ?: JSONObject()).toString())) } }
 }
 
-/** Where Activity asks. */
+/** Where that app asks. */
 class StepsDoor : ContentProvider() {
     override fun onCreate() = true
     override fun call(what: String, with: String?, more: Bundle?): Bundle? {
         val sh = Shell.now ?: return null; val uid = Binder.getCallingUid(); val pass = Binder.clearCallingIdentity()
-        try { val a = runCatching { sh.packageManager.getApplicationInfo("it.astraos.activity", 0) }.getOrNull(); if (a == null || a.uid != uid || a.flags and ApplicationInfo.FLAG_SYSTEM == 0) return null; if (what == "goal") { sh.steps.goal(with?.toIntOrNull() ?: 8000); return null } return Bundle().apply { putString("days", sh.steps.days().toString()) } } finally { Binder.restoreCallingIdentity(pass) }
+        try { val a = runCatching { sh.packageManager.getApplicationInfo("it.astraos.steps", 0) }.getOrNull(); if (a == null || a.uid != uid || a.flags and ApplicationInfo.FLAG_SYSTEM == 0) return null; if (what == "goal") { sh.steps.goal(with?.toIntOrNull() ?: 8000); return null } return Bundle().apply { putString("days", sh.steps.days().toString()) } } finally { Binder.restoreCallingIdentity(pass) }
     }
     override fun query(u: Uri, a: Array<String>?, s: String?, b: Array<String>?, o: String?) = null
     override fun getType(u: Uri): String? = null

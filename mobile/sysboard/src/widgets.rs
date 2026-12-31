@@ -12,7 +12,7 @@ pub const Z: f32 = 164.0; const RAD: f32 = 28.0;
 /// What there is: kind, name, the app it belongs to, how many cells it takes.
 pub const ALL: &[(&str, &str, &str, (u8, u8))] = &[
     ("weather", "Weather", "weather", (2, 2)), ("day", "Calendar", "calendar", (2, 2)), ("clock", "Clock", "clock", (2, 2)), ("battery", "Battery", "settings", (2, 2)),
-    ("storage", "Storage", "files", (2, 2)), ("system", "System", "settings", (2, 2)), ("voice", "Voice Memos", "voice", (2, 2)), ("notes", "Notes", "notes", (2, 2)), ("steps", "Activity", "activity", (2, 2)),
+    ("storage", "Storage", "files", (2, 2)), ("system", "System", "settings", (2, 2)), ("voice", "Voice Memos", "voice", (2, 2)), ("notes", "Notes", "notes", (2, 2)), ("steps", "Steps", "steps", (2, 2)),
     ("play", "Music", "music", (2, 2)), ("music", "Music", "music", (4, 2)), ("hours", "Weather", "weather", (4, 2)), ("calendar", "Calendar", "calendar", (4, 4)),
 ];
 fn of(kind: &str) -> Option<&'static (&'static str, &'static str, &'static str, (u8, u8))> { ALL.iter().find(|w| w.0 == kind) }
@@ -94,8 +94,8 @@ fn storage(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
 }
 /// How much one has walked today.
 fn steps(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
-    let col = hex(0xff0084); let (ink, low) = card(c, r, dark); let [n, goal] = [s.steps[0], s.steps[1].max(1)]; let n_ = thousands(n); title(c, &t("Activity"), r.w - 25.0, col); big(c, &n_, if n_.len() > 6 { 37.0 } else if n_.len() > 5 { 42.0 } else { 50.0 }, 500, PAD, if n_.len() > 5 { 37.0 } else { 32.0 }, ink);
-    foot(c, r, &t(if n >= goal { "Goal reached" } else { "Steps" }), &if n >= goal { String::new() } else { tongue::tf("of {}", &thousands(goal)) }, ink, low); gauge(c, r, n as f32 / goal as f32, col, "sneaker-move.fill", ink);
+    let col = hex(0xff0084); let (ink, low) = card(c, r, dark); let [n, goal] = [s.steps[0], s.steps[1].max(1)]; let n_ = thousands(n); title(c, &t("Steps"), r.w - 25.0, col); big(c, &n_, if n_.len() > 6 { 37.0 } else if n_.len() > 5 { 42.0 } else { 50.0 }, 500, PAD, if n_.len() > 5 { 37.0 } else { 32.0 }, ink);
+    foot(c, r, &t(if n >= goal { "Goal reached" } else { "Today" }), &if n >= goal { String::new() } else { tongue::tf("of {}", &thousands(goal)) }, ink, low); gauge(c, r, n as f32 / goal as f32, col, "sneaker-move.fill", ink);
 }
 pub fn thousands(n: u32) -> String { if n < 1000 { n.to_string() } else { format!("{} {:03}", n / 1000, n % 1000) } }
 /// How much of the memory is in use, and how warm it is.

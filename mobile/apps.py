@@ -4,7 +4,7 @@
 What lies in OUT is NAME.apkg, and NAME.apk, which is what Android takes out of it.
 
 Each is the app of the computer from apps/, laid out for a phone by its own code, or (browser) the one in apps/NAME/phone.
-Those that only a phone has (maps, books, podcasts, translate, compass, cards, activity, tips) are in mobile/apps.
+Those that only a phone has (maps, books, podcasts, translate, compass, cards, steps, tips) are in mobile/apps.
 PLAYER is the thin player of mobile/android/player: what the apps have in common lies in the system once. What people get is
 signed with keys/astraos-apps.key, in the image and in the Market: an app with another key does not take the place of the one
 that is there. They all have the version of the system that they belong to.
@@ -17,7 +17,7 @@ import json, os, pathlib, re, shutil, subprocess, sys, tempfile, urllib.request,
 H = pathlib.Path(__file__).resolve().parents[1]
 # what an app may use on a phone beyond what it says for computers, and what it opens there
 APPS = {
-    "activity": {}, "books": {"opens": ["epub"]}, "browser": {}, "calculator": {}, "calendar": {"allow": ["days"]}, "calls": {}, "camera": {"opens": ["camera"]}, "chess": {}, "choose": {}, "compass": {}, "cards": {}, "tips": {},
+    "steps": {}, "books": {"opens": ["epub"]}, "browser": {}, "calculator": {}, "calendar": {"allow": ["days"]}, "calls": {}, "camera": {"opens": ["camera"]}, "chess": {}, "choose": {}, "compass": {}, "cards": {}, "tips": {},
     "clock": {"allow": ["place"], "opens": ["alarm"]}, "contacts": {"allow": ["people", "calls"]}, "editor": {}, "files": {}, "mail": {}, "maps": {"opens": ["geo"]}, "music": {}, "notes": {},
     "photos": {"opens": ["png", "jpg"]}, "podcasts": {}, "preview": {"opens": ["pdf"]}, "reminders": {}, "stickies": {}, "translate": {}, "videos": {}, "voice": {}, "weather": {"allow": ["place"]},
 }

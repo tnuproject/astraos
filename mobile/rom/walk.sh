@@ -103,7 +103,7 @@ a shell settings put secure doze_always_on 1; a shell am broadcast -a none >/dev
 # from here on it reaches the net: until now nothing it did went further than this computer (Docker lets nothing through by itself)
 sudo -n iptables -P FORWARD ACCEPT && sudo -n sysctl -qw net.ipv4.ip_forward=1; sleep 12; a shell 'echo | nc -w 4 1.1.1.1 443 && echo "walk: the net is there"' || { sudo -n iptables -S FORWARD | head -5; ip -br a | head -12; a shell ip route; }
 # every app of the system, as it opens
-for x in activity books browser calculator calendar camera cards chess clock compass tips contacts calls editor files mail maps music photos podcasts preview reminders stickies translate videos voice weather; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
+for x in books browser calculator calendar camera cards chess clock compass tips contacts calls editor files mail maps music photos podcasts preview reminders steps stickies translate videos voice weather; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
 go -a android.intent.action.VIEW_DOWNLOADS; sleep 7; n 66a-downloads; out
 go -a android.settings.action.APP_USAGE_SETTINGS; sleep 6; n 66b-time; out
 # a film: with its buttons, alone on the screen, on its side, with what our two strips do there; then upright again

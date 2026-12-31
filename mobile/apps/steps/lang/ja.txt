@@ -1,5 +1,5 @@
-Activity = アクティビティ
-Activity asks astraOS for them, and there was no answer. = astraOSに問い合わせましたが、応答がありませんでした。
+Steps = 歩数
+This app asks astraOS for them, and there was no answer. = astraOSに問い合わせましたが、応答がありませんでした。
 Average, last 7 days = 平均（過去7日）
 Best day = 最高の日
 Burned = 消費

@@ -1,5 +1,5 @@
-Activity = 活动
-Activity asks astraOS for them, and there was no answer. = 已向 astraOS 请求，但没有得到回应。
+Steps = 步数
+This app asks astraOS for them, and there was no answer. = 已向 astraOS 请求，但没有得到回应。
 Average, last 7 days = 平均（最近7天）
 Best day = 最佳的一天
 Burned = 消耗

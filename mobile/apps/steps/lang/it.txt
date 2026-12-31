@@ -1,5 +1,5 @@
-Activity = Attività
-Activity asks astraOS for them, and there was no answer. = Attività li chiede ad astraOS, e non c'è stata risposta.
+Steps = Passi
+This app asks astraOS for them, and there was no answer. = Questa app li chiede ad astraOS, e non c'è stata risposta.
 Average, last 7 days = Media, ultimi 7 giorni
 Best day = Giorno migliore
 Burned = Bruciate

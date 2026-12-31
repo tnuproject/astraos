@@ -1,0 +1,5 @@
+{
+  "id": "steps", "name": "Steps", "names": { "it": "Passi", "es": "Pasos", "fr": "Pas", "de": "Schritte", "pt": "Passos", "ru": "Шаги", "uk": "Кроки", "ja": "歩数", "ko": "걸음", "zh": "步数" },
+  "version": "27.1", "author": "astraOS", "about": "How much you walk: your steps hour by hour, how far they took you, and your best days.", "icon": "steps", "category": "tools", "device": "phone",
+  "words": ["activity", "steps", "walk", "fitness", "health", "distance", "goal", "calories", "attività", "passi", "camminare", "salute", "distanza", "obiettivo"]
+}
