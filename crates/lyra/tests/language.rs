@@ -17,6 +17,8 @@ fn run_in(words: &[(&str, &str)], src: &str) -> String {
     let it = [("now", "ora"), ("wrong", "sbagliata"), ("Music", "Musica"), ("It is {}", "È {}")];
     assert_eq!(run_in(&it, "let r = \"that is wrong\".has(\"wrong\")"), "true"); assert_eq!(run_in(&it, "var l = []\nl.add(\"now\")\nlet r = l[0] == \"now\""), "true"); assert_eq!(run_in(&it, "func f(a) { return a + \"!\" }\nlet r = f(\"now\")"), "ora!"); assert_eq!(run_in(&it, "let r = t(\"It is {}\", 5)"), "È 5");
 }
+/// What an app asks about itself is an answer, not a function (which would always be true).
+#[test] fn what_the_app_is() { assert_eq!(run("let r = app.phone ? 1 : 2"), "2"); assert_eq!(run("let r = app.phone() ? 1 : 2"), "2"); assert_eq!(run("let r = app.system == app.system()"), "true"); }
 #[test] fn sums() { assert_eq!(run("let r = 1 + 2 * 3 - 4 / 2"), "5"); assert_eq!(run("let r = 7 % 3 + 2"), "3"); assert_eq!(run("let r = 0.1 + 0.2"), "0.3"); assert_eq!(run("let r = -5 % 3"), "1"); }
 #[test] fn texts() { assert_eq!(run("let n = 3\nlet r = \"a \\(n + 1) b\""), "a 4 b"); assert_eq!(run("let r = \"Ciao\".upper() + \"x\".repeat(2)"), "CIAOxx"); assert_eq!(run("let r = \"a,b,c\".split(\",\").count"), "3"); assert_eq!(run("let r = \"/a/b/photo.JPG\".ext() + \"/a/b.c\".name()"), "jpgb.c"); }
 #[test] fn lists() { assert_eq!(run("let r = [3, 1, 2].sorted().map { it * 2 }"), "[2, 4, 6]"); assert_eq!(run("let r = [1, 2, 3, 4].filter { n in n % 2 == 0 }.join(\"-\")"), "2-4"); assert_eq!(run("let r = [[a: 2], [a: 1]].sorted(by: \"a\").map { it.a }"), "[1, 2]"); assert_eq!(run("var l = [1]\nl.add(2)\nlet r = l[-1]"), "2"); assert_eq!(run("let r = [5, 6].reduce(0) { a, b in a + b }"), "11"); }

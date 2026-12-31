@@ -31,12 +31,12 @@ pub fn field_style(size: f32, weight: u16) -> Style { Style::new(size, weight) }
 fn value(k: &Kind) -> f32 { match k { Kind::Toggle { on, .. } | Kind::Check { on, .. } => *on as u8 as f32, Kind::Slider { v, .. } => v.clamp(0.0, 1.0), Kind::Segment { sel, .. } => *sel as f32, Kind::Ink { open, .. } => *open as u8 as f32, Kind::Progress { v, .. } => v.unwrap_or(0.0).clamp(0.0, 1.0), _ => 1.0 } }
 
 impl Node {
-    pub fn new(v: View, ids: &mut u32, inserted: bool) -> Node { Node::make(v, ids, inserted, inserted, 0.0) }
+    pub fn new(v: View, ids: &mut u32, inserted: bool) -> Node { Node::make(v, ids, inserted, inserted, 0.0, false) }
     /// `inserted`: it comes by itself; `part`: it is in something that comes; `wait`: after so long
-    fn make(v: View, ids: &mut u32, inserted: bool, part: bool, wait: f32) -> Node {
+    fn make(v: View, ids: &mut u32, inserted: bool, part: bool, wait: f32, born: bool) -> Node {
         *ids += 1; let id = *ids; let View { kind, m, mut kids } = v;
-        let trans = if m.rigid { Trans::None } else { m.enter.unwrap_or(if inserted { Trans::Zoom } else { Trans::None }) };
-        let mut tr = Anim::at(if trans == Trans::None { 1.0 } else { 0.0 }).with(trans_spring(trans)); if trans != Trans::None { tr.later([1.0], m.wait.max(wait)); }
+        /* (a page that is there from the beginning does not come from the side) */ let trans = if m.rigid || born && matches!(m.enter, Some(Trans::Next | Trans::Prev)) { Trans::None } else { m.enter.unwrap_or(if inserted { Trans::Zoom } else { Trans::None }) };
+        let mut tr = Anim::at(if trans == Trans::None { 1.0 } else { 0.0 }).with(if trans == Trans::Sheet && m.keys.iter().any(|k| k.0 == "falls:") { Spring::new(0.44, 1.0) } else { trans_spring(trans) }); if trans != Trans::None { tr.later([1.0], m.wait.max(wait)); }
         if m.rigid { for k in &mut kids { k.m.rigid = true; } }
         // (what stands in a grid comes one after the other, the first ones at least)
         let cascade = part && !m.rigid && !m.still && matches!(kind, Kind::Grid { .. }) && sysanim::soft() > 0.0;
@@ -46,7 +46,7 @@ impl Node {
             Kind::Field { v, .. } => { let mut e = Edit::new(v, false, ""); e.go_to(v.len(), false); Ex::Edit(Box::new(e)) } Kind::Editor { v, lang, names, grow, .. } => { let mut e = Edit::new(v, true, lang); e.near = names.clone(); if *grow > 0 { e.go_to(v.len(), false); /* (one goes on writing where the draft ends) */ } Ex::Edit(Box::new(e)) },
             Kind::Text(_) => Ex::Text(Box::new(Tx { t: None, old: None })), _ => Ex::None,
         };
-        let mut n = Node { id, alpha: Anim::at(m.alpha.unwrap_or(1.0)).with(Spring::SMOOTH), zoom: Anim::at(m.zoom.unwrap_or(1.0)).with(Spring::BOUNCY), shift: Motion::new(m.shift).eps(0.05), kids: kids.into_iter().enumerate().map(|(i, k)| { let c = cascade && i < 40; Node::make(k, ids, c, part, if c { i as f32 * 0.013 } else { 0.0 }) }).collect(), kind, m, memo: vec![], fills: [false; 2], soft: false, shows: false, inside: false, r: Rect::default(), at: Motion::new([0.0; 4]).eps(0.05), tr, trans, gone: false, fresh: true, bg: None, fg: None, hover: Anim::at(0.0).with(Spring::QUICK), press: Anim::at(0.0).with(Gel::DOWN), gel: Gel::default(), pulled: None, val: Anim::at(val).with(if check { Spring::new(0.4, 0.5) } else if dust { Spring::new(0.95, 1.0) } else { Spring::new(0.32, 0.78) }), sel: None, ex, age: 0.0, aside: vec![] };
+        let mut n = Node { id, alpha: Anim::at(m.alpha.unwrap_or(1.0)).with(Spring::SMOOTH), zoom: Anim::at(m.zoom.unwrap_or(1.0)).with(Spring::BOUNCY), shift: Motion::new(m.shift).eps(0.05), kids: kids.into_iter().enumerate().map(|(i, k)| { let c = cascade && i < 40; Node::make(k, ids, c, part, if c { i as f32 * 0.013 } else { 0.0 }, true) }).collect(), kind, m, memo: vec![], fills: [false; 2], soft: false, shows: false, inside: false, r: Rect::default(), at: Motion::new([0.0; 4]).eps(0.05), tr, trans, gone: false, fresh: true, bg: None, fg: None, hover: Anim::at(0.0).with(Spring::QUICK), press: Anim::at(0.0).with(Gel::DOWN), gel: Gel::default(), pulled: None, val: Anim::at(val).with(if check { Spring::new(0.4, 0.5) } else if dust { Spring::new(0.95, 1.0) } else { Spring::new(0.32, 0.78) }), sel: None, ex, age: 0.0, aside: vec![] };
         n.sum(); n
     }
     /// Take over what the view says now. true: something is different.
@@ -65,7 +65,7 @@ impl Node {
             }
             self.kind = kind;
         }
-        if m != self.m { ch = true; self.alpha.set(m.alpha.unwrap_or(1.0)); self.zoom.set(m.zoom.unwrap_or(1.0)); self.shift.go(m.shift); self.m = m; }
+        if m.held { ch = true; self.alpha.snap(m.alpha.unwrap_or(1.0)); self.zoom.snap(m.zoom.unwrap_or(1.0)); self.shift.jump(m.shift); self.m = m; } else if m != self.m { ch = true; self.alpha.set(m.alpha.unwrap_or(1.0)); self.zoom.set(m.zoom.unwrap_or(1.0)); self.shift.go(m.shift); self.m = m; }
         if self.gone { self.gone = false; self.tr.set(1.0); ch = true; }
         let (mut old, mut fresh): (Vec<Option<Node>>, Vec<Node>) = (std::mem::take(&mut self.kids).into_iter().map(Some).collect(), Vec::with_capacity(kids.len()));
         let by_key: std::collections::HashMap<u64, usize> = old.iter().enumerate().rev().filter_map(|(i, o)| o.as_ref().filter(|o| o.m.key != 0).map(|o| (o.m.key, i))).collect();
@@ -82,7 +82,7 @@ impl Node {
         // those that are not named any more go, from where they are
         for i in (0..old.len()).rev() {
             let Some(mut o) = old[i].take() else { continue };
-            if !o.gone { ch = true; o.gone = true; o.trans = if o.m.rigid { Trans::None } else { o.m.exit.or(way.filter(|_| matches!(o.m.enter, Some(Trans::Next | Trans::Prev | Trans::Fade)))).or(o.m.enter).unwrap_or(if self.m.still { Trans::None } else { Trans::Zoom }) }; if o.trans == Trans::None { continue; } o.tr.set_with(0.0, if matches!(o.trans, Trans::Next | Trans::Prev) && way.is_some() { trans_spring(o.trans) } else if o.trans == Trans::Sheet { Spring::new(0.34, 1.0) } else { Spring::new(0.26, 1.0) }); if o.m.key == key_of("sheet") && o.kids.iter().any(|k| k.m.key == key_of("hold")) { o.tr.set_with(0.0, Spring::new(0.4, 1.0)); falls(&mut o); } }
+            if !o.gone { ch = true; o.gone = true; o.trans = if o.m.rigid { Trans::None } else { o.m.exit.or(way.filter(|_| matches!(o.m.enter, Some(Trans::Next | Trans::Prev | Trans::Fade)))).or(o.m.enter).unwrap_or(if self.m.still { Trans::None } else { Trans::Zoom }) }; if o.trans == Trans::None { continue; } o.tr.set_with(0.0, if matches!(o.trans, Trans::Next | Trans::Prev) && way.is_some() { trans_spring(o.trans) } else if o.trans == Trans::Sheet { Spring::new(0.38, 1.0) } else { Spring::new(0.26, 1.0) }); if o.m.key == key_of("sheet") && o.kids.iter().any(|k| k.m.key == key_of("hold")) { o.tr.set_with(0.0, Spring::new(0.4, 1.0)); falls(&mut o); } }
             let p = from.iter().rposition(|f| f.is_some_and(|f| f < i)).map_or(0, |p| p + 1); fresh.insert(p, o); from.insert(p, Some(i));
         }
         self.kids = fresh; if ch { self.memo.clear(); self.sum(); } ch
@@ -199,6 +199,14 @@ impl Node {
     }
     /// The place of a part inside this one.
     pub fn find_key(&self, key: u64) -> Option<Rect> { if self.m.key == key { return Some(rect(0.0, 0.0, self.r.w, self.r.h)); } self.kids.iter().filter(|k| !k.gone).find_map(|k| k.find_key(key).map(|r| r.shift(k.r.x + k.m.shift[0], k.r.y + k.m.shift[1]))) }
+    /// The pictures that may fly, each with its place in the window: those above come later.
+    pub fn flyers(&self, org: [f32; 2], out: &mut Vec<(Act, u32, Rect)>) {
+        if self.gone { return; } let a = Rect::from(self.at.x).shift(self.shift.x[0] + org[0], self.shift.x[1] + org[1]).zoom(self.zoom.val()); if let Some(k) = self.m.keys.iter().find(|k| k.0 == "flies:") { out.push((k.1, self.id, self.framed(a))); return; }
+        let o = self.origin(); let z = self.zoom.val(); let n = out.len(); for k in &self.kids { k.flyers([org[0] + self.at.x[0] + self.shift.x[0] + o[0], org[1] + self.at.x[1] + self.shift.x[1] + o[1]], out); }
+        if (z - 1.0).abs() > 0.001 { let (cx, cy) = (a.cx(), a.cy()); for f in &mut out[n..] { let r = f.2; f.2 = rect(cx + (r.x - cx) * z, cy + (r.y - cy) * z, r.w * z, r.h * z); } }
+    }
+    /// What of this place the picture itself takes.
+    fn framed(&self, a: Rect) -> Rect { match &self.kind { Kind::Image { src, fit: Fit::Contain, .. } => match gfx::assets::size(src, a.w.max(a.h)) { Some((w, h)) if w > 0.0 && h > 0.0 => { let k = (a.w / w).min(a.h / h); a.mid(w * k, h * k) } _ => a }, _ => a } }
     fn scrolled(&self) -> bool { matches!(&self.ex, Ex::Scroll(s) if s.s.at > 1.0) || self.kids.iter().any(|k| !k.gone && k.scrolled()) }
     pub fn find(&mut self, id: u32) -> Option<&mut Node> { if self.id == id { return Some(self); } self.kids.iter_mut().find_map(|k| k.find(id)) }
     /// Its place in the window, as it is seen now.

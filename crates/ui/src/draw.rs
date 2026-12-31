@@ -16,7 +16,8 @@ pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a m
     pub lit: f32, /// something of the same window lies below what is drawn now
     pub over: bool, /// see `Ui::open`
     pub open: Option<(f32, [f32; 2])>, pub rises: bool, /// where the screen of a phone begins, and how wide it is
-    pub screen: [f32; 3] }
+    pub screen: [f32; 3], /// these are not drawn where they are: they are on their way
+    pub hid: [u32; 2] }
 
 /// The light of an app on the ground of its page: its own colour, from above, a little from the left.
 pub fn shine(c: &mut Rec, r: Rect, g: Color, dark: bool) { let k = if dark { 0.34 } else { 0.18 }; c.fill(r, 0.0, Paint::Oval((0.30, -0.08), (1.05, 0.86), vec![(0.0, g.with_a(k)), (0.25, g.with_a(k * 0.62)), (0.55, g.with_a(k * 0.22)), (0.8, g.with_a(k * 0.055)), (1.0, g.with_a(0.0))])); }
@@ -31,6 +32,7 @@ fn glide(m: &mut Option<Motion<4>>, to: Color, live: bool) -> Color {
 
 impl Node {
     pub fn draw(&mut self, c: &mut Cx) {
+        if c.hid[1] != 0 && c.hid.contains(&self.id) { return; }
         let r = Rect::from(self.at.x); let t = self.tr.val(); let rigid = self.m.rigid; let apart = c.apart.take(); let (mut a, mut z, mut sh) = (self.alpha.val(), self.zoom.val(), self.shift.x);
         if t != 1.0 || self.gone {
             let k = t.clamp(0.0, 1.0); a *= if matches!(self.trans, Trans::Next | Trans::Prev) { let v = ((k - 0.34) / 0.5).clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) } else { (k * 1.6).min(1.0) }; let q = |from: f32| from + (1.0 - from) * t;
@@ -44,7 +46,9 @@ impl Node {
         if let Some((k, from)) = c.open.filter(|_| self.m.comes || self.m.glass == Some(Glass::Thin)) { let up = if c.rises { -1.0 } else { 1.0 }; let (x, y) = (c.org[0] + r.cx(), c.org[1] + r.cy()); let d = ((x - from[0]) / 420.0).hypot((y - from[1]) / 760.0).min(1.2); let q = (k.min(1.0) * 1.6 - d * 0.6).clamp(0.0, 1.0); let q = 1.0 - (1.0 - q) * (1.0 - q); let far = k - 1.0; if far > 0.0 || q < 1.0 { z *= 0.5 + 0.5 * q + far * 0.12; sh[0] += (from[0] - x) * (1.0 - q) * 0.34; sh[1] -= (1.0 - q) * (70.0 + 110.0 * d) * up; if far > 0.0 { sh[1] += far * 150.0 * d * up; } a *= (q * 2.2).min(1.0); } }
         if a < 0.004 { return; } if self.m.off { a *= 0.42; }
         let p = if rigid { 0.0 } else { self.press.val() }; let own = matches!(self.kind, Kind::Toggle { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Check { .. }); if let Some(k) = self.m.press { z *= 1.0 + (k - 1.0) * p; } let mut lent = false; if !own && !rigid && !self.gel.still() { let shaped = self.m.bg.is_some() || self.m.glass.is_some() || self.m.line.is_some() || self.hover.val() > 0.01 && self.m.hover.is_some() || matches!(self.kind, Kind::Image { .. }); let l = self.gel.lean(); if shaped { self.pulled = Some(self.gel.0.x); } else { c.gel = Some(self.gel.0.x); lent = true; } sh[0] += l[0] * if shaped { 0.0 } else { 0.4 }; sh[1] += l[1] * if shaped { 0.0 } else { 0.4 }; } else if !own && !rigid && c.gel.is_some() && (matches!(self.kind, Kind::Image { .. }) || self.m.bg.is_some() || self.m.glass.is_some()) { self.pulled = c.gel.take(); }
-        c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if (z - 1.0).abs() > 0.0005 { let (x, y) = match self.m.tail { 0 => (r.w / 2.0, r.h / 2.0), 1 => (0.0, r.h), _ => (r.w, r.h) }; c.rec.zoom(z, x, y); } c.rec.fade(a);
+        // (a page that goes down with the finger is round at its upper end then, and what lies behind it gets light again)
+        let falls = sh[1] > 0.5 && c.t.phone.is_some() && self.m.keys.iter().any(|k| k.0 == "falls:"); if falls { c.rec.fill(r, 0.0, gfx::black(0.55 * (1.0 - sh[1] / r.h.max(1.0)).clamp(0.0, 1.0))); }
+        c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if falls { let k = sh[1].min(40.0); c.rec.clip_round(rect(0.0, 0.0, r.w, r.h), [k, k, 0.0, 0.0]); } if (z - 1.0).abs() > 0.0005 { let (x, y) = match self.m.tail { 0 => (r.w / 2.0, r.h / 2.0), 1 => (0.0, r.h), _ => (r.w, r.h) }; c.rec.zoom(z, x, y); } c.rec.fade(a);
         if (r.w - r.h).abs() < 0.01 && self.m.rad != [0.0; 4] { c.rec.settle(rect(0.0, 0.0, r.w, r.h)); }
         let keep = c.org; c.org = [c.org[0] + r.x + sh[0], c.org[1] + r.y + sh[1]];
         if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { let was = c.t; if let Some(d) = self.m.dark { c.t.dark = d; } if let Some(k) = self.m.keys.iter().find(|k| k.0 == "phone:") { c.t.phone = Some(gfx::hex(k.1)); c.screen = [c.org[0], c.org[1], r.w]; } self.body(rect(0.0, 0.0, r.w, r.h), c, apart); c.t = was; }

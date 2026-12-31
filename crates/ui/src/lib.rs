@@ -52,7 +52,10 @@ pub struct Ui { /// written in the letters of the desktop itself (`gfx::Letters`
     pub open: Option<(f32, [f32; 2])>, /// they come from below, not from above (see `open`)
     pub rises: bool, /// the sheet of a phone that a finger pulls down
     sheet: Option<Sheet>, /// the page of a phone that goes back with the finger
-    turn: Option<Turn> }
+    turn: Option<Turn>, /// a picture on its way from one place to another
+    fly: Option<Fly> }
+/// What flies, from where, to which part (`old`: the one it was), and how far it is.
+struct Fly { src: String, from: Rect, to: u32, old: u32, k: sysanim::Anim }
 /// The page, how wide it is, how far the finger has it, and who wants to know. `left`: it was let go, so long is waited yet, and whether it goes.
 struct Turn { page: u32, w: f32, far: f32, act: Act, sp: Speed, left: Option<(f32, bool)> }
 /// Itself, its veil, how high it is, how far down the finger has it, and what closes it. `left`: it was let go, and so long it is waited for the app to take it away.
@@ -76,12 +79,18 @@ fn lit(t: f32) -> (f32, Option<f32>) {
 
 impl Ui {
     pub fn new(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, gfx::Letters::now()) }
-    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, sheet: None, turn: None } }
+    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, sheet: None, turn: None, fly: None } }
     /// For windows and apps, whatever the letters around are.
     pub fn plain(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, false) }
-    pub fn set(&mut self, v: View) { let _l = gfx::Letters::round(self.round);
+    pub fn set(&mut self, v: View) { let _l = gfx::Letters::round(self.round); let mut was = vec![]; if let Some(r) = &self.root { r.flyers([0.0; 2], &mut was); }
         let ch = match &mut self.root { Some(r) if std::mem::discriminant(&r.kind) == std::mem::discriminant(&v.kind) => r.update(v, &mut self.ids), r => { *r = Some(Node::new(v, &mut self.ids, false)); true } };
-        if ch { self.place(self.seen); self.autofocus(); }
+        if ch { self.place(self.seen); self.autofocus(); if !was.is_empty() { self.flies(was); } }
+    }
+    fn flies(&mut self, was: Vec<(Act, u32, Rect)>) {
+        let Some(r) = &self.root else { return }; let mut now = vec![]; r.flyers([0.0; 2], &mut now); let seen = |r: &Rect| r.w > 1.0 && r.cx() > 0.0 && r.cx() < self.w && r.cy() > 0.0 && r.cy() < self.h; let top = |l: &[(Act, u32, Rect)], a: Act| l.iter().rev().find(|x| x.0 == a).copied();
+        let Some((a, b)) = now.iter().filter(|x| seen(&x.2)).find_map(|n| { let b = top(&now, n.0)?; let a = top(&was, n.0)?; (a.1 != b.1 && a.0 == b.0 && seen(&a.2) && seen(&b.2)).then_some((a, b)) }) else { return };
+        let src = |i: u32| match find(r, i).map(|n| &n.kind) { Some(Kind::Image { src, .. }) => src.clone(), _ => String::new() }; let src = src(b.1); if src.is_empty() || !self.seen || sysanim::reduce_motion() { return; }
+        let from = match self.fly.take() { Some(f) if f.to == a.1 => now.iter().chain(&was).find(|x| x.1 == f.to).map_or(a.2, |x| mix(f.from, x.2, f.k.val())), _ => a.2 }; let mut k = sysanim::Anim::at(0.0).with(Spring::new(0.36, 0.88)).eps(0.001); k.set(1.0); self.fly = Some(Fly { src, from, to: b.1, old: a.1, k }); self.dirty = true;
     }
     fn place(&mut self, anim: bool) { let (w, h) = (self.w, self.h); if let Some(r) = &mut self.root { r.place(rect(0.0, 0.0, w, h), anim); } self.waits |= gfx::assets::missed(); self.dirty = true; self.term_fit(); }
     fn term_fit(&mut self) { fn f(n: &Node) -> Option<(Act, [u16; 2])> { if let Kind::Term { size, fit, .. } = &n.kind { let c = gfx::text("0", &gfx::Style { mono: true, lead: 1.35, ..gfx::Style::new(*size, 400) }, &Default::default()); return Some((*fit, [((n.r.w - n.m.pad[0] - n.m.pad[2]) / c.w) as u16, ((n.r.h - n.m.pad[1] - n.m.pad[3]) / c.h) as u16])); } n.kids.iter().find_map(f) } if let Some((a, s)) = self.root.as_ref().and_then(f) { if s != self.fit { self.fit = s; self.emit(a, Val::Pt(s[0] as f32, s[1] as f32)); } } }
@@ -107,6 +116,7 @@ impl Ui {
     /// Let time pass. true: it has to be drawn.
     pub fn tick(&mut self, dt: f32) -> bool { let _l = gfx::Letters::round(self.round);
         self.now += dt as f64; self.turning(dt); self.busy = self.root.as_mut().is_some_and(|r| r.tick(dt)); let mut go = self.busy;
+        if let Some(f) = &mut self.fly { go = true; if !f.k.tick(dt) || self.root.as_ref().and_then(|r| find(r, f.to)).is_none_or(|n| n.gone) { self.fly = None; } self.dirty = true; }
         let a = gfx::assets::arrived(); if a != self.arrived { self.arrived = a; if self.waits { self.waits = false; if let Some(r) = &mut self.root { forget(r); } self.place(true); } }
         // what was written is told once the fingers rest
         let mut told = vec![]; if let Some(r) = &mut self.root { tell(r, &mut told); } for (a, s) in told { self.emit(a, Val::Str(s)); }
@@ -124,7 +134,9 @@ impl Ui {
     pub fn tip(&self) -> Option<(String, Rect)> { if !self.tipped || self.grab != Grab::None { return None; } let r = self.root.as_ref()?; let id = *self.hover.iter().rev().find(|i| find(r, **i).is_some_and(|n| !n.m.tip.is_empty()))?; Some((find(r, id)?.m.tip.clone(), r.where_is(id)?)) }
     pub fn draw(&mut self, rec: &mut Rec, behind: Option<&mut Vec<Behind>>) { let _l = gfx::Letters::round(self.round);
         self.dirty = false; let live = self.seen; self.seen = true; rec.fluid = self.busy || rec.fluid; let Some(r) = &mut self.root else { return };
-        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, pen: None, lit: if self.back { 0.0 } else { self.lit }, over: false, open: self.open, rises: self.rises, screen: [0.0, 0.0, self.w] }; r.draw(&mut c); self.pen = c.pen; self.waits |= c.waits; if self.waits && gfx::assets::arrived() != self.arrived { self.arrived = u32::MAX; }
+        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, pen: None, lit: if self.back { 0.0 } else { self.lit }, over: false, open: self.open, rises: self.rises, screen: [0.0, 0.0, self.w], hid: self.fly.as_ref().map_or([0; 2], |f| [f.old, f.to]) }; r.draw(&mut c);
+        if let Some(f) = &self.fly { let mut l = vec![]; r.flyers([0.0; 2], &mut l); if let Some(to) = l.iter().find(|x| x.1 == f.to).map(|x| x.2) { let q = mix(f.from, to, f.k.val()); let (p, wait) = gfx::assets::view(&f.src, to.w.max(to.h).max(f.from.w.max(f.from.h)) * c.rec.zoomed(), true); c.waits |= wait; if let Some(p) = p { let (w, h) = p.size(); let k = (q.w / w).max(q.h / h).max(1e-6); let (sw, sh) = (q.w / k, q.h / k); c.rec.image4(&p, Some(rect((w - sw) / 2.0, (h - sh) / 2.0, sw, sh)), q, [0.0; 4], None); } } }
+        self.pen = c.pen; self.waits |= c.waits; if self.waits && gfx::assets::arrived() != self.arrived { self.arrived = u32::MAX; }
     }
 
     fn path(&self, x: f32, y: f32) -> Vec<u32> { let mut p = vec![]; if let Some(r) = &self.root { hit(r, x, y, &mut p); } p }
@@ -290,6 +302,7 @@ impl Ui {
     fn pulls(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> bool {
         if self.sheet.as_ref().is_none_or(|s| s.left.is_some()) {
             if self.pan.is_some() || dy >= 0.0 || dx.abs() > dy.abs() || self.under(x, y) > 0.5 { return false; } let p = self.path(x, y); let Some(r) = self.root.as_ref() else { return false };
+            if let Some((n, a)) = p.iter().filter_map(|i| find(r, *i)).find_map(|n| n.m.keys.iter().find(|k| k.0 == "falls:" && !n.gone).map(|k| (n, k.1))) { self.sheet = Some(Sheet { body: n.id, veil: 0, high: n.r.h.max(1.0), far: n.shift.x[1], close: a, sp: Speed::default(), left: None }); return self.pulls(x, y, dx, dy); }
             let of = |k: &str| p.iter().filter_map(|i| find(r, *i)).find(|n| !n.gone && n.m.key == key_of(k)); let (Some(s), Some(_), Some(b)) = (of("sheet"), of("hold"), of("body")) else { return false }; let Some(close) = s.m.keys.iter().find(|k| k.0 == "escape").map(|k| k.1) else { return false };
             self.sheet = Some(Sheet { body: b.id, veil: s.kids.iter().find(|k| k.m.key == key_of("veil")).map_or(0, |k| k.id), high: b.r.h.max(1.0), far: b.shift.x[1], close, sp: Speed::default(), left: None });
         }
@@ -297,8 +310,8 @@ impl Ui {
         if let Some(r) = &mut self.root { if let Some(n) = r.find(body) { n.shift.jump([0.0, if far < 0.0 { -18.0 * (1.0 - (far / 90.0).exp()) } else { far }]); } if let Some(n) = r.find(veil) { n.alpha.snap(1.0 - 0.7 * (far / high).clamp(0.0, 1.0)); } } true
     }
     /// It is let go: far enough down, or thrown, it is closed as if one had tapped beside it; else it jumps back.
-    fn lets(&mut self, s: &mut Sheet) { let v = s.sp.get(self.now as f32)[1]; self.dirty = true; if v > 700.0 || s.far > s.high * 0.34 && v > -150.0 { s.left = Some(0.35); self.emit(s.close, Val::None); } else { self.springs(s, v); } }
-    fn springs(&mut self, s: &Sheet, v: f32) { if let Some(r) = &mut self.root { if let Some(n) = r.find(s.body).filter(|n| !n.gone) { n.shift.go_with([0.0; 2], Spring::new(0.42, 0.74)); n.shift.v[1] = v; } if let Some(n) = r.find(s.veil).filter(|n| !n.gone) { let a = n.m.alpha.unwrap_or(1.0); n.alpha.set(a); } } }
+    fn lets(&mut self, s: &mut Sheet) { let v = s.sp.get(self.now as f32)[1]; self.dirty = true; if v > 700.0 || s.far > (s.high * 0.34).min(240.0) && v > -150.0 { s.left = Some(0.35); self.emit(s.close, Val::None); } else { self.springs(s, v); } }
+    fn springs(&mut self, s: &Sheet, v: f32) { if let Some(r) = &mut self.root { if let Some(n) = r.find(s.body).filter(|n| !n.gone) { n.shift.go_with([0.0; 2], Spring::new(0.42, if s.veil == 0 { 0.9 } else { 0.74 })); n.shift.v[1] = v; } if let Some(n) = r.find(s.veil).filter(|n| !n.gone) { let a = n.m.alpha.unwrap_or(1.0); n.alpha.set(a); } } }
     /// The fingers leave: it glides on.
     pub fn wheel_end(&mut self) { if let Some(mut s) = self.sheet.take() { if s.left.is_none() { self.lets(&mut s); if s.left.is_some() { self.sheet = Some(s); } return; } self.sheet = Some(s); }
         let now = self.now as f32; if let Some(n) = self.pan.take().and_then(|i| self.root.as_mut().and_then(|r| r.find(i))) { if let Ex::Scroll(s) = &mut n.ex { let v = s.sp.get(now)[0]; s.sp.reset(); s.s.release(v); } } self.dirty = true; }
@@ -423,6 +436,7 @@ fn forget(n: &mut Node) { n.forget(); for k in &mut n.kids { forget(k); } }
 /// The first place to write in, if `n` holds one.
 fn writes(n: &Node) -> Option<u32> { if n.gone { return None; } if matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { return Some(n.id); } n.kids.iter().find_map(writes) }
 fn tell(n: &mut Node, out: &mut Vec<(Act, String)>) { if let (Ex::Edit(e), Kind::Editor { act, .. }) = (&mut n.ex, &n.kind) { if e.changed && e.quiet > 0.22 { e.changed = false; e.told.push(e.s.clone()); if e.told.len() > 12 { e.told.remove(0); } out.push((*act, e.s.clone())); } } for k in &mut n.kids { tell(k, out); } }
+fn mix(a: Rect, b: Rect, k: f32) -> Rect { let l = |a: f32, b: f32| a + (b - a) * k; rect(l(a.x, b.x), l(a.y, b.y), l(a.w, b.w).max(1.0), l(a.h, b.h).max(1.0)) }
 fn below(n: &mut Node) -> Option<&mut Node> { if n.gone { return None; } if n.m.keys.iter().any(|k| k.0 == "below:") { return Some(n); } n.kids.iter_mut().find_map(below) }
 fn find(n: &Node, id: u32) -> Option<&Node> { if n.id == id { return Some(n); } n.kids.iter().find_map(|k| find(k, id)) }
 fn wants(n: &Node) -> bool { let m = &n.m; m.tap != 0 || m.twice != 0 || m.alt != 0 || m.over != 0 || m.moved != 0 || m.pull != 0 || m.wheel != 0 || !m.menu.is_empty() || !m.ctx.is_empty() || m.drag.is_some() || m.drop != 0 || m.hover.is_some() || m.light || !m.tip.is_empty() || matches!(n.kind, Kind::Toggle { .. } | Kind::Check { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. } | Kind::Scroll { .. }) }
@@ -491,6 +505,17 @@ mod tests {
         u.turn(5.0); u.set(both()); for i in 1..=20 { u.turn(i as f32 * 12.0); u.tick(1.0 / 60.0); } assert!(u.turned()); run(&mut u, 0.05); u.set(pile().fill().add(list().enter(Trans::Prev))); let l = x(&u); assert!(l.len() == 2 && !l[0].0 && l[0].1 > 60 && l[1].0 && l[1].1 < 40, "{l:?}"); run(&mut u, 1.0); assert_eq!(x(&u), [(false, 100)]); assert_eq!(u.under(190.0, 400.0), at); told(&mut u);
         // the app does not let it go: it comes back
         u.set(pile().fill().add(page())); run(&mut u, 1.0); u.turn(5.0); u.set(both()); for i in 1..=20 { u.turn(i as f32 * 12.0); u.tick(1.0 / 60.0); } assert!(u.turned()); run(&mut u, 2.0); assert_eq!(x(&u), [(false, 0), (false, 100)]);
+    }
+    /// A picture that is opened flies from its place among the others, and back there; what comes from below goes down with the finger.
+    #[test] fn a_picture_flies() {
+        let one = |n: &str| cover("a.png").flies(n); let few = || row().gap(0.0).size(300.0, 100.0).add(one("x").size(100.0, 100.0)).add(one("y").size(100.0, 100.0)); let run = |u: &mut Ui, s: f32| for _ in 0..(s * 120.0) as u32 { u.tick(1.0 / 120.0); };
+        let mut u = Ui::new(400.0, 800.0, Theme::default()); u.seen = true; u.set(pile().fill().add(few().at(0.0, 0.0))); run(&mut u, 0.5); assert!(u.fly.is_none()); u.set(pile().fill().add(few().at(0.0, 0.0)).add(pile().fill().enter(Trans::Fade).add(one("y").fill()))); let f = u.fly.as_ref().unwrap(); assert_eq!((f.from.x, f.from.y, f.from.w, f.from.h), (100.0, 0.0, 100.0, 100.0)); assert_ne!(f.old, f.to); run(&mut u, 1.0); assert!(u.fly.is_none());
+        u.set(pile().fill().add(few().at(0.0, 0.0))); let f = u.fly.as_ref().unwrap(); assert_eq!((f.from.w, f.from.h), (400.0, 800.0)); run(&mut u, 1.0); assert!(u.fly.is_none());
+        // with a finger on it, it is where the finger is; then it swings back
+        let at = |x: f32, held: bool| { let mut v = pile().size(50.0, 50.0).shift(x, 0.0); v.m.held = held; pile().fill().add(v) }; let x = |u: &Ui| u.root.as_ref().unwrap().kids[0].shift.x[0]; let mut u = Ui::new(400.0, 800.0, Theme::default()); u.set(at(0.0, false)); u.set(at(80.0, true)); assert_eq!(x(&u), 80.0); u.set(at(0.0, false)); u.tick(0.016); assert!(x(&u) > 40.0); run(&mut u, 1.0); assert!(x(&u).abs() < 0.5);
+        // a page from below
+        let mut u = Ui::new(384.0, 800.0, Theme { phone: Some(gfx::hex(0)), ..Theme::default() }); let v = |on: bool| pile().fill().add(row().h(50.0).fill_w()).add_if(on, || pile().fill().key("p").falls(5).add(row().h(50.0).fill_w().tap(3))); u.set(v(false)); u.set(v(true)); run(&mut u, 1.0); let y = |u: &Ui| u.root.as_ref().unwrap().kids[1].shift.x[1];
+        for _ in 0..10 { u.wheel(190.0, 400.0, 0.0, -5.0, false); u.tick(1.0 / 60.0); } assert_eq!(y(&u), 50.0); for _ in 0..10 { u.tick(1.0 / 60.0); } u.wheel_end(); assert!(u.out.is_empty()); run(&mut u, 1.0); assert!(y(&u).abs() < 0.5); for _ in 0..10 { u.wheel(190.0, 400.0, 0.0, -30.0, false); u.tick(1.0 / 60.0); } u.wheel_end(); assert!(matches!(&u.out[0], Out::Event(e) if e.act == 5));
     }
     /// Without a mouse: Tab and the arrows bring into sight what they go to.
     #[test] fn the_page_follows_the_keys() {

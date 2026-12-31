@@ -55,7 +55,8 @@ pub struct Mods {
     #[serde(default)] pub one: bool, /// it and what is in it is no bubble: it does not give way, swing or fly
     #[serde(default)] pub comes: bool,
     #[serde(default)] pub rigid: bool, /// part of the title of a window: it can be pressed, but whoever pulls at it moves the window, and it does not give way
-    #[serde(default)] pub bar: bool,
+    #[serde(default)] pub bar: bool, /// a finger has it: it is at once where it is said to be, and does not swing there
+    #[serde(default)] pub held: bool,
     /// a bubble of somebody who speaks: 1 on the left, 2 on the right
     #[serde(default)] pub tail: u8,
     /// what is in it stands on dark (or on light), whatever the rest of the desktop looks like
@@ -175,6 +176,10 @@ impl View {
     pub fn comes(mut self) -> View { self.m.comes = true; self }
     pub fn focus(mut self) -> View { self.m.focus = true; self }
     pub fn at(mut self, x: f32, y: f32) -> View { self.m.at = Some([x, y]); self }
+    /// A page of a phone that comes from below over another one, and goes down again with the finger: then this is told.
+    pub fn falls(mut self, a: Act) -> View { self.m.enter = Some(Trans::Sheet); self.m.exit = Some(Trans::Sheet); self.m.keys.push(("falls:".into(), a)); self }
+    /// A picture that is the same one as another of this name: when that one goes, or this one lies over it, it flies here from there.
+    pub fn flies(mut self, name: &str) -> View { let k = key_of(name); self.m.keys.push(("flies:".into(), (k ^ k >> 32) as Act)); self }
     pub fn on_key(mut self, k: &str, a: Act) -> View { self.m.keys.push((k.into(), a)); self }
     pub fn gap(mut self, g: f32) -> View { match &mut self.kind { Kind::Row { gap, .. } | Kind::Column { gap, .. } => *gap = g, Kind::Grid { gap, .. } => *gap = [g, g], _ => {} } self }
     pub fn align(mut self, a: Side) -> View { match &mut self.kind { Kind::Row { align, .. } | Kind::Column { align, .. } => *align = a, Kind::Text(t) => t.align = a, _ => {} } self }

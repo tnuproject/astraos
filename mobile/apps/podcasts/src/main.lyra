@@ -191,7 +191,7 @@ component bigPage() { let e = song; let w = win.width - 60; let v = pulls ?? (wh
                 row(gap: 6) { symbol(ends == 0 ? "moon" : "moon.fill", 22).color(ends == 0 ? #ffffffc0 : #ffffff); if ends > 0 { text(clockText(max(0, ends - now())), 13).weight(650).digits().color(#ffffff) } }.height(44).padding(12, 0).press(0.9).menu { if ends != 0 { command("Off") { ends = 0 }; line() }; for x in [5, 10, 15, 30, 45, 60] { command(t("{} minutes", x)) { ends = now() + x * 60 } }; command("At the end of the episode", checked: ends == -1) { ends = -1 } }; gap()
                 stack { symbol("queue", 23).color(#ffffffc0) }.size(70, 44).press(0.9).onTap { big = false; trail = []; page = "shelf" } }
         }.fill().padding(left: 30, right: 30, top: app.top + 4, bottom: app.bottom + 14)
-    }.fill().bare(edges: true, dark: true).enter(.up).exit(.down).onDrag { d in if d.end == true and d.dy > 90 { big = false } } }
+    }.fill().bare(edges: true, dark: true).falls { big = false } }
 func speedText(v) { return str(v).replace(".", app.lang in ["en", "ja", "ko", "zh"] ? "." : ",") + "×" }
 
 window main "Podcasts", width: 384, height: 832 {

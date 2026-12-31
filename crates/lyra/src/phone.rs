@@ -46,7 +46,8 @@ struct Page { id: u32, title: String, view: Option<View>, gen: u32, shut: bool, 
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Stand { /// which of its own pages is seen (`split`), how many it has, and what this one is called
     pub level: usize, pub levels: usize, pub name: String, /// something lies over it that the way back takes away (`app.back`), and what is seen then
-    pub back: bool, pub over: String, /// without the bar (`app.bare`), and out to the edges
+    pub back: bool, pub over: String, /// that is a page which came from below (`falls`): the one behind it stays as it is
+    pub fall: bool, /// without the bar (`app.bare`), and out to the edges
     pub bare: bool, pub whole: bool }
 thread_local! { static FREE: std::cell::Cell<[f32; 4]> = const { std::cell::Cell::new([0.0; 4]) }; }
 /// What of the screen lies under the clock and the line below.
@@ -88,7 +89,7 @@ impl Phone {
     fn screen(&self) -> (f32, f32) { if !self.dress { self.size } else if self.lies { (SCREEN.1, SCREEN.0) } else { (SCREEN.0, SCREEN.1.min(self.most - 2.0 * EDGE - AWAY[1] - AWAY[3])) } }
     fn window(&self) -> (f32, f32) { let (w, h) = self.screen(); (w + 2.0 * EDGE + AWAY[0] + AWAY[2], h + 2.0 * EDGE + AWAY[1] + AWAY[3]) }
     /// The bar over a page: only when there is a way back or something to choose.
-    fn bar(&self) -> bool { let top = self.pages.last().map(|p| &p.at); if top.is_some_and(|p| p.bare) { return false; } self.pages.len() > 1 || top.is_some_and(|p| p.levels > 1 || p.back) || self.menus.iter().any(|m| !m.items.is_empty()) }
+    fn bar(&self) -> bool { let top = self.pages.last().map(|p| &p.at); if top.is_some_and(|p| p.bare) { return false; } self.pages.len() > 1 || top.is_some_and(|p| p.levels > 1 || p.back && !p.fall) || self.menus.iter().any(|m| !m.items.is_empty()) }
     /// As large as this is a page for the app.
     fn room(&self) -> (f32, f32) { let (w, h) = self.screen(); let e = self.edges(); FREE.with(|f| f.set(e)); if self.pages.last().is_some_and(|p| p.at.whole) { return (w, h); } (w - e[0] - e[2], h - e[1] - e[3] - if self.bar() { BAR } else { 0.0 }) }
     fn sizes(&mut self) { let (w, h) = self.room(); self.tell.extend(self.pages.iter().map(|p| ToApp::Size { win: p.id, w, h })); }
@@ -97,13 +98,14 @@ impl Phone {
     fn deep(&self) -> usize { self.pages.len() + self.pages.last().map_or(0, |p| p.at.level + p.at.back as usize + p.view.as_ref().is_some_and(|v| sheet(v).is_some()) as usize) }
     fn draw(&mut self) -> Vec<ToBoard> {
         if !self.dress { DEEP.store(self.deep(), std::sync::atomic::Ordering::Relaxed); }
-        let Some(p) = self.pages.last().filter(|p| p.view.is_some()) else { return vec![] }; let (id, gen, title, view, level, name) = (p.id, p.gen, p.title.clone(), p.view.clone().unwrap(), p.at.level, p.at.name.clone()); let (over, whole, seen) = (p.at.back.then(|| p.at.over.clone()), p.at.whole, p.seen); let low = p.low.last().filter(|l| l.0 + 1 == seen).map(|l| l.1.clone()); self.gen += 1; self.had.push_back((self.gen, id, gen)); if self.had.len() > 48 { self.had.pop_front(); }
+        let Some(p) = self.pages.last().filter(|p| p.view.is_some()) else { return vec![] }; let (id, gen, title, view, level, name) = (p.id, p.gen, p.title.clone(), p.view.clone().unwrap(), p.at.level, p.at.name.clone()); let (over, whole, seen, fall) = ((p.at.back && !p.at.fall).then(|| p.at.over.clone()), p.at.whole, p.seen, p.at.fall); let low = p.low.last().filter(|l| l.0 + 1 == seen).map(|l| l.1.clone()); self.gen += 1; self.had.push_back((self.gen, id, gen)); if self.had.len() > 48 { self.had.pop_front(); }
         // (the ground of the page goes on under the clock)
         CLEAR.store(seen_through(&view, 3), std::sync::atomic::Ordering::Relaxed); let dark = said(&view, 3).or_else(|| shade(&view)); GROUND.store(dark.map_or(0, |d| 2 - d as u8), std::sync::atomic::Ordering::Relaxed);
         // (what can go back with the finger: a page of its own, or a window over another one)
-        let e = self.edges(); let mut view = view; let pull = over.is_none() && !covered(&view); if self.turn.is_some_and(|t| t != (id, seen)) { self.turn = None; } let held = self.turn.is_some(); let mut turns = false;
+        let e = self.edges(); let mut view = view; let pull = over.is_none() && !fall && !covered(&view); if self.turn.is_some_and(|t| t != (id, seen)) { self.turn = None; } let held = self.turn.is_some(); let mut turns = false;
         if let Some((mut low, pages)) = low.filter(|_| pull && seen > 0).and_then(|l| own(&mut view, 5).map(|p| (l, p))) { if let Some(k) = pages.kids.last_mut() { turns = true; k.m.keys.push(("turn:".into(), PEEK)); if held { k.m.enter = Some(Trans::Next); low.m.enter = Some(Trans::Prev); low.m.keys.push(("below:".into(), 0)); let i = pages.kids.len() - 1; pages.kids.insert(i, low); } } }
-        let mut over_: Vec<View> = vec![]; while let Some(mut s) = lift(&mut view) { if let Some(k) = s.kids.last_mut() { for i in 0..4 { k.m.pad[i] += e[i]; } } over_.push(s); }
+        let mut over_: Vec<View> = vec![]; if let Some(mut f) = fall.then(|| down(&mut view, 4)).flatten() { if f.m.key == 0 { f = f.key("fall"); } over_.push(f); }
+        while let Some(mut s) = lift(&mut view) { if let Some(k) = s.kids.last_mut() { for i in 0..4 { k.m.pad[i] += e[i]; } } over_.push(s); }
         // (the page itself stays the same one when a sheet comes)
         if !over_.is_empty() && view.kids.len() == 1 && view.m.bg.is_none() && view.m.key == 0 { view = view.kids.remove(0); }
         let ground = view.m.bg.clone().unwrap_or(Tone::Window.into()); let foot = if afloat(&mut view, e[3], whole, 4) || whole { 0.0 } else { e[3] }; let mut c = ui::column().align(Side::Fill).fill();
@@ -195,6 +197,10 @@ fn under(v: &mut View, by: f32) {
 }
 /// Where an app has its own pages, one of them (`split`).
 fn own(v: &mut View, deep: u8) -> Option<&mut View> { if v.m.key == View::new(ui::Kind::Gap).key("split").m.key { return Some(v); } if deep == 0 { return None; } v.kids.iter_mut().find_map(|k| own(k, deep - 1)) }
+/// A page that came from below lies over the whole screen as well (`falls`).
+fn down(v: &mut View, deep: u8) -> Option<View> { if deep == 0 || !matches!(v.kind, ui::Kind::Pile) { return None; } if let Some(i) = v.kids.iter().position(falls) { return Some(v.kids.remove(i)); } v.kids.iter_mut().find_map(|k| down(k, deep - 1)) }
+pub fn fallen(v: &View, deep: u8) -> bool { deep > 0 && matches!(v.kind, ui::Kind::Pile) && v.kids.iter().any(|k| falls(k) || fallen(k, deep - 1)) }
+pub fn falls(v: &View) -> bool { v.m.keys.iter().any(|k| k.0 == "falls:" || k.0 == "over:") }
 /// What closes the sheet that lies on a page.
 /// A sheet lies over the whole screen, not only over its page: it is taken out of there.
 fn lift(v: &mut View) -> Option<View> { if !matches!(v.kind, ui::Kind::Pile) { return None; } let k = View::new(ui::Kind::Gap).key("sheet").m.key; if let Some(i) = v.kids.iter().position(|c| c.m.key == k) { return Some(v.kids.remove(i)); } v.kids.iter_mut().find_map(lift) }
