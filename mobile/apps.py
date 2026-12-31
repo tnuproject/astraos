@@ -11,6 +11,8 @@ that is there. They all have the version of the system that they belong to.
 
 Instead of an app of the system, a folder: a client (its app/ with phone/ in it), with its own version and signed with KEY too.
 One that shows a site has only phone/src/site.lyra; the rest is in mobile/clients/site.
+
+MeChat is an app of Android already (phone/mechat): mechat=SIGNED.apk packs what tools/phone.py has signed.
 """
 import json, os, pathlib, re, shutil, subprocess, sys, tempfile, urllib.request, zipfile
 
@@ -43,13 +45,21 @@ def lean(player, abi, to):
             if not i.filename.startswith("lib/") or i.filename.startswith(f"lib/{abi}/"): b.writestr(i, a.read(i), i.compress_type)
     return to
 
+def ready(tool, out, key, n, f):
+    """An app that is one of Android already, with its own signature and version."""
+    with tempfile.TemporaryDirectory() as t:
+        d = pathlib.Path(t); j = json.loads((H / "apps" / n / "app.json").read_text()); j.update(device="phone", version=(H / "phone" / n / "version.txt").read_text().strip(), system="27.1"); [j.pop(k, None) for k in ("run", "guest", "allow", "opens")]
+        (d / "app.json").write_text(json.dumps(j, ensure_ascii=False, indent=2) + "\n"); shutil.copyfile(f, d / "app.apk"); subprocess.run([tool, "pack", d, "-k", key, "-o", out / f"{n}.apkg"], env={**os.environ, "ASTRA_ASSETS": str(H / "assets")}, check=True, stdout=subprocess.DEVNULL); print(n, j["version"], (out / f"{n}.apkg").stat().st_size >> 10, "KB")
+
 def main():
     if sys.argv[2] == "market":
         out = pathlib.Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True); v = re.search(r'(?m)^version = "([0-9.]+)"', (H / "Cargo.toml").read_text())[1]
-        return market(os.environ.get("APKG", H / "target/release/apkg"), out, sys.argv[4:] or list(APPS), re.sub(r"^(\d+\.\d+)\.0$", r"\1", v))
+        tool = os.environ.get("APKG", H / "target/release/apkg"); market(tool, out, sys.argv[4:] or list(APPS), re.sub(r"^(\d+\.\d+)\.0$", r"\1", v))
+        return None if sys.argv[4:] else market(tool, out, ["mechat"], (H / "phone/mechat/version.txt").read_text().strip())
     out, key, player = (pathlib.Path(x).resolve() for x in sys.argv[1:4]); names = sys.argv[4:] or list(APPS); out.mkdir(parents=True, exist_ok=True)
     v = re.search(r'(?m)^version = "([0-9.]+)"', (H / "Cargo.toml").read_text())[1]; v = re.sub(r"^(\d+\.\d+)\.0$", r"\1", v); tool = os.environ.get("APKG", H / "target/release/apkg"); bad = []
     for n in names:
+        if "=" in n: ready(tool, out, key, *n.split("=", 1)); continue
         with tempfile.TemporaryDirectory() as t:
             own = "/" in n; a = pathlib.Path(n).resolve() if own else next(x for x in (H / "apps" / n, H / "mobile/apps" / n) if x.is_dir()); n = json.loads((a / "app.json").read_text())["id"] if own else n; d = pathlib.Path(t) / n; shutil.copytree(a, d, ignore=lambda p, l: ["phone", "bin", "pics", "api.json"] if pathlib.Path(p) == a and (own or (a / "phone/app.json").exists()) else [])
             # (programs beside it, and keys of a service that belong to them, stay on the computer)

@@ -81,6 +81,8 @@ class Rom:
                # and what a phone with astraOS does not offer
                "PrivateSpace", "DeviceAsWebcam", "DeviceDiagnostics", "DynamicSystemInstallationService")
         app, look, asks, beside, chat = (s.signed(s.apks / f"{n}.apk") for n in ("app", "look", "asks", "beside", "mechat"))
+        # (with the signature that it has in the Market, when the apps come from there: a newer one takes its place)
+        if (s.apks / "apps/mechat.apk").exists(): chat = s.apks / "apps/mechat.apk"
         have = {"it.astraos.sysboard": s.manifest(app), "it.astraos.beside": s.manifest(beside), "it.astraos.mechat": s.manifest(chat)}; print({k: len(v) for k, v in have.items()}, "permissions")
         s.put("/system/system_ext/priv-app/SysBoard/SysBoard.apk", app); s.put("/system/product/overlay/AstraLook/AstraLook.apk", look); s.put("/system/product/overlay/AstraAsks/AstraAsks.apk", asks)
         # MyAstra and PetalDrop have no face here (phone/app, "system"); MeChat is an app like others, that takes the account from the system
@@ -147,6 +149,7 @@ class Rom:
                 if n.startswith("assets/astra/") and not n.endswith("/"): s.put("/system/system_ext/etc/" + n.removeprefix("assets/"), z.read(n))
         s.put("/system/system_ext/etc/public.libraries-astra.txt", "libplayer.astra.so\n")
         for f in sorted(d.glob("*.apk")):
+            if f.stem == "mechat": continue
             id = "it.astraos." + f.stem; have[id] = s.manifest(f); s.put(f"/system/product/app/Astra{f.stem.capitalize()}/Astra{f.stem.capitalize()}.apk", f)
         none = [n for n in s.MAY if f"it.astraos.{n}" not in have]
         if none: sys.exit(f"apps of the system that are missing: {none}")
