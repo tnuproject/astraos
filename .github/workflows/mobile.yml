@@ -78,6 +78,12 @@ jobs:
       - run: python3 mobile/apps.py out ${{ inputs.market && 'market' || '"$RUNNER_TEMP/try.key"' }} apk/player-thin.apk && rm -f out/*.apkg && ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apps, path: out, retention-days: 5 }
+      # the clients, from their own places: only to be tried in the pretended phone (mobile/rom/walk.sh)
+      - run: |
+          for a in $(cat mobile/clients/list.txt); do git clone -q --depth 1 "https://github.com/tsryzenstech/$a.git" "$RUNNER_TEMP/clients/$a"; done
+          python3 mobile/apps.py clients "$RUNNER_TEMP/try.key" apk/player-thin.apk "$RUNNER_TEMP"/clients/*/app; rm -f clients/*.apkg; ls -l clients
+      - uses: actions/upload-artifact@v4
+        with: { name: clients, path: clients, retention-days: 5 }
   # what Miria thinks and hears with: built only when it changes
   miria:
     runs-on: ubuntu-24.04
@@ -114,6 +120,9 @@ jobs:
         with: { name: apps, path: apk/apps }
       - uses: actions/download-artifact@v4
         with: { name: "miria-${{ matrix.cpu }}", path: apk/miria }
+      - if: matrix.cpu == 'x86_64'
+        uses: actions/download-artifact@v4
+        with: { name: clients, path: base/clients }
       # the drivers: of the phone that they are tried with, and for the pretended one those of the S24 Ultra
       - run: |
           python3 mobile/drivers/drivers.py base drivers; cargo run -q -p drivers -- lay drivers crates/drivers/s24-ultra.txt oem; find oem -type f | sort

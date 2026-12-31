@@ -48,7 +48,8 @@ def main():
             if own or (a / "phone/app.json").exists(): shutil.copytree(a / "phone", d, dirs_exist_ok=True)
             # (a client that shows a site has only what is its own; how it is shown is the same for all)
             if own and (a / "phone/src/site.lyra").exists() and not (a / "phone/src/main.lyra").exists(): shutil.rmtree(d / "src"); shutil.copytree(H / "mobile/clients/site/src", d / "src"); shutil.copy(a / "phone/src/site.lyra", d / "src")
-            j = json.loads((d / "app.json").read_text()); more = APPS.get(n, {}); j["device"] = "phone"
+            # (phone/app.json of a client says only what is different there: "about" for one)
+            j = json.loads((a / "app.json").read_text()) if own else {}; j.update(json.loads((d / "app.json").read_text())); more = APPS.get(n, {}); j["device"] = "phone"
             for k in ("run", "guest"): j.pop(k, None)
             j["allow"] = [x for x in j.get("allow", []) if x != "programs"] + [x for x in more.get("allow", []) if x not in j.get("allow", [])]
             j["opens"] = more.get("opens", j.get("opens", [])); (d / "app.json").write_text(json.dumps(j, ensure_ascii=False, indent=2) + "\n")
