@@ -97,7 +97,7 @@ fn steps(c: &mut Rec, r: Rect, s: &Sys, dark: bool) {
     let col = hex(0xff0084); let (ink, low) = card(c, r, dark); let [n, goal] = [s.steps[0], s.steps[1].max(1)]; let n_ = thousands(n); title(c, &t("Activity"), r.w - 25.0, col); big(c, &n_, if n_.len() > 6 { 37.0 } else if n_.len() > 5 { 42.0 } else { 50.0 }, 500, PAD, if n_.len() > 5 { 37.0 } else { 32.0 }, ink);
     foot(c, r, &t(if n >= goal { "Goal reached" } else { "Steps" }), &if n >= goal { String::new() } else { tongue::tf("of {}", &thousands(goal)) }, ink, low); gauge(c, r, n as f32 / goal as f32, col, "sneaker-move.fill", ink);
 }
-fn thousands(n: u32) -> String { if n < 1000 { n.to_string() } else { format!("{} {:03}", n / 1000, n % 1000) } }
+pub fn thousands(n: u32) -> String { if n < 1000 { n.to_string() } else { format!("{} {:03}", n / 1000, n % 1000) } }
 /// How much of the memory is in use, and how warm it is.
 fn system(c: &mut Rec, r: Rect, s: &Sys) {
     let (ink, low) = tinted(c, r, 0x5a2bd0, 0xa274ff); let col = ink; title(c, &t("System"), r.w - 25.0, col); hero(c, &format!("{:.0}", s.memory * 100.0), "%", ink, low); foot(c, r, &t("Memory"), &format!("{:.0}°", s.heat), ink, low); gauge(c, r, s.memory, col, "", ink);

@@ -1534,3 +1534,11 @@ of {}
 Steps
 of {}
 Goal reached
+You have taken {} steps today, and your goal is reached.
+You have taken {} steps today.
+{} more and your goal is reached.
+This phone counts no steps
+You have taken {} steps today, and your goal is reached.
+You have taken {} steps today.
+{} more and your goal is reached.
+This phone counts no steps
