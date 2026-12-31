@@ -5,6 +5,9 @@ app "Site"
 
 save greeted = false
 save size = 100
+save place = ""             // where it lives, for a service that everybody has at home (ASKS in site.lyra)
+state typed = ""
+func site_() { return place != "" ? place : SITE }
 state web = [tabs: [], asks: [], loads: []]
 state over = ""             // what lies over the page: "more", "ask", "info"
 state still = ""; state shots = 0; state words = ""; state sure = false
@@ -17,13 +20,13 @@ on open(l) { for f in l { let s = str(f); if s.starts("http") { greeted = true; 
 on news(what) { if what == "web" { look() } }
 on reopen { room() }
 
-func begin(u = SITE) { tell([do: "dress", css: MOVES + (DRESS ?? "")]); tell([do: "new", id: "one", url: u]); if size != 100 { tell([do: "zoom", to: size]) }; room(); spawn { sleep(12); came = true } }
+func begin(u = "") { let u = u == "" ? site_() : u;  tell([do: "dress", css: MOVES + (DRESS ?? "")]); tell([do: "new", id: "one", url: u]); if size != 100 { tell([do: "zoom", to: size]) }; room(); spawn { sleep(12); came = true } }
 func tell(w) { try { web = board.ask("web", w); sync() } catch e { } }
 func look() { tell([do: "look"]) }
 func room() { tell([do: "room", on: over == "", top: strip() ? HIGH : 0, bottom: bar_() ? LOW : 0]) }
 func now_() { return web.tabs.find({ it.id == web.front }) }
 func host(u) { let h = u.after("://"); return (h == "" ? u : h).split("/")[0].split("?")[0].replace("www.", "") }
-func ours(u) { let h = host(u); return u == "" or u.starts("about:") or HOSTS.any({ h == it or h.ends("." + it) }) }
+func ours(u) { let h = host(u); return u == "" or u.starts("about:") or place != "" and h == host(place) or HOSTS.any({ h == it or h.ends("." + it) }) }
 /// A page of somebody else, or a second one: a bar above says whose it is and leads back.
 func away() { let t_ = now_(); return t_ != none and (web.tabs.count > 1 or not ours(t_.url)) }
 func strip() { return away() or SECTIONS.empty }
@@ -39,8 +42,8 @@ func show(what) { if over == "" { let p = files.path("app:tabs/" + web.front + "
 func hide() { over = ""; sure = false; room() }
 func go(u) { hide(); tell([do: "go", url: u]) }
 func answer(a, yes, text = "") { tell([do: "answer", ask: a.id, yes: yes, text: text]); words = "" }
-func home() { for t_ in web.tabs.filter({ it.id != "one" }) { tell([do: "close", id: t_.id]) }; if not ours(now_()?.url ?? "") { go(SITE) } }
-func out() { tell([do: "clear"]); hide(); for t_ in web.tabs.filter({ it.id != "one" }) { tell([do: "close", id: t_.id]) }; tell([do: "go", url: SITE]) }
+func home() { for t_ in web.tabs.filter({ it.id != "one" }) { tell([do: "close", id: t_.id]) }; if not ours(now_()?.url ?? "") { go(site_()) } }
+func out() { tell([do: "clear"]); hide(); for t_ in web.tabs.filter({ it.id != "one" }) { tell([do: "close", id: t_.id]) }; if ASKS != none { place = ""; typed = ""; greeted = false; web = [tabs: [], asks: [], loads: []]; tell([do: "close", id: "one"]) } else { tell([do: "go", url: SITE]) } }
 /// What opens grows like a bubble, and what is pressed gives way: the springs of astraOS, in a page too.
 let SPRING = "linear(0, 0.048, 0.165, 0.315, 0.474, 0.623, 0.752, 0.858, 0.938, 0.996, 1.033, 1.054, 1.062, 1.062, 1.057, 1.048, 1.038, 1.028, 1.019, 1.012, 1.006, 1.002, 0.999, 0.997, 0.996, 0.996, 0.996, 0.997, 1)"
 let MOVES = "@media (prefers-reduced-motion: no-preference) { @keyframes dress-pop { from { scale: .88 } to { scale: 1 } } [role=menu]:not([aria-hidden=true]), [role=listbox]:not([aria-hidden=true]), [role=alertdialog], [role=tooltip] { animation: dress-pop .69s " + SPRING + " } button, [role=button] { transition: scale .5s " + SPRING + " } button:active, [role=button]:active { scale: .94 } } "
@@ -81,7 +84,7 @@ component wrong_(t_) { column { gap(); nothing(t_.wrong == "safe" ? "shield-warn
 /// A sheet at the lower edge.
 component low(inside, close = none) { stack { stack { gap() }.fill().background(#00000080).onTap { if close != none { close() } else { hide() } }.press(1).enter(.fade); column(gap: 0, align: .fill) { gap(); stack { column(gap: 12, align: .fill) { inside() }.padding(18, 20).round(30).background(.window).border(.line, 1) }.padding(8, 6).enter(.up) }.fill() }.fill() }
 component act_(s, name, act, red = false) { row(gap: 14) { text(name, 14.5).color(red ? .red : .text).fillWidth(); symbol(s, 19).color(red ? .red : .text2) }.height(50).padding(16, 0).press(0.98).onTap(act) }
-component more_(x) { let u = x?.url ?? SITE; low({
+component more_(x) { let u = x?.url ?? site_(); low({
     row(gap: 13) { appIcon(44).round(11); column(gap: 1) { text(NAME, 15).weight(650).lines(1); text(x?.title == "" or x == none ? host(u) : x.title, 12).color(.text2).lines(1) }.fillWidth(); stack { symbol("arrow-clockwise.bold", 18) }.size(42, 42).round(21).background(.field).press(0.86).onTap { hide(); tell([do: "reload"]) } }
     column(gap: 0, align: .fill) { act_("export", "Share…", { hide(); board.ask("share", [u]) }); divider(); act_("copy", "Copy Address", { clip.set(u); hide() }); divider(); act_("globe", "Open in Planet", { hide(); app.open(u) }); divider()
         row(gap: 4) { text("Text size", 14.5).lines(1).fillWidth(); iconButton("minus.bold", tip: "Smaller") { size = max(50, size - 10); tell([do: "zoom", to: size]) }; text(str(size) + "%", 13).digits().center().width(54); iconButton("plus.bold", tip: "Larger") { size = min(200, size + 10); tell([do: "zoom", to: size]) } }.height(50).padding(16, 0) }.round(20).background(.field)
@@ -94,8 +97,10 @@ component fact(name, words_) { column(gap: 3, align: .start) { text(name, 13).we
 component hello() { column(gap: 0, align: .center) { gap()
     appIcon(104).round(25).enter(.pop); text(NAME, 27).weight(750).padding(top: 18).enter(.up); text(t("An unofficial app, not affiliated with {}.", COMPANY.replace("Inc.", "Inc").replace("Corp.", "Corp")), 12.5).color(.text2).center().padding(top: 6).enter(.up)
     stack { column(gap: 15, align: .start) { for f in FACTS { fact(t(f[0]), t(f[1])) } }.padding(18, 18).round(24).background(.field).fillWidth() }.padding(top: 30).enter(.up)
-    gap(); button("Open", style: .main) { greeted = true; begin() }.fillWidth()
+    if ASKS != none { stack { row(gap: 10) { symbol("house-line", 19).color(.text2); field($typed, hint: ASKS[0], bare: true, size: 16, onEnter: { enter_() }).id("place").fillWidth() }.padding(16, 0).height(52).round(26).background(.field).fillWidth() }.padding(top: 16); small(t(ASKS[1])).padding(top: 9) }
+    gap(); button("Open", style: .main, disabled: ASKS != none and typed.trim() == "") { enter_() }.fillWidth()
 }.fill().padding(left: 22, right: 22, top: app.top + 20, bottom: app.bottom + 18).background(.window).bare(edges: true) }
+func enter_() { if ASKS != none { let u = typed.trim(); if u == "" { return }; if not u.has("://") { let h = u.split("/")[0]; u = (h.ends(".local") or h.has(":") or (h.split(".").count == 4 and h.split(".").all({ it.number() != none })) ? "http://" : "https://") + u }; place = u.trim("/") + "/" }; greeted = true; begin() }
 component info_() { column(gap: 0, align: .fill) {
     row { text("App Info", 25).weight(740); gap(); text("Done", 15).weight(650).color(.accent).press(0.92).onTap { hide() } }.padding(20, 12)
     scroll { column(gap: 16, align: .fill) {

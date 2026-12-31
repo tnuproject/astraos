@@ -43,7 +43,8 @@ def main():
     v = re.search(r'(?m)^version = "([0-9.]+)"', (H / "Cargo.toml").read_text())[1]; v = re.sub(r"^(\d+\.\d+)\.0$", r"\1", v); tool = os.environ.get("APKG", H / "target/release/apkg"); bad = []
     for n in names:
         with tempfile.TemporaryDirectory() as t:
-            own = "/" in n; a = pathlib.Path(n).resolve() if own else H / "apps" / n; n = json.loads((a / "app.json").read_text())["id"] if own else n; d = pathlib.Path(t) / n; shutil.copytree(a, d, ignore=lambda p, l: ["phone", "bin"] if pathlib.Path(p) == a and (own or (a / "phone/app.json").exists()) else [])
+            own = "/" in n; a = pathlib.Path(n).resolve() if own else H / "apps" / n; n = json.loads((a / "app.json").read_text())["id"] if own else n; d = pathlib.Path(t) / n; shutil.copytree(a, d, ignore=lambda p, l: ["phone", "bin", "pics", "api.json"] if pathlib.Path(p) == a and (own or (a / "phone/app.json").exists()) else [])
+            # (programs beside it, and keys of a service that belong to them, stay on the computer)
             if own or (a / "phone/app.json").exists(): shutil.copytree(a / "phone", d, dirs_exist_ok=True)
             # (a client that shows a site has only what is its own; how it is shown is the same for all)
             if own and (a / "phone/src/site.lyra").exists() and not (a / "phone/src/main.lyra").exists(): shutil.rmtree(d / "src"); shutil.copytree(H / "mobile/clients/site/src", d / "src"); shutil.copy(a / "phone/src/site.lyra", d / "src")

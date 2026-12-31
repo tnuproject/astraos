@@ -53,12 +53,12 @@ import org.json.JSONObject
  */
 @SuppressLint("SetJavaScriptEnabled", "StaticFieldLeak")
 object Web {
-    private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var found = 0; var at = 0; var bad = false; var kept = 0 }
+    private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var found = 0; var at = 0; var bad = false; var kept = 0; var own = false }
     /** Something the page wants to know: answered once. */
     private class Ask(val id: Int, val tab: String, val kind: String, val host: String, val text: String, val had: String, val answer: (Boolean, String) -> Unit)
     private val tabs = LinkedHashMap<String, Tab>(); private var front = ""; private val asks = ArrayList<Ask>(); private var count = 0
     private var here: Activity? = null; private var ground: FrameLayout? = null; private var over: View? = null; private var gone: WebChromeClient.CustomViewCallback? = null
-    private var on = false; private var top = 0; private var bottom = 0; private var edge = IntArray(4); private var pick: ValueCallback<Array<Uri>>? = null; private var may: (() -> Unit)? = null
+    private var on = false; private var top = 0; private var bottom = 0; private var high = 0; private var turns = false; private var edge = IntArray(4); private var pick: ValueCallback<Array<Uri>>? = null; private var may: (() -> Unit)? = null
 
     fun seen(a: Activity, g: FrameLayout) { here = a; ground = g; tabs.values.forEach { it.ctx?.baseContext = a; (it.v?.parent as? ViewGroup)?.removeView(it.v) }; lay() }
     fun left(a: Activity) { if (here != a) return; tabs.values.forEach { t -> (t.v?.parent as? ViewGroup)?.removeView(t.v); t.ctx?.baseContext = Hands.app }; here = null; ground = null }
@@ -68,7 +68,7 @@ object Web {
     private fun news() { if (said) return; said = true; Hands.main.postDelayed({ said = false; Run.does { Engine.tell("news", "web") } }, 40) }
     private fun lay() {
         val g = ground ?: return; val k = g.resources.displayMetrics.density; for ((id, t) in tabs) { val v = t.v ?: continue; val show = on && id == front && over == null && t.url.isNotEmpty() && t.wrong.isEmpty()
-            if (id == front && v.parent == null) g.addView(v); if (v.parent != null) { v.layoutParams = FrameLayout.LayoutParams(-1, -1).apply { topMargin = edge[1] + (top * k).toInt(); bottomMargin = edge[3] + (bottom * k).toInt(); leftMargin = edge[0]; rightMargin = edge[2] }; v.visibility = if (show) View.VISIBLE else View.INVISIBLE; if (show) v.onResume() else if (id != front) { g.removeView(v); v.onPause() } } }
+            if (id == front && v.parent == null) g.addView(v); if (v.parent != null) { v.layoutParams = FrameLayout.LayoutParams(-1, if (high > 0) (high * k).toInt() else -1).apply { topMargin = edge[1] + (top * k).toInt(); bottomMargin = if (high > 0) 0 else edge[3] + (bottom * k).toInt(); leftMargin = edge[0]; rightMargin = edge[2] }; v.visibility = if (show) View.VISIBLE else View.INVISIBLE; if (show) v.onResume() else if (id != front) { g.removeView(v); v.onPause() } } }
     }
 
     /** From any thread but the main one. */
@@ -82,7 +82,10 @@ object Web {
             "reload" -> t?.let { x -> if (x.v == null || x.wrong.isNotEmpty()) go(x, x.url) else x.v?.reload() }; "stop" -> t?.v?.stopLoading()
             "front" -> { front = w.getString("id"); tabs[front]?.let { if (it.v == null && it.url.isNotEmpty()) go(it, it.url) }; lay() }
             "close" -> { t?.let(::end); tabs.remove(t?.id); if (front == t?.id) front = tabs.keys.lastOrNull() ?: ""; lay() }
-            "room" -> { top = w.optInt("top", top); bottom = w.optInt("bottom", bottom); if (w.has("on")) on = w.getBoolean("on"); lay(); if (on && w.optBoolean("focus")) tabs[front]?.v?.requestFocus() }
+            "room" -> { top = w.optInt("top", top); bottom = w.optInt("bottom", bottom); high = w.optInt("high", 0); turns = w.optBoolean("turns"); if (w.has("on")) on = w.getBoolean("on"); lay(); if (on && w.optBoolean("focus")) tabs[front]?.v?.requestFocus() }
+            // (a page that the app itself has written, around a player that a site gives to others; what it has to say stands in its title)
+            "page" -> t?.let { x -> x.own = true; x.wrong = ""; x.url = w.getString("as"); val v = x.v ?: make(x).also { x.v = it }; v.settings.mediaPlaybackRequiresUserGesture = false; v.setBackgroundColor(0xff000000.toInt()); v.loadDataWithBaseURL(x.url, w.getString("html"), "text/html", "utf-8", x.url); lay() }
+            "run" -> t?.let { x -> if (x.own) x.v?.evaluateJavascript(w.getString("js"), null) }
             "find" -> t?.v?.let { v -> val s = w.optString("text"); if (s.isEmpty()) { v.clearMatches(); t.found = 0 } else if (w.has("next")) v.findNext(w.getBoolean("next")) else v.findAllAsync(s) }
             "wide" -> t?.let { it.wide = w.optBoolean("on"); it.v?.let { v -> way(v, it); v.reload() } }
             "zoom" -> t?.v?.settings?.textZoom = w.optInt("to", 100)
@@ -102,7 +105,7 @@ object Web {
     private fun apart() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
     private fun forget() { if (apart() && tabs.values.none { it.quiet && it.v != null }) runCatching { ProfileStore.getInstance().deleteProfile("quiet") }.onFailure { runCatching { val p = ProfileStore.getInstance().getProfile("quiet") ?: return; p.cookieManager.removeAllCookies(null); p.webStorage.deleteAllData() } } }
 
-    private fun go(t: Tab, url: String) { t.url = url; t.wrong = ""; t.bad = false; t.busy = 5; val v = t.v ?: make(t).also { t.v = it }; v.loadUrl(url); lay() }
+    private fun go(t: Tab, url: String) { t.url = url; t.own = false; t.wrong = ""; t.bad = false; t.busy = 5; val v = t.v ?: make(t).also { t.v = it }; v.settings.mediaPlaybackRequiresUserGesture = true; v.loadUrl(url); lay() }
     private fun ask(t: Tab, kind: String, host: String, text: String, had: String = "", answer: (Boolean, String) -> Unit) { asks.add(Ask(++count, t.id, kind, host, text, had, answer)); news() }
     private fun host(u: String?) = Uri.parse(u ?: "").host?.removePrefix("www.") ?: ""
     private fun way(v: WebView, t: Tab) { v.settings.userAgentString = if (t.wide) "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${engine()} Safari/537.36 Planet/$VERSION" else "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${engine()} Mobile Safari/537.36 Planet/$VERSION" }
@@ -130,7 +133,7 @@ object Web {
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (!r.isForMainFrame) return; t.url = "${r.url}"; t.busy = 0; t.wrong = when (e.errorCode) { ERROR_HOST_LOOKUP -> "name"; ERROR_CONNECT, ERROR_IO -> "connect"; ERROR_TIMEOUT -> "time"; ERROR_FAILED_SSL_HANDSHAKE -> "safe"; else -> "other" }; lay(); news() }
             override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) { h.cancel(); if (e.url == t.url || host(e.url) == host(t.url)) { t.wrong = "safe"; t.bad = true; t.busy = 0; lay(); news() } }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { Log.w("Lyra", "a page has ended (${d.didCrash()})"); (v.parent as? ViewGroup)?.removeView(v); v.destroy(); t.v = null; t.busy = 0; t.wrong = "gone"; news(); return true }
-            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? { if (r.isForMainFrame) return null; val h = r.url.host ?: return null; if (!spies(h) || h.endsWith(".${host(t.url)}")) return null; t.kept++; return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) }
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? { if (r.isForMainFrame || t.own) return null; val h = r.url.host ?: return null; if (!spies(h) || h.endsWith(".${host(t.url)}")) return null; t.kept++; return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) }
         }
         v.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(v: WebView, n: Int) { t.busy = if (n >= 100) 0 else maxOf(n, 10); news() }
@@ -138,7 +141,7 @@ object Web {
             override fun onReceivedIcon(v: WebView, i: Bitmap?) { if (i == null || i.width < 16) return; val f = File(Hands.app.filesDir, "icons/${host(t.url).ifEmpty { return }}.png"); val b = i.copy(Bitmap.Config.ARGB_8888, false) ?: return; Hands.slow.execute { runCatching { f.parentFile?.mkdirs(); f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; Hands.main.post { t.icon = f.path; news() } } } }
             override fun onCreateWindow(v: WebView, small: Boolean, touched: Boolean, m: Message): Boolean { if (!touched) return false; val n = Tab("w${System.nanoTime()}", t.quiet); n.v = make(n); tabs[n.id] = n; front = n.id; (m.obj as WebView.WebViewTransport).webView = n.v; m.sendToTarget(); n.url = "about:blank"; lay(); news(); return true }
             override fun onCloseWindow(v: WebView) { does(JSONObject().put("do", "close").put("id", t.id)) }
-            override fun onShowCustomView(v: View, c: CustomViewCallback) { if (over != null) { c.onCustomViewHidden(); return }; over = v; gone = c; ground?.addView(v, FrameLayout.LayoutParams(-1, -1)); v.setBackgroundColor(0xff000000.toInt()); here?.window?.insetsController?.hide(android.view.WindowInsets.Type.systemBars()); lay(); news() }
+            override fun onShowCustomView(v: View, c: CustomViewCallback) { if (over != null) { c.onCustomViewHidden(); return }; over = v; gone = c; ground?.addView(v, FrameLayout.LayoutParams(-1, -1)); v.setBackgroundColor(0xff000000.toInt()); here?.window?.insetsController?.hide(android.view.WindowInsets.Type.systemBars()); if (turns) here?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; lay(); news() }
             override fun onHideCustomView() = shut()
             override fun onJsAlert(v: WebView, u: String, s: String, r: JsResult): Boolean { ask(t, "alert", host(u), s) { _, _ -> r.confirm() }; return true }
             override fun onJsConfirm(v: WebView, u: String, s: String, r: JsResult): Boolean { ask(t, "confirm", host(u), s) { y, _ -> if (y) r.confirm() else r.cancel() }; return true }
@@ -157,7 +160,7 @@ object Web {
     /** The app itself has to be allowed first what a page wants. */
     private fun allowed(l: List<String>, then: (Boolean) -> Unit) { val a = here ?: return then(false); val all = { l.all { a.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } }; if (all()) return then(true); may = { then(all()) }; a.requestPermissions(l.toTypedArray(), MAY) }
     fun may() { may?.invoke(); may = null }
-    private fun shut() { val v = over ?: return; ground?.removeView(v); over = null; gone = null; here?.window?.insetsController?.show(android.view.WindowInsets.Type.systemBars()); lay(); news() }
+    private fun shut() { val v = over ?: return; ground?.removeView(v); over = null; gone = null; here?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; here?.window?.insetsController?.show(android.view.WindowInsets.Type.systemBars()); lay(); news() }
     /** While a film fills the screen, going back leaves it. */
     fun back(): Boolean { if (over == null) return false; gone?.onCustomViewHidden(); shut(); return true }
 

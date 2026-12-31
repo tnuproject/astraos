@@ -1389,3 +1389,7 @@ Open in Planet
 GNU GPL 3 or later. Names and logos belong to their owners.
 Free software
 This is not an official app. {} neither made, approves nor supports it.
+Not affiliated
+Made with
+App Info
+An unofficial app, not affiliated with {}.

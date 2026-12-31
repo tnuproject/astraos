@@ -7,4 +7,6 @@ let COMPANY = "astraOS"
 let SECTIONS = []
 let DRESS = ""
 let FACTS = [["Only yours", "Sign-in and history are kept in this app, apart from your browser."]]
+/// What has to be known first, for a service that everybody has at a place of their own: a hint and a word about it.
+let ASKS = none
 let LINKS = [["astraos.it", "https://astraos.it/"]]
