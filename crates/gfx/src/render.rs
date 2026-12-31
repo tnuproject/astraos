@@ -45,40 +45,14 @@ impl Renderer {
         let mut z = s; for (i, t) in there.iter().enumerate() { match t { Some(n) => z = s + n + 1, None => r.push((a[i].1, z)) } }
         r
     }
+    /// Straight onto the surface that is current, on a card that works in tiles: there nothing has to be kept and copied. False: nothing
+    /// has changed since the last time.
+    pub fn show(&mut self, l: &List, w: i32, h: i32) -> bool { if self.plan(l, irect(0, 0, w, h), &[], true).is_none() { return false; } self.drawn = w as i64 * h as i64; crate::gl::out(l, w, h, &mut self.below) }
     /// Draw. `also`: what has changed besides, in the pixels of the picture
     /// with this number; `clear`: begin with nothing instead of what was
     /// there. Returns where the surface is new.
     pub fn draw(&mut self, l: &List, dst: &Image, also: &[(u64, Region)], clear: bool) -> Region {
-        let whole = dst.rect();
-        let mut deep = if self.size != (dst.w, dst.h) { self.size = (dst.w, dst.h); self.below.clear(); vec![(whole, 0)] } else { self.diff(l) };
-        if !also.is_empty() { for (n, i) in l.items.iter().enumerate() {
-            let Op::Pic { i: pic, m, .. } = &i.op else { continue }; let Some((_, r)) = also.iter().find(|a| a.0 == pic.tag()) else { continue };
-            for r in &r.0 { let q = |v: i32, k: f32, o: f32| (v as f32 - o) / k; let d = crate::geom::rect(q(r.x0, m[0], m[1]), q(r.y0, m[2], m[3]), r.w() as f32 / m[0], r.h() as f32 / m[2]).out(); let d = if m[0] == 1.0 && m[2] == 1.0 { d } else { d.grow(1) }; deep.push((d.and(&i.b), n)); }
-        } }
-        self.prev.clear(); self.prev.extend(l.items.iter().map(|i| (i.h, i.b)));
-        deep.retain(|d| !d.0.and(&whole).is_empty());
-        if deep.is_empty() { self.drawn = 0; return Region::default(); }
-        for d in &mut deep { d.0 = d.0.align(GRID).and(&whole); }
-        for b in self.below.values_mut() { b.used = false; b.new = false; }
-        // what changes below glass changes all around it
-        for (n, i) in l.items.iter().enumerate() {
-            let Op::Glass { s, look, id, .. } = &i.op else { continue };
-            let at = s.r.out().and(&whole); if at.is_empty() { continue; } let m = (look.blur * 3.0).ceil() as i32;
-            match self.below.get_mut(id) {
-                Some(b) if b.at == at => {
-                    b.used = true; let w = at.grow(m); let hit: Vec<IRect> = deep.iter().filter(|d| d.1 <= n && d.0.meets(&w)).map(|d| d.0).collect();
-                    for r in hit { b.new = true; deep.push((r.grow(m).and(&at).align(GRID).and(&whole), n)); }
-                }
-                _ => {
-                    let f = [8, 4, 2, 1].into_iter().find(|f| *f as f32 <= look.blur / 2.6).unwrap_or(1);
-                    let g = at.grow(m).align(GRID).and(&whole); let (x, y) = (g.x0 / f, g.y0 / f); let (w, h) = (((g.x1 + f - 1) / f - x) as usize, ((g.y1 + f - 1) / f - y) as usize);
-                    self.below.insert(*id, Below { at, f, x, y, w, h, raw: vec![], out: vec![], look: *look, used: true, new: true, far: None }); deep.push((g, n));
-                }
-            }
-        }
-        self.below.retain(|_, b| b.used);
-        let mut c = Region::default(); for d in &deep { c.add(d.0); }
-        self.drawn = c.area();
+        let tiled = self.fast && crate::gl::tiled(); let Some(c) = self.plan(l, dst.rect(), also, tiled) else { return Region::default() };
         if self.fast && crate::gl::on() { if crate::gl::draw(l, dst, &c, &mut self.below, clear) { return c; } } else if dst.place() != crate::image::HERE { dst.px(); dst.set_place(crate::image::HERE); dst.touch(); }
         for i in &l.items { if let Op::Pic { i, .. } = &i.op { i.px(); } }
         let d = Dst { p: unsafe { dst.px_mut().as_mut_ptr() }, w: dst.w, h: dst.h };
@@ -94,6 +68,38 @@ impl Renderer {
             if to < n { take(&mut self.below, to); } from = to;
         }
         dst.touch_in(&c); c
+    }
+    /// What has to be drawn anew; nothing: it is all there.
+    fn plan(&mut self, l: &List, whole: IRect, also: &[(u64, Region)], tiled: bool) -> Option<Region> {
+        let size = (whole.x1, whole.y1); let mut deep = if self.size != size { self.size = size; self.below.clear(); vec![(whole, 0)] } else { self.diff(l) };
+        if !also.is_empty() { for (n, i) in l.items.iter().enumerate() {
+            let Op::Pic { i: pic, m, .. } = &i.op else { continue }; let Some((_, r)) = also.iter().find(|a| a.0 == pic.tag()) else { continue };
+            for r in &r.0 { let q = |v: i32, k: f32, o: f32| (v as f32 - o) / k; let d = crate::geom::rect(q(r.x0, m[0], m[1]), q(r.y0, m[2], m[3]), r.w() as f32 / m[0], r.h() as f32 / m[2]).out(); let d = if m[0] == 1.0 && m[2] == 1.0 { d } else { d.grow(1) }; deep.push((d.and(&i.b), n)); }
+        } }
+        self.prev.clear(); self.prev.extend(l.items.iter().map(|i| (i.h, i.b)));
+        deep.retain(|d| !d.0.and(&whole).is_empty());
+        if deep.is_empty() { self.drawn = 0; return None; }
+        for d in &mut deep { d.0 = d.0.align(GRID).and(&whole); }
+        for b in self.below.values_mut() { b.used = false; b.new = false; }
+        // what changes below glass changes all around it
+        for (n, i) in l.items.iter().enumerate() {
+            let Op::Glass { s, look, id, .. } = &i.op else { continue };
+            let at = s.r.out().and(&whole); if at.is_empty() { continue; } let m = (look.blur * 3.0).ceil() as i32;
+            match self.below.get_mut(id) {
+                Some(b) if b.at == at => {
+                    b.used = true; let w = at.grow(m); let hit: Vec<IRect> = deep.iter().filter(|d| d.1 <= n && d.0.meets(&w)).map(|d| d.0).collect();
+                    for r in hit { b.new = true; deep.push((r.grow(m).and(&at).align(GRID).and(&whole), n)); }
+                }
+                _ => {
+                    let f = if tiled && look.matrix().is_none() { [16, 8].into_iter().find(|f| *f as f32 * 4.4 <= look.blur).unwrap_or(4) } else { [8, 4, 2, 1].into_iter().find(|f| *f as f32 <= look.blur / 2.6).unwrap_or(1) };
+                    let g = at.grow(m).align(GRID).and(&whole); let (x, y) = (g.x0 / f, g.y0 / f); let (w, h) = (((g.x1 + f - 1) / f - x) as usize, ((g.y1 + f - 1) / f - y) as usize);
+                    self.below.insert(*id, Below { at, f, x, y, w, h, raw: vec![], out: vec![], look: *look, used: true, new: true, far: None }); deep.push((g, n));
+                }
+            }
+        }
+        self.below.retain(|_, b| b.used);
+        let mut c = Region::default(); for d in &deep { c.add(d.0); }
+        self.drawn = c.area(); Some(c)
     }
 }
 

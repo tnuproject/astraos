@@ -54,6 +54,9 @@ impl Drop for Tex { fn drop(&mut self) { DEAD.lock().unwrap().push((self.round, 
 
 /// What lies below a piece of glass, on the card.
 pub struct Under { raw: Tex, side: Tex, pub out: Tex }
+/// Glass that is gone leaves its memory to the next: while something moves there is another one with every picture, and new memory each time takes long.
+static LEFT: Mutex<Vec<Tex>> = Mutex::new(vec![]);
+impl Drop for Under { fn drop(&mut self) { let mut l = LEFT.lock().unwrap(); for t in [&mut self.raw, &mut self.side, &mut self.out] { if t.round == ROUND.load(Relaxed) && t.w > 1 { l.push(std::mem::replace(t, Tex { id: 0, fbo: 0, w: 0, h: 0, mips: 0, full: false, raw: false, round: u32::MAX, seen: 0 })); } } } }
 
 /// Many small masks side by side, each with an empty edge. They are gathered in
 /// memory and handed over together.
@@ -66,13 +69,15 @@ impl Page {
     fn send(&mut self, a: &Api) { let r = std::mem::take(&mut self.new); if r.is_empty() { return; } a.active(0x84C1); a.bind_tex(TEX, self.t.id); a.pixel_store(0x0CF2, self.t.w); a.tex_sub(TEX, 0, r.x0, r.y0, r.w(), r.h(), RED, BYTE, self.a[(r.y0 * self.t.w + r.x0) as usize..].as_ptr() as _); a.pixel_store(0x0CF2, 0); }
 }
 struct Prog { id: u32, u: [i32; 6] }
-pub struct Gl { a: Api, round: u32, many: Prog, down: Prog, blur: Prog, light: Prog, vao: u32, bare: u32, buf: u32, pics: HashMap<u64, Tex>, fixed: Page, brief: Page, big: Vec<(usize, Tex, Arc<Mask>)>, lut: Tex, rows: HashMap<u64, i32>, v: Vec<f32>, on: [u32; 2], size: (i32, i32), most: i32, frame: u32, /// calls for the last picture
+pub struct Gl { a: Api, round: u32, many: Prog, wide: Prog, down: Prog, blur: Prog, light: Prog, vao: u32, bare: u32, buf: u32, pics: HashMap<u64, Tex>, fixed: Page, brief: Page, big: Vec<(usize, Tex, Arc<Mask>)>, lut: Tex, rows: HashMap<u64, i32>, v: Vec<f32>, on: [u32; 2], size: (i32, i32), most: i32, frame: u32, /// where the dots of what is drawn on now lie, and whether that is the small one
+    at: [f32; 4], little: bool, /// the card works in tiles (a phone): see `tiled`
+    tiles: bool, low: Option<Tex>, spare: Vec<Tex>, /// calls for the last picture
     pub calls: u32 }
 thread_local! { static GL: RefCell<Option<Box<Gl>>> = const { RefCell::new(None) }; }
 
 const VERT: &str = r#"
 in vec4 aB, aS, aSr, aC, aCr, aI, aIr, aP, aM, aK;
-uniform vec2 uSize;
+uniform vec2 uSize; uniform highp vec4 uAt;
 flat out highp vec4 vS, vSq, vSn, vC, vCq, vCn, vI, vIq, vIn, vP, vM, vK;
 // a corner: how far it reaches, and how gently it bends
 void corners(vec4 r, vec4 rad, out vec4 q, out vec4 n) {
@@ -82,11 +87,11 @@ void corners(vec4 r, vec4 rad, out vec4 q, out vec4 n) {
 void main() {
     vec2 u = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)); vec2 p = mix(aB.xy, aB.zw, u);
     vS = aS; corners(aS, aSr, vSq, vSn); vC = aC; corners(aC, aCr, vCq, vCn); vI = aI; corners(aI, aIr, vIq, vIn); vP = aP; vM = aM; vK = aK;
-    gl_Position = vec4(p / uSize * 2.0 - 1.0, 0.0, 1.0);
+    gl_Position = vec4((p / uSize * 2.0 - 1.0) * vec2(1.0, sign(uAt.y)), 0.0, 1.0);
 }"#;
 const FRAG: &str = r#"
 flat in highp vec4 vS, vSq, vSn, vC, vCq, vCn, vI, vIq, vIn, vP, vM, vK;
-uniform sampler2D uPic, uMask, uLut;
+uniform sampler2D uPic, uMask, uLut; uniform highp vec4 uAt;
 out vec4 o;
 float cov(vec4 r, vec4 q4, vec4 n4, vec2 p) {
     float l = p.x - r.x, e = r.x + r.z - p.x, t = p.y - r.y, b = r.y + r.w - p.y;
@@ -120,7 +125,7 @@ float bayer(vec2 p) {
     return (float(m) + 0.5) / 64.0;
 }
 void main() {
-    vec2 p = gl_FragCoord.xy; int k = int(vK.x); vec4 c; float a = 1.0;
+    vec2 p = gl_FragCoord.xy * uAt.xy + uAt.zw; int k = int(vK.x); vec4 c; float a = 1.0;
     if (k == 0) { c = ink(p); a = cov(vS, vSq, vSn, p); }
     else if (k == 1) { a = cov(vS, vSq, vSn, p); if (vI.z > 0.0 && vI.w > 0.0) a = max(a - cov(vI, vIq, vIn, p), 0.0); c = ink(p); }
     else if (k == 2) { c = vP; a = shade(p, vS, vM.y, vM.x); if (vI.z > 0.0) a *= 1.0 - cov(vI, vIq, vIn, p); }
@@ -139,6 +144,22 @@ void main() {
     }
     if (vC.z > 0.0) a *= cov(vC, vCq, vCn, p);
     o = c * a; if (k == 2 || k != 3 && k != 5 && vK.y > 0.0) o.rgb += (bayer(p) - 0.5) / 255.0 * step(1e-5, a * c.a);
+}"#;
+/// The inside of something large, where there are no edges and no corners to be worked out: a picture, glass, or colour. Most of a
+/// screen is that, and the long program above would be asked for every dot of it.
+const WIDE: &str = r#"
+flat in highp vec4 vP, vM, vK;
+uniform sampler2D uPic, uLut; uniform highp vec4 uAt;
+out vec4 o;
+void main() {
+    vec2 p = gl_FragCoord.xy * uAt.xy + uAt.zw; int k = int(vK.x); vec4 c = vP;
+    if (k == 3) { c = textureLod(uPic, (p * vM.xz + vM.yw) / vec2(textureSize(uPic, 0)), max(vK.z, 0.0)); if (vK.y == 2.0) c.a = 1.0; c *= vK.w; }
+    else {
+        if (k == 5) c = vec4(textureLod(uPic, (p * vM.x - vM.yz) / vec2(textureSize(uPic, 0)), 0.0).rgb, 1.0) * vK.w;
+        else if (vK.y > 0.0) c = textureLod(uLut, vec2(((vK.y == 1.0 ? clamp(p.x * vP.x + p.y * vP.y + vP.z, 0.0, 1.0) : clamp(length((p - vP.xy) * vP.zw), 0.0, 1.0)) * 255.0 + 0.5) / 256.0, (vK.z + 0.5) / 256.0), 0.0);
+        if (k == 5 || vK.y > 0.0) c.rgb += (fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0 * step(1e-5, c.a);
+    }
+    o = c;
 }"#;
 const FLAT: &str = r#"
 void main() { vec2 u = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(u * 2.0 - 1.0, 0.0, 1.0); }"#;
@@ -204,12 +225,12 @@ pub fn on() -> bool { GL.with(|g| g.try_borrow().map_or(true, |g| g.is_some())) 
 pub fn start(load: &dyn Fn(&CStr) -> *const c_void, es: bool) -> Result<String, String> {
     let a = Api::load(load)?; let name = |n: u32| { let p = a.get_str(n); if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p as _) }.to_string_lossy().into_owned() } }; let card = format!("{}, {}", name(0x1F01), name(0x1F02));
     let head = if es { "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\n" } else { "#version 410 core\n" }; let round = ROUND.fetch_add(1, Relaxed) + 1;
-    let many = a.program(head, VERT, FRAG, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"uMask", c"uLut", c"", c""])?; let down = a.program(head, FLAT, DOWN, &[], [c"uK", c"uPic", c"", c"", c"", c""])?; let blur = a.program(head, FLAT, BLUR, &[], [c"uDir", c"uPic", c"uTap", c"uN", c"uLook", c"uTint"])?; let light = a.program(head, FLAT, LIGHT, &[], [c"uK", c"uPic", c"uLook", c"", c"", c""])?;
-    for (i, u) in [1, 2, 3].into_iter().enumerate() { a.use_prog(many.id); a.uni_i(many.u[u], i as i32); }
+    let many = a.program(head, VERT, FRAG, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"uMask", c"uLut", c"uAt", c""])?; let wide = a.program(head, VERT, WIDE, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"", c"uLut", c"uAt", c""])?; let down = a.program(head, FLAT, DOWN, &[], [c"uK", c"uPic", c"", c"", c"", c""])?; let blur = a.program(head, FLAT, BLUR, &[], [c"uDir", c"uPic", c"uTap", c"uN", c"uLook", c"uTint"])?; let light = a.program(head, FLAT, LIGHT, &[], [c"uK", c"uPic", c"uLook", c"", c"", c""])?;
+    for (i, u) in [1, 2, 3].into_iter().enumerate() { a.use_prog(many.id); a.uni_i(many.u[u], i as i32); if u != 2 { a.use_prog(wide.id); a.uni_i(wide.u[u], i as i32); } }
     let (mut vao, mut bare, mut buf) = (0, 0, 0); a.gen_vaos(1, &mut vao); a.gen_vaos(1, &mut bare); a.gen_bufs(1, &mut buf); a.bind_vao(vao); a.bind_buf(ARR, buf); for i in 0..10 { a.attr_on(i); a.attr_ptr(i, 4, 0x1406, 0, 160, (i as usize * 16) as _); a.attr_div(i, 1); }
     a.pixel_store(0x0CF5, 1); a.pixel_store(0x0D05, 1); a.disable(0x0BD0); a.disable(0x0B71); a.disable(0x0B44); a.blend_func(1, 0x0303);
     let mut most = 0; a.get_int(0x0D33, &mut most); let page = |z: i32, a: &Api| Page { t: a.tex(z, z, 1, false), x: 0, y: 0, row: 0, at: HashMap::new(), a: vec![0; (z * z) as usize], new: irect(0, 0, z, z) }; let (fixed, brief) = (page(2048, &a), page(1024, &a)); let lut = a.tex(256, 256, 3, false); let e = a.error(); if e != 0 { return Err(format!("error {e:#x}")); }
-    let g = Gl { a, round, many, down, blur, light, vao, bare, buf, pics: HashMap::new(), fixed, brief, big: vec![], lut, rows: HashMap::new(), v: Vec::with_capacity(40 * 512), on: [0; 2], size: (0, 0), most: most.max(2048), frame: 0, calls: 0 };
+    let g = Gl { a, round, many, wide, at: [1.0, 1.0, 0.0, 0.0], little: false, tiles: false, low: None, spare: vec![], down, blur, light, vao, bare, buf, pics: HashMap::new(), fixed, brief, big: vec![], lut, rows: HashMap::new(), v: Vec::with_capacity(40 * 512), on: [0; 2], size: (0, 0), most: most.max(2048), frame: 0, calls: 0 };
     GL.with(|c| *c.borrow_mut() = Some(Box::new(g))); Ok(card)
 }
 /// Give the card back. Pictures that lived there are lost and have to be drawn anew.
@@ -274,12 +295,20 @@ pub fn light(dst: &Image, src: &Arc<Image>, to: crate::geom::Rect, r: &Region, h
         for r in &r.0 { let r = r.and(&dst.rect()); if r.is_empty() { continue; } a.scissor(r.x0, r.y0, r.w(), r.h()); a.draw(4, 0, 3); } a.disable(SCISSOR); a.bind_fbo(FBO, 0); dst.set_place(FAR); true
     }).unwrap_or(false)
 }
+/// The card works in tiles, as those of phones do (see `Gl::tiled`).
+pub fn tiles(on: bool) { with(|g| g.tiles = on); }
+pub(crate) fn tiled() -> bool { with(|g| g.tiles).unwrap_or(false) }
+/// Straight onto the surface that is current (`Renderer::show`): everything on it is drawn.
+pub(crate) fn out(l: &List, w: i32, h: i32, below: &mut HashMap<u64, crate::render::Below>) -> bool {
+    with(|g| { g.begin(); g.lows(l, (w, h), below); g.a.bind_fbo(FBO, 0); g.size = (w, h); g.at = [1.0, -1.0, 0.0, h as f32]; g.little = false; g.a.viewport(0, 0, w, h); g.a.disable(SCISSOR); g.a.clear_color(0.0, 0.0, 0.0, 0.0); g.a.clear(0x4000); g.items(&l.items, &Region(vec![irect(0, 0, w, h)]), below); g.flush(); true }).unwrap_or(false)
+}
 /// What `Renderer::draw` does, once it is known where: `c`.
 pub(crate) fn draw(l: &List, dst: &Image, c: &Region, below: &mut HashMap<u64, crate::render::Below>, clear: bool) -> bool {
     with(|g| {
-        g.begin(); if !g.aim(dst) { return false; } let n = l.items.len();
+        g.begin(); if g.tiles { g.lows(l, (dst.w, dst.h), below); } if !g.aim(dst) { return false; } let n = l.items.len();
         if clear { g.a.enable(SCISSOR); g.a.clear_color(0.0, 0.0, 0.0, 0.0); for r in &c.0 { g.a.scissor(r.x0, r.y0, r.w(), r.h()); g.a.clear(0x4000); } g.a.disable(SCISSOR); }
         let glass = |b: &HashMap<u64, crate::render::Below>, i: usize| matches!(&l.items[i].op, Op::Glass { id, .. } if b.get(id).is_some_and(|b| b.new)); let mut from = 0;
+        if g.tiles { g.items(&l.items, c, below); g.flush(); from = n; }
         while from < n {
             if glass(below, from) { if let Op::Glass { id, .. } = &l.items[from].op { g.take(dst, below.get_mut(id).unwrap(), c); g.aim(dst); } }
             let to = (from + 1..n).find(|i| glass(below, *i)).unwrap_or(n); g.items(&l.items[from..to], c, below); g.flush(); from = to;
@@ -288,6 +317,10 @@ pub(crate) fn draw(l: &List, dst: &Image, c: &Region, below: &mut HashMap<u64, c
     }).unwrap_or(false)
 }
 
+/// How much smaller the picture is from which glass takes its light on a card that works in tiles.
+const LOW: i32 = 4;
+/// The weights of a blur: two dots are read at once, between them.
+fn taps(sg: f32) -> Vec<f32> { let sg = sg.max(0.01); let n = ((sg * 3.0).ceil() as i32).clamp(1, 44); let g = |i: i32| (-(i * i) as f32 / (2.0 * sg * sg)).exp(); let all = g(0) + 2.0 * (1..=n).map(g).sum::<f32>(); let mut tap = vec![0.0, g(0) / all]; let mut i = 1; while i <= n { let (p, q) = (g(i), if i < n { g(i + 1) } else { 0.0 }); let s = p + q; if s > 0.0 { tap.extend([(i as f32 * p + (i + 1) as f32 * q) / s, s / all]); } i += 2; } tap }
 /// Where a mask lies on its page, up to the middle of its empty edge: whoever
 /// reads beyond that gets something of a neighbour (specks beside the letters).
 fn own(m: &Mask, x: i32, y: i32) -> Shape { Shape::rect(rect(x as f32 - 0.5, y as f32 - 0.5, m.w as f32 + 1.0, m.h as f32 + 1.0)) }
@@ -302,11 +335,14 @@ impl Gl {
         self.calls = 0; self.frame = self.frame.wrapping_add(1); for i in std::mem::take(&mut *LOST.lock().unwrap()) { self.pics.remove(&i); }
         for (r, t, f) in std::mem::take(&mut *DEAD.lock().unwrap()) { if r != self.round { continue; } if f != 0 { self.a.del_fbo(1, &f); } self.a.del_tex(1, &t); }
         let now = self.frame; self.big.retain(|b| now.wrapping_sub(b.1.seen) < 90);
+        for mut t in std::mem::take(&mut *LEFT.lock().unwrap()) { if t.round == self.round { t.seen = now; self.spare.push(t); } } self.spare.retain(|t| now.wrapping_sub(t.seen) < 240);
     }
+    /// Memory for glass.
+    fn room(&mut self, w: i32, h: i32) -> Tex { match self.spare.iter().position(|t| (t.w, t.h) == (w, h)) { Some(i) => self.spare.swap_remove(i), None => self.a.tex(w, h, 2, false) } }
     /// From now on everything goes to this picture.
     fn aim(&mut self, dst: &Image) -> bool {
         if !self.pics.contains_key(&dst.id) { let keep = dst.place() == HERE && dst.shown(); let t = self.a.tex(dst.w, dst.h, 0, true); self.pics.insert(dst.id, t); dst.used(); if keep { /* (what the processor drew before) */ let mut t = self.pics.remove(&dst.id).unwrap(); self.load(dst, &mut t, &Region(vec![dst.rect()])); self.pics.insert(dst.id, t); } }
-        let t = self.pics.get_mut(&dst.id).unwrap(); if t.mips == 2 { t.mips = 1; } if !self.a.target(t) { return false; } self.size = (t.w, t.h); self.a.viewport(0, 0, t.w, t.h); true
+        let t = self.pics.get_mut(&dst.id).unwrap(); if t.mips == 2 { t.mips = 1; } if !self.a.target(t) { return false; } self.size = (t.w, t.h); self.at = [1.0, 1.0, 0.0, 0.0]; self.little = false; self.a.viewport(0, 0, t.w, t.h); true
     }
     fn load(&mut self, i: &Image, t: &mut Tex, r: &Region) {
         self.a.active(0x84C0); self.a.bind_tex(TEX, t.id); self.a.pixel_store(0x0CF2, i.w); let px = i.px();
@@ -357,16 +393,23 @@ impl Gl {
     fn put(&mut self, b: &IRect, s: Option<&Shape>, clip: Option<&Shape>, two: Option<&Shape>, p: [f32; 4], m: [f32; 4], k: [f32; 4]) {
         if b.is_empty() { return; } let v = &mut self.v; v.extend([b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32]); for s in [s, clip, two] { match s { Some(s) => { v.extend(s.r.arr()); v.extend(s.rad); } None => v.extend([0.0; 8]) } } v.extend(p); v.extend(m); v.extend(k);
     }
+    /// Something that may be large: its inside goes the short way, its edges the long one.
+    #[allow(clippy::too_many_arguments)]
+    fn broad(&mut self, b: &IRect, s: &Shape, q: Option<&Shape>, t: u32, p: [f32; 4], m: [f32; 4], k: [f32; 4]) {
+        let mut i = s.solid().and(b); if let Some(q) = q { i = i.and(&q.solid()); } let edges = if self.little || i.is_empty() || i.area() < 50_000 { [*b, IRect::default(), IRect::default(), IRect::default()] } else {
+            self.flush(); self.on[0] = t; self.put(&i, None, None, None, p, m, k); let solid = match k[0] as i32 { 3 => k[1] == 2.0 && k[3] > 0.998, 5 => k[3] > 0.998, _ => k[1] == 0.0 && p[3] > 0.998 }; self.flush_as(true, solid); [irect(b.x0, b.y0, b.x1, i.y0), irect(b.x0, i.y1, b.x1, b.y1), irect(b.x0, i.y0, i.x0, i.y1), irect(i.x1, i.y0, b.x1, i.y1)] };
+        for e in edges { if !e.is_empty() { if t != 0 { self.bind(0, t); } self.put(&e, Some(s), q, None, p, m, k); } }
+    }
     fn items(&mut self, items: &[Item], c: &Region, below: &HashMap<u64, crate::render::Below>) {
         for r in &c.0 {
             let start = items.iter().rposition(|i| crate::render::hides(i, r)).unwrap_or(0);
             for i in &items[start..] {
                 let b = i.b.and(r); if b.is_empty() { continue; } let q = i.round.as_deref(); const NO: [f32; 4] = [0.0; 4];
                 match &i.op {
-                    Op::Fill(s, ink) => { let (p, k, row) = self.ink(ink); self.put(&b, Some(s), q, None, p, NO, [0.0, k, row, 0.0]); }
+                    Op::Fill(s, ink) => { let (p, k, row) = self.ink(ink); let k4 = [0.0, k, row, 0.0]; if k > 2.5 { self.put(&b, Some(s), q, None, p, NO, k4); } else { self.broad(&b, s, q, 0, p, NO, k4); } }
                     Op::Ring(s, n, ink) => { let (p, k, row) = self.ink(ink); for b in around(&b, n.solid()) { self.put(&b, Some(s), q, Some(n), p, NO, [1.0, k, row, 0.0]); } }
                     Op::Shadow { s, sg, c, cut, .. } => { let hole = cut.as_ref().map_or(IRect::default(), |c| c.solid()); for b in around(&b, hole) { self.put(&b, Some(s), q, cut.as_ref(), four(*c), [*sg, s.rad[0], 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]); } }
-                    Op::Pic { i: pic, s, m, k, a, tint, whole } => { let Some((t, lod)) = self.pic(pic, if *whole { 1.0 } else { *k }) else { continue }; self.bind(0, t); let kind = if tint.is_some() { 1.0 } else if pic.opaque { 2.0 } else { 0.0 }; self.put(&b, Some(s), q, None, tint.map_or(NO, four), *m, [3.0, kind, lod, *a as f32 / 255.0]); }
+                    Op::Pic { i: pic, s, m, k, a, tint, whole } => { let Some((t, lod)) = self.pic(pic, if *whole { 1.0 } else { *k }) else { continue }; let kind = if tint.is_some() { 1.0 } else if pic.opaque { 2.0 } else { 0.0 }; let k4 = [3.0, kind, lod, *a as f32 / 255.0]; if tint.is_some() || lod < 0.0 || m[0] > 1.001 { self.bind(0, t); self.put(&b, Some(s), q, None, tint.map_or(NO, four), *m, k4); } else { self.broad(&b, s, q, t, NO, *m, k4); } }
                     Op::Text { run, x, y, inks, free } => for g in &run.glyphs {
                         if let Some(f) = free {
                             let w = g.m.rect().shift(g.x, g.y); let to = rect(f[0] + w.x0 as f32 * f[2], f[1] + w.y0 as f32 * f[2], w.w() as f32 * f[2], w.h() as f32 * f[2]); let b = to.out().grow(1).and(&b); if b.is_empty() { continue; } let z = 1.0 / f[2];
@@ -384,20 +427,44 @@ impl Gl {
                     Op::Mask { m, ink, free: Some(f), sign, .. } => { let r = m.rect(); let z = 1.0 / f[2]; let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, true) else { continue }; self.bind(1, t); self.put(&b, Some(&own(m, mx, my)), q, None, p, [mx as f32 - (f[0] + r.x0 as f32 * f[2]) * z, my as f32 - (f[1] + r.y0 as f32 * f[2]) * z, z, sign_of(ink, *sign)], [4.0, k, row, 1.0]); }
                     Op::Mask { m, x, y, ink, sign, .. } => { let w = m.rect().shift(*x, *y); let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, Arc::strong_count(m) > 1) else { continue }; self.bind(1, t); self.put(&b, None, q, None, p, [(mx - w.x0) as f32, (my - w.y0) as f32, 0.0, sign_of(ink, *sign)], [4.0, k, row, 0.0]); }
                     Op::Keep(s, ink) => { self.flush(); let (p, k, row) = self.ink(ink); self.put(&b, Some(s), q, None, p, NO, [0.0, k, row, 0.0]); self.a.blend_func(0, 0x0302); self.flush(); self.a.blend_func(1, 0x0303); }
-                    Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { continue }; let Some(u) = &g.far else { continue }; let t = u.out.id; let mut off = NO; if let Some(m) = cut { let Some((t, mx, my)) = self.mask(m, false) else { continue }; self.bind(1, t); off = [(mx - m.x) as f32, (my - m.y) as f32, 1.0, 0.0]; } self.bind(0, t); self.put(&b, Some(s), q, None, off, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); }
+                    Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { continue }; let Some(u) = &g.far else { continue }; let t = u.out.id; let mut off = NO; if cut.is_none() { self.broad(&b, s, q, t, NO, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); continue; } if let Some(m) = cut { let Some((t, mx, my)) = self.mask(m, false) else { continue }; self.bind(1, t); off = [(mx - m.x) as f32, (my - m.y) as f32, 1.0, 0.0]; } self.bind(0, t); self.put(&b, Some(s), q, None, off, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); }
                 }
             }
         }
     }
-    fn flush(&mut self) {
-        if self.v.is_empty() { return; } self.fixed.send(&self.a); self.brief.send(&self.a); let a = &self.a; a.use_prog(self.many.id); a.uni_2f(self.many.u[0], self.size.0 as f32, self.size.1 as f32); for (u, t) in [(0, self.on[0]), (1, self.on[1]), (2, self.lut.id)] { a.active(0x84C0 + u); a.bind_tex(TEX, if t == 0 { self.lut.id } else { t }); }
-        a.bind_vao(self.vao); a.bind_buf(ARR, self.buf); a.buf_data(ARR, (self.v.len() * 4) as isize, self.v.as_ptr() as _, 0x88E0); a.enable(BLEND); a.draw_many(5, 0, 4, (self.v.len() / 40) as i32); self.v.clear(); self.on = [0; 2]; self.calls += 1;
+    fn flush(&mut self) { self.flush_as(false, false) }
+    /// `wide`: by the short program; `solid`: nothing below shines through.
+    fn flush_as(&mut self, wide: bool, solid: bool) {
+        if self.v.is_empty() { return; } self.fixed.send(&self.a); self.brief.send(&self.a); let a = &self.a; let k = if wide { &self.wide } else { &self.many }; a.use_prog(k.id); a.uni_2f(k.u[0], self.size.0 as f32, self.size.1 as f32); a.uni_4f(k.u[4], self.at[0], self.at[1], self.at[2], self.at[3]); for (u, t) in [(0, self.on[0]), (1, self.on[1]), (2, self.lut.id)] { a.active(0x84C0 + u); a.bind_tex(TEX, if t == 0 { self.lut.id } else { t }); }
+        a.bind_vao(self.vao); a.bind_buf(ARR, self.buf); a.buf_data(ARR, (self.v.len() * 4) as isize, self.v.as_ptr() as _, 0x88E0); if solid { a.disable(BLEND); } else { a.enable(BLEND); } a.draw_many(5, 0, 4, (self.v.len() / 40) as i32); self.v.clear(); self.on = [0; 2]; self.calls += 1;
+    }
+    /// A card that works in tiles keeps a few of them in quick memory of its own and has to carry the whole picture out and in again
+    /// whenever somebody reads what was drawn so far: on a phone one piece of glass took as long as everything else together. So what
+    /// lies behind glass is drawn a second time, a sixteenth as large, with the light taken from there as it goes; and the picture itself
+    /// is drawn afterwards in one go.
+    fn lows(&mut self, l: &List, size: (i32, i32), below: &mut HashMap<u64, crate::render::Below>) {
+        let new = |i: &Item, below: &HashMap<u64, crate::render::Below>| matches!(&i.op, Op::Glass { id, .. } if below.get(id).is_some_and(|b| b.new)); let Some(last) = l.items.iter().rposition(|i| new(i, below)) else { return };
+        let mut far = IRect::default(); for b in below.values().filter(|b| b.new) { far = far.or(&irect(b.x * b.f, b.y * b.f, (b.x + b.w as i32) * b.f, (b.y + b.h as i32) * b.f)); } let far = far.and(&irect(0, 0, size.0, size.1)); if far.is_empty() { return; }
+        let (w, h) = ((size.0 + LOW - 1) / LOW, (size.1 + LOW - 1) / LOW); let mut low = match self.low.take().filter(|t| (t.w, t.h) == (w, h) && t.round == self.round) { Some(t) => t, None => self.a.tex(w, h, 0, false) }; let all = Region(vec![far]);
+        let part = irect(far.x0 / LOW, far.y0 / LOW, (far.x1 + LOW - 1) / LOW, (far.y1 + LOW - 1) / LOW); self.aim_low(&mut low, part); self.a.clear_color(0.0, 0.0, 0.0, 0.0); self.a.clear(0x4000); let mut from = 0;
+        for n in 0..=last { if !new(&l.items[n], below) { continue; } self.items(&l.items[from..n], &all, below); self.flush(); if let Op::Glass { id, .. } = &l.items[n].op { let mut b = below.remove(id).unwrap(); self.take_low(low.id, &mut b); below.insert(*id, b); } self.aim_low(&mut low, part); from = n; }
+        self.a.disable(SCISSOR); self.little = false; self.low = Some(low);
+    }
+    fn aim_low(&mut self, t: &mut Tex, r: IRect) { let z = LOW as f32; self.a.target(t); self.size = (t.w * LOW, t.h * LOW); self.at = [z, z, 0.0, 0.0]; self.little = true; self.a.viewport(0, 0, t.w, t.h); self.a.enable(SCISSOR); self.a.scissor(r.x0, r.y0, r.w(), r.h()); }
+    /// The light for one piece, from the small picture.
+    fn take_low(&mut self, from: u32, b: &mut crate::render::Below) {
+        let (w, h) = (b.w as i32, b.h as i32); let f = (b.f / LOW).max(1); if b.far.as_ref().is_none_or(|u| u.out.round != self.round || u.out.w != w || u.out.h != h) { b.far = Some(Under { raw: self.room(w, h), side: self.room(w, h), out: self.room(w, h) }); } let u = b.far.as_mut().unwrap(); let a = &self.a;
+        a.active(0x84C0); a.disable(BLEND); a.disable(SCISSOR); a.bind_vao(self.bare); a.viewport(0, 0, w, h);
+        a.target(&mut u.raw); a.bind_tex(TEX, from); a.use_prog(self.down.id); a.uni_i(self.down.u[1], 0); a.uni_4f(self.down.u[0], f as f32, b.x as f32, b.y as f32, 0.0); a.draw(4, 0, 3);
+        let tap = taps(b.look.blur / b.f as f32); let k = &self.blur; a.use_prog(k.id); a.uni_i(k.u[1], 0); a.uni_2fv(k.u[2], (tap.len() / 2) as i32, tap.as_ptr()); a.uni_i(k.u[3], (tap.len() / 2) as i32); let l = b.look; let t = l.tint.0;
+        a.target(&mut u.side); a.bind_tex(TEX, u.raw.id); a.uni_2f(k.u[0], 1.0, 0.0); a.uni_4f(k.u[4], 0.0, 0.0, 0.0, 0.0); a.draw(4, 0, 3);
+        a.target(&mut u.out); a.bind_tex(TEX, u.side.id); a.uni_2f(k.u[0], 0.0, 1.0); a.uni_4f(k.u[4], 1.0, l.sat, l.gain, 0.0); a.uni_4f(k.u[5], t[0], t[1], t[2], t[3]); a.draw(4, 0, 3); self.calls += 3;
     }
     /// Take the light that falls on a piece of glass: small, blurred, changed.
     fn take(&mut self, from: &Image, b: &mut crate::render::Below, c: &Region) {
-        let (w, h) = (b.w as i32, b.h as i32); let a = &self.a; let f = b.f; a.active(0x84C0);
-        if b.far.as_ref().is_none_or(|u| u.out.round != self.round) { let (p, q) = if b.look.matrix().is_some() { (1, 1) } else { (w, h) }; b.far = Some(Under { raw: a.tex(p, q, 2, false), side: a.tex(p, q, 2, false), out: a.tex(w, h, 2, false) }); } let u = b.far.as_mut().unwrap(); let Some(src) = self.pics.get(&from.id) else { return };
-        a.disable(BLEND); a.enable(SCISSOR); a.bind_vao(self.bare); a.viewport(0, 0, w, h);
+        let (w, h) = (b.w as i32, b.h as i32); let f = b.f; self.a.active(0x84C0);
+        if b.far.as_ref().is_none_or(|u| u.out.round != self.round) { let (p, q) = if b.look.matrix().is_some() { (1, 1) } else { (w, h) }; b.far = Some(Under { raw: self.room(p, q), side: self.room(p, q), out: self.room(w, h) }); } let u = b.far.as_mut().unwrap(); let Some(src) = self.pics.get(&from.id) else { return };
+        let a = &self.a; a.disable(BLEND); a.enable(SCISSOR); a.bind_vao(self.bare); a.viewport(0, 0, w, h);
         if let Some(m) = b.look.matrix() {
             // (other colours, no blur: straight from the picture, and only what is new)
             let mut tap = vec![0.0; 20]; tap[1] = 1.0; for (i, r) in m.iter().enumerate() { tap[8 + i * 4..12 + i * 4].copy_from_slice(r); } let k = &self.blur; a.use_prog(k.id); a.uni_i(k.u[1], 0); a.uni_2fv(k.u[2], 10, tap.as_ptr()); a.uni_i(k.u[3], 1); a.uni_2f(k.u[0], 0.0, 0.0); a.uni_4f(k.u[4], 2.0, 0.0, 0.0, 0.0);
@@ -407,7 +474,7 @@ impl Gl {
         for r in &c.0 { let r = r.and(&mine); if r.is_empty() { continue; } let (x0, y0, x1, y1) = (r.x0 / f - b.x, r.y0 / f - b.y, (r.x1 + f - 1) / f - b.x, (r.y1 + f - 1) / f - b.y); a.scissor(x0, y0, x1 - x0, y1 - y0); a.draw(4, 0, 3); }
         // (only the part that is seen through the glass has to be right)
         let at = irect((b.at.x0 / f - b.x - 1).max(0), (b.at.y0 / f - b.y - 1).max(0), ((b.at.x1 + f - 1) / f - b.x + 1).min(w), ((b.at.y1 + f - 1) / f - b.y + 1).min(h));
-        let sg = (b.look.blur / f as f32).max(0.01); let n = ((sg * 3.0).ceil() as i32).clamp(1, 44); let g = |i: i32| (-(i * i) as f32 / (2.0 * sg * sg)).exp(); let all = g(0) + 2.0 * (1..=n).map(g).sum::<f32>(); let mut tap = vec![0.0, g(0) / all]; let mut i = 1; while i <= n { let (p, q) = (g(i), if i < n { g(i + 1) } else { 0.0 }); let s = p + q; if s > 0.0 { tap.extend([(i as f32 * p + (i + 1) as f32 * q) / s, s / all]); } i += 2; }
+        let tap = taps(b.look.blur / f as f32);
         let k = &self.blur; a.use_prog(k.id); a.uni_i(k.u[1], 0); a.uni_2fv(k.u[2], (tap.len() / 2) as i32, tap.as_ptr()); a.uni_i(k.u[3], (tap.len() / 2) as i32); let l = b.look; let t = l.tint.0;
         a.target(&mut u.side); a.bind_tex(TEX, u.raw.id); a.scissor(at.x0, 0, at.w(), h); a.uni_2f(k.u[0], 1.0, 0.0); a.uni_4f(k.u[4], 0.0, 0.0, 0.0, 0.0); a.draw(4, 0, 3);
         a.target(&mut u.out); a.bind_tex(TEX, u.side.id); a.scissor(at.x0, at.y0, at.w(), at.h()); a.uni_2f(k.u[0], 0.0, 1.0); a.uni_4f(k.u[4], 1.0, l.sat, l.gain, 0.0); a.uni_4f(k.u[5], t[0], t[1], t[2], t[3]); a.draw(4, 0, 3);
