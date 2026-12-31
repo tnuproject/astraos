@@ -24,6 +24,8 @@ object Engine {
     external fun why(): String
     /** Draws what `frame` has moved. Before it, `glass` says where the system has to blur what an app shows: eleven numbers for each place. */
     external fun paint()
+    /** One panel that was not seen yet is made ready, while nothing moves. true: there are more. */
+    external fun ahead(): Boolean
     external fun glass(): FloatArray?
     external fun spots(): IntArray?
     external fun next(): String?

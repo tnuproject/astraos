@@ -69,6 +69,8 @@ impl All {
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_soon<'a>(_: JNIEnv<'a>, _: JClass<'a>) -> jint { let s = ui::soon(); if s < 3000.0 { (s * 1000.0).ceil() as jint } else { 0 } }
 /// What keeps it from resting (for the log).
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_why<'a>(e: JNIEnv<'a>, _: JClass<'a>) -> jstring { let s = with(|a| { let mut s = a.p.why(); if a.ear.is_some() || a.keys.as_mut().is_some_and(|k| k.tick(0.0)) { s += " keys"; } s }).unwrap_or_default(); e.new_string(s).map_or(std::ptr::null_mut(), |s| s.into_raw()) }
+/// While it rests: a panel that was not seen yet is drawn where nobody sees it. true: there are more of them.
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_ahead<'a>(_: JNIEnv<'a>, _: JClass<'a>) -> jboolean { with(|a| { if a.due || a.moves || !a.p.cold() { return false; } let Some(card) = &a.card else { return false }; card.alone(); let Some(i) = gfx::gl::hollow(a.w, a.h, true) else { return false }; let mut c = Rec::fast(a.w, a.h, a.scale); c.fluid = true; let t = std::time::Instant::now(); let did = a.p.ahead(&mut c); if did { Renderer::fast().draw(&c.list, &i, &[], true); gfx::gl::done(true); log(&format!("ahead: {:.0} ms", t.elapsed().as_secs_f32() * 1000.0)); } did && a.p.cold() }).unwrap_or(false) as jboolean }
 /// Draws what `frame` has moved.
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_paint<'a>(_: JNIEnv<'a>, _: JClass<'a>) { with(|a| if std::mem::take(&mut a.due) { a.paint(); }); }
 /// The glass that lies over an app now, eleven numbers for each: the surface, and what the system needs to blur behind it (SurfaceControl, setBlurRegions).
