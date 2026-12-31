@@ -52,7 +52,7 @@ component home(w, h) { let bar = chLook.bar and chLook.live ? 30 : 0; let q = fl
     }.fill()
 }
 window "Chess", width: 1120, height: 716, minWidth: 900, minHeight: 560 {
-    row(gap: 0, align: .fill) {
+    split {
         sidebar(196) { sideItem("Computer", symbol: "desktop", selected: page == "home") { to("home") }; clubSide(page, { p in to(p) }) }
         if page == "home" { if own() and chPos != none { home(win.width - 196, win.height) } else { gap() } } else { club(page, win.width - 196, win.height) }
     }.fill().onKey("left") { chGo((chT?.i ?? 0) - 1) }.onKey("right") { chGo((chT?.i ?? 0) + 1) }
