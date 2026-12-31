@@ -66,6 +66,7 @@ const THERE: &[(&str, &str, u32, &str, &str)] = &[
     ("Rotate automatically", "device-rotate.fill", 0x2f8bf0, "x>display", "Display"),
     ("Turn the screen off after", "timer.fill", 0x2f8bf0, "x>display>off", "Display"),
     ("Wallpaper", "image.fill", 0x23b0d8, "x>wall", ""),
+    ("Lock Screen", "clock.fill", 0x23b0d8, "x>wall>clockface", "Wallpaper"),
     ("Battery", "battery-full.fill", 0x32c75a, "x>battery", ""),
     ("Power saving", "leaf.fill", 0x32c75a, "x>battery", "Battery"),
     ("General", "gear-six.fill", 0x8a8a94, "x>general", ""),

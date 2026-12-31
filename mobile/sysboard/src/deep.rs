@@ -12,7 +12,7 @@ pub struct Deep { pub page: String, pub title: String, pub groups: Vec<Group> }
 pub struct Group { pub head: String, pub foot: String, pub items: Vec<Item> }
 /// One line. `kind`: "switch", "go" (a page deeper, called `id`), "act" (something is done), "pick" (one of several), "slide",
 /// "info", "text" and "word" (written; `v`: at least so many letters), "ask" (done only when it is said twice), "hero" (what the page
-/// is about), "bar" (`parts` of a whole), "pics" (pictures to choose from), "days" (`parts` beside each other, one of them chosen), "busy".
+/// is about), "bar" (`parts` of a whole), "pics" (pictures to choose from), "clock", "inks", "faces" (the clock of the lock), "days" (`parts` beside each other, one of them chosen), "busy".
 #[derive(Clone, PartialEq, Debug, Default, serde::Serialize, serde::Deserialize)] #[serde(default)]
 pub struct Item { pub id: String, pub kind: String, pub name: String, /// a name of its own, that is not put into another language
     pub raw: bool, pub note: String, pub now: String, pub on: bool, pub v: f32, pub sym: String, pub col: u32, /// the picture of an app
@@ -25,7 +25,7 @@ pub fn parent(p: &str) -> String { match p.rsplit_once('>') { Some(("x", "enter"
 pub fn key(p: &str) -> Option<&str> { p.strip_prefix("x>").map(|p| p.rsplit('>').next().unwrap_or(p)) }
 /// Names that are known before the phone has answered (so that the page does not come in without one).
 fn title(k: &str) -> &'static str {
-    match k { "settings" => "Settings", "wifi" => "Wi-Fi", "bt" => "Bluetooth", "cell" => "Mobile network", "spot" => "Personal hotspot", "share" => "Share this network", "lock" => "Passcode", "aid" => "Emergency information", "keys" => "Passwords", "keynew" => "Add a password", "notes" => "Notifications", "sound" => "Sound", "focus" => "Focus", "display" => "Display", "wall" => "Wallpaper", "battery" => "Battery", "apps" => "Apps", "access" => "Accessibility", "general" => "General", "vpn" => "VPN and DNS", "time" => "Screen Time", "privacy" => "Privacy",
+    match k { "settings" => "Settings", "wifi" => "Wi-Fi", "bt" => "Bluetooth", "cell" => "Mobile network", "spot" => "Personal hotspot", "share" => "Share this network", "lock" => "Passcode", "aid" => "Emergency information", "keys" => "Passwords", "keynew" => "Add a password", "notes" => "Notifications", "sound" => "Sound", "focus" => "Focus", "display" => "Display", "wall" => "Wallpaper", "clockface" => "Lock Screen", "battery" => "Battery", "apps" => "Apps", "access" => "Accessibility", "general" => "General", "vpn" => "VPN and DNS", "time" => "Screen Time", "privacy" => "Privacy",
         "astraid" => "astraID", "enter" => "Apps with your astraID", "google" => "Google account", "about" => "About", "store" => "Storage", "clock" => "Date & Time", "lang" => "Language", "region" => "Country or region", "zone" => "Time Zone", "defaults" => "Default apps", "tools" => "For developers", "off" => "Turn the screen off after", "tone ring" => "Ringtone", "tone note" => "Notification sound", "tone alarm" => "Alarm sound", "colours" => "Colour filters", "kind" => "Network type", "keyboard" => "Keyboard", "writes" => "Languages", _ => "" }
 }
 /// Into the language; what stands behind the marks is put into the places that the word has for it.
@@ -36,8 +36,8 @@ pub fn view(d: &Deep, p: &str, dark: bool, h: f32, wrote: &HashMap<String, Strin
     let k = key(p).unwrap_or(""); let here = d.page == k; let up = parent(p); let back = a.on(Msg::Go("page".into(), up.clone())); let before = title(key(&up).unwrap_or(&up)); let head = if here && !d.title.is_empty() { t(&d.title) } else { t(title(k)) };
     let mut c = column().gap(18.0).align(Side::Fill).fill_w();
     if here { for (n, g) in d.groups.iter().enumerate() { let mut b = column().gap(8.0).align(Side::Fill).fill_w().key(("group", n, &g.head)).add_if(!g.head.is_empty(), || text(t(&g.head), 15.0).weight(600).col(Tone::Text2).pad2(4.0, 0.0));
-        let left = g.items.iter().any(|i| !i.sym.is_empty() && i.kind != "slide" && i.kind != "hero"); let faces = g.items.iter().any(|i| !i.icon.is_empty() && i.kind != "hero"); let mut lines = vec![];
-        for i in &g.items { match i.kind.as_str() { "hero" => b = b.add(hero(i, dark)), "qr" => b = b.add(column().gap(16.0).align(Side::Center).fill_w().pad4(18.0, 26.0, 18.0, 22.0).round(26.0).bg(plate(dark)).add(ui::qr::view(&i.now, 236.0)).add(text(say(i), 21.0).weight(700).lines(2).col(Tone::Text).center())), "pics" => b = b.add(pics(i, a)), _ => lines.push(line(i, p, wrote, sure, a)) } }
+        let left = g.items.iter().any(|i| !i.sym.is_empty() && i.kind != "slide" && i.kind != "hero"); let faces = g.items.iter().any(|i| !i.icon.is_empty() && i.kind != "hero" && i.kind != "clock"); let mut lines = vec![];
+        for i in &g.items { match i.kind.as_str() { "hero" => b = b.add(hero(i, dark)), "clock" => b = b.add(clock(i)), "inks" => b = b.add(inks(i, dark, a)), "faces" => b = b.add(letters(i, dark, a)), "qr" => b = b.add(column().gap(16.0).align(Side::Center).fill_w().pad4(18.0, 26.0, 18.0, 22.0).round(26.0).bg(plate(dark)).add(ui::qr::view(&i.now, 236.0)).add(text(say(i), 21.0).weight(700).lines(2).col(Tone::Text).center())), "pics" => b = b.add(pics(i, a)), _ => lines.push(line(i, p, wrote, sure, a)) } }
         if !lines.is_empty() { b = b.add(rows(dark, if faces { 68.0 } else if left { 62.0 } else { 16.0 }, lines)); }
         c = c.add(b.add_if(!g.foot.is_empty(), || text(t(&g.foot), 13.0).lead(1.4).col(Tone::Text2).fill_w().pad2(6.0, 0.0)));
     } }
@@ -47,6 +47,19 @@ fn face(i: &Item) -> Option<View> { if !i.icon.is_empty() { Some(image(i.icon.cl
 fn hero(i: &Item, dark: bool) -> View {
     let big = if i.icon == "astra" { pile().size(76.0, 76.0).round(20.0).bg(hex(0x0b0a12)).border(0.7, white(0.14)).add(image("logo_white").size(56.0, 20.0)) } else if !i.icon.is_empty() { image(i.icon.clone()).size(76.0, 76.0) } else { mark(&i.sym, hex(if i.col == 0 { 0x8a8a94 } else { i.col }), 64.0) };
     column().gap(8.0).align(Side::Center).fill_w().pad4(18.0, 24.0, 18.0, 22.0).round(26.0).bg(plate(dark)).add(big).add(space(2.0)).add(text(say(i), 23.0).weight(700).lines(2).col(Tone::Text).center()).add_if(!i.note.is_empty(), || text(t(&i.note), 14.5).lead(1.35).col(Tone::Text2).center().max_w(300.0)).add_if(i.v > 0.0, || progress(Some(i.v.min(1.0))).col(hex(if i.col == 0 { 0xff0084 } else { i.col })).w(230.0).pad4(0.0, 8.0, 0.0, 0.0))
+}
+/// How the clock of the lock will look: `now` its letters, `v` how heavy, `col` its colour, `icon` the picture behind it.
+fn clock(i: &Item) -> View {
+    let mut p = pile().fill_w().h(190.0).round(26.0).clip().bg(Fill::Slant(hex(0x7a1c58).into(), hex(0x14121f).into())); if !i.icon.is_empty() { let mut b = image(i.icon.clone()).fill(); if let Kind::Image { fit, .. } = &mut b.kind { *fit = Fit::Cover; } p = p.add(b); }
+    p.add(column().fill().align(Side::Center).spread(Spread::Center).add(text(i.name.clone(), 14.5).weight(600).col(white(0.92))).add(text(i.note.clone(), if i.now == "Unbounded" || i.now == "Orbitron" || i.now == "JetBrains Mono" { 60.0 } else { 78.0 }).face(&i.now).weight(i.v as u16).lead(1.15).col(if i.col == 0 { white(1.0) } else { hex(i.col) })))
+}
+const INKS: [u32; 8] = [0, 0xff0084, 0xff6a5e, 0xff9f0a, 0xffd60a, 0x30d158, 0x64d2ff, 0xbf5af2];
+fn inks(i: &Item, dark: bool, a: &mut Acts) -> View {
+    let mut r = row().gap(0.0).fill_w().spread(Spread::Between).pad4(13.0, 12.0, 13.0, 12.0).round(26.0).bg(plate(dark)); for c in INKS { let act = a.on(Msg::Go("deep".into(), format!("do {} {c}", i.id))); r = r.add(pile().size(36.0, 36.0).press(0.9).light().tap(act).key(("ink", &c.to_string())).add_if(i.col == c, || pile().size(36.0, 36.0).round(18.0).border(2.2, hex(0xff0084))).add(pile().size(26.0, 26.0).round(13.0).bg(hex(if c == 0 { 0xffffff } else { c })).border(0.7, if dark { white(0.2) } else { gfx::black(0.16) }))); } r
+}
+/// The letters there are, each in its own (`pics`: the name, how heavy it is, whether it is this one).
+fn letters(i: &Item, dark: bool, a: &mut Acts) -> View {
+    let mut g = columns(3).gap(9.0).fill_w(); for (id, w, on) in &i.pics { let act = a.on(Msg::Go("deep".into(), format!("do {} {id}", i.id))); let z = if matches!(id.as_str(), "Unbounded" | "Orbitron") { 23.0 } else { 29.0 }; g = g.add(column().gap(3.0).align(Side::Center).spread(Spread::Center).fill_w().h(78.0).round(20.0).press(0.95).light().tap(act).key(("face", id)).bg(plate(dark)).border(if *on { 2.2 } else { 0.0 }, hex(0xff0084)).add(text(i.note.clone(), z).face(id).weight(w.parse().unwrap_or(600)).lead(1.2).col(Tone::Text)).add(text(id.clone(), 11.5).lines(1).col(Tone::Text2))); } g
 }
 fn pics(i: &Item, a: &mut Acts) -> View {
     let mut g = columns(3).gap(11.0).fill_w(); for (id, pic, on) in &i.pics { let act = a.on(Msg::Go("deep".into(), format!("do {} {id}", i.id))); let mut v = pile().fill_w().h(196.0).round(20.0).clip().press(0.96).tap(act).key(("pic", id)); let mut p = image(pic.clone()).fill(); if let Kind::Image { fit, .. } = &mut p.kind { *fit = Fit::Cover; } v = v.add(p); if *on { v = v.add(column().fill().align(Side::End).spread(Spread::End).pad(9.0).add(pile().size(26.0, 26.0).round(13.0).bg(hex(0xff0084)).add(symbol("check.bold", 14.0).col(white(1.0))))).border(3.0, hex(0xff0084)); } g = g.add(v); } g
@@ -78,7 +91,11 @@ fn line(i: &Item, p: &str, wrote: &HashMap<String, String>, sure: &str, a: &mut 
 }
 /// It is seen at once; the phone says a moment later whether it is so.
 pub fn flip(d: &mut Deep, what: &str) {
-    let (id, v) = what.split_once(' ').unwrap_or((what, "")); for g in &mut d.groups { let one = g.items.iter().position(|i| i.id == id && i.kind == "pick"); for (n, i) in g.items.iter_mut().enumerate() { match i.kind.as_str() { "switch" if i.id == id => i.on = v == "1", "pick" if one.is_some() => i.on = one == Some(n), "slide" if i.id == id => if let Ok(x) = v.parse() { i.v = x; }, "pics" if i.id == id => for p in &mut i.pics { p.2 = p.0 == v; }, _ => {} } } }
+    let (id, v) = what.split_once(' ').unwrap_or((what, "")); for g in &mut d.groups { let one = g.items.iter().position(|i| i.id == id && i.kind == "pick"); for (n, i) in g.items.iter_mut().enumerate() { match i.kind.as_str() { "switch" if i.id == id => i.on = v == "1", "pick" if one.is_some() => i.on = one == Some(n), "slide" if i.id == id => if let Ok(x) = v.parse() { i.v = x; }, "pics" | "faces" if i.id == id => for p in &mut i.pics { p.2 = p.0 == v; }, "inks" if i.id == id => i.col = v.parse().unwrap_or(0), _ => {} } } }
+    // (the picture of the clock goes along)
+    if !matches!(id, "font" | "ink" | "weight") { return; } let heavy = d.groups.iter().flat_map(|g| &g.items).filter(|i| i.kind == "faces").flat_map(|i| &i.pics).find(|p| p.2).and_then(|p| p.1.parse::<f32>().ok()); for i in d.groups.iter_mut().flat_map(|g| &mut g.items).filter(|i| i.kind == "clock") {
+        match id { "font" => { i.now = v.into(); i.v = heavy.unwrap_or(i.v); } "ink" => i.col = v.parse().unwrap_or(0), _ => if let (Ok(x), Some(c)) = (v.parse::<f32>(), gfx::CLOCKS.iter().find(|c| c.0 == i.now)) { i.v = c.2 as f32 + x * (c.3 - c.2) as f32; } }
+    }
 }
 /// What a phone would say, where there is none (`Demo`).
 pub fn sample(k: &str) -> Deep {
@@ -98,7 +115,8 @@ pub fn sample(k: &str) -> Deep {
         "time" => ("Screen Time", vec![g("", vec![Item { now: "3 h 12 min".into(), parts: [(0.62, "gio"), (0.8, "ven"), (1.0, "sab"), (0.93, "dom"), (0.5, "lun"), (0.71, "mar"), (0.66, "mer")].iter().enumerate().map(|(n, (f, d))| (*f, (n == 6) as u32, d.to_string(), String::new())).collect(), ..i("days", "day", "Today") }], ""), g("Apps", vec![now(app(i("go", "app", "Planet"), "browser"), "1 h 4 min"), now(app(i("go", "app", "MeChat"), "mechat"), "48 min"), now(app(i("go", "app", "Maps"), "maps"), "21 min")], ""), g("", vec![now(i("info", "", "Opened"), "37")], "Only this phone knows it: it is not sent to anyone.")]),
         "vpn" => ("VPN and DNS", vec![g("", vec![Item { note: "Apps for a VPN are on the Market. A key at the top of the screen shows when one is connected.".into(), ..sym(i("hero", "", "No VPN app"), "key.fill", 0x2f6df0) }], ""), g("Private DNS", vec![i("pick", "auto", "Automatic"), i("pick", "off", "Off"), Item { on: true, ..i("pick", "own", "A provider you choose") }], "Which site is where is asked encrypted, so that nobody on the way sees what you visit."), g("", vec![Item { v: 1.0, now: "dns.example.com".into(), ..i("text", "name", "dns.example.com") }], "")]),
         "general" => ("General", vec![g("", vec![sym(i("go", "about", "About"), "info.fill", 0x8a8a94), sym(i("go", "store", "Storage"), "hard-drives.fill", 0x8a8a94)], ""), g("", vec![now(sym(i("go", "lang", "Language"), "translate.bold", 0x2f8bf0), "Italiano"), sym(i("go", "clock", "Date & Time"), "clock.fill", 0xff9f0a)], "")]),
-        "wall" => ("Wallpaper", vec![g("", vec![Item { pics: ["wallpaper", "aurora", "bloom", "dune", "graphite", "tide", "nebula", "pride"].iter().enumerate().map(|(n, w)| (w.to_string(), format!("wallpapers/{w}_dark.png"), n == 0)).collect(), ..i("pics", "take", "") }], "They turn light or dark with the rest of the phone."), g("", vec![i("act", "photo", "Choose a photo…")], "")]),
+        "clockface" => ("Lock Screen", vec![g("", vec![Item { v: 700.0, col: 0xffd60a, note: "9:41".into(), ..now(raw(i("clock", "", "Giovedì 31 dicembre")), "Outfit") }], ""), g("", vec![v(sym(i("slide", "weight", "Font weight"), "text", 0), 0.75)], ""), g("Colour", vec![Item { col: 0xffd60a, ..i("inks", "ink", "") }], ""), g("Clock", vec![Item { note: "9:41".into(), pics: gfx::CLOCKS.iter().map(|c| (c.0.to_string(), "700".into(), c.0 == "Outfit")).collect(), ..i("faces", "font", "") }], "")]),
+        "wall" => ("Wallpaper", vec![g("", vec![Item { pics: ["wallpaper", "aurora", "bloom", "dune", "graphite", "tide", "nebula", "pride"].iter().enumerate().map(|(n, w)| (w.to_string(), format!("wallpapers/{w}_dark.png"), n == 0)).collect(), ..i("pics", "take", "") }], "They turn light or dark with the rest of the phone."), g("", vec![i("go", "photo", "Choose a photo"), i("go", "clockface", "Lock Screen")], "")]),
         _ => ("", vec![]) }; Deep { page: k.into(), title: title.into(), groups }
 }
 #[cfg(test)]

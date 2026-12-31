@@ -502,7 +502,10 @@ impl Phone {
             let d = self.theme.dark; c.fill(r, rad, if d { Paint::down(hex(0x1f1e24), hex(0x131217)) } else { Paint::down(hex(0xffffff), hex(0xf1eff5)) }); let z = (r.w * 0.25).min(r.h * 0.25); icon(c, &a.icon, &a.name, rect(r.cx() - z / 2.0, r.cy() - z * 0.7, z, z)); if r.w > self.w * 0.5 { let q = r.w / self.w; word(c, &a.name, 20.0 * q, 600, Align::Center, rect(r.x, r.cy() + z * 0.42, r.w, 28.0 * q), if d { white(0.92) } else { hex(0x17161a) }); } });
     }
     fn name(&self, c: &mut Rec, a: &App, r: Rect, k: f32) { let q = rect(r.x + 14.0, r.y - 40.0, 28.0, 28.0); icon(c, &a.icon, &a.name, q); word(c, &a.name, 14.5, 600, Align::Start, rect(q.right() + 9.0, q.y + 4.0, r.w - 60.0, 20.0), white(k)); }
-    fn clock(&self, c: &mut Rec, s: &Sys, y: f32, z: f32, pale: bool) { word(c, &crate::home::cap(&s.date), 17.0, 600, Align::Center, rect(0.0, y, self.w, 22.0), ink(pale, 0.92)); let st = gfx::Style { digits: true, lead: 1.1, track: -0.02, ..gfx::Style::new(z, 600) }; let t = gfx::text(&format!("{}:{:02}", s.time[0], s.time[1]), &st, &gfx::Lay { width: self.w, align: Align::Center, lines: 1 }); c.text(&t, 0.0, y + 22.0, ink(pale, 1.0)); }
+    fn clock(&self, c: &mut Rec, s: &Sys, y: f32, z: f32, pale: bool) { word(c, &crate::home::cap(&s.date), 17.0, 600, Align::Center, rect(0.0, y, self.w, 22.0), ink(pale, 0.92)); let (l, k, col) = &s.letters; let n = format!("{}:{:02}", s.time[0], s.time[1]);
+        // (wide letters are made smaller until the time fits)
+        let of = |z: f32| gfx::text(&n, &gfx::Style { digits: true, lead: 1.1, track: -0.02, face: gfx::clock_face(l), ..gfx::Style::new(z, if *k == 0 { 600 } else { *k }) }, &gfx::Lay::default()); let mut t = of(z); let most = self.w - 40.0; let mut low = 0.0; if t.w > most { let q = most / t.w; t = of(z * q); low = z * (1.0 - q) * 0.55; }
+        c.text(&t, (self.w - t.w) / 2.0, y + 22.0 + low, if *col == 0 { ink(pale, 1.0) } else { hex(*col) }); }
     /// The phone rests and one still sees the time, how full it is, and of which apps something has come. Every minute it stands a
     /// little elsewhere, so that nothing burns into the screen.
     fn dozes(&self, c: &mut Rec, s: &Sys, k: f32) {

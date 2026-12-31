@@ -60,7 +60,7 @@ class Sys(private val sh: Shell) {
     private fun safe(what: String, f: () -> Unit) { try { f() } catch (e: Throwable) { Log.w(Shell.TAG, "$what: $e") } }
 
     fun begin() = sh.main.post {
-        sh.tell("ambient", "${Doze.wanted(sh)}")
+        sh.tell("ambient", "${Doze.wanted(sh)}"); letters()
         val f = IntentFilter(); listOf(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT, Intent.ACTION_USER_UNLOCKED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CONFIGURATION_CHANGED, BluetoothAdapter.ACTION_STATE_CHANGED, "android.bluetooth.adapter.action.CONNECTION_STATE_CHANGED", WifiManager.WIFI_STATE_CHANGED_ACTION, WifiManager.RSSI_CHANGED_ACTION, "android.media.VOLUME_CHANGED_ACTION", PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, NfcAdapter.ACTION_ADAPTER_STATE_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).forEach(f::addAction)
         sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = heard(i) }, f, Context.RECEIVER_EXPORTED)?.let(::heard)
         // (Android's own first start is not there: without this it thinks that the phone was never set up, and closes its settings)
@@ -104,6 +104,12 @@ class Sys(private val sh: Shell) {
         say("sky" to JSONObject().put("known", true).put("city", city).put("temp", Math.round(n.getDouble("temperature_2m"))).put("code", n.getInt("weather_code")).put("day", n.getInt("is_day") == 1).put("hi", Math.round(d.getJSONArray("temperature_2m_max").getDouble(0))).put("lo", Math.round(d.getJSONArray("temperature_2m_min").getDouble(0))).put("hours", hours)) } }
     private fun cell() = safe("sim") { val there = tel != null && tel.simState == TelephonyManager.SIM_STATE_READY; say("cell_there" to there, "carrier" to if (there) tel!!.networkOperatorName.orEmpty() else "", "cell" to (there && tel!!.isDataEnabled)) }
     fun time() { val c = Calendar.getInstance(); val l = Locale.getDefault(); val h = if (DateFormat.is24HourFormat(sh)) c[Calendar.HOUR_OF_DAY] else c[Calendar.HOUR].let { if (it == 0) 12 else it }; val f = c.clone() as Calendar; f[Calendar.DAY_OF_MONTH] = 1; say("time" to JSONArray(listOf(h, c[Calendar.MINUTE])), "date" to DateFormat.format(DateFormat.getBestDateTimePattern(l, "EEEEdMMMM"), c).toString(), "day" to c[Calendar.DAY_OF_MONTH], "weekday" to c.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, l).orEmpty(), "month" to JSONArray(listOf(f[Calendar.DAY_OF_WEEK] - 1, c.getActualMaximum(Calendar.DAY_OF_MONTH))), "title" to "${c.getDisplayName(Calendar.MONTH, Calendar.LONG_STANDALONE, l).orEmpty().replaceFirstChar { it.titlecase(l) }} ${c[Calendar.YEAR]}"); rest(); sky() }
+    /** The clock of the lock: its letters, how heavy each of them is, and its colour. The same as on the computer (Settings, Lock Screen). */
+    val clocks = listOf(Triple("Poppins", 100, 900), Triple("Inter", 100, 900), Triple("Outfit", 100, 900), Triple("Quicksand", 300, 700), Triple("Nunito", 200, 900), Triple("Space Grotesk", 300, 700), Triple("Oswald", 200, 700), Triple("Unbounded", 200, 900), Triple("Orbitron", 400, 900), Triple("JetBrains Mono", 100, 800), Triple("Playfair Display", 400, 900), Triple("Bitter", 100, 900))
+    fun face() = sh.store().getString("clock", "Poppins").let { n -> clocks.firstOrNull { it.first == n } ?: clocks[0] }
+    fun heavy(f: Triple<String, Int, Int>) = sh.store().getInt("clock ${f.first}", 600).coerceIn(f.second, f.third)
+    fun shade() = sh.store().getInt("clock ink", 0)
+    fun letters() { val f = face(); say("letters" to JSONArray(listOf(f.first, heavy(f), shade()))) }
     private var fed = false
     private fun heard(i: Intent) { when (i.action) {
         Intent.ACTION_BATTERY_CHANGED -> { low(i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1), i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0); say("battery" to i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1).toFloat(), "charging" to (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0), "heat" to i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 250) / 10f,
