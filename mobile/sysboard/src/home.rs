@@ -13,8 +13,10 @@ impl Thing {
     pub fn save(&self) -> serde_json::Value { match self { Thing::App(a) => serde_json::json!(a), Thing::Folder { name, apps, big } => serde_json::json!({ "folder": name, "apps": apps, "big": big }), Thing::Widget(k, w, h) => serde_json::json!({ "widget": k, "w": w, "h": h }) } }
     pub fn load(v: &serde_json::Value) -> Option<Thing> { if let Some(s) = v.as_str() { return Some(Thing::App(s.into())); } if let Some(n) = v["folder"].as_str() { return Some(Thing::Folder { name: n.into(), apps: v["apps"].as_array()?.iter().filter_map(|a| a.as_str().map(String::from)).collect(), big: v["big"] == true }); } Some(Thing::Widget(v["widget"].as_str()?.into(), v["w"].as_u64()?.clamp(1, 4) as u8, v["h"].as_u64()?.clamp(1, 6) as u8)) }
 }
-pub struct Spot { pub what: Thing, pub at: Motion<2>, pub press: Anim, pub gel: Gel, pub small: Anim, set: bool }
-impl Spot { pub fn new(what: Thing) -> Spot { Spot { what, at: Motion::new([0.0; 2]).with(Spring::new(0.38, 0.8)), press: Anim::at(0.0), gel: Gel::default(), small: Anim::at(1.0), set: false } } }
+pub struct Spot { pub what: Thing, pub at: Motion<2>, pub press: Anim, pub gel: Gel, pub small: Anim, /// how far it is pulled up with the line at the lower edge; how much of it has come since the phone was opened
+    lag: Anim, come: Anim, set: bool }
+impl Spot { pub fn new(what: Thing) -> Spot { Spot { what, at: Motion::new([0.0; 2]).with(Spring::new(0.38, 0.8)), press: Anim::at(0.0), gel: Gel::default(), small: Anim::at(1.0), lag: Anim::at(0.0).eps(0.04), come: Anim::at(1.0).with(COME).eps(0.0008), set: false } } }
+const COME: Spring = Spring::new(0.52, 0.74);
 pub const COLS: usize = 4; pub const ROWS: usize = 6;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Grid { pub x: f32, pub y: f32, pub cw: f32, pub ch: f32, pub icon: f32, pub dock: f32, pub w: f32, pub h: f32 }
@@ -91,21 +93,35 @@ impl Home {
     }
     pub fn hit(&self, x: f32, y: f32) -> Option<At> { if let Some(i) = (0..self.dock.len()).find(|i| self.face((DOCK, *i)).is_some_and(|r| r.inset(-9.0).has(x, y))) { return Some((DOCK, i)); } let p = self.now().checked_sub(1).filter(|p| *p < self.pages.len())?; (0..self.pages[p].len()).find(|i| self.face((p, *i)).is_some_and(|r| rect(r.x - 6.0, r.y - 6.0, r.w + 12.0, r.h + 26.0).has(x, y))).map(|i| (p, i)) }
     pub fn tick(&mut self, dt: f32) -> bool {
-        let mut m = self.at.tick(dt) | self.glide.tick(dt) & self.glide.moving; for s in self.pages.iter_mut().flatten().chain(self.dock.iter_mut()) { m |= s.at.tick(dt) | s.press.tick(dt) | s.gel.tick(dt) | s.small.tick(dt); } if self.edit { self.shake += dt; m = true; } m
+        let mut m = self.at.tick(dt) | self.glide.tick(dt) & self.glide.moving; for s in self.pages.iter_mut().flatten().chain(self.dock.iter_mut()) { m |= s.at.tick(dt) | s.press.tick(dt) | s.gel.tick(dt) | s.small.tick(dt) | s.lag.tick(dt) | s.come.tick(dt); } if self.edit { self.shake += dt; m = true; } m
     }
+    /// The things that are seen now, each with its row: 0 is the uppermost, 1 the dock.
+    fn seen(&mut self) -> impl Iterator<Item = (Rect, f32, &mut Spot)> { let g = self.grid; let p = self.now().checked_sub(1).filter(|p| *p < self.pages.len()).unwrap_or(usize::MAX); let of = move |s: &mut Spot, dock: bool| { let (w, h) = if dock { (1, 1) } else { s.what.cells() }; if dock { rect(s.at.x[0], s.at.x[1], g.icon, g.icon) } else { g.face(rect(s.at.x[0], s.at.x[1], w as f32 * g.cw, h as f32 * g.ch), (w, h) == (1, 1)) } };
+        let (pages, dock) = (&mut self.pages, &mut self.dock); pages.iter_mut().enumerate().filter(move |x| x.0 == p).flat_map(|x| x.1.iter_mut()).map(move |s| { let r = of(s, false); (r, ((r.cy() - g.y) / (g.dock - g.y)).clamp(0.0, 0.94), s) }).chain(dock.iter_mut().map(move |s| (of(s, true), 1.0, s))) }
+    /// The line at the lower edge is pulled: everything goes along, what is near the finger first and furthest, the upper rows later.
+    pub fn pull(&mut self, d: f32) { for (_, k, s) in self.seen() { s.lag.spring = Spring::new(0.42 - 0.3 * k, 0.92); s.lag.set(-d * (0.34 + 0.8 * k)); } }
+    /// It is let go: back they swing, one row after the other. `v`: how fast the finger was.
+    pub fn loose(&mut self, v: f32) { for (_, k, s) in self.seen() { if s.lag.val() == 0.0 && v == 0.0 { continue; } let far = (-s.lag.val() / 60.0).clamp(0.0, 1.0); s.lag.spring = Spring::new(0.70 - 0.20 * k, 0.34 + 0.08 * k); s.lag.to = [0.0]; s.lag.v[0] += v.clamp(-1500.0, 1500.0) * 0.4 * (0.3 + 0.7 * k); s.lag.moving = true; if far > 0.05 { s.gel.push([0.0, far * (0.5 + 0.7 * k)]); } } }
+    /// How far the dock is pulled along.
+    fn drawn(&self) -> f32 { self.dock.iter().map(|s| s.lag.val()).sum::<f32>() / self.dock.len().max(1) as f32 }
+    /// The phone was opened: they come from the front and from the sides, those in the middle first.
+    pub fn arrive(&mut self) { let (cx, cy) = (self.grid.w / 2.0, self.grid.h * 0.5); for (r, _, s) in self.seen() { let far = ((r.cx() - cx) / cx).hypot((r.cy() - cy) / cy); s.come.snap(0.0); s.come.spring = COME; s.come.later([1.0], 0.015 + 0.085 * far); } }
+    /// A window has landed here: the others feel it, the nearer the more, and it bounces itself.
+    pub fn felt(&mut self, at: Rect, hard: f32) { for (r, _, s) in self.seen() { let (dx, dy) = (r.cx() - at.cx(), r.cy() - at.cy()); let d = dx.hypot(dy); if d < 12.0 { s.press.snap(0.0); s.press.spring = Gel::UP; s.press.kick(7.0 * hard); continue; } let k = hard * 1.5 * (-d / 125.0).exp(); if k > 0.03 { s.gel.push([dx / d * k, dy / d * k]); } } }
     /// All of it. `k`: how much of it is there (it steps back while something opens), `sys`: for the widgets.
     pub fn draw(&mut self, c: &mut Rec, sys: &Sys, dark: bool) {
         let (w, n) = (self.grid.w, self.pages.len()); let at = self.at.val(); for p in 0..n { let x = self.off(p); if x.abs() >= w { continue; } c.with(|c| { c.shift(x, 0.0); for i in 0..self.pages[p].len() { self.one(c, p, i, sys, dark, x); } }); }
         if at < 0.999 { c.with(|c| { c.shift(-at * w, 0.0); self.left(c, sys, dark); }); }
         let g = (n as f32 + 1.0 - at) * w; if g < w { c.with(|c| { c.shift(g, 0.0); self.gallery(c, dark); }); }
         // the dock goes away with the first and the last page
-        let k = (at.min(n as f32 + 1.0 - at)).clamp(0.0, 1.0); if k > 0.01 { let b = self.grid.dock_box(); let y = (1.0 - k) * 130.0; c.with(|c| { c.shift(0.0, y); glass(c, b, 34.0, dark); for i in 0..self.dock.len() { self.one(c, DOCK, i, sys, dark, 0.0); } }); c.with(|c| { c.fade(k); self.dots(c, at); }); }
+        let k = (at.min(n as f32 + 1.0 - at)).clamp(0.0, 1.0); if k > 0.01 { let b = self.grid.dock_box(); let y = (1.0 - k) * 130.0; c.with(|c| { c.shift(0.0, y); { let l = self.drawn(); let q = self.dock.iter().map(|s| s.come.val()).fold(1.0, f32::min); c.with(|c| { c.shift(0.0, l * 0.55 + (1.0 - q) * 70.0); glass(c, b, 34.0, dark); }); } for i in 0..self.dock.len() { self.one(c, DOCK, i, sys, dark, 0.0); } }); c.with(|c| { c.fade(k); c.shift(0.0, self.drawn() * 0.86); self.dots(c, at); }); }
     }
     fn dots(&self, c: &mut Rec, at: f32) { let n = self.pages.len(); let y = self.grid.dock - 17.0; let x0 = self.grid.w / 2.0 - (n + 1) as f32 * 6.5; for i in 0..n + 2 { let k = 1.0 - (at - i as f32).abs().min(1.0); let z = 6.0 + 1.5 * k; let r = rect(x0 + i as f32 * 13.0 - z / 2.0, y - z / 2.0, z, z); if i == 0 { c.symbol("list.bold", r.inset(-1.5), ink(self.pale, 0.4 + 0.6 * k)); } else if i == n + 1 { c.symbol("squares-four.fill", r.inset(-1.5), ink(self.pale, 0.4 + 0.6 * k)); } else { c.fill(r, z / 2.0, ink(self.pale, 0.36 + 0.64 * k)); } } }
     pub fn one(&self, c: &mut Rec, p: usize, i: usize, sys: &Sys, dark: bool, off: f32) {
         let s = &self.spots(p)[i]; if self.held == Some((p, i)) && !off.is_nan() { return; } if matches!(&s.what, Thing::App(a) if Some(a) == self.gone.as_ref()) { return; } let r = self.seat(p, s); if r.x + off > self.grid.w || r.right() + off < 0.0 { return; }
         c.with(|c| {
-            let z = (1.0 - 0.09 * s.press.val()) * s.small.val(); if self.edit { let q = (i * 7 + p % 9) as f32; c.shift((self.shake * 23.0 + q).sin() * 0.7, (self.shake * 19.0 + q * 1.7).cos() * 0.7); } if (z - 1.0).abs() > 0.0005 { c.zoom(z, r.cx(), r.cy()); } let l = s.gel.lean(); c.shift(l[0], l[1]);
+            let q = s.come.val(); let lag = if off.is_nan() { 0.0 } else { s.lag.val() }; if q < 0.999 && !off.is_nan() { if q < 0.004 { return; } c.fade(ramp(q, 0.0, 0.55)); let g = self.grid; let k = (1.0 - q) * 0.42; c.shift((r.cx() + off - g.w / 2.0) * k, (r.cy() - g.h * 0.5) * k); }
+            c.shift(0.0, lag); let z = (1.0 - 0.09 * s.press.val()) * s.small.val() * (1.0 + 0.45 * (1.0 - q)) * (1.0 + lag.clamp(-160.0, 40.0) * 0.0007); if self.edit { let q = (i * 7 + p % 9) as f32; c.shift((self.shake * 23.0 + q).sin() * 0.7, (self.shake * 19.0 + q * 1.7).cos() * 0.7); } if (z - 1.0).abs() > 0.0005 { c.zoom(z, r.cx(), r.cy()); } let l = s.gel.lean(); c.shift(l[0], l[1]);
             let name = match &s.what { Thing::App(a) => { let a = self.app(a); let (ic, nm) = a.map_or(("app", ""), |a| (a.icon.as_str(), a.name.as_str())); icon(c, ic, nm, r); nm.to_string() } Thing::Folder { name, apps, big } => { self.folder(c, r, apps, *big, dark); name.clone() } Thing::Widget(k, ..) => { crate::widgets::draw(c, k, r, sys, dark); crate::widgets::name(k) } };
             if p != DOCK && !name.is_empty() { word(c, &name, 11.5, 500, Align::Center, { let z = r.w.max(self.grid.cw - 4.0); rect(r.cx() - z / 2.0, r.bottom() + 5.0, z, 16.0) }, ink(self.pale, 1.0)); }
             let n = match &s.what { Thing::App(a) => self.marks.get(a).copied().unwrap_or(0), Thing::Folder { apps, .. } => apps.iter().filter_map(|a| self.marks.get(a)).sum(), _ => 0 }; if n > 0 { mark(c, r, n); }

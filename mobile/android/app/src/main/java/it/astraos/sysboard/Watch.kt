@@ -31,7 +31,7 @@ class Watch(private val sh: Shell) {
     private fun <T> get(c: Class<T>): T = sh.getSystemService(c)!!
     private fun w(s: String, vararg with: String): String { var o = Rom.word(s); for (x in with) o = o.replaceFirst("{}", x); return o }
 
-    fun begin() { colours(); /* (Android's own bar comes later than this and takes the place: it is taken back) */ for (s in listOf(0L, 6L, 25L, 90L)) sh.main.postDelayed({ safe("volume") { Hidden.call(get(AudioManager::class.java), "setVolumeController", loud) } }, s * 1000); safe("lamps", ::lamps); safe("screen", ::cast); safe("vpn", ::tunnel); safe("faults", ::faults); safe("off") {
+    fun begin() { colours(); /* (Android's own bar comes later than this and takes the place: it is taken back) */ for (s in listOf(0L, 6L, 25L, 90L)) sh.main.postDelayed({ safe("volume") { val m = get(AudioManager::class.java); Hidden.call(m, "setVolumeController", loud); /* (who does not say that the bar is seen has the first presses of the buttons thrown away while nothing plays) */ Hidden.call(m, "notifyVolumeControllerVisible", loud, true) } }, s * 1000); safe("lamps", ::lamps); safe("screen", ::cast); safe("vpn", ::tunnel); safe("faults", ::faults); safe("off") {
         sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = sh.tell("bye", (i.action == Intent.ACTION_SHUTDOWN && !again).toString()) }, IntentFilter(Intent.ACTION_SHUTDOWN), Context.RECEIVER_EXPORTED) } }
     /** It starts again after it went off: only the words are different. */
     @Volatile var again = false
@@ -46,7 +46,7 @@ class Watch(private val sh: Shell) {
     /** How loud it is, when an app or a button on the headphones changed it. */
     private val loud = object : IVolumeController.Stub() {
         override fun volumeChanged(stream: Int, flags: Int) { sh.main.post { sh.sys.look() }; if (flags and AudioManager.FLAG_SHOW_UI == 0) return; val m = get(AudioManager::class.java); val n = when (stream) { AudioManager.STREAM_VOICE_CALL, 6 -> 0; AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM -> 2; AudioManager.STREAM_ALARM -> 4; else -> 3 }
-            sh.tell("loud", if (n == 3) "null" else "[$n,${m.getStreamVolume(n) / m.getStreamMaxVolume(n).coerceAtLeast(1).toFloat()}]") }
+            sh.tell("loud", "[$n,${m.getStreamVolume(n) / m.getStreamMaxVolume(n).coerceAtLeast(1).toFloat()}]") }
         override fun displaySafeVolumeWarning(flags: Int) { sh.main.post { Offers.show(sh, JSONObject().put("title", "Louder than is good for your ears?").put("text", "Listening at this volume for a long time can damage your hearing.").put("face", "music").put("knobs", JSONArray().put(JSONArray(listOf("no", "Leave it", false))).put(JSONArray(listOf("yes", "Louder", true))))) { x -> if (x == "yes") Hidden.call(get(AudioManager::class.java), "disableSafeMediaVolume") } } }
         override fun displayCsdWarning(warning: Int, ms: Int) { sh.main.post { note(5, "music", "Sound", "Your ears need a break", "You have listened to loud music for a long time.", null) } }
         override fun masterMuteChanged(flags: Int) {}

@@ -14,7 +14,12 @@ pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a m
     pub apart: Option<(f32, f32)>, /// where the text cursor was drawn: left, top, height
     pub pen: Option<[f32; 3]>, /// how much of the text cursor is seen
     pub lit: f32, /// something of the same window lies below what is drawn now
-    pub over: bool }
+    pub over: bool, /// see `Ui::open`
+    pub open: Option<(f32, [f32; 2])> }
+
+/// Glass over what is blurred already: light from above, and an edge that catches it at two corners.
+fn pane(c: &mut Rec, b: Rect, rad: [f32; 4]) { c.fill4(b, rad, Paint::Linear((0.1, 0.0), (0.4, 1.0), vec![(0.0, white(0.23)), (0.45, white(0.125)), (1.0, white(0.16))])); }
+fn edge(c: &mut Rec, b: Rect, rad: [f32; 4]) { c.ring4(b, rad, 1.1, Paint::Linear((0.0, 0.0), (1.0, 1.0), vec![(0.0, white(0.62)), (0.28, white(0.14)), (0.7, white(0.08)), (1.0, white(0.40))])); }
 
 fn glide(m: &mut Option<Motion<4>>, to: Color, live: bool) -> Color {
     match m { Some(m) => { if live { m.go(to.0) } else { m.jump(to.0) } Color(m.x.map(|v| v.clamp(0.0, 1.0))) } None => { *m = Some(Motion::new(to.0).with(Spring::new(0.26, 1.0)).eps(0.004)); to } }
@@ -27,6 +32,8 @@ impl Node {
             let k = t.clamp(0.0, 1.0); a *= if matches!(self.trans, Trans::Next | Trans::Prev) { let v = ((k - 0.34) / 0.5).clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) } else { (k * 1.6).min(1.0) }; let q = |from: f32| from + (1.0 - from) * t;
             match self.trans { Trans::Zoom => z *= q(0.9), Trans::Pop => z *= q(0.35).max(0.01), Trans::Up => sh[1] += (1.0 - t) * 34.0, Trans::Down => sh[1] -= (1.0 - t) * 34.0, Trans::Left => sh[0] += (1.0 - t) * 44.0, Trans::Right => sh[0] -= (1.0 - t) * 44.0, Trans::Sheet => { z *= q(0.94); sh[1] += (1.0 - t) * 60.0 } Trans::Grow => { z *= q(0.6).max(0.01) } Trans::Slam => { z *= 1.0 + (1.0 - t) * 2.6; sh[1] -= (1.0 - t) * 30.0; } Trans::Soft => { z *= 0.42 + 0.58 * t; } Trans::Loud => { let up = (t * 5.0).min(1.0); let hill = (std::f32::consts::PI * t.clamp(0.0, 1.0)).sin(); z *= (0.3 + 0.7 * up) * (1.0 + 0.6 * hill); sh[0] += (t * 62.0).sin() * 5.0 * hill; sh[1] += (t * 47.0).cos() * 2.5 * hill; } Trans::Next => sh[0] += (1.0 - t) * r.w * 0.5, Trans::Prev => sh[0] -= (1.0 - t) * r.w * 0.5, Trans::Fade | Trans::None => {} }
         }
+        // (a tile of a page that opens: those near the corner first, and beyond its end they go apart)
+        if let (Some((k, from)), Some(Glass::Thin)) = (c.open, self.m.glass) { let (x, y) = (c.org[0] + r.cx(), c.org[1] + r.cy()); let d = ((x - from[0]) / 420.0).hypot((y - from[1]) / 760.0).min(1.2); let q = (k.min(1.0) * 1.6 - d * 0.6).clamp(0.0, 1.0); let q = 1.0 - (1.0 - q) * (1.0 - q); let far = k - 1.0; if far > 0.0 || q < 1.0 { z *= 0.5 + 0.5 * q + far * 0.12; sh[0] += (from[0] - x) * (1.0 - q) * 0.34; sh[1] -= (1.0 - q) * (70.0 + 110.0 * d); if far > 0.0 { sh[1] += far * 150.0 * d; } a *= (q * 2.2).min(1.0); } }
         if a < 0.004 { return; } if self.m.off { a *= 0.42; }
         let p = if rigid { 0.0 } else { self.press.val() }; let own = matches!(self.kind, Kind::Toggle { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Check { .. }); if let Some(k) = self.m.press { z *= 1.0 + (k - 1.0) * p; } let mut lent = false; if !own && !rigid && !self.gel.still() { let shaped = self.m.bg.is_some() || self.m.glass.is_some() || self.m.line.is_some() || self.hover.val() > 0.01 && self.m.hover.is_some() || matches!(self.kind, Kind::Image { .. }); let l = self.gel.lean(); if shaped { self.pulled = Some(self.gel.0.x); } else { c.gel = Some(self.gel.0.x); lent = true; } sh[0] += l[0] * if shaped { 0.0 } else { 0.4 }; sh[1] += l[1] * if shaped { 0.0 } else { 0.4 }; } else if !own && !rigid && c.gel.is_some() && (matches!(self.kind, Kind::Image { .. }) || self.m.bg.is_some() || self.m.glass.is_some()) { self.pulled = c.gel.take(); }
         c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if (z - 1.0).abs() > 0.0005 { let (x, y) = match self.m.tail { 0 => (r.w / 2.0, r.h / 2.0), 1 => (0.0, r.h), _ => (r.w, r.h) }; c.rec.zoom(z, x, y); } c.rec.fade(a);
@@ -42,7 +49,8 @@ impl Node {
         let flat = b; let lean = self.pulled.map(|p| [p[0] * 0.55, p[1] * 0.55]); let b = match self.pulled { Some(p) => Rect::from(sysanim::gel(p, b.w, b.h)), None if flies => Rect::from(sysanim::drop([self.at.v[0], self.at.v[1]], b.w, b.h, 12.0)), None => b }; let rad = self.m.rad; let r0 = rad.iter().copied().fold(0.0, f32::max);
         // (glass first: what it blurs is what is behind the thing, not the thing's own shadow, which only lies around it)
         let shade = |c: &mut Cx, cut| if let Some((blur, dy, col)) = self.m.shadow { let col = c.t.col(col); c.rec.shadow(b, r0, blur, dy, col, cut); }; if self.m.glass.is_none() { shade(c, false); }
-        if let Some(g) = self.m.glass {
+        if let (Some(_), Some(Glass::Thin)) = (c.open, self.m.glass) { if !matches!(self.kind, Kind::Slider { .. }) { pane(c.rec, b, rad); } }
+        else if let Some(g) = self.m.glass {
             let l = c.t.look(g);
             match (&mut c.behind, g) { (Some(v), Glass::Side | Glass::Panel | Glass::Menu | Glass::Bar) if !c.over || matches!(g, Glass::Side | Glass::Bar) => { let d = c.rec.dev(b); let k = c.rec.zoomed(); v.push(Behind { r: d, rad: rad.map(|q| q * k), look: Look { blur: l.blur * k, ..l }, alpha: c.rec.alpha() }); } _ => c.rec.glass(b, rad, l) }
             shade(c, true);
@@ -79,7 +87,8 @@ impl Node {
         } }
         if clip { c.rec.restore(); }
         if let Some((w, f)) = &self.m.line { let f = c.t.fill(f); c.rec.ring4(b, rad, *w, f); }
-        if matches!(self.m.glass, Some(Glass::Panel | Glass::Menu | Glass::Thin)) { let h = c.t.hair(); c.rec.ring4(b.inset(-1.0), rad.map(|q| q + 1.0), 1.0, h.fade(0.6)); c.rec.ring4(b, rad, 1.0, c.t.rim()); }
+        if let (Some(_), Some(Glass::Thin)) = (c.open, self.m.glass) { if !matches!(self.kind, Kind::Slider { .. }) { edge(c.rec, b, rad); } }
+        else if matches!(self.m.glass, Some(Glass::Panel | Glass::Menu | Glass::Thin)) { let h = c.t.hair(); c.rec.ring4(b.inset(-1.0), rad.map(|q| q + 1.0), 1.0, h.fade(0.6)); c.rec.ring4(b, rad, 1.0, c.t.rim()); }
         if c.focus == self.id && c.ring && !matches!(self.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { let f = c.t.calm().fade(0.7);
             // (a line that fills its list has no room around it)
             if self.m.press.is_some_and(|p| p > 0.985) { c.rec.ring4(b.inset(1.0), rad.map(|q| (q - 1.0).max(8.0)), 2.0, f); } else { c.rec.ring4(b.inset(-3.0), rad.map(|q| q + 3.0), 2.5, f); } }
@@ -125,9 +134,9 @@ impl Node {
             Kind::Slider { fat, up, symbol, marks, .. } => { let accent = c.t.accent;
                 let p = self.press.val(); let e = self.gel.0.x; let fast = self.val.v[0].abs();
                 if *fat {
-                    let i = { let q = sysanim::gel(e, i.w, i.h); rect(i.x + q[0], i.y + q[1], q[2], q[3]) }; let r = if *up { rect(i.x + 1.5 * p, i.y - 2.0 * p, i.w - 3.0 * p, i.h + 4.0 * p) } else { rect(i.x - 2.0 * p, i.y + 1.0 * p, i.w + 4.0 * p, i.h - 2.0 * p) }; let q = r.w.min(r.h) * if *up { 0.38 } else { 0.5 }; let g = c.t.tone(Tone::Press);
-                    c.rec.fill(r, q, g); c.rec.save(); c.rec.clip_round(r, [q; 4]);
-                    let f = if *up { let h = r.h * v; rect(r.x, r.bottom() - h, r.w, h) } else { let w = r.h * 0.0 + r.w * v; rect(r.x, r.y, w, r.h) }; c.rec.fill(f, 0.0, white(if c.t.dark { 0.96 } else { 1.0 })); c.rec.restore(); c.rec.ring(r, q, 1.0, white(0.10));
+                    let i = { let q = sysanim::gel(e, i.w, i.h); rect(i.x + q[0], i.y + q[1], q[2], q[3]) }; let r = if *up { rect(i.x + 1.5 * p, i.y - 2.0 * p, i.w - 3.0 * p, i.h + 4.0 * p) } else { rect(i.x - 2.0 * p, i.y + 1.0 * p, i.w + 4.0 * p, i.h - 2.0 * p) }; let tile = c.open.is_some() && self.m.glass.is_some(); let q = if tile { self.m.rad[0] } else { r.w.min(r.h) * if *up { 0.38 } else { 0.5 } }; let g = c.t.tone(Tone::Press);
+                    if tile { pane(c.rec, r, [q; 4]); } else { c.rec.fill(r, q, g); } c.rec.save(); c.rec.clip_round(r, [q; 4]);
+                    let f = if *up { let h = r.h * v; rect(r.x, r.bottom() - h, r.w, h) } else { let w = r.h * 0.0 + r.w * v; rect(r.x, r.y, w, r.h) }; c.rec.fill(f, 0.0, white(if c.t.dark { 0.96 } else { 1.0 })); c.rec.restore(); if tile { edge(c.rec, r, [q; 4]); } else { c.rec.ring(r, q, 1.0, white(0.10)); }
                     if !symbol.is_empty() { let s = if *up { r.w * 0.40 } else { r.h * 0.52 }; let m = if *up { rect(r.cx() - s / 2.0, r.bottom() - s - r.w * 0.26, s, s) } else { rect(r.x + r.h * 0.3, r.cy() - s / 2.0, s, s) }; let over = if *up { v * r.h > s * 0.5 + r.w * 0.26 } else { v * r.w > s * 0.5 + r.h * 0.3 }; let col = if over { gfx::hex(0x55535f) } else { c.t.tone(Tone::Text) }; c.rec.symbol(symbol, m, col); }
                 } else {
                     let th = 5.0 + 1.2 * p - (e[0].abs() * 0.08).min(1.6); let r = rect(i.x + 10.0 + e[0].min(0.0), i.cy() - th / 2.0 + e[1] * 0.4, (i.w - 20.0 + e[0].abs()).max(1.0), th); let g = c.t.tone(Tone::Press); c.rec.fill(r, 2.5, g);
