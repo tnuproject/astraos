@@ -37,14 +37,15 @@ pub struct Have { pub version: String, pub code: i64, pub home: String }
 pub struct Job { pub far: f32, pub state: String }
 
 pub struct Shop { /// where one is, from the first page on, each with its own place in it
-    pub way: Vec<String>, pub pans: RefCell<Vec<Pan>>, said: HashMap<String, Value>, wrong: HashSet<String>, asked: RefCell<HashSet<String>>, want: RefCell<Vec<String>>, pics: HashSet<String>, pub find: String, typed: f64, pub have: HashMap<String, Have>, pub jobs: HashMap<String, Job>, sure: bool, /// wanted, but the server has yet to say where they are
+    pub way: Vec<String>, pub pans: RefCell<Vec<Pan>>, /// the page one has just come back from
+    pub gone: Option<Pan>, said: HashMap<String, Value>, wrong: HashSet<String>, asked: RefCell<HashSet<String>>, want: RefCell<Vec<String>>, pics: HashSet<String>, pub find: String, typed: f64, pub have: HashMap<String, Have>, pub jobs: HashMap<String, Job>, sure: bool, /// wanted, but the server has yet to say where they are
     late: Vec<String>, /// all of the description is wanted
     whole: bool, theme: Theme }
 /// Newer than that? "1.10" is newer than "1.9".
 fn newer(a: &str, b: &str) -> bool { let n = |s: &str| s.split(|c: char| !c.is_ascii_digit()).filter_map(|x| x.parse::<u64>().ok()).collect::<Vec<_>>(); n(a) > n(b) }
 fn esc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 impl Shop {
-    pub fn new(theme: Theme) -> Shop { Shop { way: vec!["home".into()], pans: RefCell::new(vec![Pan::new(theme)]), said: HashMap::new(), wrong: HashSet::new(), asked: Default::default(), want: Default::default(), pics: HashSet::new(), find: String::new(), typed: 0.0, have: HashMap::new(), jobs: HashMap::new(), sure: false, late: vec![], whole: false, theme } }
+    pub fn new(theme: Theme) -> Shop { Shop { way: vec!["home".into()], pans: RefCell::new(vec![Pan::new(theme)]), gone: None, said: HashMap::new(), wrong: HashSet::new(), asked: Default::default(), want: Default::default(), pics: HashSet::new(), find: String::new(), typed: 0.0, have: HashMap::new(), jobs: HashMap::new(), sure: false, late: vec![], whole: false, theme } }
     fn cpu() -> &'static str { if cfg!(target_arch = "x86_64") { "x86_64" } else { "arm64-v8a" } }
     fn path(&self, p: &str) -> String { format!("{p}{}lang={}&cpu={}&on=phone", if p.contains('?') { '&' } else { '?' }, tongue::which(), Shop::cpu()) }
     /// What our server says of it, if it has said so; else it is asked.
@@ -86,7 +87,7 @@ impl Shop {
             _ => {}
         } None
     }
-    pub fn back(&mut self) -> bool { self.sure = false; self.whole = false; if self.way.len() < 2 { return false; } let w = self.way.pop().unwrap_or_default(); self.pans.get_mut().pop(); if w.starts_with("app ") { self.pics.retain(|p| !p.starts_with("shopbig:")); self.asked.borrow_mut().retain(|p| !p.starts_with("shopbig:")); gfx::assets::leave("shopbig:"); } if w == "find" { self.find.clear(); } true }
+    pub fn back(&mut self) -> bool { self.gone = None; self.sure = false; self.whole = false; if self.way.len() < 2 { return false; } let w = self.way.pop().unwrap_or_default(); self.gone = self.pans.get_mut().pop(); if w.starts_with("app ") { self.pics.retain(|p| !p.starts_with("shopbig:")); self.asked.borrow_mut().retain(|p| !p.starts_with("shopbig:")); gfx::assets::leave("shopbig:"); } if w == "find" { self.find.clear(); } true }
     /// It is opened anew: from the first page, and updates are asked for again.
     pub fn open(&mut self) { while self.back() {} self.anew(); }
     pub fn anew(&mut self) { self.go("again", &mut vec![]); self.said.retain(|k, _| !k.contains("/updates?")); self.asked.borrow_mut().retain(|k| !k.contains("/updates?")); }

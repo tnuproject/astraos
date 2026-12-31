@@ -5,12 +5,14 @@ use gfx::{black, hex, white, Color, Look, Paint};
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Theme { pub dark: bool, pub accent: Color, /// less glass, for eyes that want calm
     pub solid: bool, /// the colours of windows and apps, softer than those of the desktop itself (`Ui::round`)
-    pub quiet: bool }
-impl Default for Theme { fn default() -> Self { Theme { dark: true, accent: hex(0xff0084), solid: false, quiet: false } } }
+    pub quiet: bool, /// a page of a phone: a black ground, in the light of the colour of its app, and cards of glass on it
+    pub phone: Option<Color> }
+impl Default for Theme { fn default() -> Self { Theme { dark: true, accent: hex(0xff0084), solid: false, quiet: false, phone: None } } }
 
 impl Theme {
     pub fn tone(&self, t: Tone) -> Color {
         use Tone::*; let d = self.dark; let p = |a: u32, b: u32| hex(if d { b } else { a });
+        if self.phone.is_some() { let g = hex(0xe4e0ff); if let Some(c) = match (t, d) { (Window, true) => Some(black(1.0)), (Window, _) => Some(hex(0xf2f1f7)), (Card, true) => Some(g.with_a(0.105)), (Card, _) => Some(white(1.0)), (Field, true) => Some(g.with_a(0.135)), (Line, true) => Some(white(0.085)), (Press, true) => Some(g.with_a(0.19)), (Panel, true) => Some(hex(0x1c1a22).with_a(0.80)), (Panel, _) => Some(hex(0xfbfafd).with_a(0.86)), _ => None } { return c; } }
         match t {
             Text => if d { white(0.96) } else { hex(0x17161a).with_a(0.96) }, Text2 => if d { white(0.62) } else { hex(0x1c1b22).with_a(0.62) }, Text3 => if d { white(0.36) } else { hex(0x1c1b22).with_a(0.38) },
             Accent => self.calm(), Bright => self.accent, OnAccent => self.accent.ink(),
@@ -24,7 +26,7 @@ impl Theme {
     /// The glass at the side of a window.
     fn side(&self) -> Color { if self.dark { hex(0x1f1d26).with_a(0.62) } else { hex(0xf5f3f9).with_a(0.80) } }
     /// The chosen colour without its neon edge, for what is chosen, words and small signs in windows. Buttons and switches have it as it is (`Tone::Bright`).
-    pub fn calm(&self) -> Color { if !self.quiet { return self.accent; } self.accent.mix(black(1.0), 0.06).mix(hex(0x808080), 0.07) }
+    pub fn calm(&self) -> Color { if !self.quiet || self.phone.is_some() { return self.accent; } self.accent.mix(black(1.0), 0.06).mix(hex(0x808080), 0.07) }
     pub fn col(&self, c: Col) -> Color { match c { Col::C(c) => Color(c), Col::T(t, a) => self.tone(t).fade(a) } }
     pub fn fill(&self, f: &Fill) -> Paint {
         let s = |v: &Vec<(f32, Col)>| v.iter().map(|(t, c)| (*t, self.col(*c))).collect();

@@ -36,13 +36,13 @@ component whole_(l, f) {
         stack { image(f.path + (stamp > 0 ? "?" + stamp : "")).fill() }.fill().offset(slid, 0).id(f.path + stamp).enter(.fade).exit(.fade)
             .onDrag { p in if p.end { if p.dx < -70 { turn_(l.count, 1) } else if p.dx > 70 { turn_(l.count, -1) } else if p.dy > 120 { slid = 0; plain_(false); seen = -1; show = false } else { slid = 0 } } else { slid = p.dx * 0.7 } }.onTap { plain_(not plain) }.press(1)
         if not plain { column(gap: 0, align: .fill) {
-            row(gap: 6) { iconButton("caret-left.bold") { seen = -1; show = false; about = none }; gap(); column(gap: 0, align: .center) { text(when(f.time, as: "d MMMM yyyy"), 13.5).weight(600); small(when(f.time, as: "EEEE, HH:mm")) }; gap(); iconButton(show ? "pause" : "play", on: show) { show = not show } }.padding(left: 10, right: 10, top: app.top + 2, bottom: 8).background(.window)
+            row(gap: 6) { iconButton("caret-left.bold") { seen = -1; show = false; about = none }; gap(); column(gap: 0, align: .center) { text(when(f.time, as: "d MMMM yyyy"), 13.5).weight(600); small(when(f.time, as: "EEEE, HH:mm")) }; gap(); iconButton(show ? "pause" : "play", on: show) { show = not show } }.padding(left: app.phone ? 14 : 10, right: app.phone ? 14 : 10, top: app.top + 2, bottom: 8).background(app.phone ? .clear : .window)
             gap()
             if about != none { let a = about; column(gap: 13, align: .fill) { for x in [["file-image", f.name, f.size.bytes()], ["frame-corners", a.w + " × " + a.h, (a.w * a.h / 1000000).text(1) + " MP"], ["camera", a.camera == "" ? t("Unknown camera") : a.camera, a.taken]] { row(gap: 13) { symbol(x[0], 19).color(.text2); column(gap: 1) { label(x[1]).lines(2); small(x[2]) }.fillWidth() } }; if a.place != none { button("Show on Map", symbol: "map-pin") { board.ask("url", "geo:\(a.place[0]),\(a.place[1])") } } }.padding(18).round(22).background(.card).border(.line).padding(10).enter(.up).exit(.down) }
             column(gap: 8, align: .fill) {
                 scroll(across: true, to: "f" + seen) { row(gap: 3) { for i in max(0, seen - 12)..min(l.count, seen + 13) { let on = i == seen; photo(l[i].path).frame(on ? 44 : 30, 44).round(5).clip().id("f" + i).onTap { seen = i }.press(0.92) } }.padding(14, 0) }.height(48)
                 row(gap: 0) { iconButton("export") { board.ask("share", [f.path]) }; gap(); iconButton(f.path in hearts ? "heart.fill" : "heart") { heart(f) }; gap(); iconButton("info", on: about != none) { about = about == none ? (pictures.about(f.path) ?? [w: 0, h: 0, camera: "", taken: ""]) : none }; gap(); iconButton("sliders-horizontal") { edit(f) }; gap(); iconButton("trash") { away([f.path]) } }.padding(18, 0)
-            }.padding(top: 8, bottom: app.bottom + 8).background(.window)
+            }.padding(top: 8, bottom: app.bottom + 8).background(app.phone ? .clear : .window)
         }.fill().enter(.fade).exit(.fade) }
     }.fill()
 }

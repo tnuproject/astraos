@@ -88,7 +88,7 @@ window "Reminders", width: 820, height: 560, minWidth: 600, minHeight: 380 {
                 }.padding(12, 9).round(8).hover().id(x.id).drag(x.id).enter(.down).exit(.right).onTap { edit = x }.press(0.985)
                  .context { command(x.flag ? "Remove Flag" : "Flag", symbol: "flag") { x.flag = not x.flag }; command("Today", symbol: "calendar-check") { x.due = dayStart(now()); x.all = true; tellBoard() }; command("Tomorrow", symbol: "calendar") { x.due = dayStart(now()) + 86400; x.all = true; tellBoard() }; line(); command("Delete", symbol: "trash", red: true) { items.remove(x); tellBoard() } }
             } }.padding(12, 4) } }
-            if where != "done" { row(gap: 10) { symbol("plus-circle.fill", 22).color(c); field($new, hint: app.phone ? "New Reminder" : "New reminder: “Call Anna tomorrow 17:30”", bare: true, onEnter: { add() }).id("new") }.padding(20, 12).background(.card) }
+            if where != "done" { row { row(gap: 10) { symbol("plus-circle.fill", 22).color(c); field($new, hint: app.phone ? "New Reminder" : "New reminder: “Call Anna tomorrow 17:30”", bare: true, onEnter: { add() }).id("new") }.padding(app.phone ? 15 : 20, app.phone ? 11 : 12).background(app.phone ? .field : .card).round(app.phone ? 24 : 0).border(app.phone ? .line : .clear, 1).fillWidth() }.padding(app.phone ? 14 : 0, app.phone ? 6 : 0) }
         }
     }
     if edit != none { editSheet() }

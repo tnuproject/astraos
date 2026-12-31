@@ -544,7 +544,7 @@ fn light_sign(c: &mut Rec, j: usize, b: Rect, k: Color) {
 }
 pub fn lights_at(x: f32, y: f32) -> Option<u8> { if !(12.0..40.0).contains(&y) { return None; } (0..3).find(|i| { let c = 25.5 + 21.0 * *i as f32; (x - c).abs() < 10.5 }) }
 pub fn edge_of(w: &Win, x: f32, y: f32) -> u8 { if w.spec.fixed || w.fit == Fit::Full { return 0; } let r = w.now(); let (o, i, c) = (6.0, 3.0, 16.0); if !r.inset(-o).has(x, y) { return 0; } let near = |d: f32, m: f32| d < m; let (l, rr, t, b) = (x - r.x, r.right() - x, y - r.y, r.bottom() - y); if !(near(l, i) || near(rr, i) || near(t, i) || near(b, i)) { return 0; } (near(l, if near(t, i) || near(b, i) { c } else { i }) as u8) | (near(rr, if near(t, i) || near(b, i) { c } else { i }) as u8) << 1 | (near(t, if near(l, i) || near(rr, i) { c } else { i }) as u8) << 2 | (near(b, if near(l, i) || near(rr, i) { c } else { i }) as u8) << 3 }
-pub fn theme_of(c: &Conf, t: &lang::Time) -> Theme { let night = t.h < 7 || t.h >= 19; Theme { dark: match c.shade { Shade::Dark => true, Shade::Light => false, Shade::Auto => night }, accent: Color::parse(&c.accent).unwrap_or(hex(0xff0084)), solid: c.solid, quiet: false } }
+pub fn theme_of(c: &Conf, t: &lang::Time) -> Theme { let night = t.h < 7 || t.h >= 19; Theme { dark: match c.shade { Shade::Dark => true, Shade::Light => false, Shade::Auto => night }, accent: Color::parse(&c.accent).unwrap_or(hex(0xff0084)), solid: c.solid, quiet: false, phone: None } }
 
 /// What was copied, for a place where one writes: the picture of another program is no words.
 fn words(clip: &str) -> String { if crate::goods::kept(clip) { String::new() } else { clip.into() } }

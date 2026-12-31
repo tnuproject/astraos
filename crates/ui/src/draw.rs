@@ -15,7 +15,11 @@ pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a m
     pub pen: Option<[f32; 3]>, /// how much of the text cursor is seen
     pub lit: f32, /// something of the same window lies below what is drawn now
     pub over: bool, /// see `Ui::open`
-    pub open: Option<(f32, [f32; 2])> }
+    pub open: Option<(f32, [f32; 2])>, /// where the screen of a phone begins, and how wide it is
+    pub screen: [f32; 3] }
+
+/// The light of an app on the ground of its page: its own colour, from above, a little from the left.
+pub fn shine(c: &mut Rec, r: Rect, g: Color, dark: bool) { let k = if dark { 0.34 } else { 0.18 }; c.fill(r, 0.0, Paint::Oval((0.30, -0.08), (1.05, 0.86), vec![(0.0, g.with_a(k)), (0.25, g.with_a(k * 0.62)), (0.55, g.with_a(k * 0.22)), (0.8, g.with_a(k * 0.055)), (1.0, g.with_a(0.0))])); }
 
 /// Glass over what is blurred already: light from above, and an edge that catches it at two corners.
 fn pane(c: &mut Rec, b: Rect, rad: [f32; 4]) { c.fill4(b, rad, Paint::Linear((0.1, 0.0), (0.4, 1.0), vec![(0.0, white(0.23)), (0.45, white(0.125)), (1.0, white(0.16))])); }
@@ -30,7 +34,9 @@ impl Node {
         let r = Rect::from(self.at.x); let t = self.tr.val(); let rigid = self.m.rigid; let apart = c.apart.take(); let (mut a, mut z, mut sh) = (self.alpha.val(), self.zoom.val(), self.shift.x);
         if t != 1.0 || self.gone {
             let k = t.clamp(0.0, 1.0); a *= if matches!(self.trans, Trans::Next | Trans::Prev) { let v = ((k - 0.34) / 0.5).clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) } else { (k * 1.6).min(1.0) }; let q = |from: f32| from + (1.0 - from) * t;
-            match self.trans { Trans::Zoom => z *= q(0.9), Trans::Pop => z *= q(0.35).max(0.01), Trans::Up => sh[1] += (1.0 - t) * 34.0, Trans::Down => sh[1] -= (1.0 - t) * 34.0, Trans::Left => sh[0] += (1.0 - t) * 44.0, Trans::Right => sh[0] -= (1.0 - t) * 44.0, Trans::Sheet => { z *= q(0.94); sh[1] += (1.0 - t) * 60.0 } Trans::Grow => { z *= q(0.6).max(0.01) } Trans::Slam => { z *= 1.0 + (1.0 - t) * 2.6; sh[1] -= (1.0 - t) * 30.0; } Trans::Soft => { z *= 0.42 + 0.58 * t; } Trans::Loud => { let up = (t * 5.0).min(1.0); let hill = (std::f32::consts::PI * t.clamp(0.0, 1.0)).sin(); z *= (0.3 + 0.7 * up) * (1.0 + 0.6 * hill); sh[0] += (t * 62.0).sin() * 5.0 * hill; sh[1] += (t * 47.0).cos() * 2.5 * hill; } Trans::Next => sh[0] += (1.0 - t) * r.w * 0.5, Trans::Prev => sh[0] -= (1.0 - t) * r.w * 0.5, Trans::Fade | Trans::None => {} }
+            // (a page of a phone is laid over the one before, which steps aside and darkens; the way back is the same way)
+            if c.t.phone.is_some() && matches!(self.trans, Trans::Next | Trans::Prev) { let w = c.screen[2].max(r.w); let k = 1.0 - t; if self.trans == Trans::Next { a = self.alpha.val(); sh[0] += k * w; } else { a = self.alpha.val() * (1.0 - 0.7 * k.clamp(0.0, 1.0)); sh[0] -= k * w * 0.27; } } else {
+            match self.trans { Trans::Zoom => z *= q(0.9), Trans::Pop => z *= q(0.35).max(0.01), Trans::Up => sh[1] += (1.0 - t) * 34.0, Trans::Down => sh[1] -= (1.0 - t) * 34.0, Trans::Left => sh[0] += (1.0 - t) * 44.0, Trans::Right => sh[0] -= (1.0 - t) * 44.0, Trans::Sheet => { z *= q(0.94); sh[1] += (1.0 - t) * 60.0 } Trans::Grow => { z *= q(0.6).max(0.01) } Trans::Slam => { z *= 1.0 + (1.0 - t) * 2.6; sh[1] -= (1.0 - t) * 30.0; } Trans::Soft => { z *= 0.42 + 0.58 * t; } Trans::Loud => { let up = (t * 5.0).min(1.0); let hill = (std::f32::consts::PI * t.clamp(0.0, 1.0)).sin(); z *= (0.3 + 0.7 * up) * (1.0 + 0.6 * hill); sh[0] += (t * 62.0).sin() * 5.0 * hill; sh[1] += (t * 47.0).cos() * 2.5 * hill; } Trans::Next => sh[0] += (1.0 - t) * r.w * 0.5, Trans::Prev => sh[0] -= (1.0 - t) * r.w * 0.5, Trans::Fade | Trans::None => {} } }
         }
         // (a tile of a page that opens: those near the corner first, and beyond its end they go apart)
         if let (Some((k, from)), Some(Glass::Thin)) = (c.open, self.m.glass) { let (x, y) = (c.org[0] + r.cx(), c.org[1] + r.cy()); let d = ((x - from[0]) / 420.0).hypot((y - from[1]) / 760.0).min(1.2); let q = (k.min(1.0) * 1.6 - d * 0.6).clamp(0.0, 1.0); let q = 1.0 - (1.0 - q) * (1.0 - q); let far = k - 1.0; if far > 0.0 || q < 1.0 { z *= 0.5 + 0.5 * q + far * 0.12; sh[0] += (from[0] - x) * (1.0 - q) * 0.34; sh[1] -= (1.0 - q) * (70.0 + 110.0 * d); if far > 0.0 { sh[1] += far * 150.0 * d; } a *= (q * 2.2).min(1.0); } }
@@ -39,14 +45,16 @@ impl Node {
         c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if (z - 1.0).abs() > 0.0005 { let (x, y) = match self.m.tail { 0 => (r.w / 2.0, r.h / 2.0), 1 => (0.0, r.h), _ => (r.w, r.h) }; c.rec.zoom(z, x, y); } c.rec.fade(a);
         if (r.w - r.h).abs() < 0.01 && self.m.rad != [0.0; 4] { c.rec.settle(rect(0.0, 0.0, r.w, r.h)); }
         let keep = c.org; c.org = [c.org[0] + r.x + sh[0], c.org[1] + r.y + sh[1]];
-        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { let was = c.t.dark; if let Some(d) = self.m.dark { c.t.dark = d; } self.body(rect(0.0, 0.0, r.w, r.h), c, apart); c.t.dark = was; }
+        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { let was = c.t; if let Some(d) = self.m.dark { c.t.dark = d; } if let Some(k) = self.m.keys.iter().find(|k| k.0 == "phone:") { c.t.phone = Some(gfx::hex(k.1)); c.screen = [c.org[0], c.org[1], r.w]; } self.body(rect(0.0, 0.0, r.w, r.h), c, apart); c.t = was; }
         if lent { c.gel = None; } self.pulled = None; c.org = keep; c.rec.restore();
     }
 
     fn body(&mut self, b: Rect, c: &mut Cx, apart: Option<(f32, f32)>) {
         // (what is on its way to another place is a drop; large surfaces hold their shape)
         let flies = self.at.moving && !self.m.rigid && b.w < 640.0 && b.h < 420.0;
-        let flat = b; let lean = self.pulled.map(|p| [p[0] * 0.55, p[1] * 0.55]); let b = match self.pulled { Some(p) => Rect::from(sysanim::gel(p, b.w, b.h)), None if flies => Rect::from(sysanim::drop([self.at.v[0], self.at.v[1]], b.w, b.h, 12.0)), None => b }; let rad = self.m.rad; let r0 = rad.iter().copied().fold(0.0, f32::max);
+        let flat = b; let lean = self.pulled.map(|p| [p[0] * 0.55, p[1] * 0.55]); let b = match self.pulled { Some(p) => Rect::from(sysanim::gel(p, b.w, b.h)), None if flies => Rect::from(sysanim::drop([self.at.v[0], self.at.v[1]], b.w, b.h, 12.0)), None => b }; let mut rad = self.m.rad;
+        // (on a phone cards are rounder than in a window, and what is pressed is a capsule)
+        if c.t.phone.is_some() && (8.0..22.0).contains(&rad[0]) && rad.iter().all(|q| *q == rad[0]) { match &self.m.bg { Some(Fill::One(Col::T(Tone::Card, _))) => rad = [(rad[0] * 1.75).min(24.0).min(b.h / 2.0); 4], Some(Fill::One(Col::T(Tone::Press | Tone::Field | Tone::Bright, _))) if self.m.press.is_some() && b.h <= 56.0 => rad = [b.h / 2.0; 4], _ => {} } } let r0 = rad.iter().copied().fold(0.0, f32::max);
         // (glass first: what it blurs is what is behind the thing, not the thing's own shadow, which only lies around it)
         let shade = |c: &mut Cx, cut| if let Some((blur, dy, col)) = self.m.shadow { let col = c.t.col(col); c.rec.shadow(b, r0, blur, dy, col, cut); }; if self.m.glass.is_none() { shade(c, false); }
         if let (Some(_), Some(Glass::Thin)) = (c.open, self.m.glass) { if !matches!(self.kind, Kind::Slider { .. }) { pane(c.rec, b, rad); } }
@@ -55,11 +63,15 @@ impl Node {
             match (&mut c.behind, g) { (Some(v), Glass::Side | Glass::Panel | Glass::Menu | Glass::Bar) if !c.over || matches!(g, Glass::Side | Glass::Bar) => { let d = c.rec.dev(b); let k = c.rec.zoomed(); v.push(Behind { r: d, rad: rad.map(|q| q * k), look: Look { blur: l.blur * k, ..l }, alpha: c.rec.alpha() }); } _ => c.rec.glass(b, rad, l) }
             shade(c, true);
         }
+        let card = c.t.phone.is_some() && matches!(self.m.bg, Some(Fill::One(Col::T(Tone::Card, a))) if a == 1.0) && !self.m.sel;
         match &self.m.bg {
+            // (the light of the app falls on the ground of a page from above, wherever the page is just now)
+            Some(Fill::One(Col::T(Tone::Window, a))) if *a == 1.0 && c.t.phone.is_some() && b.w > 280.0 && b.h > 300.0 => { c.rec.fill4(b, rad, c.t.tone(Tone::Window)); let g = c.t.phone.unwrap(); let [x, y, w] = c.screen; let l = rect(x - c.org[0], y - c.org[1], w, 430.0); if l.bottom() > b.y { c.rec.save(); c.rec.clip(b); shine(c.rec, l, g, c.t.dark); c.rec.restore(); } }
             Some(Fill::One(col)) if !self.m.sel => { let to = c.t.col(*col); let col = glide(&mut self.bg, to, c.live); c.rec.fill4(b, rad, col); }
             Some(f) if !self.m.sel => { let f = c.t.fill(f); c.rec.fill4(b, rad, f); }
             _ => if let Some(m) = &self.bg { let to = Color(m.to).with_a(0.0); let col = glide(&mut self.bg, to, c.live); if col.a() > 0.004 { c.rec.fill4(b, rad, col); } }
         }
+        if card && c.t.dark { c.rec.fill4(b, rad, Paint::down(white(0.055), white(0.0))); }
         if self.m.tail > 0 { let q = match &self.m.bg { Some(Fill::One(_)) => self.bg.as_ref().map(|m| Color(m.x.map(|v| v.clamp(0.0, 1.0)))), Some(Fill::Down(_, z) | Fill::Slant(_, z)) => Some(c.t.col(*z)), Some(Fill::Linear(_, l) | Fill::Radial(_, l) | Fill::Conic(_, l)) => l.last().map(|x| c.t.col(x.1)), None => None };
             if let Some(q) = q { let (x, s, y) = if self.m.tail == 1 { (b.x, -1.0, b.bottom()) } else { (b.right(), 1.0, b.bottom()) }; let mut p = Path::new(); p.go(x - 1.0 * s, y - 17.0).cubic(x - 0.5 * s, y - 8.0, x + 1.5 * s, y - 2.6, x + 7.0 * s, y - 0.4).cubic(x + 0.5 * s, y + 1.2, x - 6.5 * s, y - 0.6, x - 11.5 * s, y - 5.5).close(); c.rec.path(&p, &Xf::ONE, q); } }
         if let Some(h) = self.m.hover { let k = self.hover.val().clamp(0.0, 1.0); if k > 0.004 { let col = c.t.col(h).fade(k + self.press.val().max(0.0) * 0.7); c.rec.fill4(b, rad, col); } }
@@ -74,7 +86,9 @@ impl Node {
             // over its end a list comes apart like beads on a rubber band
             let mut pulled = match (&self.ex, &self.kind) { (Ex::Scroll(s), Kind::Scroll { across: false, .. }) if !self.m.rigid => { let o = if s.s.at < -0.3 { -s.s.at } else if s.s.at > s.s.max + 0.3 { s.s.max - s.s.at } else { 0.0 }; (o != 0.0).then_some((o, s.page)) } _ => None };
             let beads = matches!(self.kind, Kind::Column { .. }).then_some(apart).flatten(); let all = self.r.h;
-            for k in &mut self.kids {
+            // (a page that goes away to the right lies over the one that comes back)
+            let late = c.t.phone.is_some() && self.kids.iter().any(|k| k.gone && k.trans == Trans::Next); let n = self.kids.len(); let mut order: Vec<usize> = vec![]; if late { order = (0..n).filter(|i| !(self.kids[*i].gone && self.kids[*i].trans == Trans::Next)).collect(); order.extend((0..n).filter(|i| self.kids[*i].gone && self.kids[*i].trans == Trans::Next)); }
+            for i in 0..n { let k = &mut self.kids[if late { order[i] } else { i }];
                 c.apart = pulled.take(); let dy = beads.map_or(0.0, |(o, page)| { let far = if o > 0.0 { k.r.y } else { all - k.r.bottom() }; o * 0.42 * sysanim::soft() * (far / page.max(1.0)).clamp(0.0, 1.2) });
                 if dy != 0.0 { c.rec.shift(0.0, dy); c.org[1] += dy; } k.draw(c); if dy != 0.0 { c.rec.shift(0.0, -dy); c.org[1] -= dy; } if pile && !k.gone { c.over = true; } } c.over = was; c.apart = None;
             c.rec.shift(-o[0], -o[1]); c.org = [c.org[0] - o[0], c.org[1] - o[1]];
@@ -86,7 +100,7 @@ impl Node {
             let col = c.t.tone(Tone::Text).with_a(0.32 * k); if *across { c.rec.fill(rect(at, b.h - w - 3.0, l, w), w / 2.0, col); } else { c.rec.fill(rect(b.w - w - 3.0, at, w, l), w / 2.0, col); }
         } }
         if clip { c.rec.restore(); }
-        if let Some((w, f)) = &self.m.line { let f = c.t.fill(f); c.rec.ring4(b, rad, *w, f); }
+        if card { if c.t.dark { c.rec.ring4(b, rad, 1.0, Paint::Linear((0.0, 0.0), (0.0, 1.0), vec![(0.0, white(0.20)), (0.16, white(0.085)), (1.0, white(0.05))])); } } else if let Some((w, f)) = &self.m.line { let f = c.t.fill(f); c.rec.ring4(b, rad, *w, f); }
         if let (Some(_), Some(Glass::Thin)) = (c.open, self.m.glass) { if !matches!(self.kind, Kind::Slider { .. }) { edge(c.rec, b, rad); } }
         else if matches!(self.m.glass, Some(Glass::Panel | Glass::Menu | Glass::Thin)) { let h = c.t.hair(); c.rec.ring4(b.inset(-1.0), rad.map(|q| q + 1.0), 1.0, h.fade(0.6)); c.rec.ring4(b, rad, 1.0, c.t.rim()); }
         if c.focus == self.id && c.ring && !matches!(self.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { let f = c.t.calm().fade(0.7);
@@ -145,13 +159,13 @@ impl Node {
                 }
             }
             Kind::Segment { items, .. } => {
-                let q = i.h * 0.34 + 0.0; let q = if i.h <= 34.0 { 10.5 } else { q }; let g = c.t.tone(Tone::Field); c.rec.fill(i, q, g); let cells = crate::node::cells(items, i.w - 6.0); let [at, w] = { let k = v.clamp(0.0, cells.len().saturating_sub(1) as f32); let a = cells.get(k as usize).copied().unwrap_or_default(); let b = cells.get(k as usize + 1).copied().unwrap_or(a); let f = k.fract(); [a[0] + (b[0] - a[0]) * f + (v - k) * a[1], a[1] + (b[1] - a[1]) * f] }; let p = self.press.val(); let e = self.gel.0.x; let l = (self.val.v[0].abs() * w * 0.022).min(w * 0.3);
+                let q = i.h * 0.34 + 0.0; let q = if c.t.phone.is_some() { i.h / 2.0 } else if i.h <= 34.0 { 10.5 } else { q }; let g = c.t.tone(Tone::Field); c.rec.fill(i, q, g); let cells = crate::node::cells(items, i.w - 6.0); let [at, w] = { let k = v.clamp(0.0, cells.len().saturating_sub(1) as f32); let a = cells.get(k as usize).copied().unwrap_or_default(); let b = cells.get(k as usize + 1).copied().unwrap_or(a); let f = k.fract(); [a[0] + (b[0] - a[0]) * f + (v - k) * a[1], a[1] + (b[1] - a[1]) * f] }; let p = self.press.val(); let e = self.gel.0.x; let l = (self.val.v[0].abs() * w * 0.022).min(w * 0.3);
                 let n = rect(i.x + 3.0 + at - l / 2.0, i.y + 3.0 + l * 0.07, w + l, i.h - 6.0 - l * 0.14).zoom(1.0 + 0.045 * p); let n = { let q = sysanim::gel([e[0], e[1] * 0.6], n.w, n.h); rect(n.x + q[0], n.y + q[1], q[2], q[3]) }; c.rec.shadow(n, q - 2.5, 2.5, 1.0, black(0.18), false); let col = if c.t.dark { white(0.2) } else { white(1.0) }; c.rec.fill(n, q - 2.5, col); if c.t.dark { c.rec.ring(n, q - 2.5, 1.0, white(0.09)); }
                 for (j, s) in items.iter().enumerate() { let near = (1.0 - (v - j as f32).abs()).clamp(0.0, 1.0); let col = c.t.tone(Tone::Text2).mix(c.t.tone(Tone::Text), near); let r = rect(i.x + 3.0 + cells[j][0], i.y, cells[j][1], i.h); let w = r.w; if let Some(s) = s.strip_prefix("symbol:") { c.rec.symbol(s, r.mid(17.0, 17.0), col); } else { let lay = Lay { width: w - 6.0, align: Align::Center, lines: 1 }; let mut t = text(s, &Style::new(if i.h > 35.0 { 14.5 } else { 13.0 }, 500), &lay); for k in [13.0, 12.2, 11.4, 10.6] { if !t.cut { break; } t = text(s, &Style::new(k, 500), &lay); } c.rec.text(&t, r.x + 3.0, r.cy() - t.h / 2.0, col); } }
             }
             Kind::Field { hint, secret, bare, center, size, weight, .. } => {
                 let (secret, bare, center, st, hint) = (*secret, *bare, *center, { let mut s = field_style(*size, *weight); if *secret && matches!(&self.ex, Ex::Edit(e) if !e.s.is_empty()) { s.size *= 1.25; s.track = 0.10; } s }, hint.clone()); let on = c.focus == self.id; let rad = self.m.rad;
-                if !bare { let old = crate::node::old(); let (z, e, w) = if old { (10.0, 3.0, 1.5) } else { (7.0, 2.5, 1.0) }; let q = if rad == [0.0; 4] { [z; 4] } else { rad }; let g = c.t.tone(Tone::Field); c.rec.fill4(i, q, g); let to = if on { accent.fade(0.9) } else { accent.fade(0.0) }; let l = glide(&mut self.fg, to, c.live); if l.a() > 0.01 { c.rec.ring4(i.inset(-e), q.map(|q| q + e), e, l.fade(0.34)); c.rec.ring4(i, q, w, l); } else { let l = c.t.tone(Tone::Line); c.rec.ring4(i, q, 1.0, l); } }
+                if !bare { let old = crate::node::old(); let (z, e, w) = if c.t.phone.is_some() { (15.0, 3.0, 1.5) } else if old { (10.0, 3.0, 1.5) } else { (7.0, 2.5, 1.0) }; let q = if rad == [0.0; 4] { [z; 4] } else { rad }; let g = c.t.tone(Tone::Field); c.rec.fill4(i, q, g); let to = if on { accent.fade(0.9) } else { accent.fade(0.0) }; let l = glide(&mut self.fg, to, c.live); if l.a() > 0.01 { c.rec.ring4(i.inset(-e), q.map(|q| q + e), e, l.fade(0.34)); c.rec.ring4(i, q, w, l); } else { let l = c.t.tone(Tone::Line); c.rec.ring4(i, q, 1.0, l); } }
                 let r = if bare { i } else { i.inset2(if crate::node::old() { 11.0 } else { 9.0 }, 0.0) }; let Ex::Edit(e) = &mut self.ex else { return }; let shown = if secret { "•".repeat(e.s.chars().count()) } else { e.s.clone() }; let tcol = c.t.tone(Tone::Text);
                 let map = |at: usize, s: &str| if secret { s[..at].chars().count() * "•".len() } else { at }; let l = rich(&shown, &st, &Lay::default(), &[]); let (cx, _, _) = l.caret(map(e.at, &e.s)); let lh = l.line_height(); let y = r.cy() - lh / 2.0;
                 let mut off = if center { ((r.w - l.w) / 2.0).max(0.0) } else { 0.0 }; if off == 0.0 { let s = &mut e.scroll; let mut g = s.to[0]; if cx - g > r.w - 4.0 { g = cx - r.w + 4.0; } if cx - g < 0.0 { g = cx; } g = g.min((l.w + 4.0 - r.w).max(0.0)).max(0.0); if c.live { s.go([g, 0.0]) } else { s.jump([g, 0.0]) } off = -s.x[0]; }

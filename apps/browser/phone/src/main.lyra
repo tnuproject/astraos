@@ -124,7 +124,7 @@ func endFind() { tell([do: "find", text: ""]); words = ""; hide() }
 component finder(t_) { row(gap: 10) { row(gap: 8) { symbol("magnifying-glass", 17).color(.text2); field($words, hint: "Find on this page", bare: true, size: 16.5, onChange: { x in tell([do: "find", text: words]) }, onEnter: { tell([do: "find", text: words, next: true]) }).focus().fillWidth(); if words != "" { text(str(t_?.at ?? 0) + "/" + str(t_?.found ?? 0), 13).digits().color(.text2) } }.padding(14, 0).height(44).round(14).background(.field).fillWidth(); iconButton("caret-up.bold", tip: "Previous") { tell([do: "find", text: words, next: false]) }; iconButton("caret-down.bold", tip: "Next") { tell([do: "find", text: words, next: true]) }; text("Done", 16.5).weight(600).color(.accent).press(0.92).onTap { endFind() } }.height(60).padding(14, 0).background(.window) }
 
 /// A sheet at the lower edge.
-component low(inside, close = none) { stack { stack { gap() }.fill().background(#00000080).onTap { if close != none { close() } else { hide() } }.enter(.fade); column(gap: 0, align: .fill) { gap(); column(gap: 12, align: .fill) { inside() }.padding(18, 20).padding(bottom: 6).round(28).background(.window).border().enter(.up) }.fill() }.fill() }
+component low(inside, close = none) { sheet(close: { if close != none { close() } else { hide() } }, padding: 14) { inside() } }
 component act_(s, name, act, red = false) { row(gap: 14) { text(name, 16.5).color(red ? .red : .text).fillWidth(); symbol(s, 21).color(red ? .red : .text2) }.height(50).padding(16, 0).press(0.98).onTap(act) }
 component about(x) { low({
     row(gap: 13) { sign(x, 42); column(gap: 1) { text(x.title == "" ? host(x.url) : x.title, 16.5).weight(600).lines(1); text(host(x.url), 13).color(.text2).lines(1) }.fillWidth() }

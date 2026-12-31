@@ -9,6 +9,7 @@ pub mod node;
 pub mod party;
 pub mod theme;
 pub mod view;
+pub use draw::shine;
 pub use draw::Behind;
 pub use kit::*;
 pub use theme::Theme;
@@ -114,7 +115,7 @@ impl Ui {
     pub fn tip(&self) -> Option<(String, Rect)> { if !self.tipped || self.grab != Grab::None { return None; } let r = self.root.as_ref()?; let id = *self.hover.iter().rev().find(|i| find(r, **i).is_some_and(|n| !n.m.tip.is_empty()))?; Some((find(r, id)?.m.tip.clone(), r.where_is(id)?)) }
     pub fn draw(&mut self, rec: &mut Rec, behind: Option<&mut Vec<Behind>>) { let _l = gfx::Letters::round(self.round);
         self.dirty = false; let live = self.seen; self.seen = true; rec.fluid = self.busy || rec.fluid; let Some(r) = &mut self.root else { return };
-        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, pen: None, lit: if self.back { 0.0 } else { self.lit }, over: false, open: self.open }; r.draw(&mut c); self.pen = c.pen; self.waits |= c.waits; if self.waits && gfx::assets::arrived() != self.arrived { self.arrived = u32::MAX; }
+        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, pen: None, lit: if self.back { 0.0 } else { self.lit }, over: false, open: self.open, screen: [0.0, 0.0, self.w] }; r.draw(&mut c); self.pen = c.pen; self.waits |= c.waits; if self.waits && gfx::assets::arrived() != self.arrived { self.arrived = u32::MAX; }
     }
 
     fn path(&self, x: f32, y: f32) -> Vec<u32> { let mut p = vec![]; if let Some(r) = &self.root { hit(r, x, y, &mut p); } p }
@@ -257,6 +258,8 @@ impl Ui {
     }
     /// The fingers leave: it glides on.
     pub fn wheel_end(&mut self) { let now = self.now as f32; if let Some(n) = self.pan.take().and_then(|i| self.root.as_mut().and_then(|r| r.find(i))) { if let Ex::Scroll(s) = &mut n.ex { let v = s.sp.get(now)[0]; s.sp.reset(); s.s.release(v); } } self.dirty = true; }
+    /// How far what it shows has been scrolled.
+    pub fn scrolled(&self) -> f32 { fn at(n: &Node) -> Option<f32> { if let Ex::Scroll(s) = &n.ex { return Some(s.s.at); } n.kids.iter().filter(|k| !k.gone).find_map(at) } self.root.as_ref().and_then(at).unwrap_or(0.0) }
     pub fn scroll_state(&mut self, id: u32) -> Option<&mut Scroller> { match self.root.as_mut()?.find(id).map(|n| &mut n.ex) { Some(Ex::Scroll(s)) => Some(&mut s.s), _ => None } }
 
     /// A key. true: somebody took it.

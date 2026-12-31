@@ -73,7 +73,7 @@ fn player() -> Result<Vec<u8>, String> {
     l.iter().find_map(|p| std::fs::read(p).ok()).ok_or_else(|| tongue::t("The part that apps for phones need is not here. It comes with the newest Astra Code."))
 }
 /// The picture of an app as a file of its own: one that it brings, or one of the system.
-fn picture(f: &crate::run::Files, icon: &str) -> Option<Vec<u8>> { let b = if icon.contains('.') { f.read(icon)? } else { std::fs::read(gfx::assets::dir().join("icons/png").join(format!("{}.png", if icon.is_empty() { "app" } else { icon }))).ok()? }; if b.starts_with(b"\x89PNG") { return Some(b); } Some(gfx::Image::decode(&b)?.cover(432, 432).png()) }
+pub fn picture(f: &crate::run::Files, icon: &str) -> Option<Vec<u8>> { let b = if icon.contains('.') { f.read(icon)? } else { std::fs::read(gfx::assets::dir().join("icons/png").join(format!("{}.png", if icon.is_empty() { "app" } else { icon }))).ok()? }; if b.starts_with(b"\x89PNG") { return Some(b); } Some(gfx::Image::decode(&b)?.cover(432, 432).png()) }
 /// astra platform-tools, for what is done with a phone at the cable.
 fn tools() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("ASTRA_TOOLS") { return Some(p.into()); } let n = if cfg!(windows) { "astra.exe" } else { "astra" }; let exe = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()); let d = exe.as_ref().and_then(|p| p.parent());

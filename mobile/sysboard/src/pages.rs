@@ -8,7 +8,7 @@ use ui::*;
 
 /// As on every phone: an app stands on black (or on a light grey), not on the wallpaper, and what belongs together on a plate.
 pub fn ground(dark: bool) -> Color { if dark { hex(0x000000) } else { hex(0xf2f2f7) } }
-pub(crate) fn plate(d: bool) -> Color { if d { hex(0x1c1c1e) } else { white(1.0) } }
+pub(crate) fn plate(_: bool) -> Tone { Tone::Card }
 pub(crate) fn group(d: bool, v: Vec<View>) -> View { rows(d, 62.0, v) }
 pub(crate) fn rows(d: bool, from: f32, v: Vec<View>) -> View { let mut c = column().gap(0.0).align(Side::Fill).fill_w(); let n = v.len(); for (i, r) in v.into_iter().enumerate() { c = c.add(r); if i + 1 < n { c = c.add(pile().fill_w().h(1.0).pad4(from, 0.0, 0.0, 0.0).add(pile().fill_w().h(1.0).bg(Tone::Line))); } } column().align(Side::Fill).add(c).bg(plate(d)).round(26.0).pad2(0.0, 4.0).fill_w() }
 pub(crate) fn mark(sym: &str, c: Color, z: f32) -> View { pile().size(z, z).round(z * 0.28).bg(Fill::Down(c.lighter(0.14).into(), c.into())).add(symbol(sym, z * 0.62).col(white(1.0))) }
@@ -16,7 +16,7 @@ pub(crate) fn line(sym: &str, c: Color, name: &str, now: &str, act: u32) -> View
 /// How much room there is for what stands at the right of this name: the name is read first.
 pub(crate) fn beside(name: &str, whole: f32, least: f32, most: f32) -> f32 { let st = gfx::Style::new(16.0, 500); (whole - gfx::text(name, &st, &gfx::Lay::default()).w).clamp(least, most) }
 pub(crate) fn named(sym: &str, c: Color, name: String, now: &str, act: u32) -> View { let room = beside(&name, 238.0, 80.0, 150.0); row().gap(13.0).fill_w().min_h(52.0).pad4(15.0, 0.0, 14.0, 0.0).press(0.985).light().tap(act).key(("line", &name)).add(mark(sym, c, 32.0)).add(text(name, 16.0).weight(500).fits().col(Tone::Text).fill_w()).add_if(!now.is_empty(), || text(now, 14.5).lines(1).max_w(room).col(Tone::Text2)).add_if(act != 0, || symbol("caret-right.bold", 13.0).col(Tone::Text3)) }
-pub(crate) fn page(title: &str, back: Option<(&str, u32)>, h: f32, c: View) -> View { let head = column().gap(8.0).align(Side::Fill).fill_w().add_if(back.is_some(), || row().gap(5.0).hug().press(0.94).tap(back.map_or(0, |b| b.1)).pad4(0.0, 4.0, 14.0, 4.0).add(symbol("caret-left.bold", 17.0).col(Tone::Text)).add(text(t(back.map_or("", |b| b.0)), 16.0).weight(500).col(Tone::Text))).add_if(!title.is_empty(), || text(t(title), 32.0).weight(700).col(Tone::Text)); scroll(column().gap(18.0).align(Side::Fill).fill_w().min_h(h).pad4(20.0, 58.0, 20.0, 46.0).add(head).add(c)).fill() }
+pub(crate) fn page(title: &str, back: Option<(&str, u32)>, h: f32, c: View) -> View { let head = column().gap(8.0).align(Side::Fill).fill_w().add_if(back.is_some(), || row().hug().add(pile().size(42.0, 42.0).round(21.0).bg(Tone::Field).border(1.0, ui::kit::lit()).press(0.86).light().tap(back.map_or(0, |b| b.1)).tip(t(back.map_or("", |b| b.0))).key("back").add(symbol("caret-left.bold", 20.0).col(Tone::Text)))).add_if(!title.is_empty(), || text(t(title), 32.0).weight(700).col(Tone::Text)); scroll(column().gap(18.0).align(Side::Fill).fill_w().min_h(h).pad4(20.0, 58.0, 20.0, 46.0).add(head).add(c)).fill() }
 fn wide(d: bool, words: &str, act: u32, strong: bool) -> View { pile().fill_w().h(52.0).round(26.0).bg(if strong { Col::from(Tone::Bright) } else { plate(d).into() }).press(0.97).light().tap(act).key(("wide", words)).add(text(t(words), 16.5).weight(600).col(if strong { Col::from(white(1.0)) } else { Tone::Text.into() }).center()) }
 
 /// Where the words of the search stand among what is written on the pages.

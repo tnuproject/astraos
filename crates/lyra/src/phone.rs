@@ -9,7 +9,8 @@ use wire::{Menu, Spec, ToApp, ToBoard};
 /// The window that the desktop knows, and what is touched in it that is not of the app.
 const ONE: u32 = 1; const OWN: u32 = 1 << 29; const MENU: u32 = 1 << 30; const BACK: u32 = OWN + 1; const LIGHT: u32 = OWN + 2; const TURN: u32 = OWN + 3; const LEAVE: u32 = OWN + 4;
 /// The screen of the phone on a computer, and its edge.
-pub const SCREEN: (f32, f32) = (384.0, 832.0); const EDGE: f32 = 11.0; /// around the phone: left, above, right (what one does with it), below
+pub const SCREEN: (f32, f32) = (384.0, 832.0); const EDGE: f32 = 11.0; /// so high is the bar over a page
+const BAR: f32 = 52.0; /// around the phone: left, above, right (what one does with it), below
 const AWAY: [f32; 4] = [22.0, 40.0, 66.0, 22.0];
 
 static EDGES: std::sync::Mutex<[f32; 4]> = std::sync::Mutex::new([0.0; 4]);
@@ -52,9 +53,19 @@ pub struct Phone { pages: Vec<Page>, menus: Vec<Menu>, gen: u32, had: VecDeque<(
     dress: bool, lies: bool, /// what was not for the app when its pages got their size
     kept: [f32; 4], look: Option<ToApp>, dark: bool, name: String, /// for the app, from here
     pub tell: Vec<ToApp>, /// it was moved deeper or back: for how the page comes
-    deeper: bool, /// said of a window that is not there yet
+    deeper: bool, /// the colour of its icon
+    tint: u32, /// said of a window that is not there yet
     next: Option<(u32, Stand)> }
 thread_local! { static NOW: RefCell<Option<Phone>> = const { RefCell::new(None) }; }
+/// The colour of an app, of which its pages have their light: what its icon has most of.
+pub const PLAIN: u32 = 0x8a6bff;
+thread_local! { static TINT: std::cell::Cell<u32> = const { std::cell::Cell::new(PLAIN) }; }
+pub fn tint() -> gfx::Color { gfx::hex(TINT.with(|t| t.get())) }
+pub fn dye(icon: Option<Vec<u8>>) { let Some(i) = icon.and_then(|b| gfx::Image::decode(&b)) else { return }; let mut bins = [[0f32; 4]; 24]; let px = i.px(); let step = (px.len() / 9000).max(1);
+    for p in px.iter().step_by(step) { if p >> 24 < 200 { continue; } let c = [(p >> 16 & 255) as f32 / 255.0, (p >> 8 & 255) as f32 / 255.0, (p & 255) as f32 / 255.0]; let (hi, lo) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2])); let d = hi - lo; if d < 0.12 || hi < 0.2 { continue; }
+        let h = if hi == c[0] { ((c[1] - c[2]) / d).rem_euclid(6.0) } else if hi == c[1] { (c[2] - c[0]) / d + 2.0 } else { (c[0] - c[1]) / d + 4.0 }; let w = d * d; let b = &mut bins[(h * 4.0) as usize % 24]; for k in 0..3 { b[k] += c[k] * w; } b[3] += w; }
+    let all: f32 = bins.iter().map(|b| b[3]).sum(); let best = (0..24).max_by(|a, b| (bins[*a][3]).total_cmp(&bins[*b][3])).unwrap(); if all < 25.0 { return; } let mut s = [0f32; 4]; for d in [23, 0, 1] { let b = bins[(best + d) % 24]; for k in 0..4 { s[k] += b[k]; } }
+    let c = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; let l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; let k = if l < 0.34 { (0.34 - l) * 1.1 } else { 0.0 }; let c = c.map(|v| ((v + (1.0 - v) * k) * 255.0).round() as u32); TINT.with(|t| t.set(c[0] << 16 | c[1] << 8 | c[2])); }
 /// Whether this app runs as one for phones.
 pub fn on() -> bool { NOW.with(|n| n.borrow().is_some()) }
 pub fn begin(dress: bool, name: &str) { ui::kit::for_phones(true); NOW.with(|n| *n.borrow_mut() = Some(Phone::new(dress, name))) }
@@ -67,14 +78,14 @@ pub fn back(m: ToApp) -> (Vec<ToApp>, Vec<ToBoard>) { NOW.with(|n| match n.borro
 pub fn told() -> Vec<ToApp> { NOW.with(|n| n.borrow_mut().as_mut().map(|p| std::mem::take(&mut p.tell)).unwrap_or_default()) }
 
 impl Phone {
-    pub fn new(dress: bool, name: &str) -> Phone { Phone { pages: vec![], menus: vec![], gen: 0, had: VecDeque::new(), size: SCREEN, most: 9999.0, open: false, dress, lies: false, kept: [0.0; 4], look: None, dark: true, name: name.into(), tell: vec![], deeper: true, next: None } }
+    pub fn new(dress: bool, name: &str) -> Phone { Phone { pages: vec![], menus: vec![], gen: 0, had: VecDeque::new(), size: SCREEN, most: 9999.0, open: false, dress, lies: false, kept: [0.0; 4], look: None, dark: true, name: name.into(), tell: vec![], deeper: true, tint: TINT.with(|t| t.get()), next: None } }
     fn edges(&self) -> [f32; 4] { if self.dress { if self.lies { [47.0, 0.0, 47.0, 21.0] } else { [0.0, 54.0, 0.0, 28.0] } } else { *EDGES.lock().unwrap() } }
     fn screen(&self) -> (f32, f32) { if !self.dress { self.size } else if self.lies { (SCREEN.1, SCREEN.0) } else { (SCREEN.0, SCREEN.1.min(self.most - 2.0 * EDGE - AWAY[1] - AWAY[3])) } }
     fn window(&self) -> (f32, f32) { let (w, h) = self.screen(); (w + 2.0 * EDGE + AWAY[0] + AWAY[2], h + 2.0 * EDGE + AWAY[1] + AWAY[3]) }
     /// The bar over a page: only when there is a way back or something to choose.
     fn bar(&self) -> bool { let top = self.pages.last().map(|p| &p.at); if top.is_some_and(|p| p.bare) { return false; } self.pages.len() > 1 || top.is_some_and(|p| p.levels > 1 || p.back) || self.menus.iter().any(|m| !m.items.is_empty()) }
     /// As large as this is a page for the app.
-    fn room(&self) -> (f32, f32) { let (w, h) = self.screen(); let e = self.edges(); FREE.with(|f| f.set(e)); if self.pages.last().is_some_and(|p| p.at.whole) { return (w, h); } (w - e[0] - e[2], h - e[1] - e[3] - if self.bar() { 46.0 } else { 0.0 }) }
+    fn room(&self) -> (f32, f32) { let (w, h) = self.screen(); let e = self.edges(); FREE.with(|f| f.set(e)); if self.pages.last().is_some_and(|p| p.at.whole) { return (w, h); } (w - e[0] - e[2], h - e[1] - e[3] - if self.bar() { BAR } else { 0.0 }) }
     fn sizes(&mut self) { let (w, h) = self.room(); self.tell.extend(self.pages.iter().map(|p| ToApp::Size { win: p.id, w, h })); }
 
     /// How often one can go back.
@@ -84,15 +95,18 @@ impl Phone {
         let Some(p) = self.pages.last().filter(|p| p.view.is_some()) else { return vec![] }; let (id, gen, title, view, level, name) = (p.id, p.gen, p.title.clone(), p.view.clone().unwrap(), p.at.level, p.at.name.clone()); let (over, whole) = (p.at.back.then(|| p.at.over.clone()), p.at.whole); self.gen += 1; self.had.push_back((self.gen, id, gen)); if self.had.len() > 48 { self.had.pop_front(); }
         // (the ground of the page goes on under the clock)
         CLEAR.store(seen_through(&view, 3), std::sync::atomic::Ordering::Relaxed); let dark = said(&view, 3).or_else(|| shade(&view)); GROUND.store(dark.map_or(0, |d| 2 - d as u8), std::sync::atomic::Ordering::Relaxed);
-        let ground = view.m.bg.clone().unwrap_or(Tone::Window.into()); let e = self.edges(); let mut view = view; let low = if afloat(&mut view, e[3], whole, 4) || whole { 0.0 } else { e[3] }; let mut c = ui::column().align(Side::Fill).fill();
+        let e = self.edges(); let mut view = view; let mut over_: Vec<View> = vec![]; while let Some(mut s) = lift(&mut view) { if let Some(k) = s.kids.last_mut() { for i in 0..4 { k.m.pad[i] += e[i]; } } over_.push(s); }
+        // (the page itself stays the same one when a sheet comes)
+        if !over_.is_empty() && view.kids.len() == 1 && view.m.bg.is_none() && view.m.key == 0 { view = view.kids.remove(0); }
+        let ground = view.m.bg.clone().unwrap_or(Tone::Window.into()); let low = if afloat(&mut view, e[3], whole, 4) || whole { 0.0 } else { e[3] }; let mut c = ui::column().align(Side::Fill).fill();
         if self.bar() {
-            let pages = self.pages.len() > 1; let many = pages || level > 0 || over.is_some(); let above = if level > 1 && !name.is_empty() { name.clone() } else { title.clone() }; let above = over.clone().filter(|o| !o.is_empty()).unwrap_or(above); let back = if (level > 0 || over.as_ref().is_some_and(|o| !o.is_empty())) && above.chars().count() < 14 { above } else { tongue::t("Back") }; let mut r = ui::row().gap(4.0).fill_w().h(46.0).pad2(10.0, 0.0).key("bar").add_if(many, || ui::row().gap(5.0).hug().h(40.0).pad4(4.0, 0.0, 12.0, 0.0).press(0.94).tap(BACK).key("back").add(ui::symbol("caret-left.bold", 19.0).col(Tone::Accent)).add(ui::text(back, 16.5).lines(1).col(Tone::Accent))).add(ui::gap());
+            let pages = self.pages.len() > 1; let many = pages || level > 0 || over.is_some(); let above = if level > 1 && !name.is_empty() { name.clone() } else { title.clone() }; let above = over.clone().filter(|o| !o.is_empty()).unwrap_or(above); let back = if (level > 0 || over.as_ref().is_some_and(|o| !o.is_empty())) && above.chars().count() < 14 { above } else { tongue::t("Back") }; let round = |k: &str, sym: &str| ui::pile().size(42.0, 42.0).round(21.0).bg(Tone::Field).border(1.0, ui::kit::lit()).press(0.86).light().key(k.to_string()).add(ui::symbol(sym, 20.0).col(Tone::Text)); let mut r = ui::row().gap(4.0).fill_w().h(BAR).pad2(14.0, 0.0).key("bar").add_if(many, || round("back", "caret-left.bold").tap(BACK).tip(back).trans(Trans::Pop)).add(ui::gap());
             let mut l: Vec<ui::Item> = vec![]; for m in &self.menus { let k: Vec<ui::Item> = m.items.iter().map(for_menu).collect(); if k.is_empty() { continue; } if self.menus.len() == 1 { l = k; } else { l.push(ui::Item { title: tongue::t(&m.title), kids: k, ..Default::default() }); } }
-            if !l.is_empty() { r = r.add(ui::pile().size(34.0, 34.0).round(17.0).bg(Tone::Field).press(0.92).menu(l).key("more").add(ui::symbol("dots-three.bold", 20.0).col(Tone::Text))); }
-            let mut b = ui::pile().fill_w().h(46.0); b.m.dark = dark; c = c.add(b.add_if(!many, || ui::row().fill().pad4(18.0, 0.0, 60.0, 0.0).key("name").add(ui::text(&title, 28.0).weight(700).fits().col(Tone::Text))).add(ui::row().fill().pad2(90.0, 0.0).add(ui::gap()).add_if(pages && level == 0 || level == 1 && !name.is_empty(), || ui::text(if level == 1 { &name } else { &title }, 16.5).weight(600).lines(1).col(Tone::Text)).add(ui::gap())).add(r));
+            if !l.is_empty() { r = r.add(round("more", "dots-three.bold").menu(l)); }
+            let mut b = ui::pile().fill_w().h(BAR); b.m.dark = dark; c = c.add(b.add_if(!many, || ui::row().fill().pad4(20.0, 4.0, 66.0, 0.0).key("name").trans(Trans::Fade).add(ui::text(&title, 32.0).weight(700).fits().col(Tone::Text))).add(ui::row().fill().pad2(64.0, 0.0).add(ui::gap()).add_if(pages && level == 0 || level == 1 && !name.is_empty(), || ui::text(if level == 1 { &name } else { &title }, 17.5).weight(650).lines(1).col(Tone::Text)).add(ui::gap())).add(r));
         }
-        let t = if self.pages.len() > 1 || !self.deeper { if self.deeper { Trans::Right } else { Trans::Left } } else { Trans::Fade }; c = c.add(ui::pile().fill().key(("page", id)).enter(t).add(view));
-        let v = ui::pile().fill().bg(ground).add(ui::pile().fill().pad4(if whole { 0.0 } else { e[0] }, if whole { 0.0 } else { e[1] }, if whole { 0.0 } else { e[2] }, low).add(c)); vec![ToBoard::Show { win: ONE, view: if self.dress { self.dressed(v) } else { v }, gen: self.gen }]
+        let t = if self.pages.len() > 1 || !self.deeper { if self.deeper { Trans::Next } else { Trans::Prev } } else { Trans::Fade }; let mut page = ui::pile().fill().key(("page", id)).enter(t).add(view); if matches!(&ground, Fill::One(Col::T(Tone::Window, a)) if *a == 1.0) { page = page.bg(Tone::Window); } c = c.add(page);
+        let mut v = ui::pile().fill().bg(ground); v.m.keys.push(("phone:".into(), self.tint)); let v = v.add(ui::pile().fill().pad4(if whole { 0.0 } else { e[0] }, if whole { 0.0 } else { e[1] }, if whole { 0.0 } else { e[2] }, low).add(c)).kids(over_); vec![ToBoard::Show { win: ONE, view: if self.dress { self.dressed(v) } else { v }, gen: self.gen }]
     }
     /// The phone around the screen, and beside it what one does with a phone.
     fn dressed(&self, v: View) -> View {
@@ -167,6 +181,8 @@ fn under(v: &mut View, by: f32) {
         ui::Kind::Column { .. } if v.kids.last().is_some_and(goes) => under(v.kids.last_mut().unwrap(), by), _ => v.m.pad[3] += by }
 }
 /// What closes the sheet that lies on a page.
+/// A sheet lies over the whole screen, not only over its page: it is taken out of there.
+fn lift(v: &mut View) -> Option<View> { if !matches!(v.kind, ui::Kind::Pile) { return None; } let k = View::new(ui::Kind::Gap).key("sheet").m.key; if let Some(i) = v.kids.iter().position(|c| c.m.key == k) { return Some(v.kids.remove(i)); } v.kids.iter_mut().find_map(lift) }
 fn sheet(v: &View) -> Option<u32> { let k = View::new(ui::Kind::Gap).key("sheet").m.key; if v.m.key == k { if let Some(e) = v.m.keys.iter().find(|k| k.0 == "escape") { return Some(e.1); } } if !matches!(v.kind, ui::Kind::Pile) { return None; } v.kids.iter().rev().find_map(sheet) }
 /// At this place of a pile that is so large, with its own size.
 fn put(v: View, (x, y): (f32, f32), (w, h): (f32, f32), (pw, ph): (f32, f32)) -> View { let k = |x: f32, room: f32| if room.abs() < 0.5 { 0.0 } else { x / room }; v.size(w, h).at(k(x, pw - w), k(y, ph - h)) }
@@ -180,7 +196,7 @@ mod tests { use super::*; use ui::{Event, Val};
         let mut p = Phone::new(true, "Try"); let o = p.out(ToBoard::Open { win: 101, spec: spec("A") }); assert!(matches!(&o[0], ToBoard::Open { win: ONE, spec } if spec.bare && spec.fixed && spec.title == "Try")); assert!(matches!(p.tell[0], ToApp::Size { win: 101, w: 384.0, h: 750.0 }));
         let o = p.out(ToBoard::Show { win: 101, view: ui::text("a", 12.0), gen: 7 }); let ToBoard::Show { win: ONE, gen: g1, .. } = o[0] else { panic!() }; assert_eq!(p.back(ev(3, g1)).0, vec![ToApp::Event { win: 101, ev: Event { act: 3, val: Val::None }, gen: 7, mods: 0 }]);
         // a second one lies over it, with a way back; the first one hears nothing meanwhile, and is there again
-        p.tell.clear(); assert!(p.out(ToBoard::Open { win: 102, spec: spec("B") }).is_empty()); assert!(p.tell.iter().all(|s| matches!(s, ToApp::Size { h: 704.0, .. }))); let o = p.out(ToBoard::Show { win: 102, view: ui::text("b", 12.0), gen: 1 }); let ToBoard::Show { gen: g2, .. } = o[0] else { panic!() }; assert!(p.out(ToBoard::Show { win: 101, view: ui::text("a2", 12.0), gen: 8 }).is_empty());
+        p.tell.clear(); assert!(p.out(ToBoard::Open { win: 102, spec: spec("B") }).is_empty()); assert!(p.tell.iter().all(|s| matches!(s, ToApp::Size { h: 698.0, .. }))); let o = p.out(ToBoard::Show { win: 102, view: ui::text("b", 12.0), gen: 1 }); let ToBoard::Show { gen: g2, .. } = o[0] else { panic!() }; assert!(p.out(ToBoard::Show { win: 101, view: ui::text("a2", 12.0), gen: 8 }).is_empty());
         assert_eq!(p.back(ev(BACK, g2)).0, vec![ToApp::Closing { win: 102 }]); assert_eq!(p.out(ToBoard::Close { win: 102 }).len(), 1); assert!(p.back(ev(BACK, g2)).0.is_empty()); assert!(matches!(p.out(ToBoard::Close { win: 101 })[0], ToBoard::Close { win: ONE }));
     }
     #[test] fn what_is_seen_goes_on_under_the_glass() {

@@ -69,15 +69,17 @@ impl Node {
         let (mut old, mut fresh): (Vec<Option<Node>>, Vec<Node>) = (std::mem::take(&mut self.kids).into_iter().map(Some).collect(), Vec::with_capacity(kids.len()));
         let by_key: std::collections::HashMap<u64, usize> = old.iter().enumerate().rev().filter_map(|(i, o)| o.as_ref().filter(|o| o.m.key != 0).map(|o| (o.m.key, i))).collect();
         let (mut cur, mut from): (usize, Vec<Option<usize>>) = (0, vec![]);
-        for k in kids {
+        // (a page goes the other way than the one that comes)
+        let mut way = None; for k in kids {
+            let enter = match k.m.enter { Some(Trans::Next) => Some(Trans::Prev), Some(Trans::Prev) => Some(Trans::Next), _ => None };
             let same = |o: &Option<Node>| o.as_ref().is_some_and(|o| std::mem::discriminant(&o.kind) == std::mem::discriminant(&k.kind));
             let hit = if k.m.key != 0 { by_key.get(&k.m.key).copied().filter(|i| same(&old[*i])) } else { let h = (cur..old.len()).find(|i| same(&old[*i]) && old[*i].as_ref().unwrap().m.key == 0 && !old[*i].as_ref().unwrap().gone); if let Some(h) = h { cur = h + 1; } h };
-            match hit { Some(i) => { let mut n = old[i].take().unwrap(); ch |= n.update(k, ids); fresh.push(n); from.push(Some(i)); } None => { ch = true; fresh.push(Node::new(k, ids, !self.m.still && !self.m.rigid)); from.push(None); } }
+            match hit { Some(i) => { let mut n = old[i].take().unwrap(); if n.gone { way = way.or(enter); } ch |= n.update(k, ids); fresh.push(n); from.push(Some(i)); } None => { ch = true; way = way.or(enter); fresh.push(Node::new(k, ids, !self.m.still && !self.m.rigid)); from.push(None); } }
         }
         // those that are not named any more go, from where they are
         for i in (0..old.len()).rev() {
             let Some(mut o) = old[i].take() else { continue };
-            if !o.gone { ch = true; o.gone = true; o.trans = if o.m.rigid { Trans::None } else { o.m.exit.or(o.m.enter).unwrap_or(if self.m.still { Trans::None } else { Trans::Zoom }) }; if o.trans == Trans::None { continue; } o.tr.set_with(0.0, if o.trans == Trans::Sheet { Spring::new(0.34, 1.0) } else { Spring::new(0.26, 1.0) }); }
+            if !o.gone { ch = true; o.gone = true; o.trans = if o.m.rigid { Trans::None } else { o.m.exit.or(way.filter(|_| matches!(o.m.enter, Some(Trans::Next | Trans::Prev | Trans::Fade)))).or(o.m.enter).unwrap_or(if self.m.still { Trans::None } else { Trans::Zoom }) }; if o.trans == Trans::None { continue; } o.tr.set_with(0.0, if matches!(o.trans, Trans::Next | Trans::Prev) && way.is_some() { trans_spring(o.trans) } else if o.trans == Trans::Sheet { Spring::new(0.34, 1.0) } else { Spring::new(0.26, 1.0) }); }
             let p = from.iter().rposition(|f| f.is_some_and(|f| f < i)).map_or(0, |p| p + 1); fresh.insert(p, o); from.insert(p, Some(i));
         }
         self.kids = fresh; if ch { self.memo.clear(); self.sum(); } ch
