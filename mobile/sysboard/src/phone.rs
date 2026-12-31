@@ -117,7 +117,9 @@ impl Phone {
     /// Something that has no icon of its own is in front (a picker, a question of Android): it is an app for so long.
     pub fn guest(&mut self, id: &str, name: &str) { if self.home.app(id).is_none() { self.home.guests.push(App { id: id.into(), name: name.into(), icon: format!("plate:app.{}", id.trim_start_matches('?')), kind: "android", android: true, system: true }); } self.came(id); }
     pub fn lock(&mut self) { self.locked = true; self.known = false; self.typed.clear(); self.lock.snap(1.0); self.pad.snap(0.0); for a in &mut self.over { a.snap(0.0); } self.cards.snap(0.0); self.power.snap(0.0); self.hush(); self.miria.snap(0.0); self.home.edit = false; self.shelf.snap(0.0); self.grab = Grab::None; self.notes.low = false; self.stale = true; }
-    pub fn sleep(&mut self, on: bool) { if on { self.lock(); self.awake.set(0.0); } else { self.awake.set(1.0); } self.host.go(if on { "sleep" } else { "wake" }, ""); }
+    pub fn sleep(&mut self, on: bool) { self.slept(on); self.host.go(if on { "sleep" } else { "wake" }, ""); }
+    /// The screen went dark, or came on, without us: what Android says about it is never an order back to it (it may have changed its mind since).
+    pub fn slept(&mut self, on: bool) { if on { self.lock(); self.awake.set(0.0); } else { self.awake.set(1.0); } }
     /// Is there a text to be written now (so that the keyboard has to be there)?
     pub fn writes(&self) -> bool { if let Some(s) = &self.setup { return !self.locked && s.writes(); } self.miria.goal() > 0.5 || matches!(self.top(), Some(Over::Search | Over::Drawer)) && self.top().is_some_and(|o| self.pans[o as usize].ui.focus != 0) || self.shop_writes() }
     /// The field one writes in, for the keyboard.

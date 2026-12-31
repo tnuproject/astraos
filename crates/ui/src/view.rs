@@ -33,7 +33,8 @@ pub enum Spread { #[default] Start, Center, End, Between }
 /// How something comes and goes.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 pub enum Trans { None, Fade, #[default] Zoom, Pop, Up, Down, Left, Right, Sheet, Grow, /// thrown onto the table; shouted; whispered
-    Slam, Loud, Soft }
+    Slam, Loud, Soft, /// a whole page: the next one comes from the right, the one before from the left
+    Next, Prev }
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Glass { /// what is behind the window
     Side, Panel, Menu, Bar, Thin, /// what is below it in the same window

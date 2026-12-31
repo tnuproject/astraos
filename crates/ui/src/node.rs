@@ -222,7 +222,7 @@ impl Node {
         go
     }
 }
-pub fn trans_spring(t: Trans) -> Spring { match t { Trans::Pop => Spring::new(0.5, 0.52), Trans::Fade => Spring::SMOOTH, Trans::Sheet => Spring::new(0.48, 0.74), Trans::Up | Trans::Down | Trans::Left | Trans::Right => Spring::new(0.46, 0.76), Trans::Slam => Spring::new(0.42, 0.62), Trans::Loud => Spring::new(1.25, 1.0), Trans::Soft => Spring::new(1.5, 1.0), _ => Spring::new(0.38, 0.74) } }
+pub fn trans_spring(t: Trans) -> Spring { match t { Trans::Pop => Spring::new(0.5, 0.52), Trans::Fade => Spring::SMOOTH, Trans::Next | Trans::Prev => Spring::new(0.44, 0.92), Trans::Sheet => Spring::new(0.48, 0.74), Trans::Up | Trans::Down | Trans::Left | Trans::Right => Spring::new(0.46, 0.76), Trans::Slam => Spring::new(0.42, 0.62), Trans::Loud => Spring::new(1.25, 1.0), Trans::Soft => Spring::new(1.5, 1.0), _ => Spring::new(0.38, 0.74) } }
 /// A word goes on in the next line.
 pub fn broken(t: &gfx::Text, s: &str) -> bool { t.lines.windows(2).any(|l| s.get(..l[0].end).unwrap_or("").ends_with(char::is_alphanumeric) && s.get(l[1].start..).unwrap_or("").starts_with(char::is_alphanumeric)) }
 /// Where the parts of a segment lie: all as wide as the widest, or, when there is no room for that, each as its word needs.

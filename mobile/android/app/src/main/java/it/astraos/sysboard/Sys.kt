@@ -105,7 +105,7 @@ class Sys(private val sh: Shell) {
         Intent.ACTION_BATTERY_CHANGED -> { low(i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1), i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0); say("battery" to i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1).toFloat(), "charging" to (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0), "heat" to i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 250) / 10f,
             // (the strength of the charger comes in millionths of ampere and volt)
             "watts" to i.getIntExtra("max_charging_current", 0) / 1e6f * i.getIntExtra("max_charging_voltage", 0) / 1e6f, "left" to left(i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)) }
-        Intent.ACTION_SCREEN_OFF -> { free = false; sh.tell("sleep", "true") } Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock() }
+        Intent.ACTION_SCREEN_OFF -> { free = false; sh.tell("sleep", "true") }; Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock() }
         // (the finger, or the face: Android opened its lock by itself)
         Intent.ACTION_USER_PRESENT -> sh.tell("unlock", "null")
         Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> time()
