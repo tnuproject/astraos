@@ -36,7 +36,7 @@ func tell() { let s = here(); if s != none { app.live(kind: "music", title: s.ti
 every 5 { if not player.paused { tell() } }
 func heart(p) { if p in hearts { hearts.remove(p) } else { hearts.add(p) } }
 
-component cover(src, w, r = 10) { stack { if src != "" { photo(src).fill() } else { stack { gap() }.fill().background(.press); symbol("music-notes", w * 0.4).color(.text3) } }.size(w, w).round(r).clip() }
+component cover(src, w, r = 10) { stack { if src != "" { photo(src).fill() } else { stack { gap() }.fill().background(app.phone ? gradient(#4a4a52, #2a2a30) : .press); symbol("music-notes", w * 0.4).color(app.phone ? #ffffff90 : .text3) } }.size(w, w).round(r).clip() }
 component song(s, i, l) { let on = here()?.path == s.path
     row(gap: 12) {
         stack { cover(s.cover, 38, 8); if on { stack { if player.paused { symbol("pause.fill", 15).color(#ffffff) } else { waves(#ffffff).size(20, 16) } }.size(38, 38).round(7).background(#00000088) } }.size(38, 38)
@@ -51,10 +51,10 @@ func name_() { return where == "songs" ? "Songs" : where == "albums" ? "Albums" 
 /// The head of an album on a phone, and what plays now over the whole screen.
 component album_(l) { column(gap: 6, align: .center) { cover(album.cover, 218, 20).shadow(26, 12).padding(bottom: 10); title(album.name == "?" ? "Unknown" : album.name).lines(2).center(); label(album.artist ?? "").color(.accent); small([album.year ?? "", t("{} songs", l.count), t("{} min", (l.map({ it.len }).sum() / 60).round())].filter({ it != "" }).join(" · ")); row(gap: 10) { button("Play", symbol: "play.fill", style: .main) { mix = false; play(l) }.fillWidth(); button("Shuffle", symbol: "shuffle") { mix = true; play(l, floor(random() * l.count)) }.fillWidth() }.padding(4, 12) }.fillWidth().padding(8, 4) }
 component now_(s) { let w = win.width - 64
-    stack { stack { gap() }.fill().background(.window); if s.cover != "" { photo(s.cover).fill().opacity(0.4).scale(1.3) }; stack { gap() }.fill().glass("thick")
+    stack { stack { gap() }.fill().background(#000000); if s.cover != "" { photo(s.cover).fill().opacity(0.55).scale(1.3); stack { gap() }.fill().glass("thick"); stack { gap() }.fill().background(gradient(#00000020, #000000b0)) } else { stack { gap() }.fill().background(gradient(#4a161d, #000000)) }
         column(gap: 0, align: .fill) {
             row { gap(); stack { gap() }.size(40, 5).round(2.5).background(#ffffff50); gap() }.height(26).onTap { big = false }
-            gap(); row { gap(); cover(s.cover, min(w, win.height + app.top + app.bottom - 368), 24).shadow(40, 18).scale(player.paused ? 0.86 : 1); gap() }; gap()
+            gap(); row { gap(); cover(s.cover, min(w, win.height + app.top + app.bottom - 368), 24).shadow(40, 18).flies("c" + s.path).scale(player.paused ? 0.86 : 1); gap() }; gap()
             row(gap: 12) { column(gap: 2) { text(s.title, 24).weight(700).lines(1); text(s.artist == "" ? t("Unknown artist") : s.artist, 16).color(.text2).lines(1) }.fillWidth(); iconButton(s.path in hearts ? "heart.fill" : "heart") { heart(s.path) } }
             gap(14); slider(player.length > 0 ? player.pos / player.length : 0) { v in player.seek(v * player.length) }
             row { text(clockText(player.pos), 11).digits().color(.text2); gap(); text("-" + clockText(max(0, (player.length > 0 ? player.length : s.len) - player.pos)), 11).digits().color(.text2) }.padding(8, 0)
@@ -78,7 +78,7 @@ window "Music", width: 980, height: 660, minWidth: 660, minHeight: 440 { let s =
             else if where in ["albums", "artists"] { scroll { grid(min: app.phone ? 150 : 160, gap: app.phone ? 16 : 20) { for a in (where == "albums" ? albums() : artists()) { group_(a, where == "artists") } }.padding(app.phone ? 18 : 24, 8) }.fill() }
             else { let l = shown(); if l.empty { nothing("music-note", "No Items", "") } else { scroll { column(gap: 1, align: .fill) { for i, x in l.slice(0, 500) { song(x, i, l) } }.padding(14, 4) }.fill() } }
         } }.fill()
-        if s != none and app.phone { row(gap: 12) { row(gap: 12) { cover(s.cover, 46, 10).shadow(8, 3); column(gap: 0) { text(s.title, 13.5).weight(600).lines(1); small(s.artist).lines(1) }.fillWidth() }.fillWidth().onTap { big = true }.press(0.97); iconButton(player.paused ? "play.fill" : "pause.fill") { toggle_() }; iconButton("skip-forward.fill") { step(1) } }.padding(10, 9).round(20).background(.card).border(.line).shadow(14, 4).padding(10, 6).enter(.up) }
+        if s != none and app.phone { row(gap: 12) { row(gap: 12) { cover(s.cover, 46, 10).shadow(8, 3).flies("c" + s.path); column(gap: 0) { text(s.title, 13.5).weight(600).lines(1); small(s.artist).lines(1) }.fillWidth() }.fillWidth().onTap { big = true }.press(0.97); iconButton(player.paused ? "play.fill" : "pause.fill") { toggle_() }; iconButton("skip-forward.fill") { step(1) } }.padding(10, 9).round(20).background(.card).border(.line).shadow(14, 4).padding(10, 6).enter(.up) }
         if s != none and not app.phone { divider(); row(gap: 14) {
             row(gap: 11) { cover(s.cover, 48, 10).shadow(8, 3).onTap { big = true }.press(0.92); column(gap: 0) { text(s.title, 13.5).weight(600).lines(1); small(s.artist).lines(1) }.fillWidth() }.width(210)
             column(gap: 4, align: .fill) {

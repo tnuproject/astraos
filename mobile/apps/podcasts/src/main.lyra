@@ -175,14 +175,14 @@ component onePage(e) { let x = e; let c = comes[e.id]; let p = shows.find({ it.i
 }.fill() }
 
 /// What plays, below every page.
-component mini_() { let e = song; stack { row(gap: 11) { row(gap: 11) { stack { art_(e.art, 44, 11) }.id(e.id).enter(.pop); column(gap: 1, align: .start) { text(e.name, 13.5).weight(640).lines(1); text(e.who, 12).color(.text2).lines(1) }.fillWidth() }.fillWidth().press(0.98).onTap { big = true }
+component mini_() { let e = song; stack { row(gap: 11) { row(gap: 11) { stack { art_(e.art, 44, 11).flies("c" + e.id) }.id(e.id).enter(.pop); column(gap: 1, align: .start) { text(e.name, 13.5).weight(640).lines(1); text(e.who, 12).color(.text2).lines(1) }.fillWidth() }.fillWidth().press(0.98).onTap { big = true }
     stack { if player.busy { ring(none, 20) } else { symbol(player.path == "" or player.paused ? "play.fill" : "pause.fill", 22).id(player.path == "" or player.paused ? "b" : "a").enter(.pop) } }.size(42, 42).press(0.84).onTap { toggle_() }; skips_(30, 26, 40, .text) }.padding(9, 8).round(22).glass(.panel).border(.line, 1).shadow(18, 6, #00000030) }.padding(14, 4) }
 component skips_(d, z, box, ink_) { stack { symbol(d > 0 ? "arrow-clockwise" : "arrow-counter-clockwise", z).color(ink_); text(str(abs(d)), z * 0.3).weight(750).digits().color(ink_) }.size(box, box).press(0.84).onTap { jump_(d) } }
 component bigPage() { let e = song; let w = win.width - 60; let v = pulls ?? (whole_() > 0 ? min(1, at_() / whole_()) : 0); let still = player.path == "" or player.paused
     stack { stack { gap() }.fill().background(#141018); if e.art != "" { photo(pic_(e.art, 40)).fill().scale(1.5) }; stack { gap() }.fill().background(gradient(#00000070, #000000c8))
         column(gap: 0, align: .fill) {
             row { stack { symbol("caret-down.bold", 21).color(#ffffff) }.size(44, 44).press(0.86).onTap { big = false }; gap(); stack { symbol("dots-three.bold", 23).color(#ffffff) }.size(44, 44).press(0.86).menu { deeds(e) } }
-            gap(); row { gap(); stack { art_(e.art, min(w, win.height - app.top - app.bottom - 430), 26).shadow(40, 18).scale(still ? 0.88 : 1).spring("bouncy") }.id(e.id).enter(.pop); gap() }; gap()
+            gap(); row { gap(); stack { art_(e.art, min(w, win.height - app.top - app.bottom - 430), 26).shadow(40, 18).flies("c" + e.id).scale(still ? 0.88 : 1).spring("bouncy") }.id(e.id).enter(.pop); gap() }; gap()
             text([day_(e.when), e.who].filter({ it != "" }).join(" · "), 13.5).weight(600).color(#ffffffa8).lines(1); gap(4); text(e.name, 21).weight(720).color(#ffffff).lines(2)
             gap(16); slider(v) { x in pulls = x; let mine = x; spawn { sleep(0.2); if pulls == mine { if player.path == "" { play_(song) }; player.seek(mine * whole_()); keep_(); sleep(0.3); if pulls == mine { pulls = none } } } }
             row { text(clockText(v * whole_()), 11.5).digits().color(#ffffff90); gap(); text("-" + clockText(max(0, (1 - v) * whole_())), 11.5).digits().color(#ffffff90) }.padding(2, 4)

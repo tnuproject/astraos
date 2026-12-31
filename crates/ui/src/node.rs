@@ -10,6 +10,8 @@ pub struct Scr { pub s: Scroller, pub sp: Speed, pub bar: Anim, pub content: f32
 pub struct Tx { pub t: Option<Arc<Text>>, pub old: Option<(String, f32)> }
 pub enum Ex { None, Scroll(Box<Scr>), Edit(Box<Edit>), Text(Box<Tx>) }
 
+/// A part that may fly: what it is called, where it is, how round.
+#[derive(Clone, Copy)] pub struct Flyer { pub name: Act, pub id: u32, pub r: Rect, pub rad: f32 }
 pub struct Node {
     pub id: u32, pub kind: Kind, pub m: Mods, pub kids: Vec<Node>,
     memo: Vec<([f32; 2], [f32; 2])>, pub fills: [bool; 2], soft: bool, /// somebody in it wants to know when it is seen; and whether it is
@@ -199,11 +201,17 @@ impl Node {
     }
     /// The place of a part inside this one.
     pub fn find_key(&self, key: u64) -> Option<Rect> { if self.m.key == key { return Some(rect(0.0, 0.0, self.r.w, self.r.h)); } self.kids.iter().filter(|k| !k.gone).find_map(|k| k.find_key(key).map(|r| r.shift(k.r.x + k.m.shift[0], k.r.y + k.m.shift[1]))) }
-    /// The pictures that may fly, each with its place in the window: those above come later.
-    pub fn flyers(&self, org: [f32; 2], out: &mut Vec<(Act, u32, Rect)>) {
-        if self.gone { return; } let a = Rect::from(self.at.x).shift(self.shift.x[0] + org[0], self.shift.x[1] + org[1]).zoom(self.zoom.val()); if let Some(k) = self.m.keys.iter().find(|k| k.0 == "flies:") { out.push((k.1, self.id, self.framed(a))); return; }
+    /// The parts that may fly, each with its place in the window and how round it is there: those above come later.
+    pub fn flyers(&self, org: [f32; 2], out: &mut Vec<Flyer>) {
+        if self.gone { return; } let a = Rect::from(self.at.x).shift(self.shift.x[0] + org[0], self.shift.x[1] + org[1]).zoom(self.zoom.val()); if let Some(k) = self.m.keys.iter().find(|k| k.0 == "flies:") { out.push(Flyer { name: k.1, id: self.id, r: self.framed(a), rad: self.m.rad[0].min(self.r.w.min(self.r.h) / 2.0) * self.zoom.val() }); return; }
         let o = self.origin(); let z = self.zoom.val(); let n = out.len(); for k in &self.kids { k.flyers([org[0] + self.at.x[0] + self.shift.x[0] + o[0], org[1] + self.at.x[1] + self.shift.x[1] + o[1]], out); }
-        if (z - 1.0).abs() > 0.001 { let (cx, cy) = (a.cx(), a.cy()); for f in &mut out[n..] { let r = f.2; f.2 = rect(cx + (r.x - cx) * z, cy + (r.y - cy) * z, r.w * z, r.h * z); } }
+        if (z - 1.0).abs() > 0.001 { let (cx, cy) = (a.cx(), a.cy()); for f in &mut out[n..] { let r = f.r; f.r = rect(cx + (r.x - cx) * z, cy + (r.y - cy) * z, r.w * z, r.h * z); f.rad *= z; } }
+    }
+    /// It is there as it will be: nothing in it comes any more.
+    pub fn settle(&mut self) { self.tr.snap(1.0); for k in &mut self.kids { if !k.gone { k.settle(); } } }
+    /// It is drawn in another place than its own, larger or smaller, and as round as is said.
+    pub fn draw_at(&mut self, c: &mut crate::draw::Cx, to: Rect, rad: f32) {
+        let a = Rect::from(self.at.x).shift(self.shift.x[0], self.shift.x[1]).zoom(self.zoom.val()); let s = to.w / a.w.max(1.0); let own = self.m.rad; self.m.rad = [rad / (s * self.zoom.val()).max(1e-3); 4]; c.rec.save(); c.rec.shift(to.x, to.y); c.rec.zoom(s, 0.0, 0.0); c.rec.shift(-a.x, -a.y); self.draw(c); c.rec.restore(); self.m.rad = own;
     }
     /// What of this place the picture itself takes.
     fn framed(&self, a: Rect) -> Rect { match &self.kind { Kind::Image { src, fit: Fit::Contain, .. } => match gfx::assets::size(src, a.w.max(a.h)) { Some((w, h)) if w > 0.0 && h > 0.0 => { let k = (a.w / w).min(a.h / h); a.mid(w * k, h * k) } _ => a }, _ => a } }

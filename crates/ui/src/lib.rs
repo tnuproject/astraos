@@ -54,8 +54,8 @@ pub struct Ui { /// written in the letters of the desktop itself (`gfx::Letters`
     sheet: Option<Sheet>, /// the page of a phone that goes back with the finger
     turn: Option<Turn>, /// a picture on its way from one place to another
     fly: Option<Fly> }
-/// What flies, from where, to which part (`old`: the one it was), and how far it is.
-struct Fly { src: String, from: Rect, to: u32, old: u32, k: sysanim::Anim }
+/// What flies (a picture by its name; any other part is drawn as it is there), from where, to which part (`old`: the one it was), and how far it is.
+struct Fly { src: String, from: Rect, rad: f32, to: u32, old: u32, k: sysanim::Anim }
 /// The page, how wide it is, how far the finger has it, and who wants to know. `left`: it was let go, so long is waited yet, and whether it goes.
 struct Turn { page: u32, w: f32, far: f32, act: Act, sp: Speed, left: Option<(f32, bool)> }
 /// Itself, its veil, how high it is, how far down the finger has it, and what closes it. `left`: it was let go, and so long it is waited for the app to take it away.
@@ -86,11 +86,12 @@ impl Ui {
         let ch = match &mut self.root { Some(r) if std::mem::discriminant(&r.kind) == std::mem::discriminant(&v.kind) => r.update(v, &mut self.ids), r => { *r = Some(Node::new(v, &mut self.ids, false)); true } };
         if ch { self.place(self.seen); self.autofocus(); if !was.is_empty() { self.flies(was); } }
     }
-    fn flies(&mut self, was: Vec<(Act, u32, Rect)>) {
-        let Some(r) = &self.root else { return }; let mut now = vec![]; r.flyers([0.0; 2], &mut now); let seen = |r: &Rect| r.w > 1.0 && r.cx() > 0.0 && r.cx() < self.w && r.cy() > 0.0 && r.cy() < self.h; let top = |l: &[(Act, u32, Rect)], a: Act| l.iter().rev().find(|x| x.0 == a).copied();
-        let Some((a, b)) = now.iter().filter(|x| seen(&x.2)).find_map(|n| { let b = top(&now, n.0)?; let a = top(&was, n.0)?; (a.1 != b.1 && a.0 == b.0 && seen(&a.2) && seen(&b.2)).then_some((a, b)) }) else { return };
-        let src = |i: u32| match find(r, i).map(|n| &n.kind) { Some(Kind::Image { src, .. }) => src.clone(), _ => String::new() }; let src = src(b.1); if src.is_empty() || !self.seen || sysanim::reduce_motion() { return; }
-        let from = match self.fly.take() { Some(f) if f.to == a.1 => now.iter().chain(&was).find(|x| x.1 == f.to).map_or(a.2, |x| mix(f.from, x.2, f.k.val())), _ => a.2 }; let mut k = sysanim::Anim::at(0.0).with(Spring::new(0.36, 0.88)).eps(0.001); k.set(1.0); self.fly = Some(Fly { src, from, to: b.1, old: a.1, k }); self.dirty = true;
+    fn flies(&mut self, was: Vec<node::Flyer>) {
+        let Some(r) = &self.root else { return }; let mut now = vec![]; r.flyers([0.0; 2], &mut now); let seen = |r: &Rect| r.w > 1.0 && r.cx() > 0.0 && r.cx() < self.w && r.cy() > 0.0 && r.cy() < self.h; let top = |l: &[node::Flyer], a: Act| l.iter().rev().find(|x| x.name == a).copied();
+        let Some((a, b)) = now.iter().filter(|x| seen(&x.r)).find_map(|n| { let b = top(&now, n.name)?; let a = top(&was, n.name)?; (a.id != b.id && seen(&a.r) && seen(&b.r)).then_some((a, b)) }) else { return }; if !self.seen || sysanim::reduce_motion() { return; }
+        let src = match find(r, b.id).map(|n| &n.kind) { Some(Kind::Image { src, .. }) if src.is_empty() => return, Some(Kind::Image { src, .. }) => src.clone(), _ => String::new() };
+        let (from, rad) = match self.fly.take() { Some(f) if f.to == a.id => { let k = f.k.val(); now.iter().chain(&was).find(|x| x.id == f.to).map_or((a.r, a.rad), |x| (mix(f.from, x.r, k), f.rad + (x.rad - f.rad) * k)) } _ => (a.r, a.rad) }; let mut k = sysanim::Anim::at(0.0).with(Spring::new(0.36, 0.88)).eps(0.001); k.set(1.0); self.fly = Some(Fly { src, from, rad, to: b.id, old: a.id, k }); self.dirty = true;
+        if let Some(n) = self.root.as_mut().and_then(|r| r.find(b.id)) { n.settle(); }
     }
     fn place(&mut self, anim: bool) { let (w, h) = (self.w, self.h); if let Some(r) = &mut self.root { r.place(rect(0.0, 0.0, w, h), anim); } self.waits |= gfx::assets::missed(); self.dirty = true; self.term_fit(); }
     fn term_fit(&mut self) { fn f(n: &Node) -> Option<(Act, [u16; 2])> { if let Kind::Term { size, fit, .. } = &n.kind { let c = gfx::text("0", &gfx::Style { mono: true, lead: 1.35, ..gfx::Style::new(*size, 400) }, &Default::default()); return Some((*fit, [((n.r.w - n.m.pad[0] - n.m.pad[2]) / c.w) as u16, ((n.r.h - n.m.pad[1] - n.m.pad[3]) / c.h) as u16])); } n.kids.iter().find_map(f) } if let Some((a, s)) = self.root.as_ref().and_then(f) { if s != self.fit { self.fit = s; self.emit(a, Val::Pt(s[0] as f32, s[1] as f32)); } } }
@@ -135,7 +136,9 @@ impl Ui {
     pub fn draw(&mut self, rec: &mut Rec, behind: Option<&mut Vec<Behind>>) { let _l = gfx::Letters::round(self.round);
         self.dirty = false; let live = self.seen; self.seen = true; rec.fluid = self.busy || rec.fluid; let Some(r) = &mut self.root else { return };
         let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, pen: None, lit: if self.back { 0.0 } else { self.lit }, over: false, open: self.open, rises: self.rises, screen: [0.0, 0.0, self.w], hid: self.fly.as_ref().map_or([0; 2], |f| [f.old, f.to]) }; r.draw(&mut c);
-        if let Some(f) = &self.fly { let mut l = vec![]; r.flyers([0.0; 2], &mut l); if let Some(to) = l.iter().find(|x| x.1 == f.to).map(|x| x.2) { let q = mix(f.from, to, f.k.val()); let (p, wait) = gfx::assets::view(&f.src, to.w.max(to.h).max(f.from.w.max(f.from.h)) * c.rec.zoomed(), true); c.waits |= wait; if let Some(p) = p { let (w, h) = p.size(); let k = (q.w / w).max(q.h / h).max(1e-6); let (sw, sh) = (q.w / k, q.h / k); c.rec.image4(&p, Some(rect((w - sw) / 2.0, (h - sh) / 2.0, sw, sh)), q, [0.0; 4], None); } } }
+        if let Some(f) = &self.fly { let mut l = vec![]; r.flyers([0.0; 2], &mut l); if let Some(to) = l.iter().find(|x| x.id == f.to) { let k = f.k.val(); let (q, rad) = (mix(f.from, to.r, k), (f.rad + (to.rad - f.rad) * k).max(0.0));
+            if f.src.is_empty() { c.hid = [0; 2]; if let Some(n) = r.find(f.to) { n.draw_at(&mut c, q, rad); } } else {
+                let (p, wait) = gfx::assets::view(&f.src, to.r.w.max(to.r.h).max(f.from.w.max(f.from.h)) * c.rec.zoomed(), true); c.waits |= wait; if let Some(p) = p { let (w, h) = p.size(); let k = (q.w / w).max(q.h / h).max(1e-6); let (sw, sh) = (q.w / k, q.h / k); c.rec.image4(&p, Some(rect((w - sw) / 2.0, (h - sh) / 2.0, sw, sh)), q, [rad; 4], None); } } } }
         self.pen = c.pen; self.waits |= c.waits; if self.waits && gfx::assets::arrived() != self.arrived { self.arrived = u32::MAX; }
     }
 
@@ -511,6 +514,8 @@ mod tests {
         let one = |n: &str| cover("a.png").flies(n); let few = || row().gap(0.0).size(300.0, 100.0).add(one("x").size(100.0, 100.0)).add(one("y").size(100.0, 100.0)); let run = |u: &mut Ui, s: f32| for _ in 0..(s * 120.0) as u32 { u.tick(1.0 / 120.0); };
         let mut u = Ui::new(400.0, 800.0, Theme::default()); u.seen = true; u.set(pile().fill().add(few().at(0.0, 0.0))); run(&mut u, 0.5); assert!(u.fly.is_none()); u.set(pile().fill().add(few().at(0.0, 0.0)).add(pile().fill().enter(Trans::Fade).add(one("y").fill()))); let f = u.fly.as_ref().unwrap(); assert_eq!((f.from.x, f.from.y, f.from.w, f.from.h), (100.0, 0.0, 100.0, 100.0)); assert_ne!(f.old, f.to); run(&mut u, 1.0); assert!(u.fly.is_none());
         u.set(pile().fill().add(few().at(0.0, 0.0))); let f = u.fly.as_ref().unwrap(); assert_eq!((f.from.w, f.from.h), (400.0, 800.0)); run(&mut u, 1.0); assert!(u.fly.is_none());
+        // what is no picture flies as well, and is as round as where it comes from
+        let of = |s: f32, r: f32| pile().size(s, s).round(r).clip().flies("z").add(row().fill().enter(Trans::Fade)); let mut u = Ui::new(400.0, 800.0, Theme::default()); u.seen = true; u.set(pile().fill().add(of(40.0, 8.0).at(0.0, 1.0))); run(&mut u, 0.3); u.set(pile().fill().add(of(40.0, 8.0).at(0.0, 1.0)).add(of(200.0, 20.0).at(0.5, 0.5))); let f = u.fly.as_ref().unwrap(); assert_eq!((f.from.w, f.from.y, f.rad), (40.0, 760.0, 8.0)); let to = f.to; assert_eq!(find(u.root.as_ref().unwrap(), to).unwrap().kids[0].tr.val(), 1.0); u.draw(&mut Rec::new(400, 800, 1.0), None);
         // with a finger on it, it is where the finger is; then it swings back
         let at = |x: f32, held: bool| { let mut v = pile().size(50.0, 50.0).shift(x, 0.0); v.m.held = held; pile().fill().add(v) }; let x = |u: &Ui| u.root.as_ref().unwrap().kids[0].shift.x[0]; let mut u = Ui::new(400.0, 800.0, Theme::default()); u.set(at(0.0, false)); u.set(at(80.0, true)); assert_eq!(x(&u), 80.0); u.set(at(0.0, false)); u.tick(0.016); assert!(x(&u) > 40.0); run(&mut u, 1.0); assert!(x(&u).abs() < 0.5);
         // a page from below
