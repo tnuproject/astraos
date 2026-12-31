@@ -15,7 +15,20 @@ class Home : Activity() {
     companion object { const val OURS = "ours" }
 }
 
-/** Power was held for three seconds: Miria, or with the lower volume button the menu for switching off. */
+/** Power and the lower volume button together: let go within three seconds that is a picture of the screen (Shot.kt), after them it is
+ *  the menu for switching off. Android says when both are down and when one is let go; the long press of power alone does not count then. */
+object Chord {
+    private val lock = Object(); private var since = 0L; private var menu = false; private fun now() = android.os.SystemClock.elapsedRealtime()
+    fun begin(sh: Shell) { val s = Hidden.service("input", "android.hardware.input.IInputManager")
+        Hidden.call(s, "registerKeyGestureEventListener", object : android.hardware.input.IKeyGestureEventListener.Stub() { override fun onKeyGestureEvent(e: android.hardware.input.AidlKeyGestureEvent) {
+            if (e.gestureType != 11) return
+            if (e.action == 1) { val at = now(); synchronized(lock) { since = at; menu = false }; sh.main.postDelayed({ if (synchronized(lock) { (since == at).also { if (it) menu = true } }) sh.tell("hold", "\"power\"") }, 2900) } else synchronized(lock) { since = 0; lock.notifyAll() }
+        } }) }
+    /** Waits until they are let go: is it a picture that is wanted? */
+    fun shoots(): Boolean = synchronized(lock) { val end = now() + 8000; while (since != 0L && now() < end) lock.wait(200); (!menu).also { menu = false } }
+}
+
+/** Power was held for three seconds: Miria. */
 class Held : Activity() {
     override fun onCreate(b: Bundle?) { super.onCreate(b); Shell.now?.held(); finish() }
 }

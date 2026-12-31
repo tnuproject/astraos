@@ -68,7 +68,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
         thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); vault = Vault(this); mine = Mine(this); enter = Enter(this); google = Google(this); mind = Mind(this); shop = Shop(this); deep = Deep(this); watch = Watch(this)
-        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); watch.begin(); Engine.keys("start", JSONObject().put("conf", Keys.conf(this)).toString()); learned(); kick() }; main.post { deep.hold() }
+        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); watch.begin(); Engine.keys("start", JSONObject().put("conf", Keys.conf(this)).toString()); learned(); kick() }; main.post { deep.hold(); Chord.begin(this) }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }
     fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!
@@ -90,7 +90,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     private fun windows() {
         // (added in this order, so that the strips lie above the large one and get the first touch)
         bigAt = params(w, h, Gravity.TOP or Gravity.START, "board"); wm.addView(big, bigAt)
-        topAt = params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar"); wm.addView(top, topAt); wm.addCrossWindowBlurEnabledListener { tell("flat", "${!it}") }; lowAt = params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"); wm.addView(low, lowAt)
+        topAt = params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar"); wm.addView(top, topAt); wm.addCrossWindowBlurEnabledListener { Log.i(TAG, "glass over apps: $it"); tell("flat", "${!it || blurs == null}") }; lowAt = params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"); wm.addView(low, lowAt)
         // what stands at the lower edge of an app keeps clear of the line: said by a window of its own, for an app that wants the whole screen
         // sends it away, and the line has to stay where a finger finds it
         runCatching { foot = android.view.View(this); footAt = params(w, (FOOT * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "foot").apply { flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; alpha = 0f }; clear(FOOT); wm.addView(foot, footAt) }.onFailure { Log.w(TAG, "lower edge: $it") }
@@ -118,7 +118,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     fun picture(name: String, b: Bitmap) { val c = if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false) ?: return; val px = IntArray(c.width * c.height); c.getPixels(px, 0, c.width, 0, 0, c.width, c.height); board.post { Engine.picture(name, px, c.width, c.height); kick() } }
     fun touch(k: Int, x: Float, y: Float) { board.post { Engine.touch(k, x, y); kick() } }
     fun atHome(y: Boolean) { apps.home = y; if (y) tell("came", "\"\"") else main.postDelayed({ apps.came() }, 300) }
-    fun held() { val down = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance")?.let { Hidden.call(it, "getKeyCodeState", -1, InputDevice.SOURCE_ANY, KeyEvent.KEYCODE_VOLUME_DOWN) } as? Int ?: 0; tell("hold", if (down > 0) "\"power\"" else "\"miria\"") }
+    fun held() = tell("hold", "\"miria\"")
     fun surface(which: Int, s: SurfaceHolder?) { if (s != null) board.post { /* (a new surface has no glass yet) */ if (which == 3) lies = lies.toList().chunked(11).filter { it[0].toInt() != 3 }.flatten().toFloatArray(); Engine.surface(which, s.surface); kick() } else { val l = java.util.concurrent.CountDownLatch(1); board.post { Engine.surface(which, null); l.countDown() }; l.await(400, java.util.concurrent.TimeUnit.MILLISECONDS) } }
 
     /** What is to be done by the system goes to its thread. */
@@ -153,11 +153,15 @@ class Shell : Application(), Choreographer.FrameCallback {
     private var places: IntArray? = null
     private fun touched(v: IntArray?) { big.rootSurfaceControl?.setTouchableRegion(v?.let { android.graphics.Region().apply { for (i in 0 until it.size / 4) union(android.graphics.Rect(it[i * 4], it[i * 4 + 1], it[i * 4 + 2], it[i * 4 + 3])) } }) }
     /** We do not see what is behind our surfaces when that is an app: the system blurs it there. (A name that Android keeps for its own parts.) */
-    private val blurs = runCatching { SurfaceControl.Transaction::class.java.getDeclaredMethod("setBlurRegions", SurfaceControl::class.java, Array<FloatArray>::class.java) }.onFailure { Log.w(TAG, "no glass over apps: $it") }.getOrNull()
+    private val blurs: ((SurfaceControl.Transaction, SurfaceControl, List<FloatArray>) -> Unit)? = runCatching { val c = SurfaceControl.Transaction::class.java
+        // (in Android 17 QPR2 each of them is a thing of its own; before, it was ten numbers)
+        runCatching { val one = Class.forName("android.view.RoundedRectBlurRegion").getDeclaredConstructor(android.graphics.RectF::class.java, FloatArray::class.java, Float::class.javaPrimitiveType, Float::class.javaPrimitiveType).apply { isAccessible = true }; val m = c.getDeclaredMethod("setBlurRegions", SurfaceControl::class.java, ArrayList::class.java)
+            val f = { t: SurfaceControl.Transaction, sc: SurfaceControl, l: List<FloatArray> -> m.invoke(t, sc, ArrayList(l.map { one.newInstance(android.graphics.RectF(it[2], it[3], it[4], it[5]), floatArrayOf(it[6], it[6], it[7], it[7], it[8], it[8], it[9], it[9]), it[1], it[0]) })); Unit }; f }.getOrElse { val m = c.getDeclaredMethod("setBlurRegions", SurfaceControl::class.java, Array<FloatArray>::class.java); val f = { t: SurfaceControl.Transaction, sc: SurfaceControl, l: List<FloatArray> -> m.invoke(t, sc, l.toTypedArray()); Unit }; f }
+    }.onFailure { Log.w(TAG, "no glass over apps: $it") }.getOrNull()
     private var lies = FloatArray(0)
     private fun glass() {
         val g = Engine.glass() ?: FloatArray(0); if (g.contentEquals(lies)) return; val all = (g.toList().chunked(11) + lies.toList().chunked(11)).map { it[0].toInt() }.toSet(); lies = g
-        for (n in all) { val v: SurfaceView = when (n) { 0 -> big; 3 -> keyPane ?: continue; else -> top }; val sc: SurfaceControl? = v.surfaceControl; if (sc?.isValid != true) continue; val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }.toTypedArray(); val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }; if (l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
+        for (n in all) { val v: SurfaceView = when (n) { 0 -> big; 3 -> keyPane ?: continue; else -> top }; val sc: SurfaceControl? = v.surfaceControl; if (sc?.isValid != true) continue; val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }; val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }.onFailure { Log.w(TAG, "glass: $it") }; if (l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
     }
     private var frames = 0; private var spent = 0f; private var longest = 0f
     private var away = false; private var brow = 0

@@ -32,6 +32,7 @@ object Offers {
 
 /** Sharing, and which app opens something: Android starts this in place of its own sheet. */
 class Share : Activity() {
+    private companion object { /** What Android itself would do with it: PetalDrop is there for that. */ val HIDDEN = setOf("com.android.bluetooth", "com.android.nfc", "com.android.printspooler") }
     private lateinit var want: Intent; private var share = false; private var always = false; private var sent: IntentSender? = null
     private var there = listOf<ResolveInfo>(); private var sheet = JSONObject(); private val sh get() = Shell.now
     private fun name(i: ResolveInfo) = ComponentName(i.activityInfo.packageName, i.activityInfo.name)
@@ -45,7 +46,7 @@ class Share : Activity() {
     }
     private fun find(s: Shell) {
         val pm = packageManager; val no = intent.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ComponentName::class.java)?.toSet().orEmpty(); val used = s.store().getString("shares", "")!!.split("\n")
-        val all = pm.queryIntentActivities(want, PackageManager.ResolveInfoFlags.of((PackageManager.MATCH_DEFAULT_ONLY or PackageManager.GET_RESOLVED_FILTER).toLong())).filter { (it.activityInfo.exported || it.activityInfo.packageName == callingPackage) && name(it) !in no }
+        val all = pm.queryIntentActivities(want, PackageManager.ResolveInfoFlags.of((PackageManager.MATCH_DEFAULT_ONLY or PackageManager.GET_RESOLVED_FILTER).toLong())).filter { (it.activityInfo.exported || it.activityInfo.packageName == callingPackage) && name(it) !in no && it.activityInfo.packageName !in HIDDEN }
         val petal = all.firstOrNull { it.activityInfo.packageName == "it.astraos.beside" }; there = all.filter { it != petal && it.activityInfo.packageName != packageName }.sortedWith(compareBy({ used.indexOf(name(it).flattenToShortString()).let { n -> if (n < 0) 999 else n } }, { !it.activityInfo.packageName.startsWith("it.astraos.") }))
         // one app, nothing to ask
         if (!share && there.size <= 1) { val o = there.firstOrNull(); runOnUiThread { if (o != null) go(name(o)) else nobody(s) }; return }

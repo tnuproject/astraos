@@ -79,6 +79,9 @@ impl Ui {
     /// The natural size, no larger than this.
     pub fn wants(&mut self, w: f32, h: f32) -> [f32; 2] { let _l = gfx::Letters::round(self.round); let s = self.root.as_mut().map_or([0.0; 2], |r| r.measure([w, h])); self.waits |= gfx::assets::missed(); s }
     pub fn resize(&mut self, w: f32, h: f32, anim: bool) { let _l = gfx::Letters::round(self.round); if (w, h) != (self.w, self.h) || !self.seen { self.w = w; self.h = h; self.place(anim); } }
+    /// What is written in the field was taken by somebody else than the field itself: with the next view, which has nothing in it, it is
+    /// empty, also when the letters came so fast that no view in between had them.
+    pub fn sent(&mut self) { let id = self.focus; if let Some(Ex::Edit(e)) = self.root.as_mut().and_then(|r| r.find(id)).map(|n| &mut n.ex) { e.sent = true; } self.dirty = true; }
     pub fn retheme(&mut self, t: Theme) { let t = Theme { quiet: !self.round, ..t }; if t != self.theme { self.theme = t; self.dirty = true; } }
     fn emit(&mut self, act: Act, val: Val) { if act != 0 { self.out.push(Out::Event(Event { act, val })); } }
     fn autofocus(&mut self) {

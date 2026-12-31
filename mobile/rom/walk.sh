@@ -9,6 +9,8 @@ unlock() { for i in 1 2 3 4 5 6; do a shell dumpsys trust | grep -q "deviceLocke
 # back until Android's picker is gone; and the power button as a finger holds it, which "input" does not do
 back() { for i in 1 2 3 4 5; do a shell input keyevent 4; sleep 3; a shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q documentsui || return; done; echo "walk: the picker stays"; }
 power() { d=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_POWER/{print d; exit}'); [ -n "$d" ] || { echo "walk: no power button"; return; }; a shell "sendevent $d 1 116 1; sendevent $d 0 0 0; sleep $1; sendevent $d 1 116 0; sendevent $d 0 0 0"; }
+# both at once, for so long
+both() { d=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_POWER/{print d; exit}'); e=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_VOLUMEDOWN/{print d; exit}'); a shell "sendevent $e 1 114 1; sendevent $e 0 0 0; sendevent $d 1 116 1; sendevent $d 0 0 0; sleep $1; sendevent $d 1 116 0; sendevent $d 0 0 0; sendevent $e 1 114 0; sendevent $e 0 0 0"; }
 next() { tap 192 771 0.2; }; skip() { tap 325 75 0.2; }
 # until the page of that name is there and stands still: a phone that is only pretended is slow, and never as slow as the last time
 page() { for i in $(seq 60); do [ "$(a logcat -d -s SysBoard:D | tr -d '\r' | sed -n 's/.*: page //p' | tail -1)" = "$1" ] && { sleep 3; return; }; sleep 0.5; done; echo "walk: no page $1"; }
@@ -49,10 +51,10 @@ a shell am start -a android.intent.action.SENDTO -d "smsto:$me" --es sms_body Pr
 a shell dumpsys SurfaceFlinger --list | grep -i sysboard | head; a shell dumpsys gfxinfo it.astraos.sysboard | head -20; a shell dumpsys meminfo it.astraos.sysboard | grep -E "TOTAL PSS|TOTAL:" 
 # Miria, who comes when the button is held: what the phone does itself, that she has nothing to think with yet, and then a mind of
 # one megabyte that only knows children's stories: enough to see that her programs run here
-a shell settings put secure astra_miria_web 0; power 3.6; sleep 4; n 30-miria; a shell input text "what%stime%sis%sit"; a shell input keyevent 66; sleep 2; n 31-time
+both 1; sleep 3; n 29a-shot; sleep 4; both 3.6; sleep 1; n 29b-power; a shell input keyevent 4; sleep 2; a shell settings put secure astra_miria_web 0; power 3.6; sleep 4; n 30-miria; a shell input text "what%stime%sis%sit"; a shell input keyevent 66; sleep 2; n 31-time
 a shell input text "tell%sme%sa%sstory"; a shell input keyevent 66; sleep 2; n 32-get; a shell input keyevent 4; a shell input keyevent 4; sleep 2
 if [ -s "$B/tiny.gguf" ]; then a push "$B/tiny.gguf" /data/local/tmp/light.gguf >/dev/null; a shell 'd=/data/user_de/0/it.astraos.sysboard/files/mind; ls -Zd $d; cp /data/local/tmp/light.gguf $d/light.gguf; chown $(stat -c %u:%g $d) $d/light.gguf; chcon "$(ls -Zd $d | cut -d" " -f1)" $d/light.gguf; ls -lZ $d; ls -lZ /system/system_ext/bin/miria'
-  power 3.6; sleep 4; a shell input text "tell%sme%sa%sstory"; a shell input keyevent 66; sleep 3; n 33-thinks; sleep 22; n 34-story; a shell ps -A -o PID,PPID,RSS,ARGS | grep -i "miria/" | grep -v grep; a logcat -d | grep -iE "seccomp|SIGSYS|avc: .*(mind|miria)|signal 31" | tail -5; a shell input keyevent 4; a shell input keyevent 4; sleep 1; fi
+  power 3.6; sleep 4; a shell input text "tell%sme%sa%sstory"; a shell input keyevent 66; sleep 3; n 33-thinks; sleep 22; n 34-story; a shell 'tail -c 1500 /data/user_de/0/it.astraos.sysboard/files/mind/said'; a shell ps -A -o PID,PPID,RSS,ARGS | grep -i "miria/" | grep -v grep; a logcat -d | grep -iE "seccomp|SIGSYS|avc: .*(mind|miria)|signal 31" | tail -5; a shell input keyevent 4; a shell input keyevent 4; sleep 1; fi
 # the Market: a small server on this computer in the place of ours, over the cable, and an account that only this phone knows. An app of
 # astraOS is fetched and opened, taken away, and the same package comes in two parts as Google Play has them; what is not what it says does not
 if [ -s "$B/orbita.apkg" ]; then python3 "$H/../try/market.py" "$B/orbita.apkg" 8791 > "$O/market.txt" 2>&1 & M=$!; a reverse tcp:8791 tcp:8791; a shell pm uninstall it.astraos.orbita
@@ -78,7 +80,7 @@ go -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "C
 go -n it.astraos.weather/it.astraos.player.Main; sleep 9; n 62-right; a shell input keyevent 4; sleep 2; n 62a-weather
 a shell input keyevent 24; sleep 0.4; n 63-loud; sleep 3; a shell input keyevent 120; sleep 1; n 63a-shot; sleep 5; a shell content query --uri content://media/external/images/media --projection _display_name:relative_path | tail -2; out
 # the screen as a film: from the control centre, three seconds, then the home moves, and the red time ends it
-drag 300 10 300 600 250; tap 234 757 2; n 63b-ask; tap 192 704 2; n 63c-three; sleep 4; drag 330 400 40 400 120; drag 40 400 330 400 120; n 63d-red; tap 45 22 4; n 63e-kept; a shell content query --uri content://media/external/video/media --projection _display_name:relative_path:duration:_size | tail -2
+drag 300 10 300 600 250; tap 234 700 2; n 63b-ask; tap 192 704 2; n 63c-three; sleep 4; drag 330 400 40 400 120; drag 40 400 330 400 120; n 63d-red; tap 45 22 4; n 63e-kept; a shell content query --uri content://media/external/video/media --projection _display_name:relative_path:duration:_size | tail -2
 f=$(a shell ls "/sdcard/DCIM/Screen?recordings" | tr -d '\r' | tail -1); [ -n "$f" ] && a pull "/sdcard/DCIM/Screen recordings/$f" "$O/screen.mp4" >/dev/null; ls -l "$O/screen.mp4"; out
 # our keyboard under the fingers: five letters, the signs, the faces
 if a shell pm path it.astraos.notes | grep -q package; then go -n it.astraos.notes/it.astraos.player.Main; sleep 8; n 64-notes; tap 344 117 3; keys; n 64a-keys; for k in "154 705" "286 595" "42 650" "323 595"; do tap $k 0.4; done; sleep 1; n 64b-typed; tap 30 760 1.5; n 64c-signs; hide; a shell input keyevent 4; sleep 1; out; fi

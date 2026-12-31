@@ -67,8 +67,11 @@ def main():
             for k in ("run", "guest"): j.pop(k, None)
             # (with libVLC: the player that has it, beside the other)
             by = player.with_name(f"player-{j.pop('player')}.apk") if "player" in j else player
+            films = "vlc" in by.name
             if (only := os.environ.get("ASTRA_ABI")): by = lean(by, only, pathlib.Path(t) / "player.apk")
             j["allow"] = [x for x in j.get("allow", []) if x != "programs"] + [x for x in more.get("allow", []) if x not in j.get("allow", [])]
+            # (what somebody sends or keeps is chosen in the page of the system: only what goes through all videos itself needs all files)
+            if own and not films: j["allow"] = [x for x in j["allow"] if x != "files"]
             j["opens"] = more.get("opens", j.get("opens", [])); (d / "app.json").write_text(json.dumps(j, ensure_ascii=False, indent=2) + "\n")
             r = subprocess.run([tool, "pack", d, "-k", key, "-o", out / f"{n}.apkg", *([] if own else ["--system", v])], env={**os.environ, "ASTRA_PLAYER": str(by), "ASTRA_ASSETS": str(H / "assets")}, text=True, capture_output=True)
             if r.returncode: bad.append(n); print(n, "not packed:", (r.stderr or r.stdout).strip()[:600])

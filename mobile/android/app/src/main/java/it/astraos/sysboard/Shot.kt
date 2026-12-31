@@ -40,5 +40,5 @@ class Shot : Service() {
         fun act(sh: Shell, what: String) = slow.post { val u = last ?: return@post; val i = Intent(if (what == "share") Intent.ACTION_SEND else Intent.ACTION_VIEW).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK); if (what == "share") i.setType(kind).putExtra(Intent.EXTRA_STREAM, u) else i.setDataAndType(u, kind).setPackage(if (kind == "image/png") "it.astraos.photos" else "it.astraos.videos")
             sh.main.post { runCatching { sh.startActivity(if (what == "share") Intent.createChooser(i, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else i) }.onFailure { Log.w(Shell.TAG, "picture: $it") } } }
     }
-    override fun onBind(i: Intent?): IBinder = Messenger(object : Handler(slow.looper) { override fun handleMessage(m: Message) { val to = m.replyTo; val s = Shell.now ?: return; take(s) { u -> runCatching { to?.send(Message.obtain(null, 1, u)); to?.send(Message.obtain(null, 2)) } } } }).binder
+    override fun onBind(i: Intent?): IBinder = Messenger(object : Handler(slow.looper) { override fun handleMessage(m: Message) { val to = m.replyTo; val s = Shell.now ?: return; if (!Chord.shoots()) { runCatching { to?.send(Message.obtain(null, 2)) }; return }; take(s) { u -> runCatching { to?.send(Message.obtain(null, 1, u)); to?.send(Message.obtain(null, 2)) } } } }).binder
 }
