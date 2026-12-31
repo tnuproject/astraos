@@ -16,7 +16,8 @@ pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a m
     pub lit: f32, /// something of the same window lies below what is drawn now
     pub over: bool, /// see `Ui::open`
     pub open: Option<(f32, [f32; 2])>, pub rises: bool, /// where the screen of a phone begins, and how wide it is
-    pub screen: [f32; 3], /// these are not drawn where they are: they are on their way
+    pub screen: [f32; 3], /// the rows are on a drum: which place of theirs is in front, and how high one is
+    pub drum: Option<[f32; 2]>, /// these are not drawn where they are: they are on their way
     pub hid: [u32; 2] }
 
 /// The light of an app on the ground of its page: its own colour, from above, a little from the left.
@@ -94,9 +95,12 @@ impl Node {
             let beads = matches!(self.kind, Kind::Column { .. }).then_some(apart).flatten(); let all = self.r.h;
             // (a page that goes away to the right lies over the one that comes back)
             let late = c.t.phone.is_some() && self.kids.iter().any(|k| k.gone && k.trans == Trans::Next); let n = self.kids.len(); let mut order: Vec<usize> = vec![]; if late { order = (0..n).filter(|i| !(self.kids[*i].gone && self.kids[*i].trans == Trans::Next)).collect(); order.extend((0..n).filter(|i| self.kids[*i].gone && self.kids[*i].trans == Trans::Next)); }
-            for i in 0..n { let k = &mut self.kids[if late { order[i] } else { i }];
+            let (drum, turns) = (c.drum.take(), self.drum()); for i in 0..n { let k = &mut self.kids[if late { order[i] } else { i }];
                 c.apart = pulled.take(); let dy = beads.map_or(0.0, |(o, page)| { let far = if o > 0.0 { k.r.y } else { all - k.r.bottom() }; o * 0.42 * sysanim::soft() * (far / page.max(1.0)).clamp(0.0, 1.2) });
-                if dy != 0.0 { c.rec.shift(0.0, dy); c.org[1] += dy; } k.draw(c); if dy != 0.0 { c.rec.shift(0.0, -dy); c.org[1] -= dy; } if pile && !k.gone { c.over = true; } } c.over = was; c.apart = None;
+                if dy != 0.0 { c.rec.shift(0.0, dy); c.org[1] += dy; } match drum {
+                    None => { if let (Some(h), Ex::Scroll(s)) = (turns, &self.ex) { c.drum = Some([s.s.at + b.h / 2.0, h]); } k.draw(c); c.drum = None; }
+                    Some([mid, h]) => { const BEND: f32 = 0.36; let d = (k.r.cy() - mid) / h; let w = d * BEND; if w.abs() < 1.45 { c.rec.save(); c.rec.shift(0.0, mid + w.sin() * h / BEND - k.r.cy()); c.rec.zoom(0.55 + 0.45 * w.cos(), k.r.cx(), k.r.cy()); c.rec.fade((1.0 - 0.62 * d.abs().min(1.0)) * w.cos()); k.draw(c); c.rec.restore(); } }
+                } if dy != 0.0 { c.rec.shift(0.0, -dy); c.org[1] -= dy; } if pile && !k.gone { c.over = true; } } c.over = was; c.apart = None;
             c.rec.shift(-o[0], -o[1]); c.org = [c.org[0] - o[0], c.org[1] - o[1]];
         }
         // on glass, a list melts away under the upper edge of its window

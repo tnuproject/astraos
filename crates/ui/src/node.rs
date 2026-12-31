@@ -6,7 +6,9 @@ use gfx::{rect, Rect};
 use std::sync::Arc;
 use sysanim::{Gel, Anim, Motion, Scroller, Speed, Spring};
 
-pub struct Scr { pub s: Scroller, pub sp: Speed, pub bar: Anim, pub content: f32, pub page: f32, pub to: u64, pub fresh: bool, pub ended: bool }
+pub struct Scr { pub s: Scroller, pub sp: Speed, pub bar: Anim, pub content: f32, pub page: f32, pub to: u64, pub fresh: bool, pub ended: bool, /// the row of a drum that was told of last
+    pub line: i32, /// a finger turned it last, and not the app
+    pub own: bool }
 pub struct Tx { pub t: Option<Arc<Text>>, pub old: Option<(String, f32)> }
 pub enum Ex { None, Scroll(Box<Scr>), Edit(Box<Edit>), Text(Box<Tx>) }
 
@@ -44,7 +46,7 @@ impl Node {
         let cascade = part && !m.rigid && !m.still && matches!(kind, Kind::Grid { .. }) && sysanim::soft() > 0.0;
         let val = value(&kind); let dust = matches!(kind, Kind::Ink { .. }); let check = matches!(kind, Kind::Check { .. });
         let ex = match &kind {
-            Kind::Scroll { to, .. } => Ex::Scroll(Box::new(Scr { s: Scroller::default(), sp: Speed::default(), bar: Anim::at(0.0).with(Spring::SMOOTH), content: 0.0, page: 0.0, to: 0 & *to, fresh: true, ended: true })),
+            Kind::Scroll { to, .. } => Ex::Scroll(Box::new(Scr { s: Scroller::default(), sp: Speed::default(), bar: Anim::at(0.0).with(Spring::SMOOTH), content: 0.0, page: 0.0, to: 0 & *to, fresh: true, ended: true, line: -1, own: false })),
             Kind::Field { v, .. } => { let mut e = Edit::new(v, false, ""); e.go_to(v.len(), false); Ex::Edit(Box::new(e)) } Kind::Editor { v, lang, names, grow, .. } => { let mut e = Edit::new(v, true, lang); e.near = names.clone(); if *grow > 0 { e.go_to(v.len(), false); /* (one goes on writing where the draft ends) */ } Ex::Edit(Box::new(e)) },
             Kind::Text(_) => Ex::Text(Box::new(Tx { t: None, old: None })), _ => Ex::None,
         };
@@ -186,9 +188,9 @@ impl Node {
                 let hold = match &self.ex { Ex::Scroll(s) if end && !x && !s.fresh && s.s.aim() < s.s.max - 4.0 => self.first_seen(s.s.at).and_then(|k| Some((k, self.find_key(k)?.y))), _ => None };
                 for k in self.live() { let m = k.measure(if x { [f32::INFINITY, i.h] } else { [i.w, f32::INFINITY] }); let q = if x { rect(i.x, i.y, m[0].max(i.w), i.h) } else { rect(i.x, i.y, i.w, m[1].max(i.h)) }; c = c.max(if x { m[0] } else { m[1] }); k.place(q, anim); }
                 let moved = hold.and_then(|(k, y)| Some(self.find_key(k)?.y - y)).filter(|d| d.abs() > 0.5); if moved.is_some() { for k in self.live() { let q = k.r; k.place(q, false); } }
-                let page = if x { i.w } else { i.h }; let mut goal = None; let want = match &self.ex { Ex::Scroll(s) if to != 0 && s.to != to => to, _ => 0 };
+                /* (a drum that was just turned knows better than the app, which hears of it a little later) */ let turns = self.drum().is_some(); let page = if x { i.w } else { i.h }; let mut goal = None; let want = match &self.ex { Ex::Scroll(s) if to != 0 && s.to != to && !(turns && s.own && s.s.idle < 0.6) => to, _ => 0 };
                 if want != 0 { for k in self.kids.iter() { if let Some(r) = k.find_key(want) { goal = Some(if x { r.x + r.w / 2.0 } else { r.y + r.h / 2.0 }); } } }
-                if let Ex::Scroll(s) = &mut self.ex { let was = s.s.aim() >= s.s.max - 4.0; s.content = c + if x { p[0] + p[2] } else { p[1] + p[3] } - if x { p[0] + p[2] } else { p[1] + p[3] }; s.page = page; if let Some(d) = moved { s.s.shift(d); } s.s.bounds(c, page); if !anim && s.s.at > s.s.max { let m = s.s.max; s.s.jump(m); } if let Some(g) = goal { let g = g - page / 2.0; if s.fresh { s.s.jump(g); } else { s.s.to(g); } } s.to = to; if goal.is_none() && end && (was || s.fresh) { let m = s.s.max; if s.fresh || !anim { s.s.jump(m) } else { s.s.to(m) } } s.fresh = false; }
+                if let Ex::Scroll(s) = &mut self.ex { let was = s.s.aim() >= s.s.max - 4.0; s.content = c + if x { p[0] + p[2] } else { p[1] + p[3] } - if x { p[0] + p[2] } else { p[1] + p[3] }; s.page = page; if let Some(d) = moved { s.s.shift(d); } s.s.bounds(c, page); if !anim && s.s.at > s.s.max { let m = s.s.max; s.s.jump(m); } if let Some(g) = goal { s.own = false; let g = g - page / 2.0; if s.fresh { s.s.jump(g); } else { s.s.to(g); } } s.to = to; if goal.is_none() && end && (was || s.fresh) { let m = s.s.max; if s.fresh || !anim { s.s.jump(m) } else { s.s.to(m) } } s.fresh = false; }
             }
             Kind::Text(t) => { let lay = Lay { width: i.w.max(1.0) + 0.6, align: match t.align { Side::Center => Align::Center, Side::End => Align::End, _ => Align::Start }, lines: t.lines }; let st = style(t); let mut l = rich(&t.s, &st, &lay, &parts(t)); if t.fit && (l.cut || broken(&l, &t.s)) { for k in [0.94, 0.88, 0.82, 0.76] { let m = rich(&t.s, &Style { size: st.size * k, ..st }, &lay, &parts(t)); if !m.cut && !broken(&m, &t.s) { l = m; break; } } } if let Ex::Text(x) = &mut self.ex { x.t = Some(l); } }
             Kind::Editor { size, mono, numbers, grow, .. } => { let st = editor_style(*size, *mono, *grow > 0); let w = i.w - 2.0 * editor_edge(*grow).0 - if *numbers { 44.0 } else { 0.0 }; let wrap = !*mono; if let Ex::Edit(e) = &mut self.ex { e.layout(&st, w.max(20.0), wrap); } }
@@ -215,6 +217,8 @@ impl Node {
     }
     /// What of this place the picture itself takes.
     fn framed(&self, a: Rect) -> Rect { match &self.kind { Kind::Image { src, fit: Fit::Contain, .. } => match gfx::assets::size(src, a.w.max(a.h)) { Some((w, h)) if w > 0.0 && h > 0.0 => { let k = (a.w / w).min(a.h / h); a.mid(w * k, h * k) } _ => a }, _ => a } }
+    /// How high the rows of a drum are.
+    pub fn drum(&self) -> Option<f32> { self.m.keys.iter().find(|k| k.0 == "drum:").map(|k| k.1 as f32) }
     fn scrolled(&self) -> bool { matches!(&self.ex, Ex::Scroll(s) if s.s.at > 1.0) || self.kids.iter().any(|k| !k.gone && k.scrolled()) }
     pub fn find(&mut self, id: u32) -> Option<&mut Node> { if self.id == id { return Some(self); } self.kids.iter_mut().find_map(|k| k.find(id)) }
     /// Its place in the window, as it is seen now.
@@ -235,7 +239,7 @@ impl Node {
         let mut go = self.at.tick(dt) | self.tr.tick(dt) | self.alpha.tick(dt) | self.zoom.tick(dt) | self.shift.tick(dt) | self.hover.tick(dt) | self.press.tick(dt) | self.gel.tick(dt) | self.val.tick(dt);
         if let Some(b) = &mut self.bg { go |= b.tick(dt); } if let Some(b) = &mut self.fg { go |= b.tick(dt); } if let Some(s) = &mut self.sel { go |= s.0.tick(dt) | s.1.tick(dt); }
         match &mut self.ex {
-            Ex::Scroll(s) => { go |= s.s.tick(dt); s.bar.set(if s.s.idle < 0.9 { 1.0 } else { 0.0 }); go |= s.bar.tick(dt); }
+            Ex::Scroll(s) => { if let Some(h) = self.m.keys.iter().find(|k| k.0 == "drum:").map(|k| k.1 as f32) { s.s.row(h); } go |= s.s.tick(dt); s.bar.set(if s.s.idle < 0.9 { 1.0 } else { 0.0 }); go |= s.bar.tick(dt); }
             Ex::Edit(e) => { go |= e.caret.tick(dt) | e.scroll.tick(dt); e.blink += dt; e.quiet += dt; go |= e.changed; }
             Ex::Text(x) => if !self.val.moving { x.old = None; }, Ex::None => {}
         }

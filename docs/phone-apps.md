@@ -34,6 +34,7 @@ for that. These it can ask for:
 | `.falls { big = false }` | a page over the whole screen that comes from below (what plays, in Music): the one behind it stays as it is, and it goes down with the finger. On a computer it comes from below and goes there again |
 | `.flies(name)` | on a picture, or on any part: it is the same one as another of this name, so it flies here from there, and back when it goes (from the rows of Photos to the large one, from the small player to the large one) |
 | `.above()` | a page of your own over the whole screen, bar and all |
+| `wheel(60, $minute, two: true)` | rows on a drum that turns under the finger and stands still on one (a number: 0 and up to it; or a list, as for `segment`). `row: 38` says how high a row is, and five are seen |
 | `.offset(x, y, held: true)` | it is at once where it is said to be, as long as a finger has it; without `held` it swings there |
 
 ```

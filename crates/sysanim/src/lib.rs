@@ -195,6 +195,15 @@ impl Scroller {
         if from + d < 0.0 || from + d > self.max { self.v += d.signum() * 260.0; }
     }
     pub fn to(&mut self, at: f32) { self.held = false; self.goal = Some(at.clamp(0.0, self.max)); self.moving = true; self.idle = 0.0; }
+    /// It is let go over rows so high: it glides as far as it was thrown, and to a row.
+    pub fn land(&mut self, v: f32, step: f32) {
+        let way = -1.0 / GLIDE.ln(); let g = (((self.at + v.clamp(-9000.0, 9000.0) * way) / step).round() * step).clamp(0.0, self.max); let d = g - self.at;
+        if d.abs() < step * 1.5 || self.over() != 0.0 { self.to(g); self.v = v.clamp(-900.0, 900.0); } else { self.release(d / way); self.goal = None; }
+    }
+    /// Whoever stands between two rows, or is about to, goes to the next one.
+    pub fn row(&mut self, step: f32) {
+        if self.held || self.goal.is_some() || self.over() != 0.0 || self.moving && self.v.abs() > 90.0 { return; } let g = (((self.at - self.v / GLIDE.ln()) / step).round() * step).clamp(0.0, self.max); if (g - self.at).abs() > 0.05 { let v = self.v; self.to(g); self.v = v; }
+    }
     /// Where it is, or is on its way to.
     pub fn aim(&self) -> f32 { self.goal.unwrap_or(self.at) }
     /// Something above has changed its height: what is seen stays where it is.

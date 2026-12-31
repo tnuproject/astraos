@@ -211,6 +211,12 @@ pub fn pile() -> View { View::new(Kind::Pile) }
 pub fn grid(min: f32) -> View { View::new(Kind::Grid { min, cols: 0, gap: [12.0, 12.0] }) }
 pub fn columns(n: u16) -> View { View::new(Kind::Grid { min: 0.0, cols: n, gap: [12.0, 12.0] }) }
 pub fn scroll(v: View) -> View { View::new(Kind::Scroll { across: false, bar: true, end: false, to: 0, tells: 0 }).add(v) }
+/// Rows on a drum that turns under the finger and stands still on one of them: `high` is a row, `at` the one that is chosen, `act`
+/// hears of every one that passes.
+pub fn drum(rows: Vec<View>, high: f32, at: usize, act: Act) -> View {
+    let mut v = View::new(Kind::Scroll { across: false, bar: false, end: false, to: key_of(at as u32), tells: act }).h(high * 5.0); v.m.keys.push(("drum:".into(), high.round() as Act)); v.m.rigid = true;
+    let mut c = column().gap(0.0).align(Side::Fill).fill_w(); c.m.pad = [0.0, high * 2.0, 0.0, high * 2.0]; v.add(c.kids(rows.into_iter().enumerate().map(|(i, r)| pile().h(high).fill_w().key(i as u32).add(r)).collect::<Vec<_>>()))
+}
 pub fn scroll_x(v: View) -> View { View::new(Kind::Scroll { across: true, bar: false, end: false, to: 0, tells: 0 }).add(v) }
 pub fn gap() -> View { View::new(Kind::Gap) }
 pub fn space(v: f32) -> View { View::new(Kind::Gap).size(v, v) }

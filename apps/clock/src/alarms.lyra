@@ -49,6 +49,11 @@ component alarmList() {
         row { gap(); button("New Alarm", symbol: "plus", style: .main) { newAlarm(7, 0) }; gap() }.padding(0, 8)
     }.padding(left: 24, right: 24, top: 8, bottom: 24) }
 }
+/// Hours, minutes, seconds on drums, as a finger turns them (on a phone): [[what it is, how many there are, its name, who hears of it], …]
+component drums(l) {
+    stack { stack { gap() }.fillWidth().height(38).round(12).background(#ffffff14)
+        row(gap: 0) { gap(); for x in l { row(gap: 7) { wheel(x[1], x[0], two: x[2] == "", row: 38, onChange: { v in try board.ask("buzz"); x[3](v) }).width(x[2] == "" ? 74 : 46); if x[2] != "" { text(x[2], 15).weight(600).lines(1, fit: true).width(42) } }; gap() } }.padding(6, 0) }
+}
 component wheel_(v, top, change) {
     column(gap: 4, align: .center) {
         iconButton("caret-up") { change((v + 1) % top) }
@@ -60,7 +65,7 @@ component alarmSheet() {
     let d = draft
     sheet(close: { draft = none }, width: 340) {
         heading(d.id.empty ? "New Alarm" : "Edit Alarm").center()
-        row(gap: 6) { gap(); wheel_(d.h, 24, { v in d.h = v }); text(":", 46).weight(300); wheel_(d.m, 60, { v in d.m = v }); gap() }
+        if app.phone { drums([[d.h, 24, "", { v in d.h = v }], [d.m, 60, "", { v in d.m = v }]]) } else { row(gap: 6) { gap(); wheel_(d.h, 24, { v in d.h = v }); text(":", 46).weight(300); wheel_(d.m, 60, { v in d.m = v }); gap() } }
         row { gap(); dayRow(d.days, { x in if x in d.days { d.days.remove(x) } else { d.days.add(x); d.days = d.days.sorted() } }); gap() }
         field(d.name, hint: "Label", onEnter: { keep() }) { v in d.name = v }
         row { if not d.id.empty { button("Remove", style: .red) { alarms = alarms.filter { it.id != d.id }; draft = none; tellBoard() } }; gap(); button("Cancel") { draft = none }; button("Save", style: .main) { keep() } }
