@@ -9,6 +9,7 @@ let ALL = [
     ["control", "Control centre", "Swipe down from the right half of the upper edge: networks, brightness, sound, torch, screen recording."],
     ["search", "Search", "Pull down in the middle of the home screen to find apps, files, or something on the web."],
     ["miria", "Miria", "Hold the side button for three seconds and speak. What she hears stays on this phone."],
+    ["quick", "Straight to it", "Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way."],
     ["edit", "Widgets and order", "Keep a finger on an empty place of the home screen: apps can be moved, widgets added."],
     ["folder", "Folders", "While you arrange them, lay one app on another."],
     ["shot", "Picture of the screen", "Press the side button and volume down together, briefly. It waits in the corner: a tap opens it."],
@@ -33,11 +34,12 @@ component little(id) { let p = part(0.16, 0.46); let out_ = 1 - part(0.9, 1); le
     rect(X + W + 1 - hold * 2, Y + 118, 4, 46, round: 2, color: hold > 0.1 ? PINK : #7c7c84); rect(X - 5 + (id == "miria" ? 0 : hold * 2), Y + 116, 4, 34, round: 2, color: hold > 0.1 and id != "miria" ? PINK : #7c7c84)
     rect(X - 3, Y - 3, W + 6, H + 6, round: R + 3, color: #3a3a40); rect(X, Y, W, H, round: R, color: gradient(#5b1440, #12101c, kind: "down"))
     let shake = id == "edit" or id == "folder" ? part(0.2, 0.3) * out_ : 0; let drag = id == "folder" ? part(0.34, 0.62) : 0
-    let dim = id == "switch" ? 1 - v * 0.86 : id in ["notes", "control", "search", "power", "miria"] ? 1 - v * (id == "miria" ? 0.5 : 0.84) : 1
+    let dim = id == "switch" ? 1 - v * 0.86 : id in ["notes", "control", "search", "power", "miria"] ? 1 - v * (id == "miria" ? 0.5 : 0.84) : id == "quick" ? 1 - part(0.22, 0.36) * out_ * 0.8 : 1
     for i in 0..12 { let a = tile_(i); let j = shake * sin(now() * 26 + i * 2.1) * 0.9; var x = a[0]; var y = a[1]; var z = 28; if id == "folder" and i == 6 { let b = tile_(1); x = mix(x, b[0] + 2, drag * out_); y = mix(y, b[1] + 2, drag * out_); z = mix(28, 11, part(0.6, 0.7) * out_) }
         if id == "folder" and i == 1 { let f_ = part(0.52, 0.66) * out_; if f_ > 0 { rect(X + x - 3 * f_, Y + y - 3 * f_, 28 + 6 * f_, 28 + 6 * f_, round: 10, color: see(#ffffff, 0.3 * f_)) }; rect(X + x + 2 * f_ + j, Y + y + 2 * f_, mix(28, 11, f_), mix(28, 11, f_), round: mix(8, 3.5, f_), color: TILES[i]); continue }
         if id == "folder" and i == 6 { x += 13 * part(0.6, 0.7) * out_ }
-        rect(X + x + j, Y + y, z, z, round: z * 0.29, color: see(TILES[i], dim)) }
+        rect(X + x + j, Y + y, z, z, round: z * 0.29, color: see(TILES[i], id == "quick" and i == 5 ? 1 : dim)) }
+    if id == "quick" { let q = part(0.24, 0.42) * out_; if q > 0 { let a = tile_(5); let z = mix(0.5, 1, q); rect(X + a[0], Y + a[1] + 36, 112 * z, 92 * z, round: 16 * z, color: see(#3a2436, 0.96 * q)); for i in 0..3 { rect(X + a[0] + 12 * z, Y + a[1] + 36 + (17 + i * 28) * z, [58, 46, 64][i] * z, 6 * z, round: 3, color: see(#ffffff, 0.9 * q)); circle(X + a[0] + 96 * z, Y + a[1] + 36 + (20 + i * 28) * z, 5 * z, see(#ffffff, 0.8 * q)) } } }
     if id == "edit" and shake > 0 { rect(X + 16, Y + 212, 66 * shake, 66 * shake, round: 15, color: see(#0a84ff, shake)); drawSymbol("plus.bold", X + W - 40, Y + 24, 18, see(#ffffff, shake)) }
     rect(X + 12, Y + H - 58, W - 24, 44, round: 20, color: see(#ffffff, 0.16 * dim)); for i in 0..4 { rect(X + 21 + i * 36.5, Y + H - 50, 28, 28, round: 8, color: see([#30d158, #0a84ff, #ffffff, #ff375f][i], dim)) }
     if id == "home" or id == "switch" or id == "shot" { let b = tile_(5); let q = id == "home" ? p : id == "switch" ? v : 0; let to = id == "home" ? [b[0], b[1], 28, 28, 8] : [34, 66, W - 68, 226, 18]; let back = id == "home" ? 1 - part(0.88, 0.99) : 1
@@ -54,7 +56,7 @@ component little(id) { let p = part(0.16, 0.46); let out_ = 1 - part(0.9, 1); le
     if id == "shot" { let f = 1 - abs((k - 0.3) / 0.06); if f > 0 { rect(X, Y, W, H, round: R, color: see(#ffffff, min(1, f))) }; let q = part(0.32, 0.48); if q > 0 and out_ > 0 { let w = mix(W, 48, q); let h = mix(H, 100, q); rect(X + mix(0, 10, q) - 3, Y + mix(0, H - 118, q) - 3, w + 6, h + 6, round: mix(R, 12, q) + 3, color: see(#ffffff, out_)); rect(X + mix(0, 10, q), Y + mix(0, H - 118, q), w, h, round: mix(R, 12, q), color: see(#d9d9e0, out_)) } }
     rect(X + W / 2 - 24, Y + H - 9, 48, 3.4, round: 1.7, color: id in ["home", "switch"] and (k < 0.18 or k > 0.97) or id == "shot" ? #1c1c1ed0 : #ffffffd0); circle(X + W / 2, Y + 14, 5, #000000)
     // the finger
-    let way = [home: [89, 366, 89, 210], switch: [89, 366, 89, 196], notes: [38, 8, 38, 170], control: [142, 8, 142, 170], search: [89, 150, 89, 262], edit: [89, 262, 89, 262], folder: [tile_(6)[0] + 14, tile_(6)[1] + 14, tile_(1)[0] + 14, tile_(1)[1] + 14]][id]
+    let way = [home: [89, 366, 89, 210], switch: [89, 366, 89, 196], notes: [38, 8, 38, 170], control: [142, 8, 142, 170], search: [89, 150, 89, 262], edit: [89, 262, 89, 262], quick: [tile_(5)[0] + 14, tile_(5)[1] + 14, tile_(5)[0] + 14, tile_(5)[1] + 14], folder: [tile_(6)[0] + 14, tile_(6)[1] + 14, tile_(1)[0] + 14, tile_(1)[1] + 14]][id]
     if way != none { let q = id == "folder" ? drag : p; let on_ = part(0.06, 0.12) * (1 - part(id == "switch" ? 0.7 : id == "folder" ? 0.66 : 0.5, id == "switch" ? 0.76 : id == "folder" ? 0.72 : 0.58)); circle(X + mix(way[0], way[2], q), Y + mix(way[1], way[3], q), mix(22, 14, on_), see(id in ["home", "switch"] ? #8e8e96 : #ffffff, 0.55 * on_)); circle(X + mix(way[0], way[2], q), Y + mix(way[1], way[3], q), mix(24, 16, on_), see(#ffffff, 0.9 * on_), line: 1.6) }
 } }
 func mixed(l) { let c = max(0, min(1, (l - 0.45) * 2)); return c <= 0 ? #f4f4f7 : c >= 1 ? TILES[5] : (#f4f4f7).mix(TILES[5], c) }
@@ -63,7 +65,7 @@ window main "Tips", width: 384, height: 832 { let x = ALL[at]; stack { stack { g
     column(gap: 0, align: .center) {
         row { text("Tips", 32).weight(800); gap(); text(str(at + 1) + " / " + ALL.count, 14).digits().color(.text2) }.padding(22, 6).fillWidth()
         gap(); stack { little(x[0]) }.id("l" + at).enter(.fade).exit(.fade); gap()
-        column(gap: 8, align: .center) { text(x[1], 24).weight(740).center().lines(2); text(x[2], 15.5).color(.text2).center().lines(4) }.padding(24, 0).height(140).id("t" + at).enter(.up).exit(.fade)
+        column(gap: 8, align: .center) { text(x[1], 24).weight(740).center().lines(2); text(x[2], 15.5).color(.text2).center().lines(4) }.padding(24, 0).height(154).id("t" + at).enter(.up).exit(.fade)
         row(gap: 7) { for i, y in ALL { stack { gap() }.size(i == at ? 20 : 7, 7).round(3.5).background(i == at ? PINK : .line).onTap { turn_(i) } } }.padding(0, 14)
         row(gap: 10) { if at > 0 { button("Back") { turn_(at - 1) }.fillWidth() }; button(at == ALL.count - 1 ? "Once more" : "Next", style: .main) { turn_(at == ALL.count - 1 ? 0 : at + 1) }.fillWidth() }.padding(22, 0)
     }.fill().padding(top: app.top + 8, bottom: app.bottom + 14).onDrag { p in if p.end { if p.dx < -50 { turn_(at + 1) } else if p.dx > 50 { turn_(at - 1) } } }

@@ -47,6 +47,8 @@ needs a right stands in `"allow"` of `app.json`; the person is asked the first t
 | `"pdf"`, `"pdf.page"` | – | the pages of a PDF, one as a picture |
 | `"zip"`, `"unzip"`, `"book"` | – | packing, unpacking, the parts of an EPUB |
 | `"web"`, `"web.shot"` | `network` | what goes on in a `web(…)` view |
+| `"wifi"`, `[name:, word:, kind:]` | – | the phone asks whether this network is to be joined, and joins it (what a code on a router says) |
+| `"over"` | – | opened from the lock screen: may it stay above it? Only what was made since then is shown there |
 | `"cameras"` | `camera` | what cameras there are |
 | `"sound"`, `"zones"`, `"offset"` | – | how loud it is, the time zones, the distance to UTC in minutes |
 
