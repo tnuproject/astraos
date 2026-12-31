@@ -36,7 +36,8 @@ pub struct Conf {
     pub lid_battery: String, pub lid_plugged: String, /// ask, sleep, screen or off
     pub power_key: String, /// flow, photos or nothing
     pub saver: String, pub saver_after: u32,
-    pub miria: bool, pub miria_model: String, pub miria_voice: bool, pub miria_web: bool, pub dictation: bool, pub search: String,
+    pub miria: bool, pub miria_model: String, pub miria_voice: bool, pub miria_web: bool, pub dictation: bool, pub search: String, /// websites may ask the browser where the computer is (nothing of ours does)
+    pub location: bool,
     /// who sees this computer in PetalDrop: always, open (while the app is) or never
     pub petal: String, /// the own phone may be the mouse of this computer without asking each time
     pub hand: bool, /// what is copied here can be pasted on the other devices, and the other way
@@ -69,7 +70,7 @@ impl Default for Conf {
             dock: s(&["files", "browser", "mail", "mechat", "photos", "music", "calendar", "notes", "weather", "market", "settings"]), dock_size: 56.0, dock_zoom: 0.55, dock_hide: false, dock_side: "bottom".into(), dock_smart: false, aside: false, badges: true, bar_hide: false, bar_look: "glass".into(), dock_way: "flow".into(), login: vec![], widgets: s(&["weather-small", "calendar"]), bar_percent: false,
             lang: "en".into(), region: "US".into(), zone: "America/New_York".into(), keys: "us".into(), layouts: vec![], h24: false, city: "New York".into(), place: [40.71, -74.01],
             mode: String::new(), screens: String::new(), screen_main: String::new(), screen_lay: Default::default(), screen_modes: Default::default(), screen_tint: Default::default(), hdr: false, hdr_white: crate::hdr::WHITE, focus: false, night: false, night_warm: 0.5, sound_ui: true, natural: true, tap_click: true, right_corner: true, mouse_speed: 0.5, mouse_flat: false, close_ends: true, cursor: String::new(), cursor_color: String::new(), screen_battery: 300, screen_plugged: 600, sleep_battery: 900, sleep_plugged: 0, finger: true, lock_wait: 0, lid_battery: "sleep".into(), lid_plugged: "sleep".into(), power_key: "ask".into(), saver: "flow".into(), saver_after: 300,
-            miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, dictation: true, search: "https://www.google.com/search?q=".into(),
+            miria: true, miria_model: "medium".into(), miria_voice: true, miria_web: true, location: true, dictation: true, search: "https://www.google.com/search?q=".into(),
             petal: "always".into(), hand: false, clip_share: false, developer: false, updates_auto: true, updates_wait: 0.0, done: false, face: String::new(), told: vec![], quiet_apps: vec![], launched: vec![], corners: Default::default(), signs: vec![], widget_at: Default::default(), desk_free: false, desk_icons: true, desk_sort: "none".into(), desk_piles: false, openers: Default::default(),
             zoom: true, pointer: 1.0, shake: true, filter: String::new(), filter_how: 1.0, sticky: false, flash: false, loud: false, usage: true, limits: Default::default(),
             lock_font: "Poppins".into(), lock_weights: Default::default(), film_mic: false, swaps: [("(c)", "©"), ("(r)", "®"), ("(tm)", "™"), ("...", "…"), ("->", "→")].map(|(a, b)| (a.into(), b.into())).to_vec(), dots: true, caps: false, quiet_plan: false, quiet_from: 22 * 60, quiet_to: 7 * 60, quiet_days: [true; 7], quiet_auto: false, quiet_until: 0.0, loud_apps: vec![], }

@@ -16,7 +16,7 @@ let PAGES = [
     [id: "notifications", name: "Notifications", symbol: "bell.fill", color: "rose", words: "focus disturb quiet"],
     [id: "usage", name: "Screen Time", symbol: "hourglass-medium.fill", color: "indigo", words: "usage limits apps hours time children how long"],
     [id: "sound", name: "Sound", symbol: "speaker-high.fill", color: "rose", words: "volume microphone speakers output input"],
-    [id: "general", name: "General", symbol: "gear-six.fill", color: "grey", words: "about storage language region date time update activation licence"],
+    [id: "general", name: "General", symbol: "gear-six.fill", color: "grey", words: "about storage language region date time update activation licence location privacy gps"],
     [id: "look", name: "Appearance", symbol: "circle-half.fill", color: "ink", words: "dark light accent colour animations transparency bubble motion softness speed"],
     [id: "wallpaper", name: "Wallpaper", symbol: "image.fill", color: "sky", words: "background picture"],
     [id: "lock", name: "Lock Screen", symbol: "lock-simple.fill", color: "violet", words: "clock font letters weight password unlock time"],
@@ -30,7 +30,7 @@ let PAGES = [
     [id: "apps", name: "Apps", symbol: "squares-four.fill", color: "blue", words: "remove open with default developer linux root sudo administrator amministratore administrador administrateur"],
 ]
 /// Pages that are reached from another one.
-let INSIDE = [active: "general", about: "general", update: "general", storage: "general", drivers: "general", language: "general", time: "general", developer: "apps", openers: "apps", users: "account", finger: "account", widgets: "dock"]
+let INSIDE = [active: "general", about: "general", update: "general", storage: "general", drivers: "general", language: "general", time: "general", place: "general", developer: "apps", openers: "apps", users: "account", finger: "account", widgets: "dock"]
 
 func put(k, v) { conf[k] = v; board.ask("set", [k: k, v: v]) }
 func ask() { if page in ["active", "developer", "id"] { device = try board.ask("device") ?? device }; if page == "developer" { idLook(); if id.me != none and things == none { spawn { things_() } } }; if page == "id" { idLook(); if id.me != none and things == none and device.state == "active" { spawn { things_() } } }; if page in ["account", "active"] { idLook() }; sys = board.ask("sys"); if conf.empty { conf = board.ask("conf") } }
@@ -70,7 +70,7 @@ component shown() {
     match page {
         "account" { account() } "id" { astraid() } "users" { users() } "finger" { fingers() } "wifi" { wifi() } "net" { network() } "bluetooth" { bluetooth() } "notifications" { notes() } "sound" { sounds() } "look" { looks() } "wallpaper" { wallpaper() } "lock" { lockPage() }
         "dock" { dock() } "widgets" { widgets() } "display" { display() } "battery" { battery() } "keyboard" { keyboard() } "access" { access() } "usage" { usage() } "pointer" { pointer() } "miria" { miria() } "apps" { appsPage() } "openers" { openers() } "developer" { developer() }
-        "active" { active() } "about" { about() } "update" { update() } "storage" { storage() } "drivers" { drivers() } "language" { language() } "time" { clock() } else { general() }
+        "active" { active() } "about" { about() } "update" { update() } "storage" { storage() } "drivers" { drivers() } "language" { language() } "time" { clock() } "place" { place() } else { general() }
     }
 }
 /// A page: its name, the way back, and what is in it.

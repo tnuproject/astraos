@@ -1,6 +1,6 @@
 component general() { leaf("General", none) {
     group { more("About this computer", "info.fill", hue.grey, "about"); more("Updates", "arrows-clockwise.bold", hue.green, "update", sys.version ?? ""); more("Drivers", "circuitry.fill", hue.indigo, "drivers"); more("Activation", "seal-check.fill", hue.green, "active"); more("Storage", "hard-drives.fill", hue.grey, "storage", sys.disk == none ? "" : t("{} free", (sys.disk[1] - sys.disk[0]).bytes())) }
-    group { more("Language & Region", "globe-hemisphere-west.fill", hue.blue, "language"); more("Date & Time", "clock.fill", hue.blue, "time") }
+    group { more("Language & Region", "globe-hemisphere-west.fill", hue.blue, "language"); more("Date & Time", "clock.fill", hue.blue, "time"); more("Location", "map-pin.fill", hue.blue, "place", conf.location ? "On" : "Off") }
     group {
         setting("Sleep", symbol: "moon.fill", color: hue.indigo) { button("Sleep") { board.ask("power", "sleep") } }
         setting("Restart", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } }
@@ -157,6 +157,15 @@ component language() { if langs.empty { spawn { langs = board.ask("langs"); regi
     group("Language") { for l in langs { setting(l.name, onTap: { put("lang", l.id) }) { if conf.lang == l.id { symbol("check.bold", 16).color(.accent) } } } }
     group { setting("Region", symbol: "globe-hemisphere-west.fill", color: hue.blue) { picker(regions, conf.region) { v in put("region", v) } } }
     small("Open apps use the new setting after you reopen them.").padding(4, 0)
+} }
+/// Where the computer is: only websites ask for it, through the browser (apps/browser/src/planet.cfg reads this).
+component place() { leaf("Location", "general") {
+    group { setting("Location", symbol: "map-pin.fill", color: hue.blue, sub: "Websites may ask where this computer is") { toggle(conf.location) { v in put("location", v) } } }
+    group("Apps") {
+        setting("Planet Browser", symbol: "globe.fill", color: hue.blue, sub: conf.location ? "Every website asks you first" : "No website can ask") { small(conf.location ? "Allowed" : "Off") }
+        setting("Weather", symbol: "cloud-sun.fill", color: hue.teal, sub: "It shows the city that you have chosen") { small(conf.city ?? "") }
+    }
+    small("astraOS and its own apps do not look for your location.").padding(4, 0)
 } }
 component clock() { if zones.empty { spawn { zones = board.ask("zones") } }; let here = zones.find { it.id == conf.zone }; leaf("Date & Time", "general") {
     group { column(gap: 2, align: .center) { text(when(now(), as: conf.h24 ? "HH:mm" : "h:mm a"), 46).weight(300).digits(); small(when(now(), as: "EEEE d MMMM yyyy")) }.padding(16).fillWidth() }
