@@ -86,15 +86,24 @@ impl Host {
     pub fn job(&self, f: impl FnOnce() + Send + 'static) { if let Err(e) = std::thread::Builder::new().name("job".into()).spawn(f) { crate::log(&format!("no thread: {e}")); } }
     /// Change what is shown at once, then do it.
     pub fn change(&mut self, now: impl Fn(&mut Sys), then: impl FnOnce() + Send + 'static) { now(&mut self.sys); now(&mut self.shared.lock().unwrap()); if !self.demo { let p = self.poke.clone(); self.job(move || { then(); let _ = p.send(()); }); } }
-    pub fn volume(&mut self, v: f32) { self.change(|s| { s.volume = v; s.mute = false; }, move || { ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "0"]); ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{v:.2}")]); }); }
+    /// A slider gives a new value at every step of the finger, and the program that sets it
+    /// takes longer than that: only the newest value counts, one program at a time.
+    fn slide(&mut self, which: usize, v: f32, now: impl Fn(&mut Sys), then: fn(f32)) {
+        static WANT: [Mutex<(Option<f32>, bool)>; 3] = [const { Mutex::new((None, false)) }; 3];
+        now(&mut self.sys); now(&mut self.shared.lock().unwrap()); if self.demo { return; }
+        { let mut w = WANT[which].lock().unwrap(); w.0 = Some(v); if w.1 { return; } w.1 = true; }
+        let p = self.poke.clone();
+        std::thread::spawn(move || { loop { let v = { let mut w = WANT[which].lock().unwrap(); match w.0.take() { Some(v) => v, None => { w.1 = false; break } } }; then(v); std::thread::sleep(std::time::Duration::from_millis(30)); } let _ = p.send(()); });
+    }
+    pub fn volume(&mut self, v: f32) { if self.sys.mute && !self.demo { std::thread::spawn(|| ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "0"])); } self.slide(0, v, |s| { s.volume = v; s.mute = false; }, |v| { ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{v:.2}")]); }); }
     pub fn clone_poke(&self) -> Sender<()> { self.poke.clone() }
-    pub fn mic(&mut self, v: f32) { self.change(|s| s.mic = v, move || { ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SOURCE@", &format!("{v:.2}")]); }); }
+    pub fn mic(&mut self, v: f32) { self.slide(1, v, |s| s.mic = v, |v| { ok("wpctl", &["set-volume", "@DEFAULT_AUDIO_SOURCE@", &format!("{v:.2}")]); }); }
     pub fn mute(&mut self) { let m = !self.sys.mute; self.change(|s| s.mute = m, move || { ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", if m { "1" } else { "0" }]); }); }
     /// The microphone is deaf or hears again.
     pub fn mic_mute(&mut self) -> bool { static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false); let m = !OFF.fetch_xor(true, std::sync::atomic::Ordering::Relaxed); if !self.demo { std::thread::spawn(move || ok("wpctl", &["set-mute", "@DEFAULT_AUDIO_SOURCE@", if m { "1" } else { "0" }])); } m }
     /// The light under the keys: a step up or down; 0 turns it on or off. Says how much there is then.
     pub fn key_light(&mut self, by: f32) -> f32 { static NOW: std::sync::Mutex<f32> = std::sync::Mutex::new(0.0); let mut g = NOW.lock().unwrap(); *g = if by == 0.0 { if *g > 0.0 { 0.0 } else { 1.0 } } else { (*g + by).clamp(0.0, 1.0) }; let v = *g; if !self.demo { std::thread::spawn(move || { let _ = root("keylight", json!(v)); }); } v }
-    pub fn light(&mut self, v: f32) { self.change(|s| s.light = v, move || { let _ = root("light", json!(v)); }); }
+    pub fn light(&mut self, v: f32) { self.slide(2, v, |s| s.light = v, |v| { let _ = root("light", json!(v)); }); }
     pub fn wifi(&mut self, on: bool) { self.change(|s| { s.wifi = on; if !on { s.net.clear(); s.nets.clear(); } }, move || { ok("nmcli", &["radio", "wifi", if on { "on" } else { "off" }]); }); }
     pub fn bluetooth(&mut self, on: bool) { self.change(|s| s.bt = on, move || { crate::bt::power(on); }); }
     pub fn saver(&mut self, on: bool) { self.change(|s| s.saver = on, move || { let _ = root("saver", json!(on)); }); }
