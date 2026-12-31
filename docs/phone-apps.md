@@ -18,6 +18,7 @@ apps of the system are the same file on both, with `app.phone ? … : …` where
 | `app.top`, `app.bottom` | how high the status bar and the line at the bottom are: nothing to tap goes there |
 | `win.width`, `win.height` | the room there is, in points |
 | `.bare(edges: true, clear: true, dark: true)` | the window reaches under both bars; `dark` makes what stands in them white |
+| `pages({ back() }) { first(); if open_ != none { second() } }` | pages over each other: the last one is seen; the finger from the edge draws it away and calls the function |
 | `app.back("Label") { … }` | the way back in a page of your own: the button above, and the swipe from the edge |
 | `split(…)` | two columns on the computer, one after the other on a phone |
 | `on news(what)` | something of the phone has changed: `"where"`, `"calls"`, `"people"`, `"vlc"` … |

@@ -72,14 +72,14 @@ component listPage(w) { let n = cards.count; column(gap: 0, align: .fill) {
         }.height(170); gap(18); text(t("Your cards, always at hand"), 21).weight(700).center(); text(t("The cards of your shops, tickets and passes: point the camera at the code, and it is here when you need it."), 15).color(.text2).center().lines(4)
         gap(12); big_(t("Add a Card"), "scan", { new_() }, true).width(230); gap(); gap() }.padding(34, 0).fill()
     } else { scroll { stack(align: .top) { stack { gap() }.size(4, (n - 1) * 74 + 214)
-        for i, c in cards { let x = c; column(gap: 0, align: .fill) { head_(x.name, x.note, x.kind, x.hue); gap() }.width(w - 32).height(208).background(wash_(x.hue)).round(26).border(#ffffff38, 1).shadow(18, -3, #00000048).at(0.5, 0).offset(0, i * 74).id(x.id).press(0.985).onTap { show_(x) }
+        for i, c in cards { let x = c; column(gap: 0, align: .fill) { head_(x.name, x.note, x.kind, x.hue); gap() }.width(w - 32).height(208).background(wash_(x.hue)).round(26).border(#ffffff38, 1).shadow(18, -3, #00000048).flies(x.id).at(0.5, 0).offset(0, i * 74).id(x.id).press(0.985).onTap { show_(x) }
             .context { command("Edit", symbol: "pencil-simple") { change_(x) }; if i > 0 { command("Move to Top", symbol: "arrow-up") { up_(x) } }; line(); command("Delete", symbol: "trash", red: true) { gone_(x) } } }
     }.fillWidth() }.padding(top: 10).fill() }
 }.fill() }
 
 component openPage(w) { let c = open_; column(gap: 0, align: .fill) {
     row { round_("caret-left.bold", { close_() }); gap(); round_("pencil-simple.bold", { change_(c) }) }.padding(16, 4)
-    gap(); stack { card_(c, c.kind, w - 36) }.padding(18, 0).id(c.id).enter(.pop); gap(18)
+    gap(); stack { card_(c, c.kind, w - 36).flies(c.id) }.padding(18, 0).id(c.id); gap(18)
     row(gap: 7) { gap(); symbol(now() - copied < 2 ? "check.bold" : "copy", 16).color(.text2); text(now() - copied < 2 ? t("Copied") : t("Copy the number"), 14).weight(600).color(.text2); gap() }.padding(0, 10).press(0.96).onTap { clip.set(c.code); copied = now(); buzz_() }
     gap(); gap()
 }.fill() }
@@ -106,8 +106,8 @@ component formPage(w) { let f = form; let k = way_(); column(gap: 0, align: .fil
 }.fill() }
 
 window main "Cards", width: 384, height: 832 { let w = win.width
-    if form != none { app.back { leave_() } } else if open_ != none { app.back { close_() } }
-    let p = form != none ? form.step : open_ != none ? "open" : "list"
-    stack { if p == "scan" { scanPage(w) } else if p == "form" { formPage(w) } else if p == "open" { openPage(w) } else { listPage(w) } }.fill().id(p).enter(p == "list" ? .fade : .up).exit(.fade)
+    if form != none { app.back { leave_() } }
+    let p = form != none ? form.step : "list"
+    stack { if p == "scan" { scanPage(w) } else if p == "form" { formPage(w) } else { pages({ close_() }) { listPage(w); if open_ != none { openPage(w) } } } }.fill().id(p).enter(p == "list" ? .fade : .up).exit(.fade)
         .padding(top: app.top, bottom: app.bottom).bare(edges: true, dark: app.dark)
 }

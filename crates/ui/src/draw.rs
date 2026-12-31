@@ -34,11 +34,11 @@ fn glide(m: &mut Option<Motion<4>>, to: Color, live: bool) -> Color {
 impl Node {
     pub fn draw(&mut self, c: &mut Cx) {
         if c.hid[1] != 0 && c.hid.contains(&self.id) { return; }
-        let r = Rect::from(self.at.x); let t = self.tr.val(); let rigid = self.m.rigid; let apart = c.apart.take(); let (mut a, mut z, mut sh) = (self.alpha.val(), self.zoom.val(), self.shift.x);
+        let r = Rect::from(self.at.x); let t = self.tr.val(); let rigid = self.m.rigid; let apart = c.apart.take(); let (mut a, mut z, mut sh) = (self.alpha.val(), self.zoom.val(), self.shift.x); let mut dim = 0.0f32;
         if t != 1.0 || self.gone {
             let k = t.clamp(0.0, 1.0); a *= if matches!(self.trans, Trans::Next | Trans::Prev) { let v = ((k - 0.34) / 0.5).clamp(0.0, 1.0); v * v * (3.0 - 2.0 * v) } else { (k * 1.6).min(1.0) }; let q = |from: f32| from + (1.0 - from) * t;
             // (a page of a phone is laid over the one before, which steps aside and darkens; the way back is the same way)
-            if c.t.phone.is_some() && matches!(self.trans, Trans::Next | Trans::Prev) { let w = c.screen[2].max(r.w); let k = 1.0 - t; if self.trans == Trans::Next { a = self.alpha.val(); sh[0] += k * w; } else { a = self.alpha.val() * (1.0 - 0.7 * k.clamp(0.0, 1.0)); sh[0] -= k * w * 0.27; } }
+            if c.t.phone.is_some() && matches!(self.trans, Trans::Next | Trans::Prev) { let w = c.screen[2].max(r.w); let k = 1.0 - t; if self.trans == Trans::Next { a = self.alpha.val(); sh[0] += k * w; } else { a = self.alpha.val(); dim = 0.7 * k.clamp(0.0, 1.0); sh[0] -= k * w * 0.27; } }
             // (a sheet of a phone comes from beyond the lower edge and goes back there; what holds it does not fade as well)
             else if c.t.phone.is_some() && self.trans == Trans::Sheet { a = self.alpha.val(); sh[1] += (1.0 - t) * (r.h + 30.0); } else if self.gone && c.t.phone.is_some() && self.m.key == key_of("sheet") { a = self.alpha.val(); } else {
             match self.trans { Trans::Zoom => z *= q(0.9), Trans::Pop => z *= q(0.35).max(0.01), Trans::Up => sh[1] += (1.0 - t) * 34.0, Trans::Down => sh[1] -= (1.0 - t) * 34.0, Trans::Left => sh[0] += (1.0 - t) * 44.0, Trans::Right => sh[0] -= (1.0 - t) * 44.0, Trans::Sheet => { z *= q(0.94); sh[1] += (1.0 - t) * 60.0 } Trans::Grow => { z *= q(0.6).max(0.01) } Trans::Slam => { z *= 1.0 + (1.0 - t) * 2.6; sh[1] -= (1.0 - t) * 30.0; } Trans::Soft => { z *= 0.42 + 0.58 * t; } Trans::Loud => { let up = (t * 5.0).min(1.0); let hill = (std::f32::consts::PI * t.clamp(0.0, 1.0)).sin(); z *= (0.3 + 0.7 * up) * (1.0 + 0.6 * hill); sh[0] += (t * 62.0).sin() * 5.0 * hill; sh[1] += (t * 47.0).cos() * 2.5 * hill; } Trans::Next => sh[0] += (1.0 - t) * r.w * 0.5, Trans::Prev => sh[0] -= (1.0 - t) * r.w * 0.5, Trans::Fade | Trans::None => {} } }
@@ -52,7 +52,10 @@ impl Node {
         c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if falls { let k = sh[1].min(40.0); c.rec.clip_round(rect(0.0, 0.0, r.w, r.h), [k, k, 0.0, 0.0]); } if (z - 1.0).abs() > 0.0005 { let (x, y) = match self.m.tail { 0 => (r.w / 2.0, r.h / 2.0), 1 => (0.0, r.h), _ => (r.w, r.h) }; c.rec.zoom(z, x, y); } c.rec.fade(a);
         if (r.w - r.h).abs() < 0.01 && self.m.rad != [0.0; 4] { c.rec.settle(rect(0.0, 0.0, r.w, r.h)); }
         let keep = c.org; c.org = [c.org[0] + r.x + sh[0], c.org[1] + r.y + sh[1]];
-        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { let was = c.t; if let Some(d) = self.m.dark { c.t.dark = d; } if let Some(k) = self.m.keys.iter().find(|k| k.0 == "phone:") { c.t.phone = Some(gfx::hex(k.1)); c.screen = [c.org[0], c.org[1], r.w]; } self.body(rect(0.0, 0.0, r.w, r.h), c, apart); c.t = was; }
+        if c.rec.sees(rect(-60.0, -60.0, r.w + 120.0, r.h + 120.0)) { let was = c.t; if let Some(d) = self.m.dark { c.t.dark = d; } if let Some(k) = self.m.keys.iter().find(|k| k.0 == "phone:") { c.t.phone = Some(gfx::hex(k.1)); c.screen = [c.org[0], c.org[1], r.w]; } self.body(rect(0.0, 0.0, r.w, r.h), c, apart);
+            // (as a whole, so that nothing in it is seen through anything else; where a page begins below a bar it does so softly)
+            if dim > 0.004 { let top = c.org[1] - c.screen[1]; let soft = if top > 8.0 { 26.0 } else { 0.0 }; if soft > 0.0 { c.rec.fill(rect(0.0, 0.0, r.w, soft), 0.0, gfx::Paint::down(gfx::black(0.0), gfx::black(dim))); } c.rec.fill(rect(0.0, soft, r.w, (r.h - soft).max(0.0)), 0.0, gfx::black(dim)); }
+            c.t = was; }
         if lent { c.gel = None; } self.pulled = None; c.org = keep; c.rec.restore();
     }
 
