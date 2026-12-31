@@ -33,7 +33,7 @@ func tail(s) { let d = tidy(s).replace("+", ""); return d.count > 8 ? d.slice(d.
 func person(n) { let k = tail(n); return k.count < 5 ? none : people.find({ c in c.phones.some({ tail(it.v) == k }) }) }
 func name_(c) { let p = person(c.number ?? ""); return p != none ? full(p) : (c.name ?? "") != "" ? c.name : (c.number ?? "") != "" ? c.number : t("Unknown number") }
 func call(n) { if n == "" { return }; if phone() == none { alert("Phone Not Available", "Open MyAstra on the phone and check its connection."); return }; asked = now(); say("dial", [number: n]) }
-func how(c) { return c.how == "missed" ? "Missed" : c.how == "no" ? "Declined" : c.how == "out" ? "Outgoing" : "Incoming" }
+func how(c) { return c.how == "missed" ? "Missed call" : c.how == "no" ? "Declined" : c.how == "out" ? "Outgoing" : "Incoming" }
 func day(m) { let d = m / 1000; let days = floor((now() - d) / 86400); return when(d, as: "date") == when(now(), as: "date") ? when(d, as: "time") : days < 6 ? when(d, as: "EEEE").cap() : when(d, as: "d MMM") }
 /// Several in a row with the same person are one line.
 func groups() { let o = []; for c in list ?? [] { if only and c.how != "missed" { continue }; let l = o.last; if l != none and tail(l.number) == tail(c.number) and l.number != "" and (l.how == "missed") == (c.how == "missed") { l.n += 1 } else { o.add([number: c.number, name: c.name, at: c.at, secs: c.secs, how: c.how, n: 1, id: str(c.at) + c.number]) } }; return o }

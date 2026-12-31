@@ -128,10 +128,10 @@ impl Shop {
         // (an app stands once on this page)
         let mut seen = HashSet::new(); let mut fresh = |l: Vec<Card>, most: usize| -> Vec<Card> { l.into_iter().filter(|c| seen.insert(c.at())).take(most).collect() };
         if let Some(o) = o { let l = fresh(["first", "new", "top", "ours"].iter().flat_map(|k| cards(&o[*k], "ours")).collect(), 24); if !l.is_empty() { let (f, r) = l.split_at(l.len().min(6)); c = c.add(column().gap(12.0).align(Side::Fill).fill_w().key("front").add(text(t("Made for astraOS"), 20.0).weight(700).col(Tone::Text)).add(self.front(f, w, a)).add_if(!r.is_empty(), || self.shelf(r, w, a))); } }
-        if let Some(p) = p { for (k, name) in [("apps", "Popular on Google Play"), ("games", "Popular games")] { let l = fresh(cards(&p[k], "play"), 18); if !l.is_empty() { c = c.add(self.part(name, &l, w, a)); } } }
-        if let Some(n) = n { let l = fresh(["first", "new", "fresh"].iter().flat_map(|k| cards(&n[*k], "droid")).collect(), 18); if !l.is_empty() { c = c.add(self.part("Free software from F-Droid", &l, w, a)); } }
+        if let Some(p) = p { for (k, name) in [("apps", "Popular apps"), ("games", "Popular games")] { let l = fresh(cards(&p[k], "play"), 18); if !l.is_empty() { c = c.add(self.part(name, &l, w, a)); } } }
+        if let Some(n) = n { let l = fresh(["first", "new", "fresh"].iter().flat_map(|k| cards(&n[*k], "droid")).collect(), 18); if !l.is_empty() { c = c.add(self.part("Free and open", &l, w, a)); } }
         let g: Vec<View> = CATS.iter().map(|(id, name, sym, col)| { let to = a.on(Msg::Go("shop".into(), format!("to cat {id}"))); row().gap(10.0).fill_w().h(54.0).pad4(12.0, 0.0, 8.0, 0.0).round(18.0).bg(plate(d)).press(0.96).light().tap(to).key(*id).add(crate::pages::mark(sym, hex(*col), 30.0)).add(text(t(name), 15.0).weight(550).lines(1).fits().col(Tone::Text).fill_w()) }).collect();
-        c = c.add(column().gap(10.0).align(Side::Fill).fill_w().add(text(t("Categories"), 20.0).weight(700).col(Tone::Text)).add(columns(2).fill_w().kids(g))).add(small(t("The apps for Android come from Google Play and F-Droid. No Google account is used; what you search for is sent to both.")));
+        c = c.add(column().gap(10.0).align(Side::Fill).fill_w().add(text(t("Categories"), 20.0).weight(700).col(Tone::Text)).add(columns(2).fill_w().kids(g))).add(small(t("All other apps come from Google Play and F-Droid. No Google account is used; what you search for is sent to both.")));
         page("Market", None, h, c)
     }
     /// What is found under one name or kind: ours in front, then the others, each under where it comes from. While one is still asked, that shows.

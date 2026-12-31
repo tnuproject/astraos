@@ -33,7 +33,7 @@ window "Calendar", width: 1000, height: 660, minWidth: 680, minHeight: 460 {
             for c in calendars { row(gap: 9) { check(c.on) { on in c.on = on }; label(t(c.name)).fillWidth().lines(1); circle_(c.color, 9) }.padding(app.phone ? 14 : 8, app.phone ? 9 : 5).round(7).hover().context { command("Remove", symbol: "trash", red: true) { if calendars.count > 1 and confirm("Remove this calendar?", "All its events will also be deleted.", yes: "Remove", red: true) { events = events.filter { e in e.cal != c.id }; calendars.remove(c); store() } } } }
             sideItem("New Calendar", stays: true, symbol: "plus") { calendars.add([id: uuid(), name: t("Calendar") + " " + str(calendars.count + 1), color: ["#30d158", "#ff9f0a", "#bf5af2", "#40c8e0"][calendars.count % 4], on: true]) }
             gap()
-            section("Coming up")
+            if not app.phone or not soon(4).empty { section("Coming up") }
             for x in soon(4) { row(gap: 9, align: .center) { rect_(x.e.color()); column(gap: 0) { label(x.e.title).lines(1); small(same(x.t, now()) ? t("Today") + (x.e.all ? "" : ", " + x.e.hour()) : when(x.t, as: "EEE d MMM") + (x.e.all ? "" : ", " + x.e.hour())) }.fillWidth() }.padding(app.phone ? 14 : 8, app.phone ? 8 : 5).round(app.phone ? 14 : 7).background(app.phone ? .card : .clear).hover().onTap { show(x.t, "day") }.opens() }
         }
         column(gap: 0, align: .fill) {

@@ -26,6 +26,8 @@
     <!-- MeChat has the messages of the phone's number, too -->
     <string name="config_defaultSms" translatable="false">it.astraos.mechat</string>
     <!-- calls, pages and people belong to the apps of astraOS -->
+    <!-- whom the power button calls: Miria -->
+    <string name="config_defaultAssistant" translatable="false">it.astraos.sysboard</string>
     <string name="config_defaultDialer" translatable="false">it.astraos.calls</string>
     <string name="config_defaultBrowser" translatable="false">it.astraos.browser</string>
     <string name="config_systemContacts" translatable="false">it.astraos.contacts</string>

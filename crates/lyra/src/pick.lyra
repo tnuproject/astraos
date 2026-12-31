@@ -12,14 +12,14 @@ let fileKinds = [
 /// What kind of thing this is: "image", "video", "audio", "archive", "code", "pdf" or none.
 func fileKind(ext) { for k, v in fileKinds { if ext in v { return k } }; return none }
 
-let _homes = [Desktop: "folder-desktop", Documents: "folder-documents", Downloads: "downloads", Pictures: "folder-pictures", Music: "folder-music", Movies: "folder-videos", Videos: "folder-videos", Applications: "folder-apps"]
+let _homes = [Desktop: "folder-desktop", Documents: "folder-documents", Downloads: "downloads", Download: "downloads", DCIM: "folder-pictures", Pictures: "folder-pictures", Music: "folder-music", Movies: "folder-videos", Videos: "folder-videos", Applications: "folder-apps"]
 
 /// The icons of the apps, by the name of their file; asked for again when there are others.
 state _shown = [at: 0, all: [:]]
 func _apps() { if now() - _shown.at > 3 { _shown.at = now(); spawn { let m = [:]; for a in (try board.ask("apps")) ?? [] { m[a.path.name.beforeLast(".")] = a.icon; m[a.name] = a.icon }; if m.json() != _shown.all.json() { _shown.all = m } } }; return _shown.all }
 
 /// The folders that everybody has are called by their name in the language of the person (on the disk it stays as it is).
-func folderName(path) { let n = path.name(); return _homes[n] != none and path.folder() == files.path("~") ? n.t() : n }
+func folderName(path) { let n = path.name(); return _homes[n] != none and path.folder() == files.path("~") ? (n == "DCIM" ? "Camera" : n == "Download" ? "Downloads" : n).t() : n }
 
 /// The icon of a file: small pictures show themselves.
 func fileIcon(f, seen = true) {

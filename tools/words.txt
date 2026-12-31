@@ -1357,3 +1357,15 @@ Sign in to the network
 This app does not come from Market: nobody has looked at it. Install it only if you trust where you got it.
 Switching off…
 Starting again…
+Popular apps
+Free and open
+All other apps come from Google Play and F-Droid. No Google account is used; what you search for is sent to both.
+Security update
+Your calendars
+Your calls
+Where you are
+Missed call
+Can read and change the contacts of a phone
+Can read and change the calendars of a phone
+Can make calls and see the list of them
+Can see where the phone is

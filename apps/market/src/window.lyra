@@ -103,7 +103,7 @@ component one(a) { column(gap: 0, align: .fill) {
         if a.kind != "ours" { small("This software is not made or reviewed by astraOS and has its own licence.") }
     }.padding(left: 36, right: 36, top: 4, bottom: 40) }.fill()
 }.fill().enter(.fade) }
-func asks(a) { return a.asks ?? (a.allow ?? []).map({ x in x == "files" ? ["folder.fill", "Your files"] : x == "network" ? ["globe.fill", "The internet"] : x == "microphone" ? ["microphone.fill", "The microphone"] : x == "camera" ? ["camera.fill", "The camera"] : x == "programs" ? ["terminal-window.fill", "Other programs"] : none }).filter({ it != none }) }
+func asks(a) { return a.asks ?? (a.allow ?? []).map({ x in x == "files" ? ["folder.fill", "Your files"] : x == "network" ? ["globe.fill", "The internet"] : x == "microphone" ? ["microphone.fill", "The microphone"] : x == "camera" ? ["camera.fill", "The camera"] : x == "programs" ? ["terminal-window.fill", "Other programs"] : x == "people" ? ["address-book.fill", "Your contacts"] : x == "days" ? ["calendar.fill", "Your calendars"] : x == "calls" ? ["phone.fill", "Your calls"] : x == "place" ? ["map-pin.fill", "Where you are"] : none }).filter({ it != none }) }
 component facts(a) { row(gap: 0) {
     if (a.rated ?? 0) > 0 { fact("Stars", str(a.stars.round(1))) }
     if (a.size ?? 0) > 0 { fact("Size", gb(a.size)) }

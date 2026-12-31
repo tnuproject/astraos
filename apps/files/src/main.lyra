@@ -21,7 +21,8 @@ let trash = files.path("~/.local/share/Trash/files")
 func read(p, keep = false) {
     if p.path == "apps:" { apps = (try board.ask("apps")) ?? []; p.list = []; return }
     let l = try files.list(p.path, hidden: hidden)
-    p.list = l ?? []
+    // (on a phone, a folder that only other apps look into)
+    p.list = app.phone and not hidden and p.path == files.path("~") ? (l ?? []).filter { it.name != "Android" } : l ?? []
     p.stamp = (files.info(p.path) ?? [time: 0]).time
     if not keep { p.sel = [] } else { p.sel = p.sel.filter { s in p.list.some { it.path == s } } }
     space = files.space(p.path) ?? [:]

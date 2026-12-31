@@ -1,6 +1,6 @@
 let KINDS = [hello: ["hand-waving", "Hello", "One window and one button"], list: ["list-checks", "List", "A checklist with saved items"], draw: ["paint-brush", "Drawing", "A canvas that moves, for games"], web: ["globe", "Web", "Loads and displays data from the web"]]
 let CATS = [productivity: "Productivity", creativity: "Creativity", entertainment: "Entertainment", games: "Games", internet: "Internet", education: "Education", tools: "Tools", developer: "Developer"]
-let RIGHTS = [network: ["globe", "Network", "Can connect to the internet"], files: ["folder", "Files", "Can open the user's files without asking each time"], microphone: ["microphone", "Microphone", "Can record audio"], camera: ["camera", "Camera", "Can use the camera"], programs: ["terminal-window", "Programs", "Can run other programs"]]
+let RIGHTS = [network: ["globe", "Network", "Can connect to the internet"], files: ["folder", "Files", "Can open the user's files without asking each time"], microphone: ["microphone", "Microphone", "Can record audio"], camera: ["camera", "Camera", "Can use the camera"], programs: ["terminal-window", "Programs", "Can run other programs"], people: ["address-book", "Contacts", "Can read and change the contacts of a phone"], days: ["calendar", "Calendars", "Can read and change the calendars of a phone"], calls: ["phone", "Calls", "Can make calls and see the list of them"], place: ["map-pin", "Place", "Can see where the phone is"]]
 let ICONS = ["app", "archive", "books", "calculator", "calendar", "camera", "chess", "clock", "code", "contacts", "drawing", "editor", "email", "fonts", "games", "home", "keys", "maps", "music", "notes", "phone", "photos", "reminders", "translate", "videos", "voice", "weather"]
 
 window welcome "Welcome to Astra Code", width: 760, height: 460, fixed: true, onClose: { hall = none; win.close() } {
@@ -111,7 +111,7 @@ component about_(p) {
             setting("Web Site") { field(m.site ?? "", hint: "https://", onChange: { v in put("site", v) }).width(320) }
         }
         group("Description") { column(align: .fill) { editor(m.about ?? "", size: 13.5) { v in put("about", v) }.height(84) }.padding(8, 4) }
-        group("Permissions") { for k, r in RIGHTS { if m.device == "phone" and k in ["files", "programs"] { continue }; setting(r[1], r[2], symbol: r[0]) { toggle(k in (m.allow ?? [])) { on in let l = (m.allow ?? []).copy(); if on { l.add(k) } else { l.remove(k) }; put("allow", l) } } } }
+        group("Permissions") { for k, r in RIGHTS { if m.device == "phone" and k in ["files", "programs"] { continue }; if m.device != "phone" and k in ["people", "days", "calls", "place"] { continue }; setting(r[1], r[2], symbol: r[0]) { toggle(k in (m.allow ?? [])) { on in let l = (m.allow ?? []).copy(); if on { l.add(k) } else { l.remove(k) }; put("allow", l) } } } }
         group("Files and Search") {
             setting("Opens", "File extensions separated by spaces: txt md png") { field((m.opens ?? []).join(" "), onChange: { v in put("opens", v.words()) }).width(260) }
             setting("Keywords", "Additional search terms") { field((m.words ?? []).join(" "), onChange: { v in put("words", v.words()) }).width(260) }
