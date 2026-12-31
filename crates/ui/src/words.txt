@@ -178,6 +178,11 @@ app.fits(version)	Whether this astraOS is as new as that: app.fits("27.1")
 app.site(part)	Where astraOS is on the web: app.site(), or app.site("market") for one of its parts
 app.system	Where it runs: "astraos", or "macos", "windows", "linux" when Astra Code shows it there; on a phone "android"
 app.phone	Whether this is an app for phones: every window is a page that fills the screen, the gesture back closes it
+app.back(name) { }	On a phone: the way back in a page of your own, with the button above and the swipe from the edge
+app.go(level)	On a phone: so many pages deep in "split", 0 is the list
+app.page()	On a phone: how many pages deep one is in "split"
+app.top	On a phone: how much the clock and the camera take above, for what fills the whole glass
+app.bottom	On a phone: how much the line below takes
 app.env(name)	A value from outside
 app.type(words)	Puts words where one writes, as if they were typed
 app.program(name)	Where a program is that came with the app (bin/linux-x86_64/name, or bin/name), ready for process.start
@@ -253,6 +258,8 @@ sound.level(path)	How loud it is now
 sound.peaks(path, n)	The shape of a sound
 Player()	Plays: .load(path) .toggle() .seek(s) .stop()
 media.engine()	The player from near
+media.about(path)	What a song or a film says about itself: .title .artist .album .len .w .h .picture
+media.picture(path, to:, at:, wide:)	A picture out of a film, or the cover of a song, as a file
 clockText(seconds)	"3:25"
 # Words
 .count	How many

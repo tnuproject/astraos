@@ -73,7 +73,7 @@ Each ending in `"opens"` becomes a door that other apps see, Android's as well:
 ## The apps of the system
 
 `mobile/apps.py OUT KEY PLAYER.apk [NAMES]` packs them: those of the computer (`apps/`) that make sense on a phone, and those that
-only a phone has (`mobile/apps/`: Maps, Books, Translate, Compass, Tips). Without a list it packs all. The thin player has neither
+only a phone has (`mobile/apps/`: Maps, Books, Podcasts, Translate, Compass, Tips). Without a list it packs all. The thin player has neither
 letters nor the engine in it, since they lie in the system once for all (`/system_ext/etc/astra`): an app of the system is a few
 hundred kilobytes. What is handed on outside of astraOS needs the whole player.
 

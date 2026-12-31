@@ -16,7 +16,7 @@ update of the system (`crates/rom`) never touches that. A driver holds what we w
 maker's closed files: those stay where they are, on the phone's own `vendor`.
 
 **The apps** are `.apkg` for phones, written in Lyra: those of the computer that make sense on a phone (`apps/`), those that only a
-phone has (`mobile/apps/`: Maps, Books, Translate, Compass, Tips) and the clients of the Market (`mobile/clients`). `apps.py` packs them;
+phone has (`mobile/apps/`: Maps, Books, Podcasts, Translate, Compass, Tips) and the clients of the Market (`mobile/clients`). `apps.py` packs them;
 [docs/phone-apps.md](../docs/phone-apps.md) says how to write one. An astraID that is signed in on the phone serves all of them
 ([docs/astraid.md](../docs/astraid.md)).
 
