@@ -36,6 +36,8 @@ a shell am start -a android.settings.SETTINGS >/dev/null; sleep 14; n 11-setting
 # WALK=short: does it start, can one get in, and does every app of the system open? The rest only when the whole way is asked for
 if [ "$WALK" = short ]; then
     a shell pm list packages it.astraos | tr -d '\r' | sed 's/package://' | sort > "$O/apps.txt"; for p in $(grep -v "sysboard\|look\|asks\|choose" "$O/apps.txt"); do a shell am start -W -n "$p/it.astraos.player.Main" 2>/dev/null </dev/null | grep -q "Status: ok" || { echo "walk: $p has no face"; continue; }; sleep 3; n "66-${p##*.}"; done; a shell input keyevent 3; sleep 2; n 68-home
+    # an app that waits for messages ("stays") goes on when nobody looks, and nothing tells of it
+    if [ -s "$B/lista.apk" ]; then a install -r -g "$B/lista.apk" >/dev/null; a shell am start -W -n app.dafare/it.astraos.player.Main >/dev/null; sleep 6; n 69-stays; a shell input keyevent 3; sleep 15; { a shell pidof app.dafare; a shell dumpsys activity services app.dafare | grep -E "ServiceRecord|isForeground|foregroundId"; a logcat -d -s Lyra | grep -i stay; } | tr -d '\r' | tee "$O/stays.txt"; grep -q "isForeground=true" "$O/stays.txt" || echo "walk: AN APP THAT STAYS DOES NOT STAY"; drag 80 10 80 600 250; n 69a-notes; fi
     a logcat -d -b crash | grep -aE "FATAL|Process:|Exception|Error|signal|panicked|#0" | head -40 | tee "$O/crash.txt"; return 0
 fi
 a shell cmd battery unplug >/dev/null; sleep 2; a shell cmd battery set ac 1 >/dev/null; sleep 1; n 14-charge; sleep 1; n 15-charge

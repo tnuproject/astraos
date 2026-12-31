@@ -33,6 +33,12 @@ pub struct Manifest {
     pub system: String, pub site: String, /// only for the system's own: a program to run instead of code
     pub run: String, /// "phone", or nothing for a computer
     pub device: String,
+    /// only on phones: it waits for messages also while nobody looks (`app.stay()`)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stays: bool,
+    /// only on phones: "late" when what it may use is asked for once it is wanted, not at the first start
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub asks: String,
 }
 impl Manifest { pub fn phone(&self) -> bool { self.device == PHONE } }
 /// What `device` says of an app for phones, and the file in it that is put on the phone.
@@ -95,6 +101,10 @@ pub fn pack(m: &Manifest, files: &[(String, Vec<u8>)], k: &SigningKey, to: &Path
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn what_phones_are_told_is_not_lost() {
+        let m: Manifest = serde_json::from_str(r#"{"id":"x","device":"phone","stays":true,"asks":"late"}"#).unwrap(); let t = serde_json::to_string(&m).unwrap(); assert!(t.contains(r#""stays":true"#) && t.contains(r#""asks":"late""#));
+        let t = serde_json::to_string(&Manifest::default()).unwrap(); assert!(!t.contains("stays") && !t.contains("asks"), "an app without them looks as before");
+    }
     #[test] fn numbers_began_again() { assert_eq!((level("27.0"), level("27.0.0"), level("27.1.2"), level("27"), level("28.0"), level("")), ("27.6".into(), "27.6".into(), "27.7.2".into(), "27.6".into(), "28.0".into(), String::new())); assert_eq!((needs("27.6"), needs("27.7.2"), needs("27.5.1"), needs("28.1"), needs("")), ("27.0".into(), "27.1.2".into(), String::new(), "28.1".into(), String::new())); assert!(newer(&level("27.0"), "27.5.2") && newer("28.0", &level("27.90"))); assert!(fits("27.5.2") && fits("") && !fits("99")); }
     #[test] fn a_phone_is_no_computer() {
         let d = std::env::temp_dir().join(format!("apkg-p-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let p = d.join("a.apkg"); let k = SigningKey::from_bytes(&[7; 32]); let m = Manifest { id: "a.b".into(), name: "A".into(), device: PHONE.into(), ..Default::default() };
