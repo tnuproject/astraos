@@ -68,7 +68,9 @@ class Sys(private val sh: Shell) {
         safe("bars") { Hidden.call(sh.getSystemService("statusbar"), "disable", 0x10000 or 0x20000 or 0x40000 or 0x80000 or 0x100000 or 0x800000) }
         safe("internet") { get(ConnectivityManager::class.java)!!.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() { override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) = say("online" to c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)); override fun onLost(n: Network) = say("online" to false) }) }
         safe("beside") { sh.packageManager.getPackageInfo(OTHER, 0); say("other" to if (Build.MANUFACTURER.equals("samsung", true)) "One UI" else Build.MANUFACTURER) }
-        time(); look(); lock(); say("finger_there" to sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT))
+        // (ours comes with the button at once: Android's has to be there as soon)
+        safe("at once") { Settings.Secure.putInt(sh.contentResolver, "lock_screen_lock_after_timeout", 0) }
+        time(); look(); lock(); sh.apps.over(); say("finger_there" to sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT))
         safe("network") { get(ConnectivityManager::class.java)!!.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
             override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { val i = c.transportInfo as? WifiInfo ?: return; if (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) && paged != n) { paged = n; if (get(KeyguardManager::class.java)?.isKeyguardLocked == false) Hidden.call(get(ConnectivityManager::class.java), "startCaptivePortalApp", n) }; say("net" to i.ssid.trim('"').takeIf { it != WifiManager.UNKNOWN_SSID }.orEmpty().ifEmpty { "Wi-Fi" }, "bars" to bars(if (c.signalStrength in -120..-1) c.signalStrength else i.rssi)) }
             override fun onLost(n: Network) = say("net" to "", "bars" to 0) }) }
@@ -105,7 +107,7 @@ class Sys(private val sh: Shell) {
         Intent.ACTION_BATTERY_CHANGED -> { low(i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1), i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0); say("battery" to i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1).toFloat(), "charging" to (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0), "heat" to i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 250) / 10f,
             // (the strength of the charger comes in millionths of ampere and volt)
             "watts" to i.getIntExtra("max_charging_current", 0) / 1e6f * i.getIntExtra("max_charging_voltage", 0) / 1e6f, "left" to left(i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)) }
-        Intent.ACTION_SCREEN_OFF -> { free = false; sh.tell("sleep", "true") }; Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock() }
+        Intent.ACTION_SCREEN_OFF -> { free = false; sh.tell("sleep", "true") }; Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock(); sh.apps.over() }
         // (the finger, or the face: Android opened its lock by itself)
         Intent.ACTION_USER_PRESENT -> sh.tell("unlock", "null")
         Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> time()
@@ -149,14 +151,18 @@ class Sys(private val sh: Shell) {
         "tick" -> get(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(when (with) { "heavy" -> VibrationEffect.EFFECT_HEAVY_CLICK; "error" -> VibrationEffect.EFFECT_DOUBLE_CLICK; else -> VibrationEffect.EFFECT_TICK }))
         "stream" -> { val (n, v) = with.split(" "); audio!!.setStreamVolume(n.toInt(), Math.round(v.toFloat() * audio.getStreamMaxVolume(n.toInt())), 0) }
         "sound" -> Sounds.play(sh, with)
-        "back" -> back(); "code" -> code(with); "unlocked" -> { free = true; watch(); open() } "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
+        "back" -> back(); "code" -> code(with); "sos" -> help(with); "unlocked" -> { free = true; watch(); open() } "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()
         "rom" -> sh.update.go(with); "wake" -> {} "mind" -> sh.mind.act(with); "timer" -> sh.mind.timer(with); "alarm" -> sh.mind.alarm(with); "call" -> sh.mind.call(with); "way" -> sh.mind.way(with); else -> Log.i(Shell.TAG, "not done yet: $what")
     } }
     private fun back() { val t = SystemClock.uptimeMillis(); val m = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance"); for (a in 0..1) Hidden.call(m, "injectInputEvent", android.view.KeyEvent(t, t, a, android.view.KeyEvent.KEYCODE_BACK, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, android.view.KeyEvent.FLAG_FROM_SYSTEM or android.view.KeyEvent.FLAG_VIRTUAL_HARD_KEY, android.view.InputDevice.SOURCE_KEYBOARD), 0) }
 
+    /** Help is called without the code: only a number that is one for it here, whatever was typed. */
+    private fun helps() = safe("help") { val l = if (tel?.phoneType == TelephonyManager.PHONE_TYPE_NONE) emptyList() else runCatching { tel!!.emergencyNumberList.values.flatten().map { it.number }.distinct().sortedWith(compareBy({ it.length }, { it != "112" })).take(3) }.getOrDefault(emptyList()).ifEmpty { listOf("112") }; say("phone_there" to l.isNotEmpty(), "sos" to JSONArray(l)) }
+    private fun help(n: String) { if (tel != null && runCatching { tel.isEmergencyNumber(n) }.getOrDefault(false)) { get(android.telecom.TelecomManager::class.java)!!.placeCall(android.net.Uri.fromParts("tel", n, null), null); sh.apps.over() } else sh.tell("unhelped", "null") }
+
     // the lock: the code is Android's own, and Android looks at it
     private val locks by lazy { Hidden.cls("com.android.internal.widget.LockPatternUtils")?.getConstructor(Context::class.java)?.newInstance(sh) }
-    fun lock() { val k = get(KeyguardManager::class.java)!!; say("code" to k.isDeviceSecure, "digits" to ((Hidden.call(locks, "getPinLength", 0) as? Int)?.takeIf { it in 4..16 } ?: 6)) }
+    fun lock() { helps(); val k = get(KeyguardManager::class.java)!!; say("code" to k.isDeviceSecure, "digits" to ((Hidden.call(locks, "getPinLength", 0) as? Int)?.takeIf { it in 4..16 } ?: 6)) }
     private fun code(c: String) { Thread {
         // (yes or no in older ones; since Android 17 QPR2 an answer that also knows how long the next one has to wait)
         val pin = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c); val r = Hidden.call(locks, "checkCredential", pin, 0, null); val ok = r as? Boolean ?: (r != null && Hidden.call(r, "isMatched") == true); val wait = if (ok || r == null || r is Boolean || Hidden.call(r, "hasTimeout") != true) 0L else (Hidden.call(r, "getTimeout") as? java.time.Duration)?.seconds ?: 0L

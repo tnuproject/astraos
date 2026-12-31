@@ -74,8 +74,20 @@ class Apps(private val sh: Shell) {
         "close" -> { val p = (if (with.startsWith("?")) with.drop(1) else synchronized(at) { at[with] }?.packageName) ?: return; tasks().filter { it.baseActivity?.packageName == p }.forEach { Hidden.call(atm, "removeTask", it.taskId) } }
         "note" -> Notices.now?.open(with.toInt()); "faces" -> look()
         "web" -> start(Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(with)))); "file" -> start(Intent(Intent.ACTION_VIEW, Uri.parse(with)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        "camera" -> start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)); "settings" -> page(with)
+        "camera" -> { start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)); over() }; "part" -> { parted = above; act("home", "") }
+        "settings" -> page(with)
     } }
+    /** What Android shows over its lock (who calls, what rings, the camera) is seen over ours as well: looked at for as long as the phone is
+     *  shut and lit. `parted`: the one that was pushed away, until it is really gone. */
+    @Volatile private var above = ""; @Volatile private var parted = ""
+    private val shown by lazy { runCatching { android.app.TaskInfo::class.java.getField("isVisible") }.getOrNull() }
+    private val watch = object : Runnable { override fun run() {
+        back.removeCallbacks(this); val shut = sh.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked; val lit = sh.getSystemService(android.os.PowerManager::class.java).isInteractive
+        var p = if (shut && lit) tasks().firstOrNull { runCatching { shown?.getBoolean(it) }.getOrNull() == true }?.let(::whose).orEmpty() else ""; if (p == sh.packageName) p = ""; if (p != parted) parted = "" else p = ""
+        if (p != above) { above = p; if (p.isEmpty()) sh.tell("over", "[\"\"]") else { val id = idOf(p); if (id != null) { sh.tell("over", JSONArray(listOf(id)).toString()); sh.say("drawn", id) } else { val pm = sh.packageManager; val i = runCatching { pm.getApplicationInfo(p, 0) }.getOrNull(); if (i != null) { runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }; sh.tell("over", JSONArray(listOf("?$p", plain(i.loadLabel(pm).toString()))).toString()); sh.say("drawn", "?$p") } } } }
+        if (shut && lit) back.postDelayed(this, 250)
+    } }
+    fun over() { back.post(watch) }
     /** The pages of Android's settings that ours lead to. */
     private fun page(p: String) { val i = Intent(when (p) { "wifi" -> Settings.ACTION_WIFI_SETTINGS; "bt" -> Settings.ACTION_BLUETOOTH_SETTINGS; "cell" -> Settings.ACTION_NETWORK_OPERATOR_SETTINGS; "lock" -> Settings.ACTION_SECURITY_SETTINGS; "notes" -> Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS; "sound" -> Settings.ACTION_SOUND_SETTINGS; "focus" -> "android.settings.ZEN_MODE_SETTINGS"; "display" -> Settings.ACTION_DISPLAY_SETTINGS; "wall" -> Intent.ACTION_SET_WALLPAPER; "battery" -> Intent.ACTION_POWER_USAGE_SUMMARY; "apps" -> Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS; "access" -> Settings.ACTION_ACCESSIBILITY_SETTINGS; else -> Settings.ACTION_SETTINGS })
         runCatching { start(i) }.onFailure { start(Intent(Settings.ACTION_SETTINGS)) } }

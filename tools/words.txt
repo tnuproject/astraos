@@ -1436,3 +1436,6 @@ Screen recording
 Capture
 Tips
 left
+Emergency
+This number is not for emergencies.
+Only emergency numbers can be called.

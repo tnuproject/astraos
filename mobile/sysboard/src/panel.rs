@@ -94,10 +94,22 @@ fn asked(p: &Pack, a: &mut Acts) -> View {
         _ => c.add(knob(if p.had.is_empty() { "Install" } else { "Update" }, true, a.on(Msg::Go("pack".into(), "add".into())))).add(knob("Cancel", false, a.on(Msg::Cancel))),
     }
 }
+/// Help without the code: the numbers for it, the digits, and the green button. `bad`: the last one was none of them.
+pub fn help(typed: &str, known: &[String], bad: bool, a: &mut Acts) -> View {
+    let z = 76.0; let say = |x: &str| Msg::Go("sos".into(), x.into());
+    let head = if typed.is_empty() { text(t("Emergency"), 30.0).weight(600).col(white(1.0)).center() } else { text(typed.to_string(), 36.0).weight(500).col(white(1.0)).center() };
+    let under = text(t(if bad { "This number is not for emergencies." } else { "Only emergency numbers can be called." }), 14.0).col(if bad { hex(0xff8a80) } else { white(0.7) }).center();
+    let mut quick = row().gap(10.0).spread(Spread::Center).fill_w(); for n in known.iter().take(3) { quick = quick.add(pile().h(38.0).pad2(20.0, 0.0).round(19.0).bg(hex(0xff3b30).with_a(0.9)).press(0.94).light().tap(a.on(say(n))).key(("q", n.clone())).add(text(n.clone(), 17.0).weight(600).col(white(1.0)))); }
+    let mut c = column().gap(12.0).align(Side::Center).fill_w(); for r in ["123", "456", "789", "*0#"] { c = c.add(row().gap(24.0).kids(r.chars().map(|d| pile().size(z, z).round(z / 2.0).bg(white(0.17)).press(0.9).light().tap(a.on(say(&d.to_string()))).key(("d", d)).add(text(d.to_string(), 33.0).weight(400).col(white(1.0)).lead(1.05))).collect::<Vec<_>>())); }
+    c = c.add(row().gap(24.0).add(pile().size(z, z).round(z / 2.0).press(0.88).tap(a.on(say("close"))).add(text(t("Cancel"), 14.0).weight(500).col(white(1.0)).center())).add(pile().size(z, z).round(z / 2.0).bg(hex(0x30d158)).press(0.9).light().tap(a.on(say("call"))).key("call").add(symbol("phone.fill", 32.0).col(white(1.0))))
+        .add(if typed.is_empty() { pile().size(z, z) } else { pile().size(z, z).round(z / 2.0).press(0.88).tap(a.on(say("erase"))).key("erase").add(symbol("backspace.fill", 28.0).col(white(1.0))) }));
+    column().gap(14.0).align(Side::Center).fill_w().add(pile().h(48.0).add(head)).add(under).add(quick).add(space(2.0)).add(c)
+}
 /// The code: as many dots as there are digits, and the digits.
-pub fn code(n: usize, long: usize, word: &str, a: &mut Acts) -> View {
+pub fn code(n: usize, long: usize, word: &str, helps: bool, a: &mut Acts) -> View {
     let dots = row().gap(20.0).spread(Spread::Center).fill_w().h(16.0).kids((0..long).map(|i| pile().size(13.0, 13.0).round(6.5).border(1.4, white(1.0)).bg(if i < n { white(1.0) } else { white(0.0) }).key(("dot", i)))); let z = 76.0;
     let key = |d: char, a: &mut Acts| { let l = match d { '2' => "A B C", '3' => "D E F", '4' => "G H I", '5' => "J K L", '6' => "M N O", '7' => "P Q R S", '8' => "T U V", '9' => "W X Y Z", _ => "" }; column().gap(0.0).align(Side::Center).spread(Spread::Center).size(z, z).round(z / 2.0).bg(white(0.17)).press(0.9).light().tap(a.on(Msg::Digit(d))).key(("d", d)).add(text(d.to_string(), 33.0).weight(400).col(white(1.0)).lead(1.05)).add_if(!l.is_empty() || d == '1', || text(l, 9.5).weight(700).col(white(0.9)).lead(1.0)) };
-    let mut c = column().gap(15.0).align(Side::Center).fill_w(); for r in ["123", "456", "789"] { c = c.add(row().gap(24.0).kids(r.chars().map(|d| key(d, a)).collect::<Vec<_>>())); } c = c.add(row().gap(24.0).add(pile().size(z, z)).add(key('0', a)).add(if n == 0 && word.is_empty() { pile().size(z, z) } else { pile().size(z, z).round(z / 2.0).press(0.88).tap(a.on(if n > 0 { Msg::Erase } else { Msg::Cancel })).add(if n > 0 { symbol("backspace.fill", 28.0).col(white(1.0)) } else { text(t("Cancel"), 15.0).weight(500).col(white(1.0)) }) }));
+    let mut c = column().gap(15.0).align(Side::Center).fill_w(); for r in ["123", "456", "789"] { c = c.add(row().gap(24.0).kids(r.chars().map(|d| key(d, a)).collect::<Vec<_>>())); } let sos = if helps { pile().size(z, z).round(z / 2.0).press(0.88).tap(a.on(Msg::Go("sos".into(), "open".into()))).key("sos").add(text(t("Emergency"), 13.0).weight(500).col(white(1.0)).center().max_w(z + 20.0)) } else { pile().size(z, z) };
+    c = c.add(row().gap(24.0).add(sos).add(key('0', a)).add(if n == 0 && word.is_empty() { pile().size(z, z) } else { pile().size(z, z).round(z / 2.0).press(0.88).tap(a.on(if n > 0 { Msg::Erase } else { Msg::Cancel })).add(if n > 0 { symbol("backspace.fill", 28.0).col(white(1.0)) } else { text(t("Cancel"), 15.0).weight(500).col(white(1.0)) }) }));
     column().gap(22.0).align(Side::Center).fill_w().add(text(word, 18.0).weight(500).col(white(1.0)).center()).add(dots).add(space(6.0)).add(c)
 }

@@ -87,7 +87,7 @@ open class Main : Activity() {
     private var above = false
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); take(i) }
     /** Files, or a word (an alarm that rings), that the app was opened with. */
-    private fun take(i: Intent?) { if (i == null) return; i.action?.let { if (it.startsWith("due:")) Due.hush(this, it.substringAfter(':')) }; if (i.action?.startsWith("due:") == true || i.action == "talk") { setShowWhenLocked(true); setTurnScreenOn(true) }; if (i.action?.endsWith("_SECURE") == true) setShowWhenLocked(true); val l = Door.taken(this, i); if (l.isNotEmpty()) Run.does { Engine.tell("files", l.joinToString("\n")) } }
+    private fun take(i: Intent?) { if (i == null) return; i.action?.let { if (it.startsWith("due:")) Due.hush(this, it.substringAfter(':')) }; if (i.action?.startsWith("due:") == true || i.action == "talk") { setShowWhenLocked(true); setTurnScreenOn(true) }; if (i.action?.endsWith("_SECURE") == true) { guest = true; setShowWhenLocked(true) }; val l = Door.taken(this, i); if (l.isNotEmpty()) Run.does { Engine.tell("files", l.joinToString("\n")) } }
     /** What the app may use has been said when it was made; the person is asked once, when it is opened first. */
     private fun ask() { val l = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.filter { it in ASKED && checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED } ?: return; val p = getPreferences(0); if (l.isNotEmpty() && !p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); requestPermissions(l.toTypedArray(), 1) } else room() }
     override fun onRequestPermissionsResult(n: Int, p: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(n, p, r); if (n == Web.MAY) Web.may() else room() }
@@ -102,7 +102,9 @@ open class Main : Activity() {
     override fun onStart() { super.onStart(); Run.seen = this; Screen.lay(); Place.again(this); Run.does { Engine.tell("aside", "no") } }
     /** (a call that has ended while the phone was locked leaves nothing of the app over the lock) */
     fun over() { setShowWhenLocked(false); setTurnScreenOn(false); if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) moveTaskToBack(true) }
-    override fun onStop() { super.onStop(); Place.rest(this); Run.does { Engine.tell("aside", "yes") } }
+    /** The camera, opened from the lock: it does not stay over it once it was left. */
+    private var guest = false
+    override fun onStop() { super.onStop(); if (guest) { guest = false; over(); Run.does { Engine.tell("files", "photo") } }; Place.rest(this); Run.does { Engine.tell("aside", "yes") } }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (!has) return; val s = getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() ?: ""; Run.does { Engine.tell("clip", s) }; if (writes) keys(true) }
     override fun onDestroy() { super.onDestroy(); Web.left(this); if (Run.seen == this) Run.seen = null }
 

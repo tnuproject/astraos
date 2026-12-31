@@ -22,8 +22,9 @@ func goOff(id) {
     if a == none { return }
     ringing = [id: id, name: a.name, since: now()]; if a.days != none and a.days.empty { a.on = false }; snooze = none; tellBoard(); open("bell")
     while ringing != none and now() - ringing.since < 300 { try board.ask("sound", "alarm"); sleep(2.2) }
+    if app.phone and ringing != none { board.ask("over") }
 }
-func hush(later) { let r = ringing; ringing = none; if later { snooze = [id: r.id + "+", name: r.name, at: now() + 540]; tellBoard() } }
+func hush(later) { let r = ringing; ringing = none; if later { snooze = [id: r.id + "+", name: r.name, at: now() + 540]; tellBoard() }; if app.phone { board.ask("over") } }
 
 window bell "Alarm", width: 380, height: 330, fixed: true, frame: false, remember: false {
     if ringing == none { spawn { win.close() } }

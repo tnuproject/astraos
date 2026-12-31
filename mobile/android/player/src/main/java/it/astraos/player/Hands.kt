@@ -69,6 +69,8 @@ object Hands {
         "sense" -> Sense.look(app, w as? JSONObject)
         // a small knock under the finger
         "buzz" -> { main.post { (Run.seen as? android.app.Activity)?.window?.decorView?.performHapticFeedback(if (w == "strong") android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CLOCK_TICK) }; true }
+        // what was open over the lock is done: the lock is there again
+        "over" -> { main.post { (Run.seen as? Main)?.over() }; true }
         "me" -> Me.look(app, w as? JSONObject)
         // Miria, for the apps of the system (MindDoor in SysBoard); nothing where she is not
         "mind" -> { val j = w as JSONObject; app.contentResolver.call(android.net.Uri.parse("content://it.astraos.sysboard.mind"), j.getString("do"), j.toString(), null)?.getString("is")?.let(::JSONObject) }

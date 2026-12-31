@@ -37,7 +37,7 @@ class Give : Main() {
             MediaStore.ACTION_IMAGE_CAPTURE, MediaStore.ACTION_IMAGE_CAPTURE_SECURE -> "wants:photo"; MediaStore.ACTION_VIDEO_CAPTURE -> "wants:film"
             "it.astraos.action.CHOOSE" -> "wants:" + i.getStringExtra("wants").orEmpty()
             // (the camera and the clock, opened by a button of somebody else, or by Miria)
-            MediaStore.INTENT_ACTION_VIDEO_CAMERA -> "film"; MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA, MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE -> "photo"
+            MediaStore.INTENT_ACTION_VIDEO_CAMERA -> "film"; MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA -> "photo"; MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE -> "photo:shut"
             android.provider.AlarmClock.ACTION_SET_TIMER -> i.getIntExtra(android.provider.AlarmClock.EXTRA_LENGTH, 0).let { if (it > 0) "timer:$it" else "timers" }
             android.provider.AlarmClock.ACTION_SET_ALARM -> (if (i.getBooleanExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false)) "set:" else "alarm:") + i.getIntExtra(android.provider.AlarmClock.EXTRA_HOUR, 7) + ":" + i.getIntExtra(android.provider.AlarmClock.EXTRA_MINUTES, 0) + ":" + i.getStringExtra(android.provider.AlarmClock.EXTRA_MESSAGE).orEmpty()
             android.provider.AlarmClock.ACTION_SHOW_ALARMS -> "alarms"; android.provider.AlarmClock.ACTION_SHOW_TIMERS -> "timers"
