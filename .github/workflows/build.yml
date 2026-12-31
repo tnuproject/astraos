@@ -42,7 +42,7 @@ jobs:
         uses: actions/cache/save@v4
         with: { path: "~/.cargo/registry\ntarget", key: "tests-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}" }
       - if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        run: python3 tools/ci.py room tests- test- linux-x86_64- linux-aarch64- images-x86_64- images-aarch64- gradle-transforms-v1- code-linux- code-windows-
+        run: python3 tools/ci.py room tests- test- linux-x86_64- linux-aarch64- images-x86_64- images-aarch64- gradle-transforms-v1-=2 gradle-dependencies-v1-=2 code-linux- code-windows-
         env: { GH_TOKEN: "${{ github.token }}" }
 
   # the programs Miria thinks and listens with

@@ -3,8 +3,9 @@
 
     tools/ci.py fresh          after `target` came back: what is as it was then gets an old date, everything else is new
     tools/ci.py keep [MB]      before `target` is kept: which files it was made of; more than MB (2500) is thrown away
-    tools/ci.py room PREFIX…   of what is kept under PREFIX for this branch only the newest stays (GitHub has 10 GB for
-                               all of it, and throws away what was not used for the longest time: the dear things too)
+    tools/ci.py room PREFIX…   of what is kept under PREFIX for this branch only the newest stays, or with PREFIX=2 two
+                               (GitHub has 10 GB for all of it, and throws away what was not used for the longest time:
+                               the dear things too)
 
 Cargo goes by the date of a file, and a fresh checkout has only new ones: without this it builds all of our own crates again.
 What is released is never built this way (.github/workflows/build.yml): there everything of ours is made anew.
@@ -20,7 +21,7 @@ def tree():
 def fresh():
     was = json.loads(TREE.read_text()) if TREE.exists() else {}; now = tree(); same = [n for n in now if was.get(n) == now[n]]
     moved = {n for n in was.keys() | now.keys() if was.get(n) != now.get(n)}; new = {str(p) for n in moved for p in pathlib.PurePath(n).parents}
-    for n in same: os.utime(n, (OLD, OLD), follow_symlinks=False)
+    for n in same: os.utime(n, (OLD, OLD), **({"follow_symlinks": False} if os.utime in os.supports_follow_symlinks else {}))
     # (a folder is as old as it was only if nothing in it has changed: build scripts look at that)
     for d in {str(p) for n in now for p in pathlib.PurePath(n).parents} - new: os.utime(d, (OLD, OLD))
     print(f"{len(same)} of {len(now)} files are as they were" + (": " + ", ".join(sorted(moved)[:8]) if was else ""))
@@ -36,10 +37,10 @@ def room(prefixes):
     repo, ref = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF"]
     def gh(*a): return subprocess.run(["gh", "api", *a], capture_output=True, text=True)
     for p in prefixes:
-        r = gh("-X", "GET", f"repos/{repo}/actions/caches", "-f", f"key={p}", "-f", f"ref={ref}", "-f", "per_page=100")
+        p, _, most = p.partition("="); r = gh("-X", "GET", f"repos/{repo}/actions/caches", "-f", f"key={p}", "-f", f"ref={ref}", "-f", "per_page=100")
         if r.returncode: print(p, r.stderr.strip()[:200]); continue
         l = sorted(json.loads(r.stdout)["actions_caches"], key=lambda c: c["created_at"], reverse=True)
-        for c in l[1:]: gh("-X", "DELETE", f"repos/{repo}/actions/caches/{c['id']}"); print(f"gone: {c['key'][:70]} ({c['size_in_bytes'] >> 20} MB)")
+        for c in l[int(most or 1):]: gh("-X", "DELETE", f"repos/{repo}/actions/caches/{c['id']}"); print(f"gone: {c['key'][:70]} ({c['size_in_bytes'] >> 20} MB)")
 
 if __name__ == "__main__":
     a = sys.argv[1:]
