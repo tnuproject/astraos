@@ -62,6 +62,7 @@ toggle($on)	On and off
 check($on, round:)	A box with a tick
 slider($value, from:, to:, step:)	A value between two others
 segment(["a", "b"], $which)	A few choices beside each other
+drum(60, $minute, two: true)	Rows that turn under the finger and stand still on one: 0 and up to a number, or a list
 tabBar([["home", "house", "Home"], ["find", "magnifying-glass", "Search"]], $page)	The parts of an app on a phone: glass at the lower edge
 picker(["a", "b"], $which)	Many choices in a menu
 field($words, hint:, secret:, onEnter:)	One line to write in
@@ -114,7 +115,10 @@ hsv(h, s, v)	A colour from its hue
 .clip()	Nothing goes beyond the edge
 .opacity(n)	From 0 to 1
 .scale(n)	Larger or smaller
-.offset(x, y)	Moved from its place
+.offset(x, y)	Moved from its place; held: true while a finger has it
+.flies(name)	The same one as another of this name: it flies here from there, and back
+.falls { }	A page over the whole screen of a phone, which goes down with the finger
+.above()	Over the whole screen of a phone, bar and all
 .at(x, y)	Where in a stack: 0 to 1
 .over { }	Something above it
 .align(where)	.start .center .end .fill
