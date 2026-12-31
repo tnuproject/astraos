@@ -1382,3 +1382,10 @@ Knows your name and address
 Knows your name
 They have said no
 Nobody is signed in
+The phone's own engine for pages, based on Chromium, shows the official site. Known trackers of others are not loaded.
+Sign out and delete what the site has stored here?
+Sign Out
+Open in Planet
+GNU GPL 3 or later. Names and logos belong to their owners.
+Free software
+This is not an official app. {} neither made, approves nor supports it.

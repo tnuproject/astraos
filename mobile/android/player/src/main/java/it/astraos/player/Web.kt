@@ -89,6 +89,7 @@ object Web {
             "full" -> { gone?.onCustomViewHidden(); shut() }
             "answer" -> { val a = asks.find { it.id == w.getInt("ask") }; if (a != null) { asks.remove(a); a.answer(w.optBoolean("yes"), w.optString("text")) } }
             "clear" -> { val c = CookieManager.getInstance(); if (w.optBoolean("cookies", true)) { c.removeAllCookies(null); c.flush(); WebStorage.getInstance().deleteAllData(); GeolocationPermissions.getInstance().clearAll() }; tabs.values.forEach { it.v?.clearCache(true); it.v?.clearFormData() } }
+            "dress" -> dress = w.optString("css")
             "fetch" -> fetch(w.getString("url"), "", w.optString("name"), t)
         }; news(); return look()
     }
@@ -108,9 +109,13 @@ object Web {
     private const val VERSION = "27"
     private fun engine() = (WebView.getCurrentWebViewPackage()?.versionName ?: "140").substringBefore('.') + ".0.0.0"
 
+    /** How the pages of an app that shows one site move: a sheet of styles that every page gets before it is drawn. */
+    private var dress = ""
+    @SuppressLint("RequiresFeature") private fun dress(v: WebView) { if (dress.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return; runCatching { WebViewCompat.addDocumentStartJavaScript(v, "(()=>{try{const s=new CSSStyleSheet();s.replaceSync(${JSONObject.quote(dress)});document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]}catch(e){}})()", setOf("*")) }.onFailure { Log.w("Lyra", "dress: $it") } }
+
     private fun make(t: Tab): WebView {
         val c = MutableContextWrapper(here ?: Hands.app); t.ctx = c; val v = WebView(c); val s = v.settings; s.javaScriptEnabled = true; s.domStorageEnabled = true; s.useWideViewPort = true; s.loadWithOverviewMode = true; s.builtInZoomControls = true; s.displayZoomControls = false; s.setSupportMultipleWindows(true); s.javaScriptCanOpenWindowsAutomatically = false
-        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; s.allowFileAccess = false; s.allowContentAccess = false; s.mediaPlaybackRequiresUserGesture = true; s.setGeolocationEnabled(true); s.safeBrowsingEnabled = false; way(v, t); if (t.quiet) { s.cacheMode = WebSettings.LOAD_NO_CACHE }
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; s.allowFileAccess = false; s.allowContentAccess = false; s.mediaPlaybackRequiresUserGesture = true; s.setGeolocationEnabled(true); s.safeBrowsingEnabled = false; way(v, t); dress(v); if (t.quiet) { s.cacheMode = WebSettings.LOAD_NO_CACHE }
         val own = if (t.quiet && apart()) { WebViewCompat.setProfile(v, "quiet"); WebViewCompat.getProfile(v).cookieManager } else CookieManager.getInstance(); own.setAcceptThirdPartyCookies(v, false); v.isNestedScrollingEnabled = true; v.setBackgroundColor(if (Run.dark(c)) 0xff1c1c1e.toInt() else -1)
         v.setFindListener { at, n, over -> if (over) { t.found = n; t.at = if (n > 0) at + 1 else 0; news() } }
         v.setDownloadListener { u, agent, how, kind, _ -> fetch(u, agent, URLUtil.guessFileName(u, how, kind), t) }

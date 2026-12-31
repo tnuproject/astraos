@@ -1,0 +1,118 @@
+app "Site"
+// The phone's half of an app that shows an official site. The page is drawn by the phone's own engine (Web.kt of the player), which
+// lies over the window between what is drawn here: a bar with the places of the site, or, where the site has one itself, a narrow
+// one above it. Whatever stands over a page covers it first with its picture. What the app shows is in site.lyra.
+
+save greeted = false
+save size = 100
+state web = [tabs: [], asks: [], loads: []]
+state over = ""             // what lies over the page: "more", "ask", "info"
+state still = ""; state shots = 0; state words = ""; state sure = false
+state fresh = none; state done = []
+state came = false          // the first page has been drawn
+let LOW = 58; let HIGH = 46
+
+on start { files.make(files.path("app:tabs")); if greeted { begin() } }
+on open(l) { for f in l { let s = str(f); if s.starts("http") { greeted = true; if web.tabs.empty { begin(s) } else { hide(); tell([do: "go", url: s]) } } } }
+on news(what) { if what == "web" { look() } }
+on reopen { room() }
+
+func begin(u = SITE) { tell([do: "dress", css: MOVES + (DRESS ?? "")]); tell([do: "new", id: "one", url: u]); if size != 100 { tell([do: "zoom", to: size]) }; room(); spawn { sleep(12); came = true } }
+func tell(w) { try { web = board.ask("web", w); sync() } catch e { } }
+func look() { tell([do: "look"]) }
+func room() { tell([do: "room", on: over == "", top: strip() ? HIGH : 0, bottom: bar_() ? LOW : 0]) }
+func now_() { return web.tabs.find({ it.id == web.front }) }
+func host(u) { let h = u.after("://"); return (h == "" ? u : h).split("/")[0].split("?")[0].replace("www.", "") }
+func ours(u) { let h = host(u); return u == "" or u.starts("about:") or HOSTS.any({ h == it or h.ends("." + it) }) }
+/// A page of somebody else, or a second one: a bar above says whose it is and leads back.
+func away() { let t_ = now_(); return t_ != none and (web.tabs.count > 1 or not ours(t_.url)) }
+func strip() { return away() or SECTIONS.empty }
+func bar_() { return not SECTIONS.empty and not away() }
+var was = ""
+func sync() {
+    let t_ = now_(); if t_ != none and (t_.busy == 0 or t_.busy > 0.7) and t_.url != "" { came = true }
+    for x in web.loads { if x.state == "done" and not (x.id in done) { done.add(x.id); fresh = x; spawn { sleep(6); if fresh?.id == x.id { fresh = none } } } }
+    let k = str(strip()) + str(bar_()); if k != was { was = k; room() }
+    if not web.asks.empty and over == "" { show("ask") } else if web.asks.empty and over == "ask" { hide() }
+}
+func show(what) { if over == "" { let p = files.path("app:tabs/" + web.front + ".jpg"); let t_ = now_(); if t_ != none and t_.url != "" and t_.wrong == "" and (try board.ask("web.shot", p) ?? false) { shots += 1; still = p + "?" + shots } else { still = "" } }; over = what; room() }
+func hide() { over = ""; sure = false; room() }
+func go(u) { hide(); tell([do: "go", url: u]) }
+func answer(a, yes, text = "") { tell([do: "answer", ask: a.id, yes: yes, text: text]); words = "" }
+func home() { for t_ in web.tabs.filter({ it.id != "one" }) { tell([do: "close", id: t_.id]) }; if not ours(now_()?.url ?? "") { go(SITE) } }
+func out() { tell([do: "clear"]); hide(); for t_ in web.tabs.filter({ it.id != "one" }) { tell([do: "close", id: t_.id]) }; tell([do: "go", url: SITE]) }
+/// What opens grows like a bubble, and what is pressed gives way: the springs of astraOS, in a page too.
+let SPRING = "linear(0, 0.048, 0.165, 0.315, 0.474, 0.623, 0.752, 0.858, 0.938, 0.996, 1.033, 1.054, 1.062, 1.062, 1.057, 1.048, 1.038, 1.028, 1.019, 1.012, 1.006, 1.002, 0.999, 0.997, 0.996, 0.996, 0.996, 0.997, 1)"
+let MOVES = "@media (prefers-reduced-motion: no-preference) { @keyframes dress-pop { from { scale: .88 } to { scale: 1 } } [role=menu]:not([aria-hidden=true]), [role=listbox]:not([aria-hidden=true]), [role=alertdialog], [role=tooltip] { animation: dress-pop .69s " + SPRING + " } button, [role=button] { transition: scale .5s " + SPRING + " } button:active, [role=button]:active { scale: .94 } } "
+
+window main "Site" { let t_ = now_()
+    if not greeted { hello() } else {
+        if over != "" { app.back { hide() } } else if away() { app.back { leave() } } else if t_ != none and t_.back { app.back { tell([do: "back"]) } }
+        stack {
+            column(gap: 0, align: .fill) {
+                if strip() { above(t_) }
+                stack { if t_ != none and t_.wrong != "" { wrong_(t_) } else if over != "" and still != "" { photo(still).fill() } else if not came { splash() } }.fill().clip()
+                if bar_() { below(t_) }
+            }.fill()
+            if over == "more" { more_(t_) } else if over == "info" { info_() } else if over == "ask" and not web.asks.empty { asking(web.asks[0]) }
+            if fresh != none and over != "" { stack { stack { arrived(fresh) } .at(0.5, 1) }.fill().padding(bottom: LOW + 14) }
+        }.fill().bare().background(.window)
+    }
+}
+func leave() { if web.tabs.count > 1 { tell([do: "close", id: web.front]) } else if now_()?.back { tell([do: "back"]) } else { home() } }
+
+component splash() { stack { column(gap: 20, align: .center) { appIcon(92).round(22).enter(.pop); ring(none, 26) } }.fill().background(.window) }
+/// The narrow bar above: the name of the app, or whose page this is.
+component above(t_) { let far = away(); row(gap: 0) {
+    stack { symbol(far ? "x.bold" : "caret-left.bold", 18).color(far or t_?.back == true ? .text : .text3) }.size(52, HIGH).press(0.86).onTap { if far { leave() } else if t_?.back == true { tell([do: "back"]) } }
+    row(gap: 7) { gap(); if far { symbol(t_?.safe == true ? "lock.fill" : "lock-open.fill", 12).color(.text2) } else { appIcon(22).round(5) }; text(far ? host(t_?.url ?? "") : NAME, 14).weight(650).lines(1); gap() }.fillWidth()
+    stack { if t_ != none and t_.busy > 0 { ring(none, 19) } else { symbol("dots-three.bold", 21) } }.size(52, HIGH).press(0.86).onTap { show("more") }
+}.height(HIGH).fillWidth().background(.window) }
+/// The bar below: the places of the site, and the rest.
+component below(t_) { let u = t_?.url ?? ""; let here = SECTIONS.findIndex({ x in host(x[2]) == host(u) and u.after("://").after("/").split("?")[0].trim("/") == x[2].after("://").after("/").split("?")[0].trim("/") })
+    row(gap: 0) {
+        for i, x in SECTIONS { let to = x[2]; let on = i == here; column(gap: 3, align: .center) { symbol(on ? x[0] + ".fill" : x[0], 22).color(on ? .accent : .text2); text(t(x[1]), 9.5).weight(600).color(on ? .accent : .text2).lines(1, fit: true) }.fillWidth().press(0.86).onTap { if on { tell([do: "reload"]) } else { go(to) } } }
+        column(gap: 3, align: .center) { stack { if t_ != none and t_.busy > 0 { ring(none, 19) } else { symbol("dots-three-circle", 22).color(.text2) } }.size(27, 27); text(t("More"), 9.5).weight(600).color(.text2).lines(1, fit: true) }.fillWidth().press(0.86).onTap { show("more") }
+    }.height(LOW).fillWidth().padding(4, 0).background(.window)
+}
+component wrong_(t_) { column { gap(); nothing(t_.wrong == "safe" ? "shield-warning" : t_.wrong == "gone" ? "smiley-sad" : "cloud-slash", t_.wrong == "safe" ? "This connection is not private" : t_.wrong == "gone" ? "The page stopped unexpectedly" : "The page cannot be opened",
+        t_.wrong == "time" ? t("“{}” takes too long to answer.", host(t_.url)) : t_.wrong == "gone" ? "Open it again to continue." : "Check your internet connection and try again.") { button("Try Again", style: .main) { tell([do: "reload"]) } }; gap() }.fill().background(.window) }
+
+/// A sheet at the lower edge.
+component low(inside, close = none) { stack { stack { gap() }.fill().background(#00000080).onTap { if close != none { close() } else { hide() } }.press(1).enter(.fade); column(gap: 0, align: .fill) { gap(); stack { column(gap: 12, align: .fill) { inside() }.padding(18, 20).round(30).background(.window).border(.line, 1) }.padding(8, 6).enter(.up) }.fill() }.fill() }
+component act_(s, name, act, red = false) { row(gap: 14) { text(name, 14.5).color(red ? .red : .text).fillWidth(); symbol(s, 19).color(red ? .red : .text2) }.height(50).padding(16, 0).press(0.98).onTap(act) }
+component more_(x) { let u = x?.url ?? SITE; low({
+    row(gap: 13) { appIcon(44).round(11); column(gap: 1) { text(NAME, 15).weight(650).lines(1); text(x?.title == "" or x == none ? host(u) : x.title, 12).color(.text2).lines(1) }.fillWidth(); stack { symbol("arrow-clockwise.bold", 18) }.size(42, 42).round(21).background(.field).press(0.86).onTap { hide(); tell([do: "reload"]) } }
+    column(gap: 0, align: .fill) { act_("export", "Share…", { hide(); board.ask("share", [u]) }); divider(); act_("copy", "Copy Address", { clip.set(u); hide() }); divider(); act_("globe", "Open in Planet", { hide(); app.open(u) }); divider()
+        row(gap: 4) { text("Text size", 14.5).lines(1).fillWidth(); iconButton("minus.bold", tip: "Smaller") { size = max(50, size - 10); tell([do: "zoom", to: size]) }; text(str(size) + "%", 13).digits().center().width(54); iconButton("plus.bold", tip: "Larger") { size = min(200, size + 10); tell([do: "zoom", to: size]) } }.height(50).padding(16, 0) }.round(20).background(.field)
+    column(gap: 0, align: .fill) { act_("info", "App Info", { over = "info" }); divider(); act_("sign-out", sure ? "Sign out and delete what the site has stored here?" : "Sign Out", { if sure { out() } else { sure = true } }, true) }.round(20).background(.field)
+}) }
+component arrived(x) { row(gap: 12) { symbol("check-circle.fill", 22).color(.accent); text(x.name, 13).weight(600).lines(1).fillWidth(); text("Open", 14).weight(600).color(.accent) }.padding(16, 12).round(22).background(.card).border(.line, 1).width(win.width - 28).press(0.98).onTap { files.open(x.path); fresh = none }.enter(.up).exit(.fade) }
+
+component fact(name, words_) { column(gap: 3, align: .start) { text(name, 13).weight(650); text(words_, 12).color(.text2).leading(1.4) }.fillWidth() }
+/// The first time: what this is, and what it is not.
+component hello() { column(gap: 0, align: .center) { gap()
+    appIcon(104).round(25).enter(.pop); text(NAME, 27).weight(750).padding(top: 18).enter(.up); text(t("An unofficial app, not affiliated with {}.", COMPANY.replace("Inc.", "Inc").replace("Corp.", "Corp")), 12.5).color(.text2).center().padding(top: 6).enter(.up)
+    stack { column(gap: 15, align: .start) { for f in FACTS { fact(t(f[0]), t(f[1])) } }.padding(18, 18).round(24).background(.field).fillWidth() }.padding(top: 30).enter(.up)
+    gap(); button("Open", style: .main) { greeted = true; begin() }.fillWidth()
+}.fill().padding(left: 22, right: 22, top: app.top + 20, bottom: app.bottom + 18).background(.window).bare(edges: true) }
+component info_() { column(gap: 0, align: .fill) {
+    row { text("App Info", 25).weight(740); gap(); text("Done", 15).weight(650).color(.accent).press(0.92).onTap { hide() } }.padding(20, 12)
+    scroll { column(gap: 16, align: .fill) {
+        row(gap: 14) { appIcon(60).round(14).enter(.pop); column(gap: 2) { text(NAME + " (for astraOS)", 15).weight(650); small(t("Version {}", app.version)) } }
+        stack { column(gap: 15, align: .start) { fact(t("Not affiliated"), t("This is not an official app. {} neither made, approves nor supports it.", COMPANY)); for f in FACTS.slice(1) { fact(t(f[0]), t(f[1])) }; fact(t("Made with"), t("The phone's own engine for pages, based on Chromium, shows the official site. Known trackers of others are not loaded.")); fact(t("Free software"), t("GNU GPL 3 or later. Names and logos belong to their owners.")) }.padding(18, 18).round(24).background(.field).fillWidth() }
+        for l in LINKS { row(gap: 9) { symbol("arrow-square-out", 16).color(.text2); text(l[0], 13).lines(1) }.padding(8, 8).press(0.97).onTap { app.open(l[1]) } }
+    }.padding(20, 6) }.fill()
+}.fill().background(.window).enter(.up).exit(.fade) }
+
+component asking(a) {
+    if a.kind == "link" { low({
+        text(a.text == "" ? host(a.had) : a.text, 12.5).color(.text2).lines(2)
+        column(gap: 0, align: .fill) { if a.text != "" { act_("copy", "Copy Link", { clip.set(a.text); answer(a, false) }); divider(); act_("export", "Share…", { board.ask("share", [a.text]); answer(a, false) }); divider(); act_("globe", "Open in Planet", { app.open(a.text); answer(a, false) }) }
+            if a.had != "" { if a.text != "" { divider() }; act_("download-simple", "Save Picture", { tell([do: "fetch", url: a.had]); answer(a, false) }) } }.round(20).background(.field)
+    }, { answer(a, false) }) } else { let may = a.kind in ["place", "camera", "microphone", "both"]; stack { stack { gap() }.fill().background(#00000080).enter(.fade)
+        column(gap: 16, align: .fill) { text(a.kind == "place" ? t("“{}” wants to know where you are", a.host) : a.kind == "camera" ? t("“{}” wants to use the camera", a.host) : a.kind == "microphone" ? t("“{}” wants to use the microphone", a.host) : a.kind == "both" ? t("“{}” wants to use the camera and the microphone", a.host) : a.kind == "away" ? t("Open “{}”?", a.text) : a.kind == "leave" ? t("Leave this page?") : a.host, 15.5).weight(650).center()
+            if a.kind == "leave" { text("What you have entered may not be saved.", 13).center().color(.text2) } else if a.kind == "away" { text(t("“{}” wants to open another app.", a.host), 13).center().color(.text2) } else if not may and a.text != "" { text(a.text, 13).center().color(.text2).lines(12) }
+            if a.kind == "prompt" { field($words, hint: a.had, size: 14, onEnter: { answer(a, true, words == "" ? a.had : words) }).focus() }
+            row(gap: 10) { if a.kind != "alert" { button(may ? "Don't Allow" : a.kind == "leave" ? "Stay" : "Cancel", style: .soft) { answer(a, false) }.fillWidth() }; button(may ? "Allow" : a.kind == "leave" ? "Leave" : a.kind == "away" ? "Open" : "OK", style: .main) { answer(a, true, words == "" ? a.had : words) }.fillWidth() }
+        }.width(min(win.width - 56, 360)).padding(22).round(28).background(.window).border(.line, 1).shadow(40, 12).enter(.zoom).exit(.fade) }.fill() } }

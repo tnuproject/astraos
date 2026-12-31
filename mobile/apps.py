@@ -7,6 +7,9 @@ Each is the app of the computer from apps/, laid out for a phone by its own code
 PLAYER is the thin player of mobile/android/player: what the apps have in common lies in the system once. What people get is
 signed with keys/astraos-apps.key, in the image and in the Market: an app with another key does not take the place of the one
 that is there. They all have the version of the system that they belong to.
+
+Instead of an app of the system, a folder: a client (its app/ with phone/ in it), with its own version and signed with KEY too.
+One that shows a site has only phone/src/site.lyra; the rest is in mobile/clients/site.
 """
 import json, os, pathlib, re, shutil, subprocess, sys, tempfile, urllib.request
 
@@ -40,15 +43,17 @@ def main():
     v = re.search(r'(?m)^version = "([0-9.]+)"', (H / "Cargo.toml").read_text())[1]; v = re.sub(r"^(\d+\.\d+)\.0$", r"\1", v); tool = os.environ.get("APKG", H / "target/release/apkg"); bad = []
     for n in names:
         with tempfile.TemporaryDirectory() as t:
-            d = pathlib.Path(t) / n; a = H / "apps" / n; shutil.copytree(a, d, ignore=lambda p, l: ["phone"] if pathlib.Path(p) == a and (a / "phone/app.json").exists() else [])
-            if (a / "phone/app.json").exists(): shutil.copytree(a / "phone", d, dirs_exist_ok=True)
-            j = json.loads((d / "app.json").read_text()); more = APPS[n]; j["device"] = "phone"
+            own = "/" in n; a = pathlib.Path(n).resolve() if own else H / "apps" / n; n = json.loads((a / "app.json").read_text())["id"] if own else n; d = pathlib.Path(t) / n; shutil.copytree(a, d, ignore=lambda p, l: ["phone", "bin"] if pathlib.Path(p) == a and (own or (a / "phone/app.json").exists()) else [])
+            if own or (a / "phone/app.json").exists(): shutil.copytree(a / "phone", d, dirs_exist_ok=True)
+            # (a client that shows a site has only what is its own; how it is shown is the same for all)
+            if own and (a / "phone/src/site.lyra").exists() and not (a / "phone/src/main.lyra").exists(): shutil.rmtree(d / "src"); shutil.copytree(H / "mobile/clients/site/src", d / "src"); shutil.copy(a / "phone/src/site.lyra", d / "src")
+            j = json.loads((d / "app.json").read_text()); more = APPS.get(n, {}); j["device"] = "phone"
             for k in ("run", "guest"): j.pop(k, None)
-            j["allow"] = j.get("allow", []) + [x for x in more.get("allow", []) if x not in j.get("allow", [])]
+            j["allow"] = [x for x in j.get("allow", []) if x != "programs"] + [x for x in more.get("allow", []) if x not in j.get("allow", [])]
             j["opens"] = more.get("opens", j.get("opens", [])); (d / "app.json").write_text(json.dumps(j, ensure_ascii=False, indent=2) + "\n")
-            r = subprocess.run([tool, "pack", d, "-k", key, "-o", out / f"{n}.apkg", "--system", v], env={**os.environ, "ASTRA_PLAYER": str(player), "ASTRA_ASSETS": str(H / "assets")}, text=True, capture_output=True)
+            r = subprocess.run([tool, "pack", d, "-k", key, "-o", out / f"{n}.apkg", *([] if own else ["--system", v])], env={**os.environ, "ASTRA_PLAYER": str(player), "ASTRA_ASSETS": str(H / "assets")}, text=True, capture_output=True)
             if r.returncode: bad.append(n); print(n, "not packed:", (r.stderr or r.stdout).strip()[:600])
-            else: inside(tool, out / f"{n}.apkg", out / f"{n}.apk"); print(n, v, (out / f"{n}.apkg").stat().st_size >> 10, "KB")
+            else: inside(tool, out / f"{n}.apkg", out / f"{n}.apk"); print(n, j["version"] if own else v, (out / f"{n}.apkg").stat().st_size >> 10, "KB")
     sys.exit(f"{len(bad)} without a package" if bad else 0)
 
 if __name__ == "__main__": main()

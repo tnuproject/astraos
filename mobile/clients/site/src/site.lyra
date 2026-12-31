@@ -1,0 +1,10 @@
+// What the app shows, and what is said about it: an example, with the page of astraOS.
+let NAME = "Site"
+let SITE = "https://astraos.it/"
+let HOSTS = ["astraos.it"]
+let COMPANY = "astraOS"
+/// The places in the bar below: symbol, name, address. None: the site has a bar of its own.
+let SECTIONS = []
+let DRESS = ""
+let FACTS = [["Only yours", "Sign-in and history are kept in this app, apart from your browser."]]
+let LINKS = [["astraos.it", "https://astraos.it/"]]

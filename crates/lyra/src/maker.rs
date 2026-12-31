@@ -58,8 +58,14 @@ pub fn pack_for(dir: &Path, key: &Path, to: &Path, system: Option<&str>) -> Resu
     let made = m.phone() && f.read(apkg::ANDROID).is_some(); let v = if m.run.is_empty() && !made { crate::run::check(&f.code()) } else { vec![] }; if !v.is_empty() { return Err(v.iter().map(|f| format!("{}:{}:{}: {}", f.file, f.line, f.col, f.what)).collect::<Vec<_>>().join("\n")); }
     let mut files: Vec<(String, Vec<u8>)> = f.names().into_iter().filter(|n| n != "app.json").filter_map(|n| { let b = f.read(&n)?; Some((n, b)) }).collect(); if let Some(d) = key.parent() { let _ = std::fs::create_dir_all(d); } let k = apkg::key(key).map_err(|e| format!("{}: {e}", key.display()))?;
     // (an app for phones is one of Android: the code goes into a copy of the player, and outside it stays what the Market shows)
-    if m.phone() && !made { let a = apk::make(&player()?, &apk::App { id: if system.is_some() && !m.id.contains('.') { format!("it.astraos.{}", m.id) } else { m.id.clone() }, name: m.name.clone(), version: m.version.clone(), allow: m.allow.clone(), opens: m.opens.clone(), icon: picture(&f, &m.icon), files: files.iter().cloned().chain([("app.json".to_string(), serde_json::to_vec(&m).map_err(|e| e.to_string())?)]).collect() }, &k.to_bytes())?; files.retain(|(n, _)| !n.starts_with("src/") && !n.starts_with("lang/")); files.push((apkg::ANDROID.into(), a)); }
+    if m.phone() && !made { let a = apk::make(&player()?, &apk::App { id: droid(&m.id, system.is_some()), name: m.name.clone(), version: m.version.clone(), allow: m.allow.clone(), opens: m.opens.clone(), icon: picture(&f, &m.icon), files: files.iter().cloned().chain([("app.json".to_string(), serde_json::to_vec(&m).map_err(|e| e.to_string())?)]).collect() }, &k.to_bytes())?; files.retain(|(n, _)| !n.starts_with("src/") && !n.starts_with("lang/")); files.push((apkg::ANDROID.into(), a)); }
     if let Some(d) = to.parent() { let _ = std::fs::create_dir_all(d); } apkg::pack(&m, &files, &k, to).map_err(|e| e.to_string())
+}
+/// What an app is called where names have parts: one page in the Market, whose app for computers may be called `my-app`, is `app.my_app` there.
+pub fn droid(id: &str, ours: bool) -> String {
+    if apk::fits(id) { return id.into(); } if ours && !id.contains('.') { return format!("it.astraos.{id}"); }
+    let l: Vec<String> = id.split('.').filter(|p| !p.is_empty()).map(|p| { let p: String = p.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect(); if p.starts_with(|c: char| c.is_ascii_alphabetic()) { p } else { format!("a{p}") } }).collect();
+    if l.len() > 1 { l.join(".") } else { format!("app.{}", l.concat()) }
 }
 /// The player for phones (`mobile/android/player`): it comes with Astra Code, or lies where somebody has put it.
 fn player() -> Result<Vec<u8>, String> {

@@ -1,0 +1,11 @@
+{
+  "id": "site",
+  "name": "Site",
+  "version": "1.0",
+  "author": "astraOS",
+  "about": "The phone's half of apps that show an official site. Their own app/phone/src/site.lyra takes the place of the one here.",
+  "icon": "globe",
+  "allow": ["network"],
+  "device": "phone",
+  "system": "27.1"
+}
