@@ -69,7 +69,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
         thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); vault = Vault(this); mine = Mine(this); enter = Enter(this); google = Google(this); mind = Mind(this); shop = Shop(this); deep = Deep(this); watch = Watch(this); steps = Steps(this); stand = Stand(this); night = Night(this)
         board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); watch.begin(); steps.begin(); Engine.keys("start", JSONObject().put("conf", Keys.conf(this)).toString()); learned(); kick() }; main.post { deep.hold(); Chord.begin(this) }
-        big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
+        big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows(); sides.begin()
     }
     fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!
     fun language(): String { val l = resources.configuration.locales[0]; return if (l.language == "es" && l.country != "ES") "es-419" else l.language }
@@ -152,7 +152,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         if (frames >= 300 || !running) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "%d frames, %.1f ms each, %.1f at most".format(frames, spent / frames, longest) + if (running) ", still: ${Engine.why()}" else ""); frames = 0; spent = 0f; longest = 0f }
     }
     /** Something small lies over an app (how loud it is, a picture of the screen): the rest of the app takes the finger as before. */
-    private var places: IntArray? = null
+    @Volatile private var places: IntArray? = null
     private fun touched(v: IntArray?) { big.rootSurfaceControl?.setTouchableRegion(v?.let { android.graphics.Region().apply { for (i in 0 until it.size / 4) union(android.graphics.Rect(it[i * 4], it[i * 4 + 1], it[i * 4 + 2], it[i * 4 + 3])) } }) }
     /** We do not see what is behind our surfaces when that is an app: the system blurs it there. (A name that Android keeps for its own parts.) */
     private val blurs: ((SurfaceControl.Transaction, SurfaceControl, List<FloatArray>) -> Unit)? = runCatching { val c = SurfaceControl.Transaction::class.java
@@ -166,7 +166,10 @@ class Shell : Application(), Choreographer.FrameCallback {
         for (n in all) { val v: SurfaceView = when (n) { 0 -> big; 3 -> keyPane ?: continue; else -> top }; val sc: SurfaceControl? = v.surfaceControl; if (sc?.isValid != true) continue; val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }; val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }.onFailure { Log.w(TAG, "glass: $it") }; if (l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
     }
     private var frames = 0; private var spent = 0f; private var longest = 0f
-    private var away = false; private var brow = 0
+    private val sides = Sides(this)
+    /** An app has the finger: nothing of ours lies over it, or only something small. */
+    val under get() = away || places != null
+    @Volatile private var away = false; private var brow = 0
     /** Words are written on the board: the keyboard belongs to it. */
     private var writing = false
     /** (Asked before the window has the focus, the keyboard does not come: so it is asked for again when it has.) */
