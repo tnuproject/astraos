@@ -221,7 +221,7 @@ impl Ui {
     }
     /// What one writes in, for a keyboard on the screen: nothing if it is not a field.
     pub fn pen(&mut self) -> Option<Pen> {
-        let n = self.root.as_mut()?.find(self.focus)?; let Ex::Edit(e) = &n.ex else { return None }; let (kind, lines, go) = match &n.kind { Kind::Field { secret: true, done, .. } => ("secret", false, *done != 0), Kind::Field { hint, done, .. } => (if hint.contains('@') || hint.to_lowercase().starts_with("e-mail") || hint.to_lowercase().starts_with("email") { "mail" } else { "" }, false, *done != 0), Kind::Editor { lang, done, .. } => (if lang.is_empty() { "" } else { "code" }, *done == 0, *done != 0), _ => return None };
+        let n = self.root.as_mut()?.find(self.focus)?; let Ex::Edit(e) = &n.ex else { return None }; let (kind, lines, go) = match &n.kind { Kind::Field { secret: true, done, .. } => ("secret", false, *done != 0), Kind::Field { hint, done, .. } => (if hint.contains('@') || n.m.keys.iter().any(|k| k.0 == "mail:") || hint.to_lowercase().starts_with("e-mail") || hint.to_lowercase().starts_with("email") { "mail" } else { "" }, false, *done != 0), Kind::Editor { lang, done, .. } => (if lang.is_empty() { "" } else { "code" }, *done == 0, *done != 0), _ => return None };
         let a = e.at.min(e.s.len()); let b: Vec<char> = if kind == "secret" { vec![] } else { e.s[..a].chars().rev().take(60).collect() }; Some(Pen { before: b.into_iter().rev().collect(), kind, lines, go, chosen: e.has_sel() })
     }
     /// The words that are chosen where one writes.
