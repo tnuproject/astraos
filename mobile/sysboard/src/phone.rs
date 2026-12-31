@@ -451,6 +451,14 @@ pub fn spot(what: Thing) -> Spot { Spot::new(what) }
     fn code(p: &mut Phone, c: &str) { for d in c.chars() { p.does(Msg::Digit(d)); } run(p, 0.5); }
     #[test] fn what_lies_over_the_lock_goes_away_first() { let mut p = phone(); drag(&mut p, [330.0, 4.0], [330.0, 560.0]); assert_eq!(p.top(), Some(Over::Control)); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert_eq!(p.top(), None); assert!(p.locked && p.pad.goal() < 0.5); drag(&mut p, [192.0, 828.0], [192.0, 420.0]); assert!(p.locked && p.pad.goal() > 0.5); }
     #[test] fn only_the_right_code_opens() { let mut p = phone(); code(&mut p, "111111"); assert!(p.locked && p.typed.is_empty()); code(&mut p, "123456"); assert!(!p.locked); }
+    /// Where the digits are on the pad of the lock (as mobile/rom/walk.sh knows them).
+    fn at_digit(d: char) -> [f32; 2] { if d == '0' { return [192.0, 590.0]; } let i = d as u8 - b'1'; [92.0 + (i % 3) as f32 * 100.0, 317.0 + (i / 3) as f32 * 91.0] }
+    #[test] fn a_phone_that_stutters_loses_no_touch() {
+        for (every, step) in [(1, 0.6), (3, 0.6), (6, 1.4), (1, 3.0), (2, 0.05)] {
+            let mut p = phone(); p.touch(Touch::Down, 192.0, 700.0); p.tick(step); p.touch(Touch::Move, 192.0, 500.0); p.touch(Touch::Move, 192.0, 200.0); p.touch(Touch::Up, 192.0, 200.0); p.tick(step); assert!(p.pad.goal() > 0.5, "{every} {step}: no pad");
+            for (i, d) in "123456".chars().enumerate() { let [x, y] = at_digit(d); p.touch(Touch::Down, x, y); if every == 1 { p.tick(step); } p.touch(Touch::Up, x, y); if i % every == 0 { p.tick(step); } } run(&mut p, 0.5); assert!(!p.locked, "{every} {step}: {:?}", p.typed);
+        }
+    }
     #[test] fn after_too_many_nothing_can_be_typed_for_a_while() { let mut p = phone(); p.host.sys_mut().hold = 30; code(&mut p, "123456"); assert!(p.locked && p.typed.is_empty()); p.host.sys_mut().hold = 0; code(&mut p, "123456"); assert!(!p.locked); }
     fn offer(p: &mut Phone, x: &str) { p.host.sys_mut().beside.drops.push(crate::host::Drop { x: x.into(), go: "asked".into(), who: "Marco".into(), ..Default::default() }); p.fresh(); run(p, 0.8); }
     #[test] fn what_is_sent_asks_once_the_phone_is_open() {

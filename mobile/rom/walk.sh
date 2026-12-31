@@ -4,6 +4,8 @@ p() { awk "BEGIN{printf \"%d\", $1*1.875}"; }
 tap() { a shell input tap $(p $1) $(p $2); sleep "${3:-1}"; }
 drag() { a shell input swipe $(p $1) $(p $2) $(p $3) $(p $4) "$5"; sleep "${6:-1.2}"; }
 digits() { for d in $(echo "$1" | sed 's/./& /g'); do case $d in 0) x=192; y=$(($2 + 273));; *) x=$((92 + (d - 1) % 3 * 100)); y=$(($2 + (d - 1) / 3 * 91));; esac; tap $x $y 0.7; done; }
+# opened with the code: dark and lit once more if a touch got lost, for a pretended phone may stand still for seconds
+unlock() { for i in 1 2 3 4 5 6; do a shell dumpsys trust | grep -q "deviceLocked=0" && return; [ "$i" = 1 ] || { echo "walk: still locked ($i)"; a shell input keyevent 223; sleep 3; a shell input keyevent 224; sleep "$((i * 2))"; drag 192 700 192 200 180 "$i"; }; digits 280419 317; sleep "$((2 + i))"; done; echo "walk: Android keeps the phone locked"; }
 # back until Android's picker is gone; and the power button as a finger holds it, which "input" does not do
 back() { for i in 1 2 3 4 5; do a shell input keyevent 4; sleep 3; a shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q documentsui || return; done; echo "walk: the picker stays"; }
 power() { d=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_POWER/{print d; exit}'); [ -n "$d" ] || { echo "walk: no power button"; return; }; a shell "sendevent $d 1 116 1; sendevent $d 0 0 0; sleep $1; sendevent $d 1 116 0; sendevent $d 0 0 0"; }
@@ -19,9 +21,9 @@ sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00
 tap 192 338; keys; n 00g-keys; a shell input text anna; sleep 2; n 00g-typed; hide; page Id; skip
 page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; digits 280419 434; page Finger; n 00j-finger; skip; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
 # dark and lit again: now the code is asked for
-a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 317; n 02b-wrong; digits 280419 317; sleep 3; n 03-home; a shell dumpsys trust | head -12
+a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 317; n 02b-wrong; sleep 1; unlock; n 03-home; a shell dumpsys trust | head -12
 # (Android has to know it too, else it stops every app that is opened)
-a shell dumpsys trust | grep -q "deviceLocked=0" || echo "walk: Android keeps the phone locked"; a shell dumpsys activity activities | grep -m1 ResumedActivity
+a shell dumpsys activity activities | grep -m1 ResumedActivity
 a shell cmd overlay lookup android android:dimen/system_gestures_distance_threshold; drag 300 10 300 600 250; n 04-control; drag 192 820 192 400 150; drag 80 10 80 600 250; n 05-notes; drag 192 820 192 400 150
 drag 192 300 192 650 200; n 06-search; a shell input text set; sleep 2; n 07-found; a shell input keyevent 4; sleep 2; a shell input keyevent 4; sleep 2
 drag 330 400 40 400 120; n 08-page2; drag 330 400 40 400 120; n 09-gallery; drag 40 400 330 400 120; drag 40 400 330 400 120; drag 40 400 330 400 120; n 10-left; drag 330 400 40 400 120
@@ -50,7 +52,7 @@ if [ -s "$B/tiny.gguf" ]; then a push "$B/tiny.gguf" /data/local/tmp/light.gguf 
 # astraOS is fetched and opened, taken away, and the same package comes in two parts as Google Play has them; what is not what it says does not
 if [ -s "$B/orbita.apkg" ]; then python3 "$H/../try/market.py" "$B/orbita.apkg" 8791 > "$O/market.txt" 2>&1 & M=$!; a reverse tcp:8791 tcp:8791; a shell pm uninstall it.astraos.orbita
   a shell 'd=/data/user_de/0/it.astraos.sysboard/files/me; mkdir -p $d; echo "{\"base\":\"http://localhost:8791\",\"token\":\"t\",\"id\":\"anna\",\"name\":\"Anna\",\"mail\":\"anna@example.com\",\"device\":\"d\"}" > $d/astraid.json; f=$(dirname $d); chown -R $(stat -c %u:%g $f) $d; chcon -R "$(ls -Zd $f | cut -d" " -f1)" $d; kill $(pidof it.astraos.sysboard)'; sleep 16
-  a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; drag 192 700 192 200 180 2; digits 280419 317; sleep 4; a shell am start -n it.astraos.sysboard/.Goods >/dev/null; sleep 5; n 35-updates; tap 36 76 5; n 36-market
+  a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; drag 192 700 192 200 180 2; unlock; a shell am start -n it.astraos.sysboard/.Goods >/dev/null; sleep 5; n 35-updates; tap 36 76 5; n 36-market
   tap 314 410 1; n 37-comes; sleep 14; n 38-here; tap 314 410 7; n 39-open; a shell input keyevent 3; sleep 2; a shell pm uninstall it.astraos.orbita; sleep 3; a shell am start -n it.astraos.sysboard/.Goods >/dev/null; sleep 4; tap 36 76 4
   # from "Google Play": the app in two parts, then its page; at the end of the first page the one of F-Droid that is not what it says
   tap 294 526 16; n 40-play; a shell pm path it.astraos.orbita; tap 100 526 5; n 41-page; tap 36 76 3; for i in 1 2 3; do drag 192 700 192 200 200; done; sleep 2; tap 330 323 10; n 42-other; a shell pm list packages -i | grep orbita; a shell input keyevent 4; a shell input keyevent 3; sleep 2; kill $M; cat "$O/market.txt"; a logcat -d -s SysBoard:* | grep -i "market" | tail -12; fi
@@ -70,6 +72,9 @@ go -n com.android.systemui/.usb.UsbDebuggingActivity --es key x --es fingerprint
 go -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "Ciao"; sleep 4; n 61a-share; tap 192 100 2
 go -n it.astraos.weather/it.astraos.player.Main; sleep 9; n 62-right; a shell input keyevent 4; sleep 2; n 62a-weather
 a shell input keyevent 24; sleep 0.4; n 63-loud; sleep 3; a shell input keyevent 120; sleep 1; n 63a-shot; sleep 5; a shell content query --uri content://media/external/images/media --projection _display_name:relative_path | tail -2; out
+# the screen as a film: from the control centre, three seconds, then the home moves, and the red time ends it
+drag 300 10 300 600 250; tap 234 757 2; n 63b-ask; tap 192 704 2; n 63c-three; sleep 4; drag 330 400 40 400 120; drag 40 400 330 400 120; n 63d-red; tap 45 22 4; n 63e-kept; a shell content query --uri content://media/external/video/media --projection _display_name:relative_path:duration:_size | tail -2
+f=$(a shell ls "/sdcard/DCIM/Screen?recordings" | tr -d '\r' | tail -1); [ -n "$f" ] && a pull "/sdcard/DCIM/Screen recordings/$f" "$O/screen.mp4" >/dev/null; ls -l "$O/screen.mp4"; out
 # our keyboard under the fingers: five letters, the signs, the faces
 if a shell pm path it.astraos.notes | grep -q package; then go -n it.astraos.notes/it.astraos.player.Main; sleep 8; n 64-notes; tap 348 780 3; keys; n 64a-keys; for k in "154 705" "286 595" "42 650" "323 595"; do tap $k 0.4; done; sleep 1; n 64b-typed; tap 30 760 1.5; n 64c-signs; hide; a shell input keyevent 4; sleep 1; out; fi
 # the pages of the settings that other apps ask for

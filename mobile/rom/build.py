@@ -170,6 +170,14 @@ class Rom:
         q = s.root / "system/product/etc/build.prop"
         if q.exists(): q.write_text(re.sub(r"(?m)^ro\.config\.(ringtone|notification_sound|alarm_alert)=.*\n", "", q.read_text()) + "\n# astraOS\nro.surface_flinger.supports_background_blur=1\nro.config.ringtone=Astra.ogg\nro.config.notification_sound=Astra.ogg\nro.config.alarm_alert=Alba.ogg\n")
         else: print("no build.prop of the product")
+        # Android's index of apps would start a computer of its own inside the phone (a virtual machine for what is indexed), and another to
+        # translate apps: nothing of ours needs either, and on the pretended phone they took a hundred times the time of every picture
+        still = {"ro.appsearch.feature.enable_isolated_storage": "false", "ro.appsearch.feature.enable_aiseal": "0", "ro.enable.nonprotected_appsearch_vm": "false", "ro.config.isolated_compilation_enabled": "false"}
+        for f in s.root.rglob("*.prop"):
+            if f.is_file() and not f.is_symlink():
+                a = f.read_text(errors="surrogateescape"); b = re.sub(r"(?m)^(" + "|".join(map(re.escape, still)) + r")=.*$", lambda m: f"{m[1]}={still[m[1]]}", a)
+                if a != b: f.write_text(b, errors="surrogateescape"); print("no machine in the machine:", f.name)
+        if q.exists(): q.write_text(q.read_text() + "".join(f"{k}={v}\n" for k, v in still.items() if k not in q.read_text()))
         # On a phone nobody gets root by asking for it: no su, no "adb root". (The pretended phone of try.sh needs it to look inside.)
         if s.arch == "arm64":
             for q in s.root.rglob("*.prop"):
