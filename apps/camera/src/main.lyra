@@ -12,6 +12,7 @@ func real() { return cam.starts("camera:") }
 state zoom = 1
 /// The cameras there are, by name.
 func look() {
+    gather()
     if app.phone { let l = try board.ask("cameras") ?? none; if l != none { cams = l; if l.empty { wrong = "none"; return }; if not l.any({ it.path == cam }) { cam = l[0].path }; wrong = ""; begin(); gather(); return } }
     let o = []; for f in try files.list("/dev") ?? [] { if f.name.starts("video") { let n = (try files.read("/sys/class/video4linux/" + f.name + "/name") ?? f.name).trim(); let i = (try files.read("/sys/class/video4linux/" + f.name + "/index") ?? "0").trim(); if i == "0" { o.add([path: f.path, name: n]) } } }; cams = o
     if o.empty { wrong = "none"; return }; if not o.any({ it.path == cam }) { cam = o[0].path }; wrong = ""; begin(); gather()
@@ -27,6 +28,26 @@ component review() { stack {
     if shown.ext == "jpg" { photo(shown.path + "?" + shown.time).fill() } else { column(gap: 12) { symbol("film-slate.fill", 60).color(#ffffff); text(shown.name, 15).color(#ffffff) } }
     column { gap(); row { text("Retake", 17).color(#ffffff).padding(16, 12).onTap { let s = shown; shown = none; files.trash(s.path); gather() }.press(0.94); gap(); text(shown.ext == "jpg" ? "Use Photo" : "Use Video", 17).weight(600).color(#ffffff).padding(16, 12).onTap { handOver() }.press(0.94) }.fillWidth().background(#000000a0) }.fill().padding(bottom: app.bottom)
 }.fill().background(#000000) }
+
+// ---- what was taken, over the camera (on a phone)
+state slid = 0; state low = 0; state way_ = ""; state since = 0; state bare_ = false       // (how far a finger has the picture, to which side, since when)
+func see(i) { slid = 0; low = 0; way_ = ""; bare_ = false; peek = i }
+func away() { peek = none }
+/// To the side the next one comes, downwards the picture goes back to where it was; a little throw is enough.
+func pull_(p, n) {
+    if not p.end { if way_ == "" { if max(abs(p.dx), abs(p.dy)) < 6 { return }; way_ = p.dy > abs(p.dx) ? "y" : "x"; since = now() }; if way_ == "y" { low = max(0, p.dy); slid = p.dx } else { slid = peek + (p.dx < 0 ? 1 : -1) in 0..n ? p.dx : p.dx * 0.35 }; return }
+    let quick = now() - since < 0.25; let w = way_; way_ = ""; if w == "y" { if low > 110 or quick and low > 30 { away() } else { low = 0; slid = 0 } } else if w == "x" { let d = slid; slid = 0; let to = peek + (d < 0 ? 1 : -1); if abs(d) > (quick ? 24 : win.width * 0.4) and to in 0..n { peek = to } }
+}
+component glance() { let l = shots; let f = l[peek]; stack {
+    stack { gap() }.fill().background(#000000).opacity(1 - min(1, low / 380))
+    stack { for k in [-1, 1, 0] { let i = peek + k; if i in 0..l.count { let s = l[i]; let its = way_ == "y" and k != 0 ? 0 : slid; stack { if s.ext == "jpg" { image(s.path + "?" + s.time).fill().flies(s.path) } else { stack { symbol("play.fill", 34).color(#ffffff) }.size(84, 84).round(42).background(#ffffff26).press(0.9).onTap { if shut == 0 { files.open(s.path) } } } }.fill().offset(its + k * (win.width + 24), k == 0 ? low : 0, held: way_ != "").scale(k == 0 ? 1 - min(0.4, low / 1100) : 1).id(s.path).enter(.none).exit(.none) } } }.fill()
+        .onDrag { p in pull_(p, l.count) }.onTap { bare_ = not bare_ }.press(1)
+    if not bare_ { column(gap: 0, align: .fill) {
+        row(gap: 6, align: .center) { round_("caret-left.bold", false) { away() }; gap(); column(gap: 0, align: .center) { text(when(f.time, as: "d MMMM yyyy"), 14).weight(650).color(#ffffff); text(when(f.time, as: "HH:mm"), 12).color(#ffffffa0) }; gap(); stack { gap() }.size(50, 50) }.padding(left: 14, right: 14, top: app.top + 2)
+        gap()
+        row(gap: 6) { if shut == 0 { round_("export", false) { board.ask("share", [f.path]) }; gap(); round_("images", false) { files.open(f.path) } }; gap(); round_("trash", false) { files.trash(f.path); gather(); if shots.empty { away() } else if peek >= shots.count { peek = shots.count - 1 } } }.padding(left: 18, right: 18, bottom: app.bottom + 10)
+    }.fill().opacity(1 - min(1, low / 90)).enter(.fade).exit(.fade) }
+}.fill() }
 
 func gather() { shots = (try files.list(folder()) ?? []).filter({ f in f.ext in ["jpg", "mp4"] and f.time > shut }).sorted(by: "time", down: true).slice(0, 24); if wanted != "" and film == none and not shots.empty and shots[0].time > now() - 8 { shown = shots[0] } }
 func folder() { return app.phone ? files.path("~") + "/DCIM/Camera" : files.folder("Pictures") + "/Camera" }
@@ -77,7 +98,7 @@ window "Camera", width: 760, height: 600, minWidth: 460, minHeight: 400 {
             if app.phone and real() and player.zooms[1] > 1.4 { row(gap: 6) { gap(); for z in [player.zooms[0] < 0.95 ? (player.zooms[0] * 10).round() / 10 : 0, 1, 2, 5, 10].filter({ it > 0 and it <= player.zooms[1] }) { let on = abs(zoom - z) < 0.05; text(on ? z + "×" : str(z), on ? 13.5 : 12.5).weight(700).digits().center().color(on ? #ffd60a : #ffffff).frame(on ? 40 : 34, on ? 40 : 34).round(20).background(#00000080).onTap { zoom = z; player.set("video-zoom", z) }.press(0.88).id("z" + z) }; gap() } }
             row { gap(); segment([photo: "Photo", video: "Video"], $mode).width(170); gap() }.opacity(film == none ? 1 : 0)
             row(gap: app.phone ? 6 : 14) {
-                stack { if shots.empty { symbol("image", 22).color(#ffffff80) } else { let s = shots[0]; if s.ext == "jpg" { photo(s.path + "?" + s.time).fill() } else { symbol("film-slate.fill", 24).color(#ffffff) } } }.size(54, 54).round(8).background(#ffffff22).clip().onTap { if not shots.empty { if shut > 0 { peek = shots[0] } else { files.open(shots[0].path) } } }.press(0.9).tip("The last one").context { if not shots.empty and shut == 0 { let s = shots[0].path; command("Open", symbol: "arrow-square-out") { files.open(s) }; command("Send with PetalDrop…", symbol: "flower-lotus") { board.launch("petal", [s]) }; command("Show the pictures", symbol: "folder-open") { board.launch("files", [folder()]) }; line(); command("Move to Trash", symbol: "trash", red: true) { files.trash(s); gather() } } }
+                stack { if shots.empty { symbol("image", 22).color(#ffffff80) } else { let s = shots[0]; if s.ext == "jpg" { photo(s.path + "?" + s.time).fill().flies(s.path) } else { symbol("film-slate.fill", 24).color(#ffffff) } } }.size(54, 54).round(8).background(#ffffff22).clip().onTap { if not shots.empty { if app.phone { see(0) } else { files.open(shots[0].path) } } }.press(0.9).tip("The last one").context { if not shots.empty and shut == 0 { let s = shots[0].path; command("Open", symbol: "arrow-square-out") { files.open(s) }; command("Send with PetalDrop…", symbol: "flower-lotus") { board.launch("petal", [s]) }; command("Show the pictures", symbol: "folder-open") { board.launch("files", [folder()]) }; line(); command("Move to Trash", symbol: "trash", red: true) { files.trash(s); gather() } } }
                 gap(); (app.phone ? round_(wait > 0 ? "timer.fill" : "timer", wait > 0, none) : iconButton("timer", tip: "Wait", on: wait > 0)).menu { for k, v in ["0": "Immediately", "3": "3 seconds", "10": "10 seconds"] { command(v, on: str(wait) == k) { wait = k.number() } } }
                 stack { stack { gap() }.size(app.phone ? 82 : 70, app.phone ? 82 : 70).round(41).border(#ffffff, 4); if mode == "photo" { stack { gap() }.size(app.phone ? 68 : 56, app.phone ? 68 : 56).round(34).background(#ffffff) } else { let on = film != none; stack { gap() }.size(on ? 28 : 56, on ? 28 : 56).round(on ? 8 : 28).background(#ff3b30) } }.size(app.phone ? 86 : 74, app.phone ? 86 : 74).onTap { press_() }.press(0.86).key("space") { press_() }.disabled(wrong != "" or making)
                 if app.phone { round_("lightning" + (lamp ? ".fill" : ""), lamp) { if player.lamps { lamp = not lamp; player.set("lamp", lamp) } } } else { iconButton("flip-horizontal", tip: "Mirror", on: mirror) { mirror = not mirror; player.set("vf", mirror ? "hflip" : "") } }; gap()
@@ -85,7 +106,7 @@ window "Camera", width: 760, height: 600, minWidth: 460, minHeight: 400 {
             }
         }.fill().padding(left: 22, right: 22, top: 18, bottom: app.phone ? app.bottom + 26 : 18)
         if shown != none { review() }
-        if peek != none { stack { if peek.ext == "jpg" { image(peek.path + "?" + peek.time).fill() } else { symbol("film-slate.fill", 60).color(#ffffff) }; column { gap(); row { text("Delete", 17).color(#ff6b60).padding(16, 12).onTap { let s = peek; peek = none; files.trash(s.path); gather() }.press(0.94); gap(); text("Done", 17).weight(600).color(#ffffff).padding(16, 12).onTap { peek = none }.press(0.94) }.fillWidth().background(#000000a0) }.fill().padding(bottom: app.bottom) }.fill().background(#000000).enter(.fade).exit(.fade) }
+        if peek != none and peek < shots.count { app.back { away() }; glance().above().enter(.fade).exit(.fade) }
     }.context {
         command(film != none ? "Stop" : "Take", symbol: "camera", keys: "cmd+t", disabled: wrong != "" or making) { press_() }; command("Mirror", on: mirror) { mirror = not mirror; player.set("vf", mirror ? "hflip" : "") }; line()
         command("Photo", on: mode == "photo", disabled: film != none) { mode = "photo" }; command("Video", on: mode == "video", disabled: film != none) { mode = "video" }; if cams.count > 1 { line(); for c in cams { command(c.name, on: c.path == cam) { cam = c.path; begin() } } }; line(); command("Show the pictures", symbol: "folder-open") { files.make(folder()); board.launch("files", [folder()]) }
