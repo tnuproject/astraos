@@ -75,7 +75,7 @@ if a shell pm path it.astraos.notes | grep -q package; then go -n it.astraos.not
 # the pages of the settings that other apps ask for
 for x in WIFI BLUETOOTH DISPLAY SOUND APPLICATION INPUT_METHOD LOCATION_SOURCE BATTERY_SAVER DATE PRIVACY SYNC; do go -a android.settings.${x}_SETTINGS; sleep 4; n "65-$x"; done; out
 # every app of the system, as it opens
-for x in books browser calculator calendar camera chess clock contacts calls editor files mail maps music photos preview reminders stickies videos voice; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
+for x in books browser calculator calendar camera chess clock contacts calls editor files mail maps music photos preview reminders stickies translate videos voice; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
 go -a android.intent.action.VIEW_DOWNLOADS; sleep 7; n 66a-downloads; out
 # a film: with its buttons, alone on the screen, on its side, with what our two strips do there; then upright again
 a shell mkdir -p /sdcard/Movies; for f in film.mp4 film.mkv; do a push "$H/../try/$f" /sdcard/Movies/ >/dev/null; done; sleep 3

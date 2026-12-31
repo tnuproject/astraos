@@ -67,6 +67,8 @@ object Hands {
         "place" -> Place.now(app)
         "where" -> Place.where(app, w as? JSONObject)
         "me" -> Me.look(app, w as? JSONObject)
+        // Miria, for the apps of the system (MindDoor in SysBoard); nothing where she is not
+        "mind" -> { val j = w as JSONObject; app.contentResolver.call(android.net.Uri.parse("content://it.astraos.sysboard.mind"), j.getString("do"), j.toString(), null)?.getString("is")?.let(::JSONObject) }
         "web" -> Web.ask(w as JSONObject)
         "web.shot" -> Web.shot(w as String)
         "calls" -> Calls.all(app)

@@ -25,6 +25,8 @@ object Engine {
     external fun next(): String?
     /** The keyboard: what is written in, which finger is where, and how high it is on a screen of this width. */
     external fun keys(what: String, json: String)
+    /** Words into another language, on any thread: see MindDoor. */
+    external fun turn(what: String, json: String): String?
     external fun keysTouch(kind: Int, id: Int, x: Float, y: Float)
     external fun keysHigh(w: Int): Int
 }

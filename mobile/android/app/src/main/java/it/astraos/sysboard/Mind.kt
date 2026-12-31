@@ -1,5 +1,7 @@
 package it.astraos.sysboard
 
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
@@ -7,6 +9,8 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.net.Uri
+import android.os.Binder
+import android.os.Bundle
 import android.os.PowerManager
 import android.os.Process
 import android.provider.AlarmClock
@@ -23,6 +27,24 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import kotlin.math.sqrt
+
+/** The way to Miria for the apps of the system: "Translate" gives her words and reads what she makes of them. Nobody else gets in, and
+ *  nothing of it is kept. */
+class MindDoor : ContentProvider() {
+    override fun onCreate() = true
+    override fun call(what: String, with: String?, more: Bundle?): Bundle? {
+        val sh = Shell.now ?: return null; val uid = Binder.getCallingUid(); val pass = Binder.clearCallingIdentity()
+        try { if (sh.enter.app(uid)?.ours != true) return null; val m = sh.mind.state(); val r = when (what) {
+            "state" -> m; "get" -> { sh.main.post { sh.mind.act("get first") }; m }; "stop-get" -> { sh.main.post { sh.mind.act("stop") }; m }
+            "do" -> JSONObject(Engine.turn("do", JSONObject(with ?: "{}").put("mind", m).toString()) ?: "{}"); "look", "stop" -> JSONObject(Engine.turn(what, with ?: "{}") ?: "{}"); else -> return null }
+            return Bundle().apply { putString("is", r.toString()) } } catch (e: Exception) { Log.w(Shell.TAG, "mind: $e"); return null } finally { Binder.restoreCallingIdentity(pass) }
+    }
+    override fun query(u: Uri, a: Array<String>?, s: String?, b: Array<String>?, o: String?) = null
+    override fun getType(u: Uri): String? = null
+    override fun insert(u: Uri, v: ContentValues?): Uri? = null
+    override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
+}
 
 /** What Miria needs of the phone: her model is fetched (only when somebody asks for it), the microphone is listened to, a page of the
  *  web is looked at. The thinking itself is in the engine (mobile/sysboard/src/miria.rs). */
@@ -41,9 +63,11 @@ class Mind(private val sh: Shell) {
     private fun mic() = sh.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     fun begin() { dir.mkdirs(); tell() }
-    private fun tell() {
+    private fun tell() = sh.sys.say("mind" to state())
+    /** What is here, what is still to come and how far that is. */
+    fun state(): JSONObject {
         val here = parts.filter { file(it).exists() }.map { it.id }; val minds = here.filter { it != "ear" }; val which = sh.store().getString("mind", "light").let { if (it in minds) it else minds.firstOrNull() ?: "" }; val both = parts.filter { it.id != "medium" && it.id !in here }
-        sh.sys.say("mind" to JSONObject().put("bin", "/system/system_ext/bin/miria").put("dir", dir.path).put("here", JSONArray(minds)).put("which", which).put("best", "light").put("size", (both.sumOf { it.size } / 1000000).toInt()).put("at", at).put("goes", goes).put("comes", comes).put("web", web()).put("ear", "ear" in here).put("mic", mic()))
+        return JSONObject().put("bin", "/system/system_ext/bin/miria").put("dir", dir.path).put("here", JSONArray(minds)).put("which", which).put("best", "light").put("size", (both.sumOf { it.size } / 1000000).toInt()).put("at", at).put("goes", goes).put("comes", comes).put("web", web()).put("ear", "ear" in here).put("mic", mic())
     }
 
     fun act(what: String) { val w = what.substringAfter(' ', ""); when (what.substringBefore(' ')) {

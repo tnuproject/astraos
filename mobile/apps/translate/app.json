@@ -1,0 +1,5 @@
+{
+  "id": "translate", "name": "Translate", "names": { "it": "Traduci", "es": "Traducir", "fr": "Traduire", "de": "Übersetzen", "pt": "Traduzir", "ru": "Переводчик", "uk": "Перекладач", "ja": "翻訳", "ko": "번역", "zh": "翻译" },
+  "version": "27.1", "author": "astraOS", "about": "Words into another language. Miria does it on the phone itself: nothing of it goes out.", "icon": "translate", "category": "tools", "device": "phone",
+  "words": ["translate", "translation", "language", "dictionary", "traduttore", "traduzione", "lingua", "traductor", "traducteur", "übersetzer"], "allow": [], "opens": []
+}

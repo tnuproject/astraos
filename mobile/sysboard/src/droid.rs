@@ -89,6 +89,12 @@ impl All {
 /// How high the keyboard is, in dots, on a screen of this width.
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_keysHigh<'a>(_: JNIEnv<'a>, _: JClass<'a>, w: jint) -> jint { with(|a| { let s = a.scale; a.keys.as_mut().map(|k| { k.size(w as f32 / s, s); (k.high() * s).round() as jint }) }).flatten().unwrap_or(0) }
 
+/// The app "Translate" (MindDoor in Mind.kt), on whatever thread it comes: "do" with the words and where the mind is, "look", "stop".
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Engine_turn<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, what: JString<'a>, v: JString<'a>) -> jstring {
+    let (what, v) = (text(&mut e, &what), text(&mut e, &v)); let v: serde_json::Value = serde_json::from_str(&v).unwrap_or_default(); let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+    let r = match what.as_str() { "do" => match serde_json::from_value::<crate::host::Mind>(v["mind"].clone()) { Ok(m) => serde_json::json!({ "n": crate::miria::turn(m, s("text"), &s("from"), &s("to")) }), Err(x) => serde_json::json!({ "wrong": x.to_string() }) }, "look" => { let (t, end) = crate::miria::turned(v["n"].as_u64().unwrap_or(0) as u32); serde_json::json!({ "text": t, "done": end.is_some(), "wrong": match end { Some(Err(x)) => tongue::t(&x), _ => String::new() } }) } _ => { crate::miria::no_turn(); serde_json::json!({}) } }; back(&e, r.to_string())
+}
+
 // ---- new versions of the system (Update.kt): none of these touches what is drawn, and they are called on a thread of their own
 fn back<'a>(e: &JNIEnv<'a>, s: String) -> jstring { e.new_string(s).map_or(std::ptr::null_mut(), |s| s.into_raw()) }
 /// The list, if it is ours and newer than what runs: a signed list of an older version is not a way back.
