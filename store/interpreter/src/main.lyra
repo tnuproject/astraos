@@ -1,0 +1,33 @@
+app "Interpreter"
+
+let TONGUES = [it: "Italiano", en: "English", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", nl: "Nederlands", pl: "Polski", ru: "Русский", uk: "Українська", ro: "Română", cs: "Čeština", sk: "Slovenčina", hu: "Magyar", bg: "Български", el: "Ελληνικά", tr: "Türkçe", sv: "Svenska", da: "Dansk", no: "Norsk", fi: "Suomi", hr: "Hrvatski", sr: "Српски", sl: "Slovenščina", sq: "Shqip", ca: "Català", et: "Eesti", lv: "Latviešu", lt: "Lietuvių", ar: "العربية", he: "עברית", fa: "فارسی", hi: "हिन्दी", bn: "বাংলা", "zh-CN": "中文", ja: "日本語", ko: "한국어", vi: "Tiếng Việt", th: "ไทย", id: "Indonesia", la: "Latina"]
+save a = ""; save b = ""; save past = []; save marks = []
+state words_ = ""; state out = ""; state more = []; state busy = false; state wrong = ""; state side = "past"
+var was = ""; var asked = 0
+
+on start { if a == "" { a = "en"; b = TONGUES.has(app.lang) and app.lang != "en" ? app.lang : "es" } }
+every 0.3 { let k = a + "|" + b + "|" + words_; if k != was { was = k; spawn { sleep(0.9); if was == k { go() } } } }
+func one(s) { let r = http.json("https://api.mymemory.translated.net/get?q=" + s.url() + "&langpair=" + (a + "|" + b).url(), wait: 20); if str(r.responseStatus) == "429" or (r.responseData.translatedText ?? "").has("MYMEMORY WARNING") { throw "Enough for today: MyMemory translates 5000 letters a day for free." }; if str(r.responseStatus) != "200" { throw r.responseData.translatedText ?? "Nothing came back" }; return r }
+/// At most 450 letters go at a time: cut where a sentence or a line ends.
+func parts(s) { let o = []; let w = ""; let l = s.replace("\n", "\n\u{1}").replace(". ", ". \u{1}").replace("? ", "? \u{1}").replace("! ", "! \u{1}").split("\u{1}"); for x in l { if w.count + x.count > 450 and w != "" { o.add(w); w = "" }; while x.count > 450 { o.add(x.slice(0, 450)); x = x.slice(450) }; w += x }; if w != "" { o.add(w) }; return o }
+func go() {
+    asked += 1; let n = asked; let s = words_.trim(); wrong = ""; if s == "" or a == b { out = a == b ? words_ : ""; more = []; busy = false; return }; busy = true
+    try { let o = ""; let m = []; for p in parts(s) { let r = one(p); if n != asked { return }; o += entity(r.responseData.translatedText) + (p.ends("\n") ? "\n" : p.ends(" ") ? " " : ""); if s.count < 60 { m = r.matches.filter({ (it.get("match") ?? 0) > 0.94 }).map({ entity(it.translation) }).filter({ it.lower().trim() != o.lower().trim() and it.trim() != "" }).unique().take(6) } }; out = o; more = m; past.removeWhere({ it.s == s and it.a == a and it.b == b }); past.insert(0, [s: s, o: o, a: a, b: b, id: uuid()]); while past.count > 1 and past[1].a == a and past[1].b == b and s.starts(past[1].s.slice(0, max(1, past[1].s.count - 1))) and past[1].s.count > 2 { past.removeAt(1) }; past = past.take(80) } catch e { if n == asked { wrong = e } }; if n == asked { busy = false }
+}
+func entity(s) { return s.replace("&#39;", "'").replace("&quot;", "\"").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&#10;", "\n") }
+func turn_() { let x = a; a = b; b = x; if out != "" { words_ = out; out = "" } }
+func kept() { return marks.some({ it.s == words_.trim() and it.a == a and it.b == b }) }
+func keep_() { if kept() { marks.removeWhere({ it.s == words_.trim() and it.a == a and it.b == b }) } else { marks.insert(0, [s: words_.trim(), o: out, a: a, b: b, id: uuid()]) } }
+window "Interpreter", width: 1000, height: 640, minWidth: 680, minHeight: 420 {
+    split {
+        sidebar(235) { segment([past: "Lately translated", kept: "Favourites"], side) { v in side = v }; gap(4); let l = side == "past" ? past : marks; if l.empty { nothing(side == "past" ? "clock-counter-clockwise" : "star", "", "") } else { scroll { column(gap: 2, align: .fill) { for x in l { column(gap: 2, align: .start) { text(x.s, 13).weight(600).lines(1); small(x.o).lines(1); small(TONGUES.get(x.a, x.a) + " → " + TONGUES.get(x.b, x.b)).color(.text3).lines(1) }.fillWidth().padding(11, 8).round(12).hover(.hover).id(x.id).onTap { a = x.a; b = x.b; words_ = x.s; out = x.o; was = a + "|" + b + "|" + words_ }.context { command("Copy", symbol: "copy") { clip.set(x.o) }; command("Remove", symbol: "trash", red: true) { l.remove(x) } } } } }.fill() } }
+        column(gap: 14, align: .fill) {
+            gap(26); row(gap: 12) { gap(); picker(TONGUES, a) { v in a = v }; iconButton("arrows-left-right", tip: "Turn round") { turn_() }; picker(TONGUES, b) { v in b = v }; gap() }
+            row(gap: 14, align: .fill) {
+                column(gap: 8, align: .fill) { stack(align: .start) { if words_ == "" { column(align: .start) { text("Write or paste a text", 18).color(.text3).padding(6, 5); gap() }.fill() }; editor($words_).size(18).fill().focus() }.fill(); row(gap: 6) { small(words_.count).digits(); gap(); iconButton("clipboard-text", tip: "Paste") { words_ = clip.get() ?? words_ }; iconButton("x", tip: "Close") { words_ = ""; out = "" }.disabled(words_ == "") } }.padding(18).background(.card).round(22).fill()
+                column(gap: 8, align: .fill) { scroll { column(gap: 14, align: .fill) { text(wrong != "" ? wrong : out, 18).color(wrong != "" ? .text2 : .text).leading(1.4); if not more.empty and wrong == "" { divider(); small("Other translations"); for x in more { text(x, 14).color(.text2).padding(10, 7).round(10).hover(.hover).onTap { clip.set(x); notify("Copied", x) } } } } }.fill(); row(gap: 6) { if busy { ring(none, 16) }; gap(); iconButton(kept() ? "star.fill" : "star", tip: "Favourites") { keep_() }.disabled(out == ""); iconButton("copy", tip: "Copy") { clip.set(out); notify("Copied", out.slice(0, 80)) }.disabled(out == "") } }.padding(18).background(.card).round(22).fill()
+            }.fill(); small("What you write is sent to MyMemory").center()
+        }.padding(20)
+    }
+}
+menu "Translation" { command("Turn round", symbol: "arrows-left-right", keys: "cmd+shift+s") { turn_() }; command("Copy", symbol: "copy", keys: "cmd+shift+c", disabled: out == "") { clip.set(out) }; command("Clear the list", symbol: "trash", red: true, disabled: past.empty) { past = [] } }

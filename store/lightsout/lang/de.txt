@@ -1,0 +1,11 @@
+Lights Out = Lichter aus
+It can be done in {} = Es geht in {}
+Every lamp also switches those beside it. = Jede Lampe schaltet auch ihre Nachbarn.
+As good as it gets! = Besser geht es nicht!
+Level {} = Stufe {}
+Game = Spiel
+{} moves = {} Züge
+Next level = Nächste Stufe
+Solved! = Gelöst!
+Hint = Tipp
+From the start = Von vorn

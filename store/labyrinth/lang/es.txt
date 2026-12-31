@@ -1,0 +1,12 @@
+Labyrinth = Laberinto
+Small = Pequeño
+Middle = Mediano
+Large = Grande
+Huge = Enorme
+In the dark = A oscuras
+Show the way = Mostrar el camino
+You are out! = ¡Estás fuera!
+{} steps, {} needed = {} pasos, bastaban {}
+Best: {} = Récord: {}
+New maze = Laberinto nuevo
+Game = Partida

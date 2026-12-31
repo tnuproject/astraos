@@ -1,0 +1,11 @@
+Curves = Gráficos
+Add a function = Adicionar uma função
+Examples = Exemplos
+Save as SVG… = Guardar como SVG…
+Where it began = Vista inicial
+Crossings = Interseções
+This cannot be understood = Não se percebe
+Hide = Esconder
+Graph = Gráfico
+Special points = Pontos notáveis
+Remove = Remover

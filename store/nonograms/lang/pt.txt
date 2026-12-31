@@ -1,0 +1,11 @@
+Nonograms = Nonogramas
+Fill = Preencher
+Cross out = Riscar
+Pull over several squares at once. The other button crosses out. = Arraste sobre várias casas. O outro botão risca.
+Making a puzzle… = A preparar um puzzle…
+A new record! = Novo recorde!
+New game = Novo jogo
+Game = Jogo
+Solved! = Resolvido!
+Hint = Dica
+Undo = Desfazer

@@ -1,0 +1,21 @@
+{
+  "id": "bluesky-for-astraos",
+  "name": "Bluesky (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "internet",
+  "about": "Bluesky without a browser: what is talked about, people, conversations. Reading needs no account; with an app password you post, answer, like and follow. Unofficial app, not affiliated with Bluesky Social, PBC.",
+  "words": [
+    "bluesky",
+    "bsky",
+    "social",
+    "twitter",
+    "atproto"
+  ],
+  "allow": [
+    "network"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "checkers",
+  "name": "Checkers",
+  "names": {
+    "it": "Dama",
+    "es": "Damas",
+    "fr": "Dames",
+    "de": "Dame",
+    "pt": "Damas"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Checkers with the Italian board and must-take rule, against the computer or against somebody beside you.",
+  "words": [
+    "draughts",
+    "dama",
+    "board game",
+    "damas",
+    "Damespiel",
+    "scacchiera"
+  ],
+  "allow": []
+}

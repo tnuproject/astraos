@@ -1,0 +1,17 @@
+Blocks = Blocos
+Points = Pontos
+Rows = Linhas
+Level = Nível
+Best = Recorde
+Next = Próximos
+Kept = Reserva
+Game over = Fim de jogo
+A new record! = Novo recorde!
+Play again = Jogar de novo
+Paused = Em pausa
+New game = Novo jogo
+Move, turn, drop = Mover, girar, soltar
+Arrows move and turn, space drops, C keeps a piece for later. = As setas movem e giram, espaço solta, C guarda uma peça.
+Where it lands = Onde cai
+Keep the piece = Guardar a peça
+Game = Jogo

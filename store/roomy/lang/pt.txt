@@ -1,0 +1,17 @@
+Roomy = Espaço
+Map = Mapa
+Largest files = Maiores ficheiros
+Not touched for a year = Parados há um ano
+Choose a folder… = Escolher pasta…
+Looking… = A ver…
+Small things = Coisas pequenas
+Show in Files = Mostrar em Ficheiros
+Put {} in the bin? = Pôr {} no lixo?
+You can take it back from the bin until you empty it. = Podes recuperá-lo até o esvaziares.
+Home = Início
+{} files = {} ficheiros
+Look = Ver
+Moved to the bin = Movido para o lixo
+Move to the bin = Mover para o lixo
+Up = Subir
+Nothing found = Nada encontrado

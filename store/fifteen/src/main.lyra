@@ -1,0 +1,26 @@
+app "Fifteen"
+
+save size = 4; save cells = []; save moves = 0; save since = 0; save bests = [:]
+state done = false; state record = false; state cheer = 0
+on start { if cells.count != size * size { fresh() } }
+every 1 { if not done and moves > 0 { since += 1 } }
+func fresh() { let n = size * size; let l = []; for i in 0..n { l.add((i + 1) % n) }; let g = n - 1; let last = -1; for k in 0..(n * 40) { let o = []; let x = g % size; if x > 0 { o.add(g - 1) }; if x < size - 1 { o.add(g + 1) }; if g >= size { o.add(g - size) }; if g < n - size { o.add(g + size) }; o.remove(last); let t_ = o.random(); l.swap(g, t_); last = g; g = t_ }; cells = l; moves = 0; since = 0; done = false; record = false }
+func push(i) {
+    if done { return }; let g = cells.index(0); if i == g { return }; let d = 0; if floor(i / size) == floor(g / size) { d = i > g ? 1 : -1 } else if i % size == g % size { d = i > g ? size : -size } else { return }
+    while g != i { cells.swap(g, g + d); g += d; moves += 1 }
+    if ordered() { done = true; cheer += 1; let b = bests.get(str(size)); if b == none or moves < b[0] { bests[str(size)] = [moves, since]; record = true } }
+}
+func ordered() { for i, v in cells { if v != (i + 1) % cells.count { return false } }; return true }
+func key_(k) { let g = cells.index(0); let x = g % size; match k { "left" { if x < size - 1 { push(g + 1) } } "right" { if x > 0 { push(g - 1) } } "up" { if g + size < cells.count { push(g + size) } } "down" { if g >= size { push(g - size) } } else { } } }
+window "Fifteen", width: 560, height: 680, minWidth: 420, minHeight: 520 {
+    let z = floor(min(win.width - 60, win.height - 200) / size)
+    stack {
+        column(gap: 14, align: .center) {
+            gap(30); row(gap: 12) { segment(["3": "3 × 3", "4": "4 × 4", "5": "5 × 5"], str(size)) { v in size = v.number(); fresh() }; gap(); small(t("{} moves", moves)); text(clockText(since), 14).weight(600).digits() }.width(z * size)
+            stack { for i, v in cells { if v != 0 { let right = v == i + 1; stack { text(v, z * 0.38).weight(700).color(right ? #ffffff : .text) }.size(z - 8, z - 8).round(z * 0.2).background(right ? gradient(#1fc7b3, #0f8f97) : .card).shadow(6, 2).offset((i % size - (size - 1) / 2) * z, (floor(i / size) - (size - 1) / 2) * z).id("n" + v).press(0.95).onTap { push(i) } } } }.size(z * size, z * size).background(.field).round(z * 0.24 + 4)
+            row(gap: 12) { text(done ? t("Solved!") + (record ? "  " + t("A new record!") : "") : bests.get(str(size)) != none ? t("Best: {}", t("{} moves", bests[str(size)][0])) : t("Press a tile beside the gap, or use the arrows. A whole row can be pushed."), done ? 16 : 13).weight(done ? 700 : 400).color(done ? .text : .text2).lines(2).fillWidth(); button(done ? "Play again" : "New game", style: done ? .main : .soft) { fresh() } }.width(z * size); gap()
+        }.fill().focus().onKey("any") { k in key_(k) }
+        if cheer > 0 and done { party("confetti", cheer) }
+    }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() } }

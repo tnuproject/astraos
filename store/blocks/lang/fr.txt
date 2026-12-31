@@ -1,0 +1,16 @@
+Blocks = Blocs
+Rows = Lignes
+Level = Niveau
+Best = Record
+Next = Suivants
+Kept = Réserve
+Game over = Partie terminée
+A new record! = Nouveau record !
+Play again = Rejouer
+Paused = En pause
+New game = Nouvelle partie
+Move, turn, drop = Bouger, tourner, lâcher
+Arrows move and turn, space drops, C keeps a piece for later. = Les flèches bougent et tournent, espace lâche, C garde une pièce.
+Where it lands = Où elle tombe
+Keep the piece = Garder la pièce
+Game = Partie

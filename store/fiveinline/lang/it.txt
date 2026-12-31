@@ -1,0 +1,13 @@
+Five in Line = Cinque in fila
+Easy = Facile
+Good = Bravo
+Strong = Forte
+Two people = Due persone
+Black wins! = Vince il nero!
+White wins! = Vince il bianco!
+Nobody wins = Nessuno vince
+Black's turn = Tocca al nero
+White's turn = Tocca al bianco
+New game = Nuova partita
+Game = Partita
+Undo = Annulla

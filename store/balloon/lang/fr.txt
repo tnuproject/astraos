@@ -1,0 +1,8 @@
+Last Balloon = Dernier ballon
+Saved! = Sauvé !
+It was {} = C'était {}
+Again = Encore
+A word for a friend = Un mot pour un ami
+Only letters, at least three = Que des lettres, au moins trois
+{} in a row = {} de suite
+Game = Partie

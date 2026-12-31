@@ -1,0 +1,26 @@
+{
+  "id": "fourinarow",
+  "name": "Four in a Row",
+  "names": {
+    "it": "Forza quattro",
+    "es": "Cuatro en raya",
+    "fr": "Quatre à la suite",
+    "de": "Vier gewinnt",
+    "pt": "Quatro em linha"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Drop your discs and get four in a line before the other does.",
+  "words": [
+    "connect four",
+    "forza 4",
+    "puissance 4",
+    "conecta 4",
+    "quattro",
+    "board game"
+  ],
+  "allow": []
+}

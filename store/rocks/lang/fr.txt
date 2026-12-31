@@ -1,0 +1,10 @@
+Space Rocks = Rochers de l'espace
+Left and right turn, up pushes, space shoots, down jumps somewhere else. = Gauche et droite tournent, haut pousse, espace tire, bas saute ailleurs.
+Wave {} = Vague {}
+Best = Record
+Game over = Partie terminée
+A new record! = Nouveau record !
+Play again = Rejouer
+Paused = En pause
+New game = Nouvelle partie
+Game = Partie

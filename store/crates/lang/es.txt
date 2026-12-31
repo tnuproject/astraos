@@ -1,0 +1,12 @@
+Crates = Cajas
+Building a room… = Construyendo una sala…
+Arrows move, Z takes a step back. = Las flechas mueven, Z deshace.
+Rooms solved: {} = Salas resueltas: {}
+Another room = Otra sala
+Level {} = Nivel {}
+Game = Partida
+{} moves = {} movimientos
+Next level = Siguiente nivel
+Solved! = ¡Resuelto!
+From the start = Desde el principio
+Undo = Deshacer

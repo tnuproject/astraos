@@ -1,0 +1,21 @@
+app "xkcd"
+
+save loved = []; save last = 0; save seen = 0
+state c = none; state top = 0; state busy = false; state wrong = ""; state num = ""; state side = false; state z = 1; state l = []; state known = [:]
+var asked = 0
+on start { go(0) }
+func get_(n) { if n > 0 and known.has(str(n)) { return known[str(n)] }; let r = http.json("https://xkcd.com/" + (n == 0 ? "" : n + "/") + "info.0.json", wait: 20); known[str(r.num)] = r; return r }
+func go(n) { if n < 0 or top > 0 and n > top { return }; if n == 404 { n = c != none and c.num > 404 ? 403 : 405 }; asked += 1; let k = asked; busy = true; wrong = ""; try { let r = get_(n); if k == asked { c = r; z = 1; last = r.num; num = str(r.num); if n == 0 { top = r.num; seen = r.num } } } catch e { if k == asked { wrong = e } }; if k == asked { busy = false } }
+func some_() { if top > 0 { go(random(1, top)) } }
+func has_(n) { return loved.some({ it.num == n }) }
+func love() { if c == none { return }; if has_(c.num) { loved.removeWhere({ it.num == c.num }) } else { loved.insert(0, [num: c.num, title: c.safe_title, img: c.img]) } }
+func day(c) { return full_day(time(c.year.number(), c.month.number(), c.day.number())) }
+/// The large picture for sharp screens is there since number 1053.
+func pic(c) { return c.num >= 1084 and c.img.ends(".png") ? c.img.replace(".png", "_2x.png") : c.img }
+window "xkcd", width: 900, height: 760, minWidth: 560, minHeight: 460 {
+    row(gap: 0, align: .fill) { column(gap: 0, align: .fill) { row(gap: 0) { gap(60); header(c == none ? "xkcd" : c.safe_title) { tools { iconButton("caret-left", tip: "Previous") { go(c.num - 1) }.disabled(c == none or c.num <= 1); iconButton("dice-five", tip: "One by chance") { some_() }; iconButton("caret-right", tip: "Next") { go(c.num + 1) }.disabled(c == none or c.num >= top); iconButton("heart" + (c != none and has_(c.num) ? ".fill" : ""), tip: "Add to favourites", on: c != none and has_(c.num)) { love() }; iconButton("sidebar-simple", tip: "Loved", on: side) { side = not side } } } }; if busy { progress(none) }
+            if c == none { if wrong != "" { nothing("cloud-slash", "Nothing came back", wrong) { button("Try again") { go(0) } } } else { gap() } } else { let w = win.width - (side ? 230 : 0) - 48; column(gap: 14, align: .center) { stack { image(c.img).fit().fill() }.fill().padding(16).background(#ffffff).round(20).shadow(20, 6).id(c.num).enter(.fade); text(c.alt, 14.5).color(.text2).center().lines(6).width(min(w, 720)); row(gap: 12) { small("#" + c.num + "  ·  " + day(c)).digits(); button("What does it mean?", style: .plain) { app.open("https://www.explainxkcd.com/wiki/index.php/" + c.num) } } }.padding(24, 10).fill() }
+            row(gap: 10) { button("The newest", style: .soft, symbol: "sparkle") { go(0) }.disabled(c != none and c.num == top); gap(); field($num, hint: "Number", onEnter: { let n = num.number(); if n != none { go(n) } }).width(90); slider(c == none ? 0 : c.num, from: 1, to: max(2, top), step: 1) { v in num = str(round(v)); asked += 1; let k = asked; spawn { sleep(0.25); if k == asked { go(round(v)) } } }.width(200) }.padding(20, 12) }.fill()
+        if side { column(gap: 8, align: .fill) { heading("Loved"); if loved.empty { nothing("heart", "Nothing found", "") } else { scroll { column(gap: 10, align: .fill) { for x in loved { column(gap: 6, align: .start) { photo(x.img).size(198, 110).round(12).clip().background(#ffffff); text(x.title, 13).weight(620).lines(1) }.press().id(x.num).onTap { go(x.num) }.context { command("Remove", symbol: "trash") { loved.remove(x) } } } } }.fill() } }.padding(16).width(230).background(.card) } }.focus().onKey("any") { k in match k { "left" { if c != none { go(c.num - 1) } } "right" { if c != none { go(c.num + 1) } } "r" { some_() } "f" { love() } else { } } }
+}
+menu "Comic" { command("The newest", symbol: "sparkle") { go(0) }; command("One by chance", symbol: "dice-five", keys: "cmd+r") { some_() }; command("Copy the link", symbol: "link", keys: "cmd+shift+c", disabled: c == none) { clip.set("https://xkcd.com/" + c.num) }; command("Open in the browser", symbol: "globe", disabled: c == none) { app.open("https://xkcd.com/" + c.num) } }

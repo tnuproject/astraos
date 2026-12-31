@@ -1,0 +1,54 @@
+app "Crates"
+
+let W = 10; let H = 8; let DIRS = [left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1]]
+save level = 1; save solved = 0; save room = none
+state wall = []; state goals = []; state boxes = []; state man = [0, 0]; state steps = 0; state past = []; state busy = false; state done = false; state face = 1; state seed = 0
+
+on start { if room == none { fresh() } else { load() } }
+func load() { wall = room.wall; goals = room.goals; restart() }
+func restart() { boxes = room.boxes.map({ [it[0], it[1], it[2]] }); man = room.man.copy(); steps = 0; past = []; done = false }
+func is_(l, x, y) { return l.some({ it[0] == x and it[1] == y }) }
+func free_(w, x, y) { return x >= 0 and y >= 0 and x < W and y < H and w[y * W + x] == 0 }
+/// Where one can walk to.
+func reach(w, bs, m) { let seen = [:]; let q = [m]; seen[m[0] + "," + m[1]] = true; while not q.empty { let p = q.pop(); for k, d in DIRS { let x = p[0] + d[0]; let y = p[1] + d[1]; let n = x + "," + y; if free_(w, x, y) and not seen.has(n) and not is_(bs, x, y) { seen[n] = true; q.add([x, y]) } } }; return seen }
+/// A room is made from its end: crates stand on their marks, and are pulled away from there.
+func make(n) {
+    let w = []; for i in 0..(W * H) { w.add(1) }; let x = random(3, 6); let y = random(3, 4)
+    let cut = { a, b in if a > 0 and b > 0 and a < W - 1 and b < H - 1 { w[b * W + a] = 0 } }
+    for i in 0..(16 + min(level, 14)) { for b in 0..2 { for a in 0..2 { cut(x + a, y + b) } }; let d = DIRS.values().random(); x = max(1, min(W - 3, x + d[0])); y = max(1, min(H - 3, y + d[1])) }
+    let open_ = []; for i, v in w { if v == 0 { open_.add([i % W, floor(i / W)]) } }; if open_.count < 14 + n * 3 { return none }; let g = open_.shuffled().take(n); let bs = g.map({ p, i in [p[0], p[1], i] }); let rest = open_.filter({ p in not is_(g, p[0], p[1]) }); let m = rest.random(); let pulls = 0; let last = -1
+    for i in 0..(70 + level * 8) {
+        let r = reach(w, bs, m); let can = []; for b in bs { for k, d in DIRS { let ax = b[0] + d[0]; let ay = b[1] + d[1]; let cx = ax + d[0]; let cy = ay + d[1]; if r.has(ax + "," + ay) and free_(w, cx, cy) and not is_(bs, cx, cy) { can.add([b, d]); if b[2] != last { can.add([b, d]) } } } }
+        if can.empty { break }; let c = can.random(); let b = c[0]; let d = c[1]; b[0] += d[0]; b[1] += d[1]; m = [b[0] + d[0], b[1] + d[1]]; last = b[2]; pulls += 1; if i % 12 == 0 { sleep(0) }
+    }
+    let off = bs.tally({ b in not is_(g, b[0], b[1]) }); let far = bs.total({ b in abs(b[0] - g[b[2]][0]) + abs(b[1] - g[b[2]][1]) }); return off < n ? none : [wall: w, goals: g, boxes: bs, man: m, far: far]
+}
+func fresh() { if busy { return }; busy = true; spawn { let n = min(5, 2 + floor((level - 1) / 3)); let top = none; let k = 0; while k < 40 { let r = make(n); if r != none and (top == none or r.far > top.far) { top = r }; k += 1; if top != none and k > 14 { break } }; room = top; load(); seed += 1; busy = false } }
+func go(k) {
+    if done or busy { return }; let d = DIRS[k]; if k == "left" { face = -1 } else if k == "right" { face = 1 }; let x = man[0] + d[0]; let y = man[1] + d[1]; if not free_(wall, x, y) { return }
+    let b = boxes.find({ it[0] == x and it[1] == y }); if b != none and (not free_(wall, x + d[0], y + d[1]) or is_(boxes, x + d[0], y + d[1])) { return }
+    past.add([man.copy(), boxes.map({ [it[0], it[1], it[2]] })]); if b != none { b[0] += d[0]; b[1] += d[1] }; man = [x, y]; steps += 1
+    if boxes.all({ b in is_(goals, b[0], b[1]) }) { done = true; solved += 1 }
+}
+func back() { if past.empty or done { return }; let p = past.pop(); man = p[0]; boxes = p[1]; steps -= 1 }
+func on_() { if done { level += 1; fresh() } }
+window "Crates", width: 820, height: 760, minWidth: 560, minHeight: 520 {
+    let z = floor(min((win.width - 40) / W, (win.height - 150) / H))
+    stack {
+        column(gap: 12, align: .center) {
+            gap(30)
+            row(gap: 14) { text(t("Level {}", level), 17).weight(700); small(t("{} moves", steps)); gap(); small(t("Rooms solved: {}", solved)); iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.disabled(past.empty or done); iconButton("arrow-clockwise", tip: "From the start") { restart() }.disabled(busy); iconButton("shuffle", tip: "Another room") { fresh() }.disabled(busy) }.padding(left: 22, right: 22)
+            gap()
+            if busy or room == none { ring(none, 30); small("Building a room…") } else {
+                stack {
+                    canvas(z * W, z * H) { for i, v in wall { let x = i % W; let y = floor(i / W); if v == 0 { rect(x * z, y * z, z, z, .field) } else { let by = false; for a in -1..2 { for b in -1..2 { if free_(wall, x + a, y + b) { by = true } } }; if by { rect(x * z + 1, y * z + 1, z - 2, z - 2, #7d6a5a, round: z * 0.16); rect(x * z + 1, y * z + 1, z - 2, z * 0.4, #ffffff14, round: z * 0.16) } } }; for g in goals { circle((g[0] + 0.5) * z, (g[1] + 0.5) * z, z * 0.17, .accent) } }
+                    for b in boxes { let in_ = is_(goals, b[0], b[1]); stack { symbol("package.fill", z * 0.62).color(in_ ? #ffffff : #8a5520) }.size(z * 0.86, z * 0.86).round(z * 0.18).background(in_ ? gradient(#45cf7a, #239a55) : gradient(#f2bd78, #d9954a)).offset((b[0] - W / 2 + 0.5) * z, (b[1] - H / 2 + 0.5) * z).id("b" + b[2]) }
+                    stack { symbol("person-simple-run.fill", z * 0.7).color(#ffffff) }.size(z * 0.8, z * 0.8).round(z).background(.accent).offset((man[0] - W / 2 + 0.5) * z, (man[1] - H / 2 + 0.5) * z).id("man")
+                }.size(z * W, z * H)
+            }
+            gap(); small("Arrows move, Z takes a step back."); gap(16)
+        }.fill().focus().onKey("any") { k in let l = k.lower(); if l in ["left", "right", "up", "down"] { go(l) } else if l == "w" { go("up") } else if l == "a" { go("left") } else if l == "s" { go("down") } else if l == "d" { go("right") } else if l == "z" { back() } else if l == "r" { restart() } else if l == "enter" { on_() } }
+        if done { party("confetti", solved); column(gap: 12, align: .center) { symbol("check-circle.fill", 46).color(#36c96b); heading("Solved!"); small(t("{} moves", steps)); button("Next level", style: .main) { on_() } }.padding(28).background(.window).round(24).shadow(40, 12).enter(.pop) }
+    }
+}
+menu "Game" { command("Another room", symbol: "shuffle", keys: "cmd+n", disabled: busy) { fresh() }; command("From the start", symbol: "arrow-clockwise", keys: "cmd+r") { restart() }; command("Undo", symbol: "arrow-counter-clockwise", keys: "cmd+z", disabled: past.empty or done) { back() } }

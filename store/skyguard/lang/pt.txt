@@ -1,0 +1,11 @@
+Sky Guard = Guarda do céu
+Left and right move, space shoots. The pointer works too. = Esquerda e direita movem, espaço dispara. Também com o ponteiro.
+Wave {} = Vaga {}
+Points = Pontos
+Best = Recorde
+Game over = Fim de jogo
+A new record! = Novo recorde!
+Play again = Jogar de novo
+Paused = Em pausa
+New game = Novo jogo
+Game = Jogo

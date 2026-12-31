@@ -1,0 +1,16 @@
+Cells = Gioco della vita
+Start = Avvia
+Stop = Ferma
+One step = Un passo
+Shapes = Forme
+Rule = Regola
+Generation = Generazione
+Alive = Vive
+Speed = Velocità
+By chance = A caso
+Glider = Aliante
+Glider gun = Cannone di alianti
+Spaceship = Astronave
+Acorn = Ghianda
+World = Mondo
+Draw some cells, or take a shape = Disegna qualche cella o scegli una forma

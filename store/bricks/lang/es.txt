@@ -1,0 +1,11 @@
+Bricks = Ladrillos
+Move with the pointer or the arrows. A click lets the ball go. = Mueve con el puntero o las flechas. Un clic lanza la bola.
+Points = Puntos
+Level {} = Nivel {}
+Best = Récord
+Game over = Fin de la partida
+A new record! = ¡Nuevo récord!
+Play again = Jugar otra vez
+Paused = En pausa
+New game = Nueva partida
+Game = Partida

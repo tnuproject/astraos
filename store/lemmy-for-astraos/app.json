@@ -1,0 +1,22 @@
+{
+  "id": "lemmy-for-astraos",
+  "name": "Lemmy (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "internet",
+  "about": "Communities without a company behind them. Read any Lemmy server: posts, pictures, whole conversations. Sign in to vote and comment. Unofficial app, not affiliated with the Lemmy project.",
+  "words": [
+    "lemmy",
+    "fediverse",
+    "reddit",
+    "forum",
+    "communities",
+    "comunità"
+  ],
+  "allow": [
+    "network"
+  ]
+}

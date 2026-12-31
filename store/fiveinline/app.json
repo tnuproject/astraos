@@ -1,0 +1,26 @@
+{
+  "id": "fiveinline",
+  "name": "Five in Line",
+  "names": {
+    "it": "Cinque in fila",
+    "es": "Cinco en línea",
+    "fr": "Cinq en ligne",
+    "de": "Fünf in einer Reihe",
+    "pt": "Cinco em linha"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Put five stones in a line before the other does. Against the computer at three strengths or two people at one board, with undo and the last move marked.",
+  "words": [
+    "gomoku",
+    "renju",
+    "stones",
+    "board game",
+    "go",
+    "five in a row"
+  ],
+  "allow": []
+}

@@ -1,0 +1,22 @@
+{
+  "id": "wikipedia-for-astraos",
+  "name": "Wikipedia (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "learn",
+  "about": "The free encyclopedia, laid out for reading: articles, what people read today, bookmarks and every language. Unofficial app, not affiliated with the Wikimedia Foundation.",
+  "words": [
+    "wiki",
+    "encyclopedia",
+    "enciclopedia",
+    "reading",
+    "articles",
+    "knowledge"
+  ],
+  "allow": [
+    "network"
+  ]
+}

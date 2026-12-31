@@ -1,0 +1,17 @@
+Blocks = Blocchi
+Points = Punti
+Rows = Righe
+Level = Livello
+Best = Record
+Next = Prossimi
+Kept = In serbo
+Game over = Fine della partita
+A new record! = Un nuovo record!
+Play again = Gioca ancora
+Paused = In pausa
+New game = Nuova partita
+Move, turn, drop = Muovi, gira, lascia cadere
+Arrows move and turn, space drops, C keeps a piece for later. = Le frecce muovono e girano, spazio lascia cadere, C tiene un pezzo per dopo.
+Where it lands = Dove atterra
+Keep the piece = Tieni il pezzo
+Game = Partita

@@ -1,0 +1,12 @@
+Turtle = Tortue
+Pyramid = Pyramide
+New game = Nouvelle partie
+Hint = Indice
+{} tiles = {} tuiles
+{} pairs free = {} paires libres
+No pair is free = Aucune paire libre
+Mix what is left = Mélanger le reste
+All gone! = Tout est parti !
+Best: {} = Record : {}
+Game = Partie
+Undo = Annuler

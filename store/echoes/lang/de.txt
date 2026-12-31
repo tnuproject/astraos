@@ -1,0 +1,7 @@
+Echoes = Echos
+Watch = Schau zu
+Your turn = Du bist dran
+Round {} = Runde {}
+You came to {} = Du kamst bis {}
+Best: {} = Rekord: {}
+Again = Noch einmal

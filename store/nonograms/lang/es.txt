@@ -1,0 +1,11 @@
+Nonograms = Nonogramas
+Fill = Rellenar
+Cross out = Tachar
+Pull over several squares at once. The other button crosses out. = Arrastra sobre varias casillas. El otro botón tacha.
+Making a puzzle… = Preparando un puzle…
+A new record! = ¡Nuevo récord!
+New game = Nueva partida
+Game = Partida
+Solved! = ¡Resuelto!
+Hint = Pista
+Undo = Deshacer

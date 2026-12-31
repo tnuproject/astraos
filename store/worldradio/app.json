@@ -1,0 +1,29 @@
+{
+  "id": "worldradio",
+  "name": "World Radio",
+  "names": {
+    "it": "Radio del mondo",
+    "es": "Radio del mundo",
+    "fr": "Radio du monde",
+    "de": "Weltradio",
+    "pt": "Rádio do mundo"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "media",
+  "about": "Tens of thousands of stations from every country, live. Search, keep the ones you like, sleep to them. From the open directory radio-browser.info.",
+  "words": [
+    "radio",
+    "fm",
+    "stations",
+    "stream",
+    "musica",
+    "tunein",
+    "emittenti"
+  ],
+  "allow": [
+    "network"
+  ]
+}

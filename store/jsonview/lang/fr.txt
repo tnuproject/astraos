@@ -1,0 +1,17 @@
+JSON Viewer = Visionneuse JSON
+Tree = Arbre
+Table = Tableau
+Text = Texte
+Address or JSON = Adresse ou JSON
+Open… = Ouvrir…
+From the clipboard = Du presse-papiers
+Make it neat = Mettre en forme
+Make it small = Compacter
+Open all = Tout ouvrir
+Close all = Tout fermer
+Copy the path = Copier le chemin
+Copy the value = Copier la valeur
+Open JSON to look into it = Ouvre un JSON pour l'explorer
+Here is no list of things to show as a table = Pas de liste à montrer en tableau
+Line {}: this is not JSON = Ligne {} : ce n'est pas du JSON
+The server answers  = Le serveur répond 

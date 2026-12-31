@@ -1,0 +1,16 @@
+Grooves = Batteria
+Kick = Cassa
+Snare = Rullante
+Closed hat = Hi-hat chiuso
+Open hat = Hi-hat aperto
+Clap = Battimani
+Low tom = Tom basso
+High tom = Tom alto
+Cowbell = Campanaccio
+Rhythms = Ritmi
+Save as sound… = Salva come audio…
+Click for a hit, click again for a loud one = Clic per un colpo, ancora un clic per uno forte
+Beat = Ritmo
+By chance = A caso
+Keep this one = Conserva questo
+My beats = I miei ritmi

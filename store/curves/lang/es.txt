@@ -1,0 +1,12 @@
+Curves = Gráficas
+Add a function = Añadir una función
+Examples = Ejemplos
+Save as SVG… = Guardar como SVG…
+Where it began = Vista inicial
+Zeros = Ceros
+Crossings = Cruces
+This cannot be understood = No se entiende
+Hide = Ocultar
+Graph = Gráfica
+Special points = Puntos notables
+Remove = Quitar

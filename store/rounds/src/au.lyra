@@ -1,0 +1,27 @@
+// Sound made by hand: a list of numbers from -1 to 1 becomes an .au file. Files are written as words, so every byte stays under 128.
+let RATE = 22050
+var SND = []
+func byte_(n) { return n < 32 or n == 127 or n == 34 or n == 92 ? ("\"\\u00" + ["0", "1", "2", "3", "4", "5", "6", "7"][floor(n / 16)] + ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"][n % 16] + "\"").json() : LETTERS[n - 32] }
+let LETTERS = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~".letters()
+func ready_() { if SND.empty { for i in 0..128 { SND.add(byte_(i)) } } }
+/// How many samples a sound swells before it is heard.
+let LEAD = 1088
+func pair_(v) { let n = v <= 0 ? 0 : v >= 1 ? 16383 : floor(v * 16383); let hi = floor(n / 128); return SND[hi] + SND[n - hi * 128] }
+/// 16 bits, all of them above nought. The sound rides on a swell far too slow to hear, which is as high as the sound needs and lies at nought where nothing is heard: so nothing thumps. With `again` the end goes on at the beginning.
+func sound_words(l, again = false) {
+    ready_(); let n = l.count; let k = ceil(n / 64); let p = []
+    for b in 0..k { let m = 0; for i in b * 64..min(n, b * 64 + 64) { let v = l[i]; if v < 0 { v = -v }; if v > m { m = v } }; p.add(m) }
+    let get_ = { q, b in again ? q[(b + k * 4) % k] : b < 0 or b >= k ? 0 : q[b] }
+    let e = (0..k).map({ b in let m = 0; for d in -9..10 { let v = get_(p, b + d); if v > m { m = v } }; m })
+    for r in 0..2 { let f = e; e = (0..k).map({ b in let m = 0; for d in -4..5 { m += get_(f, b + d) }; m / 9 }) }
+    let o = []; for b in 0..k { let x = (get_(e, b - 1) + e[b]) / 2; let y = (get_(e, b + 1) + e[b]) / 2; let to = min(n, b * 64 + 64); let from = b * 64; for i in from..to { o.add(pair_((l[i] + x + (y - x) * (i - from) / 64) * 0.5)) } }
+    return o.join("")
+}
+/// A sound alone, with room for the swell before and after.
+func sound_once(l) { let z = zeros_(LEAD); return sound_words(z + l + z) }
+func zeros_(n) { let o = []; for i in 0..n { o.add(0) }; return o }
+/// A sound that goes on for long: it comes and goes softly.
+func sound_long(l, times) { ready_(); let n = l.count; let soft = min(9000, n); let mid = l.map({ pair_((it + 1) * 0.5) }).join(""); let a = []; let z = []; for i in 0..n { let g = i < soft ? (1 - cos(pi * i / soft)) / 2 : 1; a.add(pair_((l[i] + 1) * 0.5 * g)); let h = n - i < soft ? (1 - cos(pi * (n - i) / soft)) / 2 : 1; z.add(pair_((l[i] + 1) * 0.5 * h)) }; return a.join("") + mid.repeat(times) + z.join("") }
+/// The length for the head of the file, with no byte above 127.
+func size7(n) { let o = []; let full = false; for k in [16777216, 65536, 256, 1] { let d = floor(n / k) % 256; if full or d > 127 { full = true; d = 127 }; o.add(d) }; return o }
+func sound_file(path, words) { ready_(); let h = [46, 115, 110, 100, 0, 0, 0, 24] + size7(words.count) + [0, 0, 0, 3, 0, 0, 86, 34, 0, 0, 0, 1]; files.write(path, h.map({ SND[it] }).join("") + words) }

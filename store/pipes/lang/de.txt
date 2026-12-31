@@ -1,0 +1,9 @@
+Pipes = Rohre
+Press a piece to turn it. The other button turns it back. = Drücke ein Teil zum Drehen. Die andere Taste dreht zurück.
+{} of {} have water = {} von {} haben Wasser
+Edges are open = Ränder sind offen
+Play again = Nochmal spielen
+New game = Neues Spiel
+Game = Spiel
+{} moves = {} Züge
+Solved! = Gelöst!

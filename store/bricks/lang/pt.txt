@@ -1,0 +1,11 @@
+Bricks = Tijolos
+Move with the pointer or the arrows. A click lets the ball go. = Mova com o ponteiro ou as setas. Um clique lança a bola.
+Points = Pontos
+Level {} = Nível {}
+Best = Recorde
+Game over = Fim de jogo
+A new record! = Novo recorde!
+Play again = Jogar de novo
+Paused = Em pausa
+New game = Novo jogo
+Game = Jogo

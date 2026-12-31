@@ -1,0 +1,17 @@
+Wordbook = Wörterbuch
+Look up a word = Ein Wort nachschlagen
+Words of today = Zufällige Wörter
+Looked up = Nachgeschlagen
+To remember = Zum Merken
+This word is not in the dictionary = Dieses Wort steht nicht im Wörterbuch
+Did you mean = Meintest du
+Explained in = Erklärt auf
+Text from Wiktionary, CC BY-SA = Text aus Wiktionary, CC BY-SA
+Every word has a story = Jedes Wort hat eine Geschichte
+Remember this word = Dieses Wort merken
+Word = Wort
+Nothing came back = Keine Antwort
+Open in the browser = Im Browser öffnen
+Remove = Entfernen
+Copy = Kopieren
+The server answers  = Der Server antwortet 

@@ -1,0 +1,32 @@
+{
+  "id": "exchange",
+  "name": "Exchange",
+  "names": {
+    "it": "Cambio",
+    "es": "Cambio",
+    "fr": "Change",
+    "de": "Wechselkurse",
+    "pt": "Câmbio"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "What thirty currencies are worth in each other, today and over the years, with the rates of the European Central Bank. Works without a connection with the last rates.",
+  "words": [
+    "currency",
+    "converter",
+    "euro",
+    "dollar",
+    "valute",
+    "convertitore",
+    "divisas",
+    "devises",
+    "Währung",
+    "moeda"
+  ],
+  "allow": [
+    "network"
+  ]
+}

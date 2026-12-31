@@ -1,0 +1,11 @@
+Curves = Kurven
+Add a function = Funktion hinzufügen
+Examples = Beispiele
+Save as SVG… = Als SVG sichern…
+Where it began = Anfangsansicht
+Zeros = Nullstellen
+Crossings = Schnittpunkte
+This cannot be understood = Nicht verständlich
+Hide = Ausblenden
+Special points = Besondere Punkte
+Remove = Entfernen

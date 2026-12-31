@@ -1,0 +1,12 @@
+Crates = Caisses
+Building a room… = Construction d'une salle…
+Arrows move, Z takes a step back. = Les flèches déplacent, Z annule.
+Rooms solved: {} = Salles résolues : {}
+Another room = Une autre salle
+Level {} = Niveau {}
+Game = Partie
+{} moves = {} coups
+Next level = Niveau suivant
+Solved! = Résolu !
+From the start = Depuis le début
+Undo = Annuler

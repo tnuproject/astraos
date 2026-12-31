@@ -1,0 +1,15 @@
+Compare = Comparar textos
+Before = Antes
+After = Depois
+Side by side = Lado a lado
+One below the other = Um sob o outro
+Write = Escrever
+Only the changes = Só as mudanças
+Ignore spaces = Ignorar espaços
+Both are the same = São iguais
+Open… = Abrir…
+Copy as a patch = Copiar como patch
+Change sides = Trocar os lados
+{} lines the same = {} linhas iguais
+Put a text on each side, or open two files = Põe um texto de cada lado, ou abre dois ficheiros
+Texts = Textos

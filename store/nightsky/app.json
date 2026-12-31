@@ -1,0 +1,30 @@
+{
+  "id": "nightsky",
+  "name": "Night Sky",
+  "names": {
+    "it": "Cielo notturno",
+    "es": "Cielo nocturno",
+    "fr": "Ciel de nuit",
+    "de": "Nachthimmel",
+    "pt": "Céu noturno"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "learn",
+  "about": "The sky above you now, or on any night: the brightest stars with their constellations, the Sun, the Moon with its phase and the five planets the eye can see. Works without the internet.",
+  "words": [
+    "stars",
+    "astronomy",
+    "planets",
+    "moon",
+    "constellations",
+    "stelle",
+    "pianeti",
+    "luna",
+    "planetarium",
+    "stellarium"
+  ],
+  "allow": []
+}

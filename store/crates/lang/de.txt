@@ -1,0 +1,12 @@
+Crates = Kisten
+Building a room… = Raum wird gebaut…
+Arrows move, Z takes a step back. = Pfeile bewegen, Z nimmt zurück.
+Rooms solved: {} = Gelöste Räume: {}
+Another room = Ein anderer Raum
+Level {} = Stufe {}
+Game = Spiel
+{} moves = {} Züge
+Next level = Nächste Stufe
+Solved! = Gelöst!
+From the start = Von vorn
+Undo = Rückgängig

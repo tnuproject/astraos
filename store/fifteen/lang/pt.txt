@@ -1,0 +1,9 @@
+Fifteen = Quinze
+Press a tile beside the gap, or use the arrows. A whole row can be pushed. = Prima uma peça junto ao vazio ou use as setas. Pode empurrar uma linha inteira.
+Best: {} = Recorde: {}
+A new record! = Novo recorde!
+Play again = Jogar de novo
+New game = Novo jogo
+Game = Jogo
+{} moves = {} jogadas
+Solved! = Resolvido!

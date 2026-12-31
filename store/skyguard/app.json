@@ -1,0 +1,27 @@
+{
+  "id": "skyguard",
+  "name": "Sky Guard",
+  "names": {
+    "it": "Guardia del cielo",
+    "es": "Guardia del cielo",
+    "fr": "Garde du ciel",
+    "de": "Himmelswacht",
+    "pt": "Guarda do céu"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "They come down row by row, faster the fewer they are. Hold them off from behind your walls.",
+  "words": [
+    "invaders",
+    "aliens",
+    "arcade",
+    "shooter",
+    "alieni",
+    "marziani",
+    "espacio"
+  ],
+  "allow": []
+}

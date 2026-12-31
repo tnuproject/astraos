@@ -1,0 +1,33 @@
+app "Cosmos"
+
+let THEMES = [neb: ["Nebulas", "sparkle", "nebula"], gal: ["Galaxies", "spiral", "galaxy hubble"], webb: ["Webb telescope", "hexagon", "james webb telescope image"], moon: ["Moon", "moon", "full moon"], mars: ["Mars", "circle", "mars surface rover"], sat: ["Saturn", "planet", "saturn cassini"], jup: ["Jupiter", "circle-half", "jupiter juno"], sun: ["The Sun", "sun", "sun solar flare"], earth: ["Earth", "globe", "earth from space"], aur: ["Aurora", "waves", "aurora iss"], iss: ["Space station", "broadcast", "international space station spacewalk"], apo: ["Apollo", "flag", "apollo 11"], rock: ["Rockets", "rocket-launch", "rocket launch"]]
+save marks = []
+state room = "neb"; state list = []; state now_ = none; state busy = false; state wrong = ""; state q = ""; state page_ = 1; state more_ = false; state words_ = true; state sharp = ["", ""]
+var asked = 0; var was = ""
+
+on start { load() }
+every 0.3 { if q != was { was = q; spawn { sleep(0.45); if q == was { now_ = none; load() } } } }
+func load(more = false) {
+    asked += 1; let n = asked; wrong = ""; if room == "mine" and q == "" { list = marks; more_ = false; busy = false; return }; busy = true; if more { page_ += 1 } else { page_ = 1; list = [] }
+    try { let r = http.json("https://images-api.nasa.gov/search?media_type=image&page_size=48&page=" + page_ + "&q=" + (q.trim() != "" ? q.trim() : THEMES.get(room, THEMES.neb)[2]).url(), wait: 25).collection; if n == asked { list = list + r.items.filter({ it.get("links") != none }).map({ x in let d = x.data[0]; let u = (x.links.find({ it.get("rel") == "preview" }) ?? x.links[0]).href; [id: d.nasa_id, title: d.title, about: d.get("description") ?? "", date: (d.get("date_created") ?? "").slice(0, 10), by: d.get("photographer") ?? d.get("center") ?? "NASA", small: u.replace(" ", "%20"), large: u.replace("~thumb.jpg", "~large.jpg").replace("~small.jpg", "~large.jpg").replace("~medium.jpg", "~large.jpg").replace(" ", "%20"), mid: u.replace("~thumb.jpg", "~medium.jpg").replace(" ", "%20")] }); more_ = r.metadata.total_hits > page_ * 48 } } catch e { if n == asked { wrong = e } }; if n == asked { busy = false }
+}
+func kept(p) { return marks.some({ it.id == p.id }) }
+func keep_(p) { if kept(p) { marks.removeWhere({ it.id == p.id }) } else { marks.insert(0, p) }; if room == "mine" and q == "" { list = marks } }
+func near(d) { if now_ == none or list.empty { return }; let i = list.findIndex({ it.id == now_.id }) ?? 0; look(list[(i + d + list.count) % list.count]) }
+/// The small one is there at once; the large one takes its place when it has come.
+func look(p) { now_ = p; if sharp[0] == p.id { return }; sharp = ["", ""]; try { files.make("app:large"); for f in files.list("app:large") { files.delete(f.path) }; let to = files.path("app:large/" + uuid() + ".jpg"); try { http.save(p.large, to: to) } catch e { http.save(p.mid, to: to) }; if now_ != none and now_.id == p.id { sharp = [p.id, to] } } catch e { } }
+func grab(p) { let to = files.save(p.title.replace("/", "-").slice(0, 60) + ".jpg"); if to == none { return }; for u in [p.large, p.mid, p.small] { try { http.save(u, to: to); notify(p.title, "Done"); return } catch e { } }; notify(p.title, "It was not saved") }
+window "Cosmos", width: 1100, height: 780, minWidth: 640, minHeight: 460 {
+    let w = win.width - 195; let h = win.height - 54
+    split {
+        sidebar(195) { search($q, hint: "Search the universe"); gap(6); for k, v in THEMES { sideItem(v[0], symbol: v[1], selected: room == k and q == "") { room = k; q = ""; was = ""; now_ = none; load() } }; gap(6); sideItem("Favourites", symbol: "heart", selected: room == "mine" and q == "", badge: marks.empty ? "" : str(marks.count)) { room = "mine"; q = ""; was = ""; now_ = none; load() } }
+        column(gap: 0, align: .fill) {
+            header(now_ != none ? now_.title : q != "" ? "Result" : room == "mine" ? "Favourites" : THEMES[room][0]) { if now_ != none { tools { iconButton("arrow-left", tip: "Previous") { near(-1) }; iconButton("arrow-right", tip: "Next") { near(1) }; iconButton("info", tip: "Picture") { words_ = not words_ }; iconButton(kept(now_) ? "heart.fill" : "heart", tip: "Favourites") { keep_(now_) }; iconButton("download-simple", tip: "Save the picture") { grab(now_) }; iconButton("x", tip: "Close") { now_ = none } } } }
+            if busy { progress(none) }
+            if now_ != none { stack { image(now_.small).fit().size(w, h); if sharp[0] == now_.id { image(sharp[1]).fit().size(w, h).enter(.fade) }; if words_ { column { gap(); column(gap: 7, align: .fill) { row { text(now_.title, 18).weight(700).lines(2).fillWidth(); small(now_.date) }; scroll { text(now_.about).color(.text2).leading(1.45) }.height(min(130, 24 + now_.about.count / 6)); small("NASA · " + now_.by).lines(1) }.padding(20).background(.window).round(20).shadow(30, 10) }.padding(20).enter(.fade).exit(.fade) } }.size(w, h).background(#000000).id("p" + now_.id).enter(.fade).onTap { words_ = not words_ } }
+            else if list.empty and not busy { nothing(wrong != "" ? "cloud-slash" : "planet", wrong != "" ? "Nothing came back" : "Nothing found", wrong) { if wrong != "" { button("Try again") { load() } } } }
+            else { let n = max(2, floor((w - 30) / 235)); let c = floor((w - 36 - (n - 1) * 12) / n); scroll { column(gap: 12, align: .fill) { grid(columns: n, gap: 12) { for p in list { stack { photo(p.small).size(c, c * 0.72) }.size(c, c * 0.72).round(16).clip().background(.field).press(0.98).id(p.id).tip(p.title).onTap { look(p) } } }; if more_ { button("Load more", style: .soft) { load(more: true) } } }.padding(18) }.fill().id(room + q) }
+        }
+    }.focus().onKey("any") { k in if now_ != none { match k { "left" { near(-1) } "right" { near(1) } "escape" { now_ = none } else { } } } }
+}
+menu "Picture" { command("Favourites", symbol: "heart", keys: "cmd+d", disabled: now_ == none) { keep_(now_) }; command("Save the picture", symbol: "download-simple", keys: "cmd+s", disabled: now_ == none) { grab(now_) } }

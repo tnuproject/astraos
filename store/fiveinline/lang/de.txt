@@ -1,0 +1,13 @@
+Five in Line = Fünf in einer Reihe
+Easy = Leicht
+Good = Gut
+Strong = Stark
+Two people = Zwei Personen
+Black wins! = Schwarz gewinnt!
+White wins! = Weiß gewinnt!
+Nobody wins = Unentschieden
+Black's turn = Schwarz ist dran
+White's turn = Weiß ist dran
+New game = Neues Spiel
+Game = Spiel
+Undo = Rückgängig

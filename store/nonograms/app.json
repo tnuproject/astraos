@@ -1,0 +1,27 @@
+{
+  "id": "nonograms",
+  "name": "Nonograms",
+  "names": {
+    "it": "Nonogrammi",
+    "es": "Nonogramas",
+    "fr": "Nonogrammes",
+    "de": "Nonogramme",
+    "pt": "Nonogramas"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "The numbers say how many squares are filled in a row. Fill them in, and a pattern comes out. Every puzzle can be solved without guessing.",
+  "words": [
+    "picross",
+    "griddlers",
+    "hanjie",
+    "logic",
+    "puzzle",
+    "logica",
+    "crucipixel"
+  ],
+  "allow": []
+}

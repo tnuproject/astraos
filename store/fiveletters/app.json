@@ -1,0 +1,29 @@
+{
+  "id": "fiveletters",
+  "name": "Five Letters",
+  "names": {
+    "it": "Cinque lettere",
+    "es": "Cinco letras",
+    "fr": "Cinq lettres",
+    "de": "Fünf Buchstaben",
+    "pt": "Cinco letras"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Guess the word in six tries. One word a day for everybody, and as many more as you like. In English, Italian and Spanish.",
+  "words": [
+    "word game",
+    "guess",
+    "daily",
+    "parole",
+    "indovina",
+    "palabras",
+    "mots",
+    "Wörter",
+    "wordle"
+  ],
+  "allow": []
+}

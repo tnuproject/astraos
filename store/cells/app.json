@@ -1,0 +1,25 @@
+{
+  "id": "cells",
+  "name": "Cells",
+  "names": {
+    "it": "Gioco della vita",
+    "es": "Juego de la vida",
+    "fr": "Jeu de la vie",
+    "de": "Spiel des Lebens",
+    "pt": "Jogo da vida"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "learn",
+  "about": "Conway's game of life: draw cells, let them live and see what comes of it. Gliders, guns, oscillators and long-lived seeds to start from, other rules, and a world without edges.",
+  "words": [
+    "game of life",
+    "conway",
+    "automata",
+    "simulation",
+    "vita"
+  ],
+  "allow": []
+}

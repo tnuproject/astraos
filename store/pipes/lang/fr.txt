@@ -1,0 +1,9 @@
+Pipes = Tuyaux
+Press a piece to turn it. The other button turns it back. = Touchez une pièce pour la tourner. L'autre bouton, à l'envers.
+{} of {} have water = {} sur {} ont de l'eau
+Edges are open = Les bords sont ouverts
+Play again = Rejouer
+New game = Nouvelle partie
+Game = Partie
+{} moves = {} coups
+Solved! = Résolu !

@@ -1,0 +1,31 @@
+{
+  "id": "openmaps",
+  "name": "Open Maps",
+  "names": {
+    "it": "Mappe aperte",
+    "es": "Mapas abiertos",
+    "fr": "Cartes ouvertes",
+    "de": "Offene Karten",
+    "pt": "Mapas abertos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "internet",
+  "about": "The map of the world that everybody draws together. Search, routes by car, bicycle and on foot with every turn, places you keep. Data © OpenStreetMap contributors.",
+  "words": [
+    "maps",
+    "map",
+    "openstreetmap",
+    "directions",
+    "route",
+    "navigation",
+    "mappa",
+    "percorso",
+    "gps"
+  ],
+  "allow": [
+    "network"
+  ]
+}

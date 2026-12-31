@@ -1,0 +1,11 @@
+Sky Guard = Guardia del cielo
+Left and right move, space shoots. The pointer works too. = Izquierda y derecha mueven, espacio dispara. También con el puntero.
+Wave {} = Oleada {}
+Points = Puntos
+Best = Récord
+Game over = Fin de la partida
+A new record! = ¡Nuevo récord!
+Play again = Jugar otra vez
+Paused = En pausa
+New game = Nueva partida
+Game = Partida

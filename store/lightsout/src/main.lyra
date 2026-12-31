@@ -1,0 +1,32 @@
+app "Lights Out"
+
+save level = 1; save stars = [:]
+state on_ = []; state start_ = []; state least = 0; state moves = 0; state done = false; state cheer = 0; state plan = []; state shown = -1
+on start { begin() }
+func size_() { return level < 6 ? 3 : level < 21 ? 4 : level < 51 ? 5 : 6 }
+/// The same level is the same for everybody.
+func begin() {
+    let n = size_(); let s = level * 7919 + 13; let l = []; for i in 0..(n * n) { l.add(false) }; on_ = l; plan = []; let k = min(2 + floor(level / 2.5), floor(n * n * 0.6))
+    while plan.count < k { s = (s * 1103515 + 12345) % 2147483647; let i = floor(s / 97) % (n * n); if not plan.has(i) { plan.add(i); flip(i) } }; if not on_.some({ it }) { flip(0); plan = [0] }
+    best_(n); start_ = on_.copy(); moves = 0; done = false; shown = -1
+}
+/// Some boards of 4 and 5 have several ways: the shortest counts.
+func best_(n) {
+    let quiet_ = n == 5 ? [[1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1], [1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1]] : n == 4 ? [[1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1], [0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1], [0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1], [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0]] : []
+    let ways = [[]]; let v = []; for i in 0..(n * n) { v.add(plan.has(i) ? 1 : 0) }; ways = [v]; for q in quiet_ { let more = []; for w in ways { more.add(w.map({ x, i in (x + q[i]) % 2 })) }; ways.addAll(more) }; let top = ways.sortBy({ it.sum() })[0]; plan = []; for i, x in top { if x == 1 { plan.add(i) } }; least = plan.count
+}
+func flip(i) { let n = floor(sqrt(on_.count) + 0.5); let x = i % n; let y = floor(i / n); on_[i] = not on_[i]; if x > 0 { on_[i - 1] = not on_[i - 1] }; if x < n - 1 { on_[i + 1] = not on_[i + 1] }; if y > 0 { on_[i - n] = not on_[i - n] }; if y < n - 1 { on_[i + n] = not on_[i + n] } }
+func tap(i) { if done { return }; flip(i); moves += 1; shown = -1; if plan.has(i) { plan.remove(i) } else { plan.add(i) }; if not on_.some({ it }) { done = true; cheer += 1; let s = moves <= least ? 3 : moves <= least * 2 ? 2 : 1; stars[str(level)] = max(s, stars.get(str(level), 0)) } }
+func go(d) { level = max(1, min(200, level + d)); begin() }
+window "Lights Out", width: 560, height: 680, minWidth: 420, minHeight: 520 {
+    let n = size_(); let z = floor(min(win.width - 60, win.height - 220) / n)
+    stack {
+        column(gap: 16, align: .center) {
+            gap(30); row(gap: 10) { iconButton("caret-left") { go(-1) }.disabled(level == 1); text(t("Level {}", level), 18).weight(700).digits(); iconButton("caret-right") { go(1) }.disabled(not stars.has(str(level))); row(gap: 2) { for i in 0..3 { symbol(i < stars.get(str(level), 0) ? "star.fill" : "star", 16).color(#ffb020) } }; gap(); small(t("{} moves", moves)); iconButton("lightbulb", tip: "Hint") { shown = plan.empty ? -1 : plan[0] }.disabled(done); iconButton("arrow-clockwise", tip: "From the start") { begin() } }.width(z * n)
+            column(gap: 0) { for y in 0..n { row(gap: 0) { for x in 0..n { let i = y * n + x; let lit = on_[i] == true; stack { stack { symbol(lit ? "lightbulb.fill" : "lightbulb", z * 0.36).color(lit ? #7a4a00 : .text3) }.size(z - 10, z - 10).round(z * 0.24).background(lit ? gradient(#ffe27a, #ffb020) : .card).border(shown == i ? .accent : .clear, 3).shadow(lit ? 22 : 0, 0).press(0.9).onTap { tap(i) } }.size(z, z) } } } }
+            row(gap: 12) { column(gap: 2, align: .start) { text(done ? (moves <= least ? "As good as it gets!" : "Solved!") : "Every lamp also switches those beside it.", done ? 17 : 13).weight(done ? 700 : 400).color(done ? .text : .text2); small(t("It can be done in {}", least)) }.fillWidth(); if done { button("Next level", style: .main) { go(1) } } }.width(z * n); gap()
+        }.fill().focus().onKey("enter") { if done { go(1) } }
+        if cheer > 0 and done { party("confetti", cheer) }
+    }
+}
+menu "Game" { command("From the start", symbol: "arrow-clockwise", keys: "cmd+r") { begin() }; command("Hint", symbol: "lightbulb", keys: "cmd+h", disabled: done) { shown = plan.empty ? -1 : plan[0] }; line(); command("Level {}".replace("{}", "1")) { level = 1; begin() } }

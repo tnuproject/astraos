@@ -1,0 +1,11 @@
+Nonograms = Nonogrammes
+Fill = Remplir
+Cross out = Barrer
+Pull over several squares at once. The other button crosses out. = Glissez sur plusieurs cases. L'autre bouton barre.
+Making a puzzle… = Préparation d'une grille…
+A new record! = Nouveau record !
+New game = Nouvelle partie
+Game = Partie
+Solved! = Résolu !
+Hint = Indice
+Undo = Annuler

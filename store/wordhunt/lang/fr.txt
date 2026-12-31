@@ -1,0 +1,9 @@
+Word Hunt = Mots cachés
+Small = Petit
+Middle = Moyen
+Large = Grand
+All found! = Tout trouvé !
+New game = Nouvelle partie
+Hint = Indice
+Best: {} = Record : {}
+Game = Partie

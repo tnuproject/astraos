@@ -1,0 +1,15 @@
+Pendulum = Metronomo
+Tap = Batti
+Beats = Battiti
+Every beat = Ogni battito
+Halves = Ottavi
+Triplets = Terzine
+Quarters = Sedicesimi
+Sound = Suono
+Wood = Legno
+Click = Clic
+Bell = Campana
+Get faster = Accelera
++{} every {} measures = +{} ogni {} battute
+Up to {} = Fino a {}
+Click a beat to change its accent = Clicca un battito per cambiarne l'accento

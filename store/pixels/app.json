@@ -1,0 +1,28 @@
+{
+  "id": "pixels",
+  "name": "Pixels",
+  "names": {
+    "it": "Pixel",
+    "es": "Píxeles",
+    "fr": "Pixels",
+    "de": "Pixel",
+    "pt": "Píxeis"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "create",
+  "about": "Draw small pictures dot by dot: sprites, icons and avatars, with layers, mirrors, colours that go together and little animations. Save as SVG or as code.",
+  "words": [
+    "pixel art",
+    "sprite",
+    "draw",
+    "aseprite",
+    "disegno",
+    "icons",
+    "game",
+    "animation"
+  ],
+  "allow": []
+}

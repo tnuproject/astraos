@@ -1,0 +1,60 @@
+app "Sea Battle"
+
+let N = 10; let SHIPS = [5, 4, 3, 3, 2]
+save won = 0; save lost = 0
+state mine = []; state theirs = []; state mineShots = []; state theirShots = []; state phase = "lay"; state turn = 1; state told = ""; state cheer = 0; state gen = 0
+var pulled = none; var grab = 0
+
+on start { fresh() }
+func blank() { let o = []; for i in 0..100 { o.add(0) }; return o }
+func cells_(s) { let o = []; for i in 0..s.n { o.add([s.x + (s.down ? 0 : i), s.y + (s.down ? i : 0)]) }; return o }
+/// Ships do not touch each other.
+func fits(l, s) { for c in cells_(s) { if c[0] < 0 or c[1] < 0 or c[0] >= N or c[1] >= N { return false }; for o in l { if o != s { for d in cells_(o) { if abs(c[0] - d[0]) < 2 and abs(c[1] - d[1]) < 2 { return false } } } } }; return true }
+func fleet() { while true { let l = []; let ok = true; for i, n in SHIPS { let k = 0; let s = none; while k < 200 { s = [id: i, n: n, x: random(0, 9), y: random(0, 9), down: random() < 0.5]; if fits(l, s) { break }; k += 1 }; if k == 200 { ok = false; break }; l.add(s) }; if ok { return l } } }
+func fresh() { gen += 1; mine = fleet(); theirs = fleet(); mineShots = blank(); theirShots = blank(); phase = "lay"; turn = 1; told = "" }
+func ship(l, x, y) { return l.find({ s in cells_(s).some({ it[0] == x and it[1] == y }) }) }
+func sunk(s, shots) { return cells_(s).all({ shots[it[1] * N + it[0]] == 2 }) }
+/// 1 water, 2 a ship.
+func shoot(l, shots, i) { let s = ship(l, i % N, floor(i / N)); shots[i] = s == none ? 1 : 2; if s != none and sunk(s, shots) { for c in cells_(s) { for a in -1..2 { for b in -1..2 { let x = c[0] + a; let y = c[1] + b; if x >= 0 and y >= 0 and x < N and y < N and shots[y * N + x] == 0 { shots[y * N + x] = 1 } } } }; return "Sunk!" }; return s == none ? "Water" : "Hit!" }
+func fire(i) {
+    if phase != "play" or turn != 1 or mineShots[i] != 0 { return }; told = shoot(theirs, mineShots, i)
+    if theirs.all({ sunk(it, mineShots) }) { phase = "end"; won += 1; cheer += 1; told = "You won!"; return }; if told == "Water" { turn = 2; answer() }
+}
+/// It looks where most ships could still lie; next to a hit, it goes on there.
+func aim() {
+    let hot = []; for i, v in theirShots { if v == 2 { let s = ship(mine, i % N, floor(i / N)); if not sunk(s, theirShots) { hot.add(i) } } }; let w = blank(); let left = mine.filter({ not sunk(it, theirShots) }).map({ it.n })
+    for n in left { for y in 0..N { for x in 0..N { for down in [true, false] { let c = cells_([x: x, y: y, n: n, down: down]); if c.last[0] < N and c.last[1] < N { let h = 0; let ok = true; for p in c { let v = theirShots[p[1] * N + p[0]]; if v == 1 or (v == 2 and not hot.has(p[1] * N + p[0])) { ok = false; break }; if v == 2 { h += 1 } }; if ok and (hot.empty or h > 0) { for p in c { let k = p[1] * N + p[0]; if theirShots[k] == 0 { w[k] += 1 + h * h * 20 } } } } } } } }
+    let top = w.max(); let l = []; for i, v in w { if v == top and theirShots[i] == 0 { l.add(i) } }; return l.random()
+}
+func answer() { spawn { let g = gen; sleep(0.9); while turn == 2 and phase == "play" and g == gen { let r = shoot(mine, theirShots, aim()); told = r; if mine.all({ sunk(it, theirShots) }) { phase = "end"; lost += 1; told = "You lost"; return }; if r == "Water" { sleep(0.45); if g == gen { turn = 1 } } else { sleep(0.9) } } } }
+func pull(d, z) {
+    if phase != "lay" { return }; let x = floor(d.x / z); let y = floor(d.y / z)
+    if d.start { pulled = ship(mine, x, y); if pulled != none { grab = [x - pulled.x, y - pulled.y, pulled.x, pulled.y, false] }; return }; if pulled == none { return }
+    let o = [pulled.x, pulled.y]; pulled.x = x - grab[0]; pulled.y = y - grab[1]; if o[0] != pulled.x or o[1] != pulled.y { grab[4] = true }; if not fits(mine, pulled) { pulled.x = o[0]; pulled.y = o[1] }; if d.end { pulled = none }
+}
+func turn_(p, z) { if phase != "lay" { return }; let x = floor(p.x / z); let y = floor(p.y / z); let s = ship(mine, x, y); if s == none { return }; let o = [s.x, s.y]; s.down = not s.down; for d in [0, -1, -2, -3, -4] { if s.down { s.y = o[1] + d } else { s.x = o[0] + d }; if fits(mine, s) { return }; s.x = o[0]; s.y = o[1] }; s.down = not s.down }
+component sea(z, ships, shots, own) {
+    stack {
+        canvas(z * N, z * N) {
+            for i in 0..100 { rect((i % N) * z + 1, floor(i / N) * z + 1, z - 2, z - 2, #ffffff18, round: z * 0.2) }
+            for s in ships { if own or sunk(s, shots) or phase == "end" { let w = (s.down ? 1 : s.n) * z; let h = (s.down ? s.n : 1) * z; rect(s.x * z + 3, s.y * z + 3, w - 6, h - 6, sunk(s, shots) ? #d9485a : own ? #f1f5fa : #f1f5fa80, round: z * 0.42); for c in cells_(s) { circle((c[0] + 0.5) * z, (c[1] + 0.5) * z, z * 0.11, #0b4f9e50) } } }
+            for i, v in shots { if v != 0 { let x = (i % N + 0.5) * z; let y = (floor(i / N) + 0.5) * z; if v == 1 { circle(x, y, z * 0.13, #ffffff90) } else { circle(x, y, z * 0.3, #ff5a4f); circle(x, y, z * 0.14, #ffd23f) } } }
+        }.size(z * N, z * N).rigid()
+    }.padding(10).background(gradient(#2a9be0, #0d5bab)).round(20).shadow(20, 6)
+}
+window "Sea Battle", width: 940, height: 640, minWidth: 760, minHeight: 500 {
+    let z = floor(min((win.width - 120) / 20, (win.height - 220) / N))
+    stack {
+        column(gap: 18, align: .center) {
+            gap(28); row(gap: 16) { small(t("Won") + "  " + won + " : " + lost); gap(); if phase == "lay" { button("Mix the ships", symbol: "shuffle") { mine = fleet() }; button("Begin", style: .main) { phase = "play" } } else { button(phase == "end" ? "Play again" : "New game", style: phase == "end" ? .main : .soft) { fresh() } } }.padding(left: 26, right: 26)
+            gap()
+            row(gap: 40, align: .start) {
+                column(gap: 10, align: .center) { row(gap: 8) { text("Your fleet", 15).weight(600); if phase != "lay" { small(str(mine.tally({ not sunk(it, theirShots) }))) } }; sea(z, mine, theirShots, true).onDrag { d in pull([x: d.x - 10, y: d.y - 10, start: d.start, end: d.end], z) }.onDouble { }.onAlt { p in turn_([x: p.x - 10, y: p.y - 10], z) }.onTap { p in turn_([x: p.x - 10, y: p.y - 10], z) } }.opacity(phase == "play" and turn == 1 ? 0.75 : 1)
+                column(gap: 10, align: .center) { row(gap: 8) { text("The other fleet", 15).weight(600); if phase != "lay" { small(str(theirs.tally({ not sunk(it, mineShots) }))) } }; sea(z, theirs, mineShots, false).onTap { p in let x = floor((p.x - 10) / z); let y = floor((p.y - 10) / z); if x >= 0 and y >= 0 and x < N and y < N { fire(y * N + x) } }.cursor(.cross) }.opacity(phase == "lay" ? 0.35 : phase == "play" and turn == 2 ? 0.75 : 1)
+            }
+            gap(); text(phase == "lay" ? "Press a ship to turn it, pull it to move it." : told == "" ? "Your turn: pick a square in the other sea." : told, phase == "end" ? 19 : 14).weight(phase == "lay" ? 400 : 600).color(phase == "end" ? .text : .text2); gap(18)
+        }.fill()
+        if cheer > 0 and phase == "end" and told == "You won!" { party("confetti", cheer) }
+    }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command("Mix the ships", symbol: "shuffle", disabled: phase != "lay") { mine = fleet() } }

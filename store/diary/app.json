@@ -1,0 +1,28 @@
+{
+  "id": "diary",
+  "name": "Diary",
+  "names": {
+    "it": "Diario",
+    "es": "Diario",
+    "fr": "Journal",
+    "de": "Tagebuch",
+    "pt": "Diário"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "work",
+  "about": "A page for each day, with how you felt, photos and tags; a calendar to walk through the years and a lock with a password of its own.",
+  "words": [
+    "journal",
+    "diario",
+    "notes",
+    "memories",
+    "mood",
+    "umore",
+    "ricordi",
+    "tagebuch"
+  ],
+  "allow": []
+}

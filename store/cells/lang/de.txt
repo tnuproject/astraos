@@ -1,0 +1,17 @@
+Cells = Spiel des Lebens
+Stop = Stopp
+One step = Ein Schritt
+Shapes = Formen
+Rule = Regel
+Alive = Lebend
+Speed = Tempo
+By chance = Zufällig
+Glider = Gleiter
+Glider gun = Gleiterkanone
+Pulsar = Pulsator
+Spaceship = Raumschiff
+Acorn = Eichel
+R-pentomino = R-Pentomino
+Pentadecathlon = Pentadekathlon
+World = Welt
+Draw some cells, or take a shape = Zellen malen oder eine Form nehmen

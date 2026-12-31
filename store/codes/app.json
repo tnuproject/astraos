@@ -1,0 +1,28 @@
+{
+  "id": "codes",
+  "name": "Codes",
+  "names": {
+    "it": "Codici di accesso",
+    "es": "Códigos",
+    "fr": "Codes",
+    "de": "Anmeldecodes",
+    "pt": "Códigos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "The six digits that websites ask for after the password, made on this computer without a connection. Keys are kept where no other app can read them.",
+  "words": [
+    "authenticator",
+    "2fa",
+    "totp",
+    "two factor",
+    "otp",
+    "autenticazione",
+    "google authenticator",
+    "security"
+  ],
+  "allow": []
+}

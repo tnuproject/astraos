@@ -1,0 +1,27 @@
+{
+  "id": "prompter",
+  "name": "Prompter",
+  "names": {
+    "it": "Gobbo",
+    "es": "Apuntador",
+    "fr": "Prompteur",
+    "de": "Prompter",
+    "pt": "Teleponto"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "media",
+  "about": "Read your speech while you look at the camera: large words that run by themselves at the speed you like, mirrored for a glass, with the time that is left. Keeps all your texts.",
+  "words": [
+    "teleprompter",
+    "script",
+    "speech",
+    "video",
+    "gobbo",
+    "presentation",
+    "recording"
+  ],
+  "allow": []
+}

@@ -1,0 +1,9 @@
+Pipes = Tubi
+Press a piece to turn it. The other button turns it back. = Premi un pezzo per girarlo. L'altro tasto lo gira al contrario.
+{} of {} have water = {} su {} hanno l'acqua
+Edges are open = I bordi sono aperti
+Play again = Gioca ancora
+New game = Nuova partita
+Game = Partita
+{} moves = {} mosse
+Solved! = Risolto!

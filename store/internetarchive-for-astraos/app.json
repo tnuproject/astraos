@@ -1,0 +1,25 @@
+{
+  "id": "internetarchive-for-astraos",
+  "name": "Internet Archive (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "media",
+  "about": "Films, audiobooks, concerts, old radio and books that belong to everybody, to watch, hear and download. Unofficial app, not affiliated with the Internet Archive.",
+  "words": [
+    "archive.org",
+    "audiobooks",
+    "librivox",
+    "films",
+    "movies",
+    "audiolibri",
+    "libri",
+    "concerts",
+    "public domain"
+  ],
+  "allow": [
+    "network"
+  ]
+}

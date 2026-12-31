@@ -1,0 +1,9 @@
+New text = Neuer Text
+Write or paste here what you want to say. = Schreib oder füge hier ein, was du sagen willst.
+Words a minute = Wörter pro Minute
+Size = Größe
+{} words, about {} = {} Wörter, etwa {}
+Open a text… = Text öffnen…
+Space: stop and go   ↑ ↓: speed   ← →: back and forward   Esc: close = Leertaste: Halt und weiter   ↑ ↓: Tempo   ← →: zurück und vor   Esc: schließen
+Texts = Texte
+Close = Schließen

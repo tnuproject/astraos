@@ -1,0 +1,15 @@
+Pendulum = Métronome
+Tap = Tape
+Beats = Temps
+Every beat = Chaque temps
+Halves = Croches
+Triplets = Triolets
+Quarters = Doubles croches
+Sound = Son
+Wood = Bois
+Click = Clic
+Bell = Cloche
+Get faster = Accélérer
++{} every {} measures = +{} toutes les {} mesures
+Up to {} = Jusqu'à {}
+Click a beat to change its accent = Clique un temps pour changer son accent

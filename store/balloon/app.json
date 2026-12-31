@@ -1,0 +1,28 @@
+{
+  "id": "balloon",
+  "name": "Last Balloon",
+  "names": {
+    "it": "Ultimo palloncino",
+    "es": "Último globo",
+    "fr": "Dernier ballon",
+    "de": "Letzter Ballon",
+    "pt": "Último balão"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Guess the word letter by letter. Every wrong letter bursts one of the balloons that hold the little bear up. In six languages, alone or with a word from a friend.",
+  "words": [
+    "hangman",
+    "impiccato",
+    "ahorcado",
+    "pendu",
+    "galgenmännchen",
+    "forca",
+    "letters",
+    "guess"
+  ],
+  "allow": []
+}

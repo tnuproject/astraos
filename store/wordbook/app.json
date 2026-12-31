@@ -1,0 +1,30 @@
+{
+  "id": "wordbook",
+  "name": "Wordbook",
+  "names": {
+    "it": "Dizionario",
+    "es": "Diccionario",
+    "fr": "Dictionnaire",
+    "de": "Wörterbuch",
+    "pt": "Dicionário"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "learn",
+  "about": "What words mean, with examples, word classes and a list of the ones you want to remember. The words come from Wiktionary, the free dictionary, in more than a hundred languages.",
+  "words": [
+    "dictionary",
+    "dizionario",
+    "wiktionary",
+    "meaning",
+    "significato",
+    "definition",
+    "language",
+    "words"
+  ],
+  "allow": [
+    "network"
+  ]
+}

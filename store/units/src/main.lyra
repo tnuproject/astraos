@@ -1,0 +1,43 @@
+app "Units"
+
+// name, sign, how much of the first one it is
+let KINDS = [
+    length: ["Length", "ruler", [["millimetre", "mm", 0.001], ["centimetre", "cm", 0.01], ["metre", "m", 1], ["kilometre", "km", 1000], ["inch", "in", 0.0254], ["foot", "ft", 0.3048], ["yard", "yd", 0.9144], ["mile", "mi", 1609.344], ["nautical mile", "nmi", 1852], ["light year", "ly", 9460730472580800]]],
+    weight: ["Weight", "barbell", [["milligram", "mg", 0.000001], ["gram", "g", 0.001], ["kilogram", "kg", 1], ["tonne", "t", 1000], ["ounce", "oz", 0.028349523125], ["pound", "lb", 0.45359237], ["stone", "st", 6.35029318], ["carat", "ct", 0.0002]]],
+    temp: ["Temperature", "thermometer-simple", [["Celsius", "°C", 1], ["Fahrenheit", "°F", 1], ["Kelvin", "K", 1]]],
+    volume: ["Volume", "flask", [["millilitre", "ml", 0.001], ["litre", "l", 1], ["cubic metre", "m³", 1000], ["teaspoon", "tsp", 0.00492892159375], ["tablespoon", "tbsp", 0.01478676478125], ["cup (US)", "cup", 0.2365882365], ["fluid ounce (US)", "fl oz", 0.0295735295625], ["pint (UK)", "pt", 0.56826125], ["gallon (US)", "gal", 3.785411784], ["gallon (UK)", "gal", 4.54609]]],
+    area: ["Area", "square", [["square centimetre", "cm²", 0.0001], ["square metre", "m²", 1], ["hectare", "ha", 10000], ["square kilometre", "km²", 1000000], ["square foot", "ft²", 0.09290304], ["acre", "ac", 4046.8564224], ["square mile", "mi²", 2589988.110336]]],
+    speed: ["Speed", "gauge", [["kilometre per hour", "km/h", 0.2777777777777778], ["metre per second", "m/s", 1], ["mile per hour", "mph", 0.44704], ["knot", "kn", 0.5144444444444445], ["speed of sound", "Mach", 340.29]]],
+    time: ["Time", "clock", [["millisecond", "ms", 0.001], ["second", "s", 1], ["minute", "min", 60], ["hour", "h", 3600], ["day", "d", 86400], ["week", "wk", 604800], ["year", "y", 31557600]]],
+    data: ["Data", "hard-drives", [["bit", "b", 0.125], ["byte", "B", 1], ["kilobyte", "kB", 1000], ["megabyte", "MB", 1000000], ["gigabyte", "GB", 1000000000], ["terabyte", "TB", 1000000000000], ["kibibyte", "KiB", 1024], ["mebibyte", "MiB", 1048576], ["gibibyte", "GiB", 1073741824], ["tebibyte", "TiB", 1099511627776]]],
+    energy: ["Energy", "lightning", [["joule", "J", 1], ["calorie", "cal", 4.184], ["kilocalorie", "kcal", 4184], ["kilowatt hour", "kWh", 3600000], ["British thermal unit", "BTU", 1055.05585262]]],
+    power: ["Power", "plug", [["watt", "W", 1], ["kilowatt", "kW", 1000], ["horsepower (metric)", "PS", 735.49875], ["horsepower", "hp", 745.6998715822702]]],
+    press: ["Pressure", "tire", [["pascal", "Pa", 1], ["bar", "bar", 100000], ["atmosphere", "atm", 101325], ["psi", "psi", 6894.757293168], ["mmHg", "mmHg", 133.322387415]]],
+    force: ["Force", "hand-fist", [["newton", "N", 1], ["kilogram-force", "kgf", 9.80665], ["pound-force", "lbf", 4.4482216152605]]],
+    angle: ["Angle", "angle", [["degree", "°", 1], ["radian", "rad", 57.29577951308232], ["turn", "tr", 360]]],
+    fuel: ["Fuel", "gas-pump", [["litres per 100 km", "l/100 km", 1], ["kilometres per litre", "km/l", 1], ["miles per gallon (US)", "mpg", 1]]]
+]
+save what = "length"; save unit = 2; save typed = "1"; save places = 6
+state q = ""
+func num_(s) { let l = s.replace(" ", "").replace(",", "."); if l.has("/") { let a = l.before("/").number(); let b = l.after("/").number(); return a == none or b == none or b == 0 ? none : a / b }; return l.number() }
+/// From any unit to any other of the same kind.
+func turn_(v, a, b) {
+    if a == b { return v }
+    if what == "temp" { let c = a == 0 ? v : a == 1 ? (v - 32) / 1.8 : v - 273.15; return b == 0 ? c : b == 1 ? c * 1.8 + 32 : c + 273.15 }
+    if what == "fuel" { if v == 0 { return none }; let l = a == 0 ? v : a == 1 ? 100 / v : 235.214583 / v; return b == 0 ? l : b == 1 ? 100 / l : 235.214583 / l }
+    let u = KINDS[what][2]; return v * u[a][2] / u[b][2]
+}
+/// Neither a hundred zeros nor a hundred decimals.
+func show_(v) { if v == none { return "–" }; if v == 0 { return "0" }; let a = abs(v); let e = floor(log10(a)); if e >= 13 or e < -7 { return str(round(v / pow(10, e), to: 5)) + " × 10" + raise(e) }; let d = max(0, min(12, places - 1 - e)); let s = str(round(v, to: d)); let head = s.before("."); let tail = s.has(".") ? s.after(".") : ""; let m = head.starts("-"); if m { head = head.slice(1) }; let o = ""; while head.count > 3 { o = "\u{202f}" + head.slice(head.count - 3) + o; head = head.slice(0, head.count - 3) }; return (m ? "-" : "") + head + o + (tail == "" ? "" : (app.lang == "en" ? "." : ",") + tail) }
+func raise(n) { return str(n).letters().map({ [ "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"].get(it, it) }).join("") }
+window "Units", width: 900, height: 660, minWidth: 620, minHeight: 420 {
+    let k = KINDS[what]; let v = num_(typed)
+    split {
+        sidebar(205) { scroll { column(gap: 1, align: .fill) { for n, x in KINDS { sideItem(x[0], symbol: x[1], selected: what == n) { what = n; unit = min(2, KINDS[n][2].count - 1); if n == "temp" { unit = 0; typed = "20" } } } } }.fill() }
+        column(gap: 0, align: .fill) {
+            header(k[0]) { tools { iconButton("minus", tip: "Fewer digits") { places = max(3, places - 1) }; iconButton("plus", tip: "More digits") { places = min(12, places + 1) } } }
+            row(gap: 14) { field($typed).size(30).focus().fillWidth(); text(k[2][min(unit, k[2].count - 1)][1], 24).weight(700).color(.accent) }.padding(20, 6)
+            scroll { column(gap: 6, align: .fill) { for i, u in k[2] { row(gap: 14) { text(u[1], 14).weight(700).color(i == unit ? .accent : .text2).width(74).lines(1); text(u[0], 14).fillWidth().lines(1); text(show_(v == none ? none : turn_(v, unit, i)), 19).weight(680).digits() }.padding(17, 12).background(i == unit ? .field : .card).round(15).hover(.hover).id(what + i).onTap { if v != none and i != unit { let x = turn_(v, unit, i); if x != none { typed = str(round(x, to: 10)) } }; unit = i }.context { command("Copy", symbol: "copy") { clip.set(show_(turn_(v ?? 0, unit, i)).replace("\u{202f}", "")) } } } }.padding(20) }.fill()
+        }
+    }
+}

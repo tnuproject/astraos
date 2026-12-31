@@ -1,0 +1,52 @@
+app "Sky Guard"
+
+let W = 800; let H = 600; let INK = ["#ff6b8b", "#ffb347", "#ffe066", "#6cf08f", "#6cc8ff"]
+let LOOK = ["..X..X..;...XX...;..XXXX..;.XX..XX.;XXXXXXXX;X.XXXX.X;X.X..X.X;..X..X..", "...XX...;..XXXX..;.XXXXXX.;XX.XX.XX;XXXXXXXX;..X..X..;.X.XX.X.;X.X..X.X", "..XXXX..;.XXXXXX.;XXXXXXXX;XX.XX.XX;XXXXXXXX;..X..X..;.XX..XX.;XX....XX"]
+save best = 0
+state foes = []; state walls = []; state shots = []; state bombs = []; state bits = []; state x = 400; state points = 0; state lives = 3; state wave = 1; state on = false; state over = false; state record = false; state step_ = 0; state saucer = none
+var dir = 1; var wait_ = 0; var gun = 0; var move = 0; var safe = 0; var forms = []
+
+on start { for l in LOOK { let o = []; for y, r in l.split(";") { for x, c in r.letters() { if c == "X" { o.add([x, y]) } } }; forms.add(o) }; build(); walls_() }
+func build() { foes = []; for r in 0..5 { for c in 0..11 { foes.add([x: 90 + c * 52, y: 70 + r * 42 + min(wave - 1, 6) * 18, r: r]) } }; shots = []; bombs = []; dir = 1; saucer = none }
+func walls_() { walls = []; for w in 0..4 { for y in 0..4 { for a in 0..8 { if not (y == 3 and a > 1 and a < 6) and not (y == 0 and (a == 0 or a == 7)) { walls.add([120 + w * 160 + a * 11, 462 + y * 11]) } } } } }
+func fresh() { points = 0; lives = 3; wave = 1; over = false; record = false; x = 400; safe = 0; build(); walls_(); on = true }
+func burst(x, y, c, n) { for i in 0..n { let a = random() * 6.28; let v = 0.5 + random() * 2.5; bits.add([x: x, y: y, vx: cos(a) * v, vy: sin(a) * v, t: 24, c: c]) } }
+func shoot() { if shots.count < 2 and gun <= 0 { shots.add([x, 520]); gun = 10 } }
+func eat(p) { for w in walls { if abs(w[0] + 5 - p[0]) < 8 and abs(w[1] + 5 - p[1]) < 9 { walls.remove(w); return true } }; return false }
+func step() {
+    if gun > 0 { gun -= 1 }; if safe > 0 { safe -= 1 }; if move != 0 { x = max(26, min(W - 26, x + move)); move *= 0.84; if abs(move) < 0.6 { move = 0 } }
+    wait_ -= 1; if wait_ <= 0 {
+        wait_ = max(1, floor(foes.count * 0.62 - wave)); step_ += 1; let edge = foes.some({ f in dir > 0 ? f.x > W - 40 : f.x < 40 }); if edge { dir = -dir; for f in foes { f.y += 16 } } else { for f in foes { f.x += dir * 9 } }
+        for f in foes { if f.y > 440 { walls = walls.filter({ w in abs(w[0] - f.x) > 20 or abs(w[1] - f.y) > 20 }) }; if f.y > 505 { lose(true); return } }
+    }
+    if bombs.count < 2 + min(wave, 5) and random() < 0.022 + wave * 0.004 and not foes.empty { let f = foes.random(); let low = foes.filter({ abs(it.x - f.x) < 4 }).sortBy({ -it.y })[0]; bombs.add([low.x, low.y + 16, 0]) }
+    if saucer == none { if random() < 0.0009 { saucer = random() < 0.5 ? [-30, 2.4] : [W + 30, -2.4] } } else { saucer[0] += saucer[1]; if saucer[0] < -40 or saucer[0] > W + 40 { saucer = none } }
+    for s in shots.copy() {
+        s[1] -= 11; let gone = s[1] < 20 or eat(s); if not gone and saucer != none and abs(s[0] - saucer[0]) < 24 and abs(s[1] - 40) < 14 { let p = [50, 100, 150, 300].random(); points += p; burst(saucer[0], 40, #ff5a7a, 20); saucer = none; gone = true }
+        if not gone { for f in foes { if abs(f.x - s[0]) < 18 and abs(f.y - s[1]) < 15 { foes.remove(f); points += [30, 20, 20, 10, 10][f.r]; burst(f.x, f.y, INK[f.r].color(), 9); gone = true; break } } }; if gone { shots.remove(s) }
+    }
+    for b in bombs.copy() { b[1] += 3.4 + min(wave, 8) * 0.25; b[2] += 1; if b[1] > 560 or eat(b) { bombs.remove(b) } else if safe <= 0 and abs(b[0] - x) < 22 and b[1] > 522 and b[1] < 548 { bombs.remove(b); lose(false); return } }
+    for b in bits.copy() { b.x += b.vx; b.y += b.vy; b.t -= 1; if b.t <= 0 { bits.remove(b) } }
+    if foes.empty { wave += 1; points += 100; if wave % 2 == 1 { walls_() }; build() }
+}
+func lose(all) { burst(x, 535, #ffffff, 30); lives -= 1; if all or lives <= 0 { lives = 0; over = true; on = false; if points > best { best = points; record = true } } else { bombs = []; x = 400; safe = 110 } }
+every 0.016 { if on { step() } }
+func key_(k) { let l = k.lower(); if l == "p" or l == "escape" { if not over { on = not on }; return }; if not on { if l == "enter" { if over or points == 0 { fresh() } else { on = true } }; return }; match l { "left", "a" { move = -9 } "right", "d" { move = 9 } "space", " ", "up" { shoot() } else { } } }
+window "Sky Guard", width: 860, height: 740, minWidth: 560, minHeight: 500 {
+    let k = min((win.width - 32) / W, (win.height - 92) / H); let u = 3.6 * k
+    column(gap: 10, align: .center) {
+        gap(32)
+        row(gap: 20) { row(gap: 6) { small("Points"); text(points, 17).weight(650).digits() }; row(gap: 6) { small("Best"); text(max(best, points), 17).weight(650).digits() }; gap(); text(t("Wave {}", wave), 13).weight(600); row(gap: 3) { for i in 0..lives { symbol("heart.fill", 15).color(#ff5a7a) } }; iconButton(on ? "pause.fill" : "play.fill", tip: on ? "Pause" : "Continue") { if over { fresh() } else { on = not on } } }.width(W * k)
+        stack {
+            canvas(W * k, H * k) {
+                for f in foes { let o = forms[f.r == 0 ? 0 : f.r < 3 ? 1 : 2]; let c = INK[f.r].color(); for p in o { let sway = p[1] > 5 and step_ % 2 == 1 ? (p[0] < 4 ? 1 : -1) : 0; rect((f.x - 14.4) * k + (p[0] + sway) * u, (f.y - 14.4) * k + p[1] * u, u + 0.4, u + 0.4, c) } }
+                if saucer != none { rect((saucer[0] - 24) * k, 36 * k, 48 * k, 12 * k, #ff5a7a, round: 6 * k); rect((saucer[0] - 11) * k, 26 * k, 22 * k, 14 * k, #ffb3c1, round: 7 * k) }
+                for w in walls { rect(w[0] * k, w[1] * k, 11.3 * k, 11.3 * k, #6cf08f) }; for s in shots { rect((s[0] - 1.5) * k, (s[1] - 8) * k, 3.4 * k, 16 * k, #ffffff, round: 2) }; for b in bombs { rect((b[0] - 2 + (b[2] % 10 < 5 ? 2 : -2)) * k, (b[1] - 7) * k, 4 * k, 14 * k, #ffb347, round: 2) }; for b in bits { rect(b.x * k, b.y * k, 3.4 * k, 3.4 * k, b.c.fade(b.t / 24)) }
+                if safe % 10 < 6 and not over { rect((x - 23) * k, 534 * k, 46 * k, 15 * k, .accent, round: 5 * k); rect((x - 5) * k, 520 * k, 10 * k, 18 * k, .accent, round: 4 * k) }; rect(0, 562 * k, W * k, 2, #6cf08f60)
+            }.size(W * k, H * k).background(gradient(#141a44, #070a1c)).round(18).clip().rigid().onMove { p in if on { x = max(26, min(W - 26, p.x / k)) } }.onTap { if on { shoot() } }
+            if not on { column(gap: 12, align: .center) { heading(over ? "Game over" : points == 0 ? "Sky Guard" : "Paused"); if over { text(points, 40).weight(700).digits(); if record { small("A new record!") } } else { small("Left and right move, space shoots. The pointer works too.").center() }; button(over ? "Play again" : points == 0 ? "Play" : "Continue", style: .main) { if over { fresh() } else { on = true } } }.padding(24).width(290).background(.window).round(20).shadow(30, 10).enter(.pop).exit(.fade) }
+        }
+        gap()
+    }.fill().focus().onKey("any") { k in key_(k) }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command(on ? "Pause" : "Continue", symbol: "pause", keys: "cmd+p", disabled: over) { on = not on } }

@@ -1,0 +1,9 @@
+Fifteen = Schiebepuzzle
+Press a tile beside the gap, or use the arrows. A whole row can be pushed. = Drücke ein Teil neben der Lücke oder nutze die Pfeile. Auch ganze Reihen.
+Best: {} = Rekord: {}
+A new record! = Neuer Rekord!
+Play again = Nochmal spielen
+New game = Neues Spiel
+Game = Spiel
+{} moves = {} Züge
+Solved! = Gelöst!

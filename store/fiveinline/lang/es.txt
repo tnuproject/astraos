@@ -1,0 +1,13 @@
+Five in Line = Cinco en línea
+Easy = Fácil
+Good = Bueno
+Strong = Fuerte
+Two people = Dos personas
+Black wins! = ¡Ganan negras!
+White wins! = ¡Ganan blancas!
+Nobody wins = Nadie gana
+Black's turn = Juegan negras
+White's turn = Juegan blancas
+New game = Partida nueva
+Game = Partida
+Undo = Deshacer

@@ -1,0 +1,17 @@
+Fortune = Zufall
+Wheel = Rad
+Dice = Würfel
+Coin = Münze
+Number = Zahl
+Spin = Drehen
+Roll = Würfeln
+Flip = Werfen
+Heads = Kopf
+Tails = Zahl oben
+Draw = Ziehen
+Mix = Mischen
+One in each line = Je Zeile eins
+Take away the one drawn = Gezogenes entfernen
+From = Von
+To = Bis
+Pizza, Pasta, Sushi, Salad, Burger, Soup = Pizza, Pasta, Sushi, Salat, Burger, Suppe

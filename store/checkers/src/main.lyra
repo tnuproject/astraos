@@ -1,0 +1,53 @@
+app "Checkers"
+
+save mode = "medium"; save won = 0; save lost = 0
+state b = []; state turn = 1; state sel = -1; state path_ = none; state busy = false; state over = false; state past = []; state last = []; state gen = 0; state cheer = 0; state flip = false
+// 1 white man, 3 white king, 2 black man, 4 black king; white begins below
+
+on start { fresh() }
+func fresh() { let n = []; for i in 0..64 { let x = i % 8; let y = floor(i / 8); n.add((x + y) % 2 == 0 ? (y < 3 ? 2 : y > 4 ? 1 : 0) : 0) }; gen += 1; b = n; turn = 1; sel = -1; path_ = none; busy = false; over = false; past = []; last = [] }
+func side(v) { return v == 0 ? 0 : v % 2 == 1 ? 1 : 2 }
+func ways(v) { return v > 2 ? [[-1, -1], [1, -1], [-1, 1], [1, 1]] : v == 1 ? [[-1, -1], [1, -1]] : [[-1, 1], [1, 1]] }
+/// All chains of taking from i; a man does not take a king.
+func takes(b, i, v, went, gone, out) {
+    let x = i % 8; let y = floor(i / 8); let more = false
+    for d in ways(v) { let mx = x + d[0]; let my = y + d[1]; let tx = mx + d[0]; let ty = my + d[1]; if tx < 0 or ty < 0 or tx > 7 or ty > 7 { continue }; let m = my * 8 + mx; let e = b[m]; let to = ty * 8 + tx
+        if e != 0 and side(e) != side(v) and (v > 2 or e < 3) and not gone.has(m) and (b[to] == 0 or to == went[0]) { more = true; takes(b, to, v, went + [to], gone + [m], out) } }
+    if not more and gone.count > 0 { out.add([went, gone]) }
+}
+/// Whoever can take has to, and takes as many as possible.
+func moves(b, p) {
+    let t = []; for i, v in b { if v != 0 and side(v) == p { takes(b, i, v, [i], [], t) } }
+    if not t.empty { let n = 0; for m in t { n = max(n, m[1].count) }; t = t.filter({ it[1].count == n }); if t.some({ b[it[0][0]] > 2 }) { t = t.filter({ b[it[0][0]] > 2 }) }; return t }
+    let o = []; for i, v in b { if v != 0 and side(v) == p { let x = i % 8; let y = floor(i / 8); for d in ways(v) { let tx = x + d[0]; let ty = y + d[1]; if tx >= 0 and ty >= 0 and tx < 8 and ty < 8 and b[ty * 8 + tx] == 0 { o.add([[i, ty * 8 + tx], []]) } } } }; return o
+}
+func play(b, m) { let n = b.copy(); let v = n[m[0][0]]; n[m[0][0]] = 0; for g in m[1] { n[g] = 0 }; let to = m[0].last; if v == 1 and to < 8 { v = 3 } else if v == 2 and to > 55 { v = 4 }; n[to] = v; return n }
+func worth(b, p) { let s = 0; for i, v in b { if v != 0 { let y = floor(i / 8); let w = v > 2 ? 190 : 100 + (v == 1 ? 7 - y : y) * 3; let x = i % 8; if x > 1 and x < 6 { w += 3 }; if v == 1 and y == 7 or v == 2 and y == 0 { w += 8 }; s += side(v) == p ? w : -w } }; return s }
+func look(b, p, deep, lo, hi) { let l = moves(b, p); if l.empty { return -20000 - deep }; if deep <= 0 and l[0][1].empty { return worth(b, p) }; let a = lo; for m in l { let v = -look(play(b, m), 3 - p, deep - 1, -hi, -a); if v > a { a = v }; if a >= hi { break } }; return a }
+func choose(p) { let l = moves(b, p).shuffled(); if l.count == 1 { return l[0] }; let deep = mode == "easy" ? 0 : mode == "medium" ? 2 : 5; let top = l[0]; let a = -100000; for m in l { let v = -look(play(b, m), 3 - p, deep, -100000, -a); if mode == "easy" { v += random(0, 60) }; if v > a { a = v; top = m }; sleep(0) }; return top }
+func make(m) { past.add([b.copy(), turn]); b = play(b, m); last = m[0]; turn = 3 - turn; sel = -1; path_ = none; if moves(b, turn).empty { over = true; if mode != "two" { if turn == 2 { won += 1; cheer += 1 } else { lost += 1 } } else { cheer += 1 } } else if turn == 2 and mode != "two" { reply() } }
+func reply() { busy = true; spawn { let g = gen; sleep(0.5); let m = choose(2); if g != gen { return }; busy = false; make(m) } }
+func tap(i) {
+    if busy or over { return }; let l = moves(b, turn); if side(b[i]) == turn { sel = l.some({ it[0][0] == i }) ? i : -1; return }
+    if sel < 0 { return }; let m = l.filter({ it[0][0] == sel and it[0].last == i }); if not m.empty { make(m[0]); return }; let n = l.filter({ it[0][0] == sel and it[0].has(i) }); if n.count == 1 { make(n[0]) }
+}
+func back() { if busy or past.empty { return }; let p = past.pop(); while mode != "two" and p[1] == 2 and not past.empty { p = past.pop() }; b = p[0]; turn = p[1]; over = false; sel = -1; last = [] }
+component tally_(p, name) { row(gap: 9) { stack { gap() }.size(24, 24).round(12).background(p == 1 ? #ffffff : #17191f).border(#80808080, 1); column(gap: 0, align: .start) { small(name); text(b.tally({ side(it) == p }), 20).weight(700).digits().roll() } }.padding(14, 8).round(14).background(turn == p and not over ? .card : .clear) }
+window "Checkers", width: 640, height: 760, minWidth: 460, minHeight: 560 {
+    let z = floor(min(win.width - 60, win.height - 210) / 8); let l = busy or over ? [] : moves(b, turn); let can = sel < 0 ? [] : l.filter({ it[0][0] == sel }).map({ it[0].last }); let from = l.map({ it[0][0] }); let must = not l.empty and not l[0][1].empty
+    stack {
+        column(gap: 14, align: .center) {
+            gap(30)
+            row(gap: 10) { tally_(1, mode == "two" ? "White" : "You"); gap(); picker([easy: "Easy", medium: "Medium", hard: "Hard", two: "Two players"], mode) { v in mode = v; if turn == 2 and v != "two" and not busy and not over { reply() } }; gap(); tally_(2, mode == "two" ? "Black" : "Computer") }.width(z * 8)
+            stack {
+                canvas(z * 8, z * 8) { for k in 0..64 { let i = flip ? 63 - k : k; let x = k % 8; let y = floor(k / 8); let dark = (x + y) % 2 == 0; rect(x * z, y * z, z, z, dark ? (last.has(i) ? #b9824a : #a0673a) : #f0dcba); if can.has(i) { circle((x + 0.5) * z, (y + 0.5) * z, z * 0.16, #ffffffa0) } } }
+                for i, v in b { if v != 0 { let k = flip ? 63 - i : i; let white = side(v) == 1
+                    stack { stack { if v > 2 { symbol("crown.fill", z * 0.4).color(#ffb020) } }.size(z * 0.5, z * 0.5).round(z).border(white ? #00000022 : #ffffff28, 2) }.size(z * 0.8, z * 0.8).round(z).background(white ? gradient(#ffffff, #d9dce4) : gradient(#3c414d, #14161b)).border(i == sel ? .accent : must and from.has(i) and (turn == 1 or mode == "two") ? #ffb020 : .clear, 3).shadow(5, 3).offset((k % 8 - 3.5) * z, (floor(k / 8) - 3.5) * z).id("p" + (last.count > 1 and i == last.last ? last[0] : i) + v % 2) } }
+            }.size(z * 8, z * 8).round(14).clip().shadow(26, 8).onTap { p in let k = floor(p.y / z) * 8 + floor(p.x / z); if k >= 0 and k < 64 { tap(flip ? 63 - k : k) } }
+            row(gap: 12) { text(over ? (mode == "two" ? (turn == 2 ? "White" : "Black") : turn == 2 ? "You won!" : "You lost") : busy ? "Thinking…" : must ? "You have to take" : mode == "two" ? (turn == 1 ? "White" : "Black") : "Your turn", over ? 17 : 13).weight(over ? 700 : 400).color(over ? .text : .text2); gap(); iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.disabled(past.empty or busy); button(over ? "Play again" : "New game", style: over ? .main : .soft) { fresh() } }.width(z * 8)
+            gap()
+        }.fill()
+        if cheer > 0 and over and (turn == 2 or mode == "two") { party("confetti", cheer) }
+    }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command("Undo", symbol: "arrow-counter-clockwise", keys: "cmd+z", disabled: past.empty or busy) { back() }; line(); command("Turn the board", symbol: "arrows-down-up") { flip = not flip } }

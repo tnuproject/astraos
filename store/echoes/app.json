@@ -1,0 +1,27 @@
+{
+  "id": "echoes",
+  "name": "Echoes",
+  "names": {
+    "it": "Echi",
+    "es": "Ecos",
+    "fr": "Échos",
+    "de": "Echos",
+    "pt": "Ecos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Four colours, four notes, one more every round. Watch, listen and play them back. It gets faster, and your longest row is kept.",
+  "words": [
+    "simon",
+    "memory",
+    "sound",
+    "colours",
+    "sequence",
+    "music game",
+    "memoria"
+  ],
+  "allow": []
+}

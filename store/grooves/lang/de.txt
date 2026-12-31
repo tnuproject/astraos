@@ -1,0 +1,14 @@
+Grooves = Schlagzeug
+Kick = Bassdrum
+Closed hat = Hi-Hat zu
+Open hat = Hi-Hat offen
+Clap = Klatschen
+Low tom = Tiefes Tom
+High tom = Hohes Tom
+Cowbell = Kuhglocke
+Rhythms = Rhythmen
+Save as sound… = Als Ton sichern…
+Click for a hit, click again for a loud one = Klick für einen Schlag, noch einer für laut
+By chance = Zufällig
+Keep this one = Diesen behalten
+My beats = Meine Beats

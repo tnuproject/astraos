@@ -1,0 +1,34 @@
+{
+  "id": "grid",
+  "name": "Grid",
+  "names": {
+    "it": "Foglio di calcolo",
+    "es": "Hoja de cálculo",
+    "fr": "Tableur",
+    "de": "Tabelle",
+    "pt": "Folha de cálculo"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "work",
+  "about": "A spreadsheet that starts at once: formulas with sums, averages and conditions, formats, charts, and CSV files in and out.",
+  "words": [
+    "spreadsheet",
+    "excel",
+    "calc",
+    "csv",
+    "table",
+    "formulas",
+    "tabella",
+    "numbers",
+    "foglio"
+  ],
+  "allow": [],
+  "opens": [
+    "csv",
+    "tsv",
+    "grid"
+  ]
+}

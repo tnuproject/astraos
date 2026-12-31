@@ -1,0 +1,52 @@
+app "Feeds"
+
+let FIRST = [it: [["ANSA", "https://www.ansa.it/sito/ansait_rss.xml"], ["Wired", "https://www.wired.it/feed/rss"], ["Internazionale", "https://www.internazionale.it/sitemaps/rss.xml"], ["HDblog", "https://www.hdblog.it/feed/"]], en: [["BBC News", "https://feeds.bbci.co.uk/news/rss.xml"], ["The Verge", "https://www.theverge.com/rss/index.xml"], ["NASA", "https://www.nasa.gov/feed/"]], es: [["El País", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada"], ["Xataka", "https://www.xataka.com/index.xml"]], fr: [["Le Monde", "https://www.lemonde.fr/rss/une.xml"], ["Numerama", "https://www.numerama.com/feed/"]], de: [["Tagesschau", "https://www.tagesschau.de/index~rss2.xml"], ["heise online", "https://www.heise.de/rss/heise-atom.xml"]], pt: [["Público", "https://feeds.feedburner.com/PublicoRSS"], ["BBC Brasil", "https://feeds.bbci.co.uk/portuguese/rss.xml"]]]
+save sites = []; save items = []; save size = 15
+state which = "all"; state now_ = none; state adding = none; state busy = 0; state wrong = ""; state q = ""
+
+on start { fetch_all() }
+every 1200 { fetch_all() }
+func fetch_all() { for s in sites { spawn { fetch(s) } } }
+func fetch(s) {
+    busy += 1; try { let f = feed_read(http.get(s.url, wait: 25).text, s.url); s.wrong = ""; if f.picture != "" { s.picture = f.picture }; let have = [:]; for i in items { have[i.key] = i }
+        let new = []; for e in f.list { let k = s.url + "|" + e.id; if have.has(k) { let o = have[k]; o.title = e.title; o.body = e.body; o.picture = e.picture } else { new.add([key: k, site: s.url, title: e.title == "" ? e.about.slice(0, 80) : e.title, link: e.link, body: e.body, about: e.about, by: e.by, picture: e.picture, time: e.time > 0 ? e.time : now(), read: false, kept: false]) } }
+        items = (items + new).sortBy({ -it.time }); let n = 0; items = items.filter({ i in if i.site != s.url or i.kept { true } else { n += 1; n <= 120 } })
+    } catch e { s.wrong = e }; busy -= 1; sites = sites
+}
+/// An address of a feed, or of a page that names its feed.
+func find_(u) {
+    let u = u.trim(); if not u.starts("http") { u = "https://" + u }; let b = http.get(u, wait: 25).text; if b.has("<rss") or b.has("<feed") or b.has("<rdf") { return [u, feed_read(b, u)] }
+    for p in b.split("<link").drop(1) { let t_ = " " + p.before(">"); if t_.has("application/rss") or t_.has("application/atom") { let f = link_to(u, attr(t_, "href")); try { return [f, feed_read(http.get(f, wait: 25).text, f)] } } }
+    for w in ["/feed/", "/rss.xml", "/feed.xml", "/index.xml", "/rss"] { try { let f = u.split("/").take(3).join("/") + w; let r = http.get(f, wait: 12).text; if r.has("<rss") or r.has("<feed") { return [f, feed_read(r, f)] } } }; throw "This site has no feed"
+}
+func add_(u, name = "") { wrong = ""; if u.trim() == "" { return }; busy += 1; try { let r = find_(u); if not sites.some({ it.url == r[0] }) { let s = [url: r[0], name: name != "" ? name : r[1].title == "" ? r[0].after("//").before("/") : r[1].title, site: r[1].site, picture: r[1].picture, wrong: ""]; sites.add(s); spawn { fetch(s) } }; adding = none } catch e { wrong = e }; busy -= 1 }
+func drop_(s) { sites.remove(s); items = items.filter({ it.site != s.url or it.kept }); if which == s.url { which = "all" } }
+func shown() { let l = items; if which == "new" { l = l.filter({ not it.read or (now_ != none and now_.key == it.key) }) } else if which == "kept" { l = l.filter({ it.kept }) } else if which != "all" { l = l.filter({ it.site == which }) }; if q != "" { l = l.filter({ it.title.like(q) or it.about.like(q) }) }; return l.take(300) }
+func unread(u) { return items.tally({ not it.read and (u == none or it.site == u) }) }
+func open_(i) { now_ = i; i.read = true; items = items }
+func named(u) { let s = sites.find({ it.url == u }); return s == none ? "" : s.name }
+func site_icon(s) { return "https://icons.duckduckgo.com/ip3/" + (s.site == "" ? s.url : s.site).after("//").before("/") + ".ico" }
+func opml_in() { let f = files.pick(kinds: ["opml", "xml"]); if f == none { return }; for p in files.read(f).split("<outline").drop(1) { let t_ = " " + p.before(">"); let u = attr(t_, "xmlUrl"); if u != "" and not sites.some({ it.url == u }) { let s = [url: u, name: attr(t_, "title") == "" ? attr(t_, "text") : attr(t_, "title"), site: attr(t_, "htmlUrl"), picture: "", wrong: ""]; sites.add(s); spawn { fetch(s) } } } }
+func esc(s) { return s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;") }
+func opml_out() { let f = files.save("feeds.opml"); if f != none { files.write(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\"><head><title>Feeds</title></head><body>\n" + sites.map({ s in "<outline type=\"rss\" text=\"" + esc(s.name) + "\" title=\"" + esc(s.name) + "\" xmlUrl=\"" + esc(s.url) + "\" htmlUrl=\"" + esc(s.site) + "\"/>" }).join("\n") + "\n</body></opml>\n") } }
+component piece(i) {
+    row(gap: 12, align: .start) { column(gap: 4, align: .fill) { row(gap: 6) { if not i.read { stack { gap() }.size(7, 7).round(4).background(.accent) }; small(named(i.site)).color(.accent).weight(600).lines(1); small(when(i.time)).lines(1); if i.kept { symbol("bookmark-simple.fill", 11).color(.accent) } }; text(i.title, 14).weight(i.read ? 500 : 650).lines(3).color(i.read ? .text2 : .text); small(i.about).lines(2) }.fillWidth(); if i.picture != "" { photo(i.picture).size(74, 74).round(12).clip().background(.field) } }
+        .padding(12).round(14).background(now_ != none and now_.key == i.key ? .field : .clear).hover(.hover).id(i.key).onTap { open_(i) }.context { command(i.read ? "Not read yet" : "Done", symbol: "check") { i.read = not i.read; items = items }; command(i.kept ? "Remove from favourites" : "Save", symbol: "bookmark-simple") { i.kept = not i.kept; items = items }; command("Copy the link", symbol: "link") { clip.set(i.link) } }
+}
+window "Feeds", width: 1140, height: 780, minWidth: 760, minHeight: 460 {
+    split {
+        sidebar(220) {
+            search($q); gap(6); sideItem("All", symbol: "tray", selected: which == "all") { which = "all" }; sideItem("Not read yet", symbol: "circle", selected: which == "new", badge: unread(none) > 0 ? str(unread(none)) : "") { which = "new" }; sideItem("Saved", symbol: "bookmark-simple", selected: which == "kept") { which = "kept" }; section("Sites")
+            scroll { column(gap: 1, align: .fill) { for s in sites { row(gap: 10) { stack { symbol(s.wrong != "" ? "warning" : "rss", 14).color(.text2); if s.wrong == "" { image(site_icon(s)).fit().size(18, 18).round(5).clip() } }.size(20, 20); text(s.name).lines(1).fillWidth(); let n = unread(s.url); if n > 0 { small(n).digits() } }.padding(10, 7).round(10).background(which == s.url ? .field : .clear).hover(.hover).tip(s.wrong == "" ? s.url : s.wrong).id(s.url).onTap { which = s.url }.context { command("Mark all as read", symbol: "checks") { for i in items { if i.site == s.url { i.read = true } }; items = items }; command("Reload", symbol: "arrow-clockwise") { fetch(s) }; line(); command("Remove", symbol: "trash", red: true) { drop_(s) } } } } }.fill(); button("Add a site", style: .soft, symbol: "plus") { adding = ""; wrong = "" }.fillWidth()
+        }
+        row(gap: 0, align: .fill) {
+        column(gap: 0, align: .fill) { header(which == "all" ? "All" : which == "new" ? "Not read yet" : which == "kept" ? "Saved" : named(which)) { tools { iconButton("checks", tip: "Mark all as read") { for i in shown() { i.read = true }; items = items }; iconButton("arrow-clockwise", tip: "Reload") { fetch_all() } } }; if busy > 0 { progress(none) }
+            let l = shown(); if sites.empty { column(gap: 10, align: .fill) { gap(20); heading("To begin with"); for s in FIRST.get(app.lang, FIRST.en) { row(gap: 12) { symbol("rss", 18).color(.accent); text(s[0]).weight(600).fillWidth(); symbol("plus", 15).color(.text2) }.padding(14).background(.card).round(14).press().onTap { add_(s[1], s[0]) } }; button("Add a site", style: .main, symbol: "plus") { adding = "" } }.padding(18) } else if l.empty { if busy == 0 { nothing("check-circle", "Nothing found", "") } } else { scroll { column(gap: 3, align: .fill) { for i in l { piece(i) } }.padding(8) }.fill().id(which) } }.width(380)
+        stack { gap() }.width(1).fillHeight().background(.line)
+        column(gap: 0, align: .fill) { header("") { if now_ != none { tools { iconButton("text-aa", tip: "Text size") { size = size >= 20 ? 13 : size + 1 }; iconButton(now_.kept ? "bookmark-simple.fill" : "bookmark-simple", tip: "Save") { now_.kept = not now_.kept; items = items; now_ = now_ }; iconButton("globe", tip: "Open in the browser") { app.open(now_.link) } } } }
+            if now_ == none { nothing("newspaper", "Feeds", "Choose something on the left") } else { scroll { row { gap(); column(gap: 14, align: .fill) { small(named(now_.site) + (now_.by == "" ? "" : " · " + now_.by) + " · " + when(now_.time)); text(now_.title, 27).weight(750); let b = html_blocks("<p>" + now_.body, now_.link); if now_.picture != "" and not b.some({ it.kind == "image" }) { photo(now_.picture).height(280).round(16).clip() }; blocks_view(b, min(560, win.width - 660), size, { u in app.open(u) }); button("Read on the site", style: .soft, symbol: "arrow-square-out") { app.open(now_.link) }; gap(40) }.width(min(560, win.width - 660)); gap() }.padding(20, 4) }.fill().id("a" + now_.key) } }.fillWidth()
+        }
+    }
+    if adding != none { sheet(close: { adding = none }, width: 420) { heading("Add a site"); field($adding, hint: "Address of a site or a feed", onEnter: { add_(adding) }).focus(); if wrong != "" { small(wrong).color(.red) }; row(gap: 8) { if busy > 0 { ring(none, 18) }; gap(); button("Cancel", style: .soft) { adding = none }; button("Add", style: .main) { add_(adding) } } } }
+}
+menu "File" { command("Add a site", symbol: "plus", keys: "cmd+n") { adding = "" }; command("Reload", symbol: "arrow-clockwise", keys: "cmd+r") { fetch_all() }; command("Mark all as read", symbol: "checks", keys: "cmd+shift+k") { for i in items { i.read = true }; items = items }; line(); command("Import OPML…", symbol: "download-simple") { opml_in() }; command("Export OPML…", symbol: "export") { opml_out() } }

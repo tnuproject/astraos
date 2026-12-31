@@ -1,0 +1,28 @@
+{
+  "id": "crates",
+  "name": "Crates",
+  "names": {
+    "it": "Casse",
+    "es": "Cajas",
+    "fr": "Caisses",
+    "de": "Kisten",
+    "pt": "Caixas"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Push every crate onto its mark. You can push, never pull. New rooms without end, and each one can be solved.",
+  "words": [
+    "sokoban",
+    "warehouse",
+    "push",
+    "puzzle",
+    "magazzino",
+    "spingi",
+    "almacén",
+    "entrepôt"
+  ],
+  "allow": []
+}

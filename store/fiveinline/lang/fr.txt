@@ -1,0 +1,13 @@
+Five in Line = Cinq en ligne
+Easy = Facile
+Good = Bon
+Strong = Fort
+Two people = Deux personnes
+Black wins! = Les noirs gagnent !
+White wins! = Les blancs gagnent !
+Nobody wins = Match nul
+Black's turn = Aux noirs
+White's turn = Aux blancs
+New game = Nouvelle partie
+Game = Partie
+Undo = Annuler

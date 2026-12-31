@@ -1,0 +1,29 @@
+{
+  "id": "quakes",
+  "name": "Earthquakes",
+  "names": {
+    "it": "Terremoti",
+    "es": "Terremotos",
+    "fr": "Séismes",
+    "de": "Erdbeben",
+    "pt": "Sismos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "Where the earth shook, on a map and in a list, minutes after it happened, with a notice for the strong ones near you. Data: USGS and EMSC.",
+  "words": [
+    "earthquake",
+    "terremoto",
+    "scossa",
+    "seismic",
+    "usgs",
+    "ingv",
+    "sisma"
+  ],
+  "allow": [
+    "network"
+  ]
+}

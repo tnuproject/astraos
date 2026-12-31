@@ -1,0 +1,58 @@
+app "Podcasts"
+
+let LAND = [it: "it", en: "us", es: "es", fr: "fr", de: "de", pt: "pt"]
+save mine = []; save marks = [:]; save line_ = []; save kept = [:]; save speed = 1; save volume = 100; save last = none
+state tab = "top"; state list = []; state show_ = none; state eps = []; state busy = false; state wrong = ""; state q = ""; state on_ = none; state fresh_ = []; state loading = [:]; state about = none
+let player = Player(); var asked = 0; var was = ""; var saved = 0
+
+on start { if last != none { on_ = last }; if not mine.empty { tab = "new"; news() } else { top() } }
+every 0.3 { if q != was { was = q; spawn { sleep(0.4); if q == was { if q.trim() == "" { top() } else { find_() } } } } }
+every 1 { if on_ != none and not player.paused and player.pos > 1 { saved += 1; marks[on_.id] = [floor(player.pos), floor(player.length)]; if saved % 5 == 0 { tell() } } }
+every 1800 { news() }
+func top() { tab = "top"; show_ = none; asked += 1; let n = asked; busy = true; wrong = ""; list = []; try { let r = http.json("https://itunes.apple.com/" + LAND.get(app.lang, "us") + "/rss/toppodcasts/limit=60/json"); if n == asked { list = r.feed.entry.map({ e in [id: e.id.attributes.get("im:id"), name: e.get("im:name").label, by: (e.get("im:artist") ?? [label: ""]).label, art: e.get("im:image").last.label.replace("170x170", "400x400"), url: ""] }) } } catch e { if n == asked { wrong = e } }; if n == asked { busy = false } }
+func find_() { tab = "find"; show_ = none; asked += 1; let n = asked; busy = true; wrong = ""; try { let r = http.json("https://itunes.apple.com/search?media=podcast&limit=60&country=" + LAND.get(app.lang, "us") + "&term=" + q.trim().url()); if n == asked { list = r.results.filter({ it.feedUrl != none }).map({ x in [id: str(x.collectionId), name: x.collectionName, by: x.artistName ?? "", art: x.artworkUrl600 ?? x.artworkUrl100 ?? "", url: x.feedUrl] }) } } catch e { if n == asked { wrong = e } }; if n == asked { busy = false } }
+func episode(s, e) { return [id: s.id + "|" + e.id, show: s.name, sid: s.id, art: e.picture != "" ? e.picture : s.art, title: e.title, about: e.about, body: e.body, sound: e.sound, time: e.time, long: long_(e.long)] }
+func long_(s) { if s == "" { return 0 }; let n = 0; for p in s.split(":") { n = n * 60 + (p.number() ?? 0) }; return n }
+func read_(s) { if (s.url ?? "") == "" { let r = http.json("https://itunes.apple.com/lookup?id=" + s.id); if r.results.empty or r.results[0].feedUrl == none { throw "Nothing found" }; s.url = r.results[0].feedUrl }; let f = feed_read(http.get(s.url, wait: 30).text, s.url); s.about = f.about; if s.art == "" { s.art = f.picture }; return f.list.filter({ it.sound != "" }).map({ episode(s, it) }) }
+func open_(s) { asked += 1; let n = asked; show_ = s; eps = []; busy = true; wrong = ""; try { let l = read_(s); if n == asked { eps = l; show_ = show_ } } catch e { if n == asked { wrong = e } }; if n == asked { busy = false } }
+func news() { let l = []; for s in mine { try { l.addAll(read_(s).take(6)) } catch e { } }; fresh_ = l.sortBy({ -it.time }).take(80) }
+func follows(s) { return mine.some({ it.id == s.id }) }
+func follow(s) { if follows(s) { mine.removeWhere({ it.id == s.id }) } else { mine.insert(0, s) }; spawn { news() } }
+func tell() { if on_ != none { app.live("music", on_.title, on_.show, image: on_.art, on: not player.paused, at: player.pos, of: player.length) } }
+func play(e) { on_ = e; last = e; line_.removeWhere({ it.id == e.id }); let m = marks.get(e.id, [0, 0]); let at = m[1] > 0 and m[0] > m[1] - 15 ? 0 : m[0]; player.over = { finished() }; player.load(kept.has(e.id) ? kept[e.id] : e.sound, at); player.set("speed", speed); player.set("volume", volume); tell() }
+func finished() { if on_ != none { marks[on_.id] = [max(1, floor(player.length)), max(1, floor(player.length))] }; if not line_.empty { play(line_[0]) } else { app.live(none) } }
+func toggle_() { if on_ == none { return }; if player.path == "" { play(on_) } else { player.toggle(); spawn { sleep(0.2); tell() } } }
+func heard(e) { let m = marks.get(e.id, [0, 0]); return m[1] > 0 and m[0] > m[1] - 30 }
+func mark_(e) { if heard(e) { marks.remove(e.id) } else { marks[e.id] = [max(1, e.long), max(1, e.long)] } }
+func grab(e) { if kept.has(e.id) { try { files.delete(kept[e.id]) } catch x { }; kept.remove(e.id); return }; loading[e.id] = 0; let to = files.path("app:episodes/" + uuid() + ".mp3"); try { files.make("app:episodes"); http.save(e.sound, to: to) { p in loading[e.id] = p }; kept[e.id] = to; e.kept = true; if not saved_eps.some({ it.id == e.id }) { saved_eps.insert(0, e) } } catch x { notify("Podcasts", x) }; loading.remove(e.id) }
+save saved_eps = []
+func dur(s) { return s >= 3600 ? floor(s / 3600) + " h " + floor(s % 3600 / 60) + " min" : max(1, round(s / 60)) + " min" }
+component show_card(s) { column(gap: 8, align: .start) { photo(s.art).size(158, 158).round(20).clip().background(.field).shadow(14, 5); text(s.name, 13).weight(650).lines(2).width(158); small(s.by).lines(1).width(158) }.press(0.97).id(s.id).onTap { open_(s) }.context { command(follows(s) ? "Followed" : "Follow", symbol: "plus", on: follows(s)) { follow(s) } } }
+component ep(e, art) {
+    let m = marks.get(e.id, [0, 0]); let me = on_ != none and on_.id == e.id
+    row(gap: 14, align: .start) { if art { photo(e.art).size(62, 62).round(13).clip().background(.field) }; column(gap: 5, align: .fill) { row(gap: 8) { small(when(e.time)); if art { small(e.show).color(.accent).lines(1) } }; text(e.title, 14.5).weight(650).lines(2).color(heard(e) ? .text2 : me ? .accent : .text); small(e.about).lines(2)
+        row(gap: 10) { row(gap: 7) { symbol(me and not player.paused ? "pause.fill" : heard(e) ? "check" : "play.fill", 12).color(.accent); small(heard(e) ? "✓" : m[0] > 5 and m[1] > 0 ? t("{} left", dur(m[1] - m[0])) : e.long > 0 ? dur(e.long) : t("Play")).weight(600).color(.accent) }.padding(12, 6).background(.field).round(14).press().onTap { if me and player.path != "" { toggle_() } else { play(e) } }; if m[0] > 5 and not heard(e) and m[1] > 0 { progress(m[0] / m[1]).width(70) }; if loading.has(e.id) { ring(loading[e.id], 16) } else if kept.has(e.id) { symbol("download-simple.fill", 14).color(.text2) } } }.fillWidth()
+        iconButton("dots-three", tip: "More").menu { command("Play next", symbol: "arrow-bend-up-right") { line_.removeWhere({ it.id == e.id }); line_.insert(0, e) }; command("Add to the queue", symbol: "queue") { line_.removeWhere({ it.id == e.id }); line_.add(e) }; command(kept.has(e.id) ? "Remove the download" : "Download", symbol: "download-simple") { grab(e); if not kept.has(e.id) { saved_eps.removeWhere({ it.id == e.id }) } }; command(heard(e) ? "Mark as new" : "Mark as heard", symbol: "check") { mark_(e) } } }
+        .padding(14).background(.card).round(18).id(e.id).onTap { about = e }
+}
+component eps_list(l, art) { if l.empty and not busy { nothing("microphone", "Nothing found", "") } else { scroll { column(gap: 10, align: .fill) { for e in l { ep(e, art) } }.padding(18) }.fill().id(tab) } }
+window "Podcasts", width: 1060, height: 780, minWidth: 700, minHeight: 500 {
+    column(gap: 0, align: .fill) {
+        split {
+            sidebar(215) { search($q, hint: "Search shows"); gap(6); sideItem("Charts", symbol: "trend-up", selected: tab == "top" and show_ == none) { q = ""; was = ""; top() }; sideItem("New episodes", symbol: "sparkle", selected: tab == "new" and show_ == none) { show_ = none; tab = "new"; news() }; sideItem("Queue", symbol: "queue", selected: tab == "line" and show_ == none, badge: line_.empty ? "" : str(line_.count)) { show_ = none; tab = "line" }; sideItem("Downloaded", symbol: "download-simple", selected: tab == "kept" and show_ == none) { show_ = none; tab = "kept" }; section("Your shows"); scroll { column(gap: 1, align: .fill) { for s in mine { row(gap: 10) { photo(s.art).size(28, 28).round(7).clip(); text(s.name).lines(1).fillWidth() }.padding(8, 6).round(10).background(show_ != none and show_.id == s.id ? .field : .clear).hover(.hover).id(s.id).onTap { open_(s) } } } }.fill() }
+            column(gap: 0, align: .fill) {
+                header(show_ != none ? "" : tab == "top" ? "Charts" : tab == "find" ? "Result" : tab == "new" ? "New episodes" : tab == "line" ? "Queue" : "Downloaded") { if show_ != none { tools { iconButton("caret-left", tip: "Back") { show_ = none; busy = false } } } }; if busy { progress(none) }
+                if show_ != none { scroll { column(gap: 10, align: .fill) { row(gap: 22, align: .start) { photo(show_.art).size(170, 170).round(24).clip().shadow(24, 8).background(.field); column(gap: 9, align: .start) { text(show_.name, 25).weight(750).lines(2); text(show_.by).color(.accent).weight(600); small(show_.about ?? "").lines(4); button(follows(show_) ? "Followed" : "Follow", style: follows(show_) ? .soft : .main, symbol: follows(show_) ? "check" : "plus") { follow(show_) } }.fillWidth() }; gap(8); if wrong != "" { nothing("cloud-slash", "Nothing came back", wrong) }; for e in eps { ep(e, false) } }.padding(22) }.fill().id("s" + show_.id) }
+                else if tab == "top" or tab == "find" { if list.empty and not busy { nothing(wrong != "" ? "cloud-slash" : "microphone", wrong != "" ? "Nothing came back" : "Nothing found", wrong) { button("Try again") { if tab == "top" { top() } else { find_() } } } } else { scroll { grid(min: 160, gap: 22) { for s in list { show_card(s) } }.padding(22) }.fill().id(tab) } }
+                else { eps_list(tab == "new" ? fresh_ : tab == "line" ? line_ : saved_eps, true) }
+            }
+        }.fill()
+        if on_ != none { row(gap: 14) { photo(on_.art).size(54, 54).round(12).clip().background(.field); column(gap: 5, align: .fill) { text(on_.title).weight(650).lines(1); row(gap: 8) { small(clockText(player.pos)).digits(); slider(player.length > 0 ? player.pos / player.length : 0) { v in player.seek(v * player.length) }.fillWidth(); small("-" + clockText(player.length - player.pos)).digits() }; if player.wrong != "" { small(player.wrong).color(.red) } }.fillWidth()
+            iconButton("clock-counter-clockwise", tip: "-15") { player.skip(-15) }; stack { if player.busy { ring(none, 20) } else { symbol(player.paused ? "play.fill" : "pause.fill", 19).color(#ffffff) } }.size(46, 46).round(23).background(.accent).press().onTap { toggle_() }; iconButton("clock-clockwise", tip: "+30") { player.skip(30) }
+            text(speed + "×", 13).weight(650).digits().padding(10, 7).background(.field).round(10).tip("Speed").menu { for s in [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5] { command(s + "×", on: speed == s) { speed = s; player.set("speed", s) } } }; iconButton("skip-forward.fill", tip: "Next") { finished() }.disabled(line_.empty)
+        }.padding(18, 12).background(.card) }
+    }
+    if about != none { sheet(close: { about = none }, width: 560) { row(gap: 14) { photo(about.art).size(64, 64).round(14).clip(); column(gap: 4, align: .start) { heading(about.title).lines(3); small(about.show + " · " + when(about.time)) }.fillWidth() }; scroll { column(gap: 10, align: .fill) { blocks_view(html_blocks("<p>" + about.body), 500, 13.5, { u in app.open(u) }) } }.height(340); row { gap(); button("Play", style: .main, symbol: "play.fill") { play(about); about = none } } } }
+}
+menu "Playback" { command(player.paused ? "Play" : "Pause", symbol: "play", keys: "cmd+p", disabled: on_ == none) { toggle_() }; command("Next", symbol: "skip-forward", keys: "cmd+right", disabled: line_.empty) { finished() } }
+on quit { app.live(none) }

@@ -1,0 +1,25 @@
+{
+  "id": "jellyfin-for-astraos",
+  "name": "Jellyfin (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "media",
+  "about": "Films, shows and music from your own Jellyfin server, drawn natively. Goes on where you stopped, on every device. Unofficial app, not affiliated with the Jellyfin project.",
+  "words": [
+    "jellyfin",
+    "films",
+    "series",
+    "music",
+    "server",
+    "streaming",
+    "media center",
+    "emby",
+    "plex"
+  ],
+  "allow": [
+    "network"
+  ]
+}

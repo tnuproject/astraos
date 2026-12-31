@@ -1,0 +1,10 @@
+Bricks = Briques
+Move with the pointer or the arrows. A click lets the ball go. = Bougez avec le pointeur ou les flèches. Un clic lance la balle.
+Level {} = Niveau {}
+Best = Record
+Game over = Partie terminée
+A new record! = Nouveau record !
+Play again = Rejouer
+Paused = En pause
+New game = Nouvelle partie
+Game = Partie

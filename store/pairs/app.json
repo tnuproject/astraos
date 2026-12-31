@@ -1,0 +1,27 @@
+{
+  "id": "pairs",
+  "name": "Pairs",
+  "names": {
+    "it": "Coppie",
+    "es": "Parejas",
+    "fr": "Paires",
+    "de": "Paare",
+    "pt": "Pares"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Turn two cards at a time and remember where the others were.",
+  "words": [
+    "memory",
+    "concentration",
+    "cards",
+    "memoria",
+    "coppie",
+    "Gedächtnis",
+    "mémoire"
+  ],
+  "allow": []
+}

@@ -1,0 +1,47 @@
+app "Space Rocks"
+
+let W = 960; let H = 600; let R = [0, 14, 27, 48]
+save best = 0
+state ship = [x: 480, y: 300, a: -1.5708, vx: 0, vy: 0]; state rocks = []; state shots = []; state bits = []; state points = 0; state lives = 3; state wave = 0; state on = false; state over = false; state record = false; state burn = 0
+var safe = 0; var turnL = 0; var turnR = 0; var push_ = 0; var gun = 0; var fired = 0; var extra = 10000
+
+on start { next() ; wave = 1 }
+func rock(x, y, k, a = none) { let g = a ?? random() * 2 * pi; let v = (0.7 + random() * 0.8) * (4 - k) * (0.7 + wave * 0.05); let s = []; for i in 0..11 { s.add(0.72 + random() * 0.4) }; return [x: x, y: y, k: k, vx: cos(g) * v, vy: sin(g) * v, a: random() * 6, w: (random() - 0.5) * 0.05, s: s] }
+func next() { wave += 1; for i in 0..min(3 + wave, 11) { let x = random() < 0.5 ? random(0, 200) : random(760, 960); rocks.add(rock(x, random(0, 600), 3)) } }
+func fresh() { rocks = []; shots = []; bits = []; points = 0; lives = 3; wave = 0; over = false; record = false; extra = 10000; ready(); next(); on = true }
+func ready() { ship = [x: W / 2, y: H / 2, a: -pi / 2, vx: 0, vy: 0]; safe = 150 }
+func round_(v, m) { return v < 0 ? v + m : v >= m ? v - m : v }
+func burst(x, y, n) { for i in 0..n { let a = random() * 6.28; let v = 0.6 + random() * 2.6; bits.add([x: x, y: y, vx: cos(a) * v, vy: sin(a) * v, t: 26 + random(0, 16)]) } }
+func shoot() { if shots.count < 5 and gun <= 0 { gun = 7; shots.add([x: ship.x + cos(ship.a) * 18, y: ship.y + sin(ship.a) * 18, vx: cos(ship.a) * 9 + ship.vx, vy: sin(ship.a) * 9 + ship.vy, t: 62]) } }
+func far(a, b) { let x = abs(a.x - b.x); let y = abs(a.y - b.y); return sqrt(pow(min(x, W - x), 2) + pow(min(y, H - y), 2)) }
+func step() {
+    if gun > 0 { gun -= 1 }; if fired > 0 { fired -= 1; shoot() }; if turnL > 0 { ship.a -= 0.075; turnL -= 1 }; if turnR > 0 { ship.a += 0.075; turnR -= 1 }; burn = push_
+    if push_ > 0 { ship.vx += cos(ship.a) * 0.15; ship.vy += sin(ship.a) * 0.15; push_ -= 1 }; ship.vx *= 0.992; ship.vy *= 0.992; ship.x = round_(ship.x + ship.vx, W); ship.y = round_(ship.y + ship.vy, H); if safe > 0 { safe -= 1 }
+    for r in rocks { r.x = round_(r.x + r.vx, W); r.y = round_(r.y + r.vy, H); r.a += r.w }
+    for s in shots.copy() { s.x = round_(s.x + s.vx, W); s.y = round_(s.y + s.vy, H); s.t -= 1; if s.t <= 0 { shots.remove(s) } else { for r in rocks { if far(r, s) < R[r.k] { shots.remove(s); rocks.remove(r); points += [0, 100, 50, 20][r.k]; burst(r.x, r.y, 9); if r.k > 1 { let g = atan2(r.vy, r.vx); rocks.add(rock(r.x, r.y, r.k - 1, g + 0.5 + random())); rocks.add(rock(r.x, r.y, r.k - 1, g - 0.5 - random())) }; break } } } }
+    if points >= extra { lives += 1; extra += 10000 }
+    for b in bits.copy() { b.x += b.vx; b.y += b.vy; b.t -= 1; if b.t <= 0 { bits.remove(b) } }
+    if safe <= 0 { for r in rocks { if far(r, ship) < R[r.k] + 9 { burst(ship.x, ship.y, 26); lives -= 1; if lives <= 0 { over = true; on = false; if points > best { best = points; record = true } } else { ready() }; break } } }
+    if rocks.empty { next(); safe = max(safe, 90) }
+}
+every 0.016 { if on { step() } }
+/// A held key comes again and again; in between it goes on for a moment.
+func key_(k) { let l = k.lower(); if l == "p" or l == "escape" { if not over { on = not on }; return }; if not on { if l == "enter" { if over or points == 0 { fresh() } else { on = true } }; return }; match l { "left", "a" { turnR = 0; turnL = turnL > 0 ? 7 : 5 } "right", "d" { turnL = 0; turnR = turnR > 0 ? 7 : 5 } "up", "w" { push_ = push_ > 0 ? 8 : 6 } "space", " " { shoot(); fired = 3 } "down", "s" { ship.x = random(40, 920); ship.y = random(40, 560); ship.vx = 0; ship.vy = 0; safe = 25 } else { } } }
+func shape_(r, k) { let d = ""; for i, s in r.s { let g = r.a + i * 2 * pi / 11; d += (i == 0 ? "M" : "L") + round((r.x + cos(g) * R[r.k] * s) * k, to: 1) + " " + round((r.y + sin(g) * R[r.k] * s) * k, to: 1) }; return d + "Z" }
+func craft(k) { let d = ""; for i, p in [[17, 0], [-12, 10], [-7, 0], [-12, -10]] { let c = cos(ship.a); let s = sin(ship.a); d += (i == 0 ? "M" : "L") + round((ship.x + p[0] * c - p[1] * s) * k, to: 1) + " " + round((ship.y + p[0] * s + p[1] * c) * k, to: 1) }; return d + "Z" }
+window "Space Rocks", width: 1000, height: 700, minWidth: 620, minHeight: 460 {
+    let k = min((win.width - 32) / W, (win.height - 92) / H)
+    column(gap: 10, align: .center) {
+        gap(32)
+        row(gap: 20) { row(gap: 6) { small("Points"); text(points, 17).weight(650).digits() }; row(gap: 6) { small("Best"); text(max(best, points), 17).weight(650).digits() }; gap(); text(t("Wave {}", max(1, wave)), 13).weight(600); row(gap: 3) { for i in 0..lives { symbol("rocket.fill", 15).color(.accent) } }; iconButton(on ? "pause.fill" : "play.fill", tip: on ? "Pause" : "Continue") { if over or points == 0 and not on { fresh() } else { on = not on } } }.width(W * k)
+        stack {
+            canvas(W * k, H * k) {
+                for r in rocks { path(shape_(r, k), #9db4ff, line: 1.8) }; for s in shots { circle(s.x * k, s.y * k, 2.6 * k + 0.6, #ffffff) }; for b in bits { circle(b.x * k, b.y * k, 1.6 * k, "#ffd27a".fade(b.t / 42)) }
+                if not over and (safe % 12 < 8) { path(craft(k), #ffffff, line: 2.2); if on and burn > 0 { circle((ship.x - cos(ship.a) * 15) * k, (ship.y - sin(ship.a) * 15) * k, (3 + random() * 3) * k, #ffb020) } }
+            }.size(W * k, H * k).background(gradient(#12142a, #06070d)).round(18).clip().rigid()
+            if not on { column(gap: 12, align: .center) { heading(over ? "Game over" : points == 0 ? "Space Rocks" : "Paused"); if over { text(points, 40).weight(700).digits(); if record { small("A new record!") } } else { small("Left and right turn, up pushes, space shoots, down jumps somewhere else.").center() }; button(over ? "Play again" : points == 0 ? "Play" : "Continue", style: .main) { if over or points == 0 { fresh() } else { on = true } } }.padding(24).width(290).background(.window).round(20).shadow(30, 10).enter(.pop).exit(.fade) }
+        }
+        gap()
+    }.fill().focus().onKey("any") { k in key_(k) }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command(on ? "Pause" : "Continue", symbol: "pause", keys: "cmd+p", disabled: over) { on = not on } }

@@ -1,0 +1,9 @@
+Word Hunt = Sopa de letras
+Small = Pequeno
+Middle = Médio
+Large = Grande
+All found! = Todas encontradas!
+New game = Novo jogo
+Hint = Dica
+Best: {} = Recorde: {}
+Game = Jogo

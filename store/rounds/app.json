@@ -1,0 +1,29 @@
+{
+  "id": "rounds",
+  "name": "Rounds",
+  "names": {
+    "it": "Allenamento",
+    "es": "Entreno",
+    "fr": "Séances",
+    "de": "Training",
+    "pt": "Treino"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "Interval training at home: ready-made sessions and your own, a big clock that says when to go and when to rest, a voice of beeps, and a calendar of what you have done.",
+  "words": [
+    "workout",
+    "hiit",
+    "tabata",
+    "fitness",
+    "exercise",
+    "allenamento",
+    "timer",
+    "sport",
+    "gym"
+  ],
+  "allow": []
+}

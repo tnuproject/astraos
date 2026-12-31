@@ -1,0 +1,11 @@
+Prompter = Prompteur
+New text = Nouveau texte
+Write or paste here what you want to say. = Écris ou colle ici ce que tu veux dire.
+Start = Commencer
+Words a minute = Mots par minute
+Size = Taille
+{} words, about {} = {} mots, environ {}
+Open a text… = Ouvrir un texte…
+Space: stop and go   ↑ ↓: speed   ← →: back and forward   Esc: close = Espace : pause   ↑ ↓ : vitesse   ← → : reculer, avancer   Échap : fermer
+Texts = Textes
+Close = Fermer

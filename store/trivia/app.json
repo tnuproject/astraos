@@ -1,0 +1,29 @@
+{
+  "id": "trivia",
+  "name": "Trivia",
+  "names": {
+    "it": "Quiz",
+    "es": "Trivial",
+    "fr": "Quiz",
+    "de": "Quiz",
+    "pt": "Quiz"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Thousands of questions on films, history, science, music and much more. Play against the clock, alone or with up to six people at one computer. Questions from the Open Trivia Database (in English).",
+  "words": [
+    "quiz",
+    "trivia",
+    "questions",
+    "domande",
+    "party",
+    "kahoot",
+    "knowledge"
+  ],
+  "allow": [
+    "network"
+  ]
+}

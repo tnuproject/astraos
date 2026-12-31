@@ -1,0 +1,31 @@
+{
+  "id": "packages",
+  "name": "Packages",
+  "names": {
+    "it": "Pacchetti",
+    "es": "Paquetes",
+    "fr": "Paquets",
+    "de": "Pakete",
+    "pt": "Pacotes"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "develop",
+  "about": "Look through crates.io, npm and PyPI: what a package does, its versions, licence, size, downloads and what it needs. Keep a list of yours and see when something new is out.",
+  "words": [
+    "crates",
+    "npm",
+    "pypi",
+    "rust",
+    "node",
+    "python",
+    "library",
+    "dependencies",
+    "developer"
+  ],
+  "allow": [
+    "network"
+  ]
+}

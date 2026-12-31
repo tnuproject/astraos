@@ -1,0 +1,16 @@
+Add an account = Ajouter un compte
+Website or app = Site ou app
+Name or email = Nom ou e-mail
+Key = Clé
+The key under the square code, or the address that begins with otpauth:// = La clé sous le code carré, ou l'adresse qui commence par otpauth://
+This key cannot be read = Cette clé est illisible
+No codes yet = Pas encore de codes
+Without this account you may no longer get in to that website. Remove it? = Sans ce compte, tu ne pourras peut-être plus entrer sur ce site. Le retirer ?
+Copied = Copié
+Show the key as a square code = Montrer la clé en code carré
+Scan it with another phone to have the same codes there. = Scanne-le avec un autre téléphone pour y avoir les mêmes codes.
+Search an account = Chercher un compte
+Account = Compte
+Add = Ajouter
+Remove = Retirer
+Copy = Copier

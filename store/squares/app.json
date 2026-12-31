@@ -1,0 +1,27 @@
+{
+  "id": "squares",
+  "name": "Square Codes",
+  "names": {
+    "it": "Codici QR",
+    "es": "Códigos QR",
+    "fr": "Codes QR",
+    "de": "QR-Codes",
+    "pt": "Códigos QR"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "create",
+  "about": "QR codes for a web address, your Wi-Fi, a contact, an email or any text, in your colours and with round dots, saved as a picture that stays sharp at any size.",
+  "words": [
+    "qr",
+    "qr code",
+    "barcode",
+    "wifi",
+    "vcard",
+    "codice",
+    "scan"
+  ],
+  "allow": []
+}

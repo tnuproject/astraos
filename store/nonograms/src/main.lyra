@@ -1,0 +1,74 @@
+app "Nonograms"
+
+save size = 10; save goal = []; save cells = []; save times = [:]; save since = 0
+state busy = false; state tool = 1; state done = false; state past = []; state seed = 0; state record = false
+var paint = none; var began = 0
+
+on start { if goal.count != size * size { fresh() } else { done = solved() } }
+every 1 { if not done and not busy and win_on { since += 1 } }
+var win_on = true
+func clue(l) { let o = []; let n = 0; for v in l { if v == 1 { n += 1 } else if n > 0 { o.add(n); n = 0 } }; if n > 0 { o.add(n) }; return o }
+func row_(g, y) { return g.slice(y * size, y * size + size) }
+func col_(g, x) { let o = []; for y in 0..size { o.add(g[y * size + x]) }; return o }
+/// What is certain in a line: all ways to lay the runs, seen together. 0 unknown, 1 full, 2 empty.
+func sure(known, runs) {
+    let n = known.count; let yes = []; let no = []; for i in 0..n { yes.add(true); no.add(true) }; let any_ = [false]; let cur = []
+    let lay = { i in none }; let rest = []; let s = 0; for k in runs.reversed() { s += k; rest.insert(0, s); s += 1 }
+    walk(known, runs, rest, 0, 0, cur, yes, no, any_); let o = []; for i in 0..n { o.add(known[i] != 0 ? known[i] : not any_[0] ? 0 : yes[i] ? 1 : no[i] ? 2 : 0) }; return o
+}
+func walk(known, runs, rest, r, from, cur, yes, no, any_) {
+    let n = known.count
+    if r == runs.count { for i in from..n { if known[i] == 1 { return } }; any_[0] = true; let k = 0; for i in 0..n { let full = false; for j, a in cur { if i >= a and i < a + runs[j] { full = true } }; if full { no[i] = false } else { yes[i] = false } }; return }
+    for a in from..(n - rest[r] + 1) {
+        if a > from and known[a - 1] == 1 { return }; let ok = true; for i in a..(a + runs[r]) { if known[i] == 2 { ok = false; break } }
+        if ok and (a + runs[r] >= n or known[a + runs[r]] != 1) { cur.add(a); walk(known, runs, rest, r + 1, min(n, a + runs[r] + 1), cur, yes, no, any_); cur.pop() }
+    }
+}
+func certain(g) {
+    let k = []; for i in 0..(size * size) { k.add(0) }; let rc = []; let cc = []; for i in 0..size { rc.add(clue(row_(g, i))); cc.add(clue(col_(g, i))) }; let moved = true
+    while moved { moved = false; for y in 0..size { let a = row_(k, y); if a.has(0) { let b = sure(a, rc[y]); for x in 0..size { if a[x] != b[x] { k[y * size + x] = b[x]; moved = true } } } }; sleep(0); for x in 0..size { let a = col_(k, x); if a.has(0) { let b = sure(a, cc[x]); for y in 0..size { if a[y] != b[y] { k[y * size + x] = b[y]; moved = true } } } }; sleep(0) }
+    return not k.has(0)
+}
+/// A pattern that is the same on both sides, or only a little wild.
+func pattern() {
+    let g = []; for i in 0..(size * size) { g.add(0) }; let twin = random() < 0.7; let h = twin ? ceil(size / 2) : size
+    for y in 0..size { for x in 0..h { let near = (x > 0 ? g[y * size + x - 1] : 0) + (y > 0 ? g[(y - 1) * size + x] : 0); let v = random() < 0.38 + near * 0.18 ? 1 : 0; g[y * size + x] = v; if twin { g[y * size + size - 1 - x] = v } } }; return g
+}
+func fresh() {
+    if busy { return }; busy = true; done = false; past = []; record = false
+    spawn { let g = pattern(); let n = 0; while n < 60 and not certain(g) { g = pattern(); n += 1 }; let c = []; for i in 0..(size * size) { c.add(0) }; goal = g; cells = c; since = 0; seed += 1; busy = false }
+}
+func solved() { for i in 0..size { if not same(clue(row_(cells, i)), clue(row_(goal, i))) or not same(clue(col_(cells, i)), clue(col_(goal, i))) { return false } }; return true }
+func same(a, b) { return a.join(",") == b.join(",") }
+func finish() { for i in 0..size { if not same(clue(row_(cells, i)), clue(row_(goal, i))) or not same(clue(col_(cells, i)), clue(col_(goal, i))) { return } }; done = true; let b = times.get(str(size)); if b == none or since < b { times[str(size)] = since; record = true } }
+func at(d, z) { return [floor(d.x / z), floor(d.y / z)] }
+func pull(d, z, k) {
+    if done or busy { return }; let p = at(d, z); if d.start { let v = p[0] >= 0 and p[1] >= 0 and p[0] < size and p[1] < size ? cells[p[1] * size + p[0]] : 0; past.add(cells.copy()); if past.count > 100 { past.shift() }; paint = v == k ? 0 : k }
+    if paint != none and p[0] >= 0 and p[1] >= 0 and p[0] < size and p[1] < size { let i = p[1] * size + p[0]; if d.start or paint == 0 or cells[i] == 0 { if cells[i] != paint { cells[i] = paint; if paint != 2 { finish() } } } }; if d.end { paint = none }
+}
+func help_() { let l = []; for i, v in goal { if v == 1 and cells[i] != 1 { l.add(i) } }; if l.empty { return }; past.add(cells.copy()); cells[l.random()] = 1; since += 30; finish() }
+window "Nonograms", width: 760, height: 800, minWidth: 520, minHeight: 560 {
+    let side = size * 0.32 * 18 + 26; let z = floor(min((win.width - 50 - side) / size, (win.height - 170 - side) / size)); let f = max(10, min(15, z * 0.5))
+    column(gap: 12, align: .center) {
+        gap(30)
+        row(gap: 12) { segment(["5": "5 × 5", "10": "10 × 10", "15": "15 × 15"], str(size)) { v in size = v.number(); goal = []; cells = []; fresh() }; gap(); symbol("timer", 16).color(.text2); text(clockText(since), 14).weight(600).digits(); iconButton("arrow-counter-clockwise", tip: "Undo") { cells = past.pop() }.disabled(past.empty or done); iconButton("lightbulb", tip: "Hint") { help_() }.disabled(done or busy); button("New game", style: .soft) { fresh() } }.padding(left: 22, right: 22)
+        gap()
+        if busy or goal.count != size * size { ring(none, 30); small("Making a puzzle…") } else {
+            column(gap: 0, align: .end) {
+                row(gap: 0, align: .end) { for x in 0..size { let c = clue(col_(goal, x)); let ok = same(c, clue(col_(cells, x))); column(gap: 0, align: .center) { for n in (c.empty ? [0] : c) { text(n, f).weight(600).color(ok ? .text3 : .text).digits() } }.width(z) } }.height(side).hug()
+                row(gap: 0) {
+                    column(gap: 0) { for y in 0..size { let c = clue(row_(goal, y)); let ok = same(c, clue(row_(cells, y))); row(gap: 7) { gap(); for n in (c.empty ? [0] : c) { text(n, f).weight(600).color(ok ? .text3 : .text).digits() } }.size(side, z).padding(right: 9) } }
+                    canvas(z * size, z * size) {
+                        for i, v in cells { let x = (i % size) * z; let y = floor(i / size) * z; if v == 1 { rect(x + 1, y + 1, z - 2, z - 2, .accent, round: z * 0.2) } else { rect(x + 1, y + 1, z - 2, z - 2, .field, round: z * 0.2); if v == 2 and not done { line_(x, y, z) } } }
+                        if size > 5 { for k in 1..(size / 5) { rect(k * 5 * z - 0.75, 0, 1.5, z * size, .text3); rect(0, k * 5 * z - 0.75, z * size, 1.5, .text3) } }
+                    }.size(z * size, z * size).rigid().onDrag { d in pull(d, z, tool) }.onAlt { p in pull([x: p.x, y: p.y, start: true, end: true], z, 2) }
+                }
+            }
+        }
+        gap()
+        if done { row(gap: 12) { symbol("confetti.fill", 24).color(.accent); text(t("Solved!") + "  " + clockText(since) + (record ? "  ·  " + t("A new record!") : ""), 15).weight(600); button("New game", style: .main) { fresh() } } } else { row(gap: 14) { segment(["1": "Fill", "2": "Cross out"], str(tool)) { v in tool = v.number() }; small("Pull over several squares at once. The other button crosses out.") } }
+        gap(18)
+    }.fill().focus().onKey("x") { tool = 3 - tool }
+}
+component line_(x, y, z) { path("M" + (x + z * 0.32) + " " + (y + z * 0.32) + " L" + (x + z * 0.68) + " " + (y + z * 0.68) + " M" + (x + z * 0.68) + " " + (y + z * 0.32) + " L" + (x + z * 0.32) + " " + (y + z * 0.68), .text3, line: 1.6) }
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command("Undo", symbol: "arrow-counter-clockwise", keys: "cmd+z", disabled: past.empty or done) { cells = past.pop() }; command("Hint", symbol: "lightbulb", keys: "cmd+h", disabled: done or busy) { help_() } }

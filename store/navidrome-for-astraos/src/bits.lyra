@@ -1,0 +1,43 @@
+// There are no operators for bits: tables of 16 times 16 do it, a nibble at a time.
+var XOR = []; var AND = []
+func bits_() { if not XOR.empty { return }; for a in 0..16 { for b in 0..16 { let x = 0; let n = 0; let k = 8; let p = a; let q = b; while k >= 1 { let i = p >= k ? 1 : 0; let j = q >= k ? 1 : 0; if i != j { x += k }; if i + j == 2 { n += k }; p -= i * k; q -= j * k; k = k / 2 }; XOR.add(x); AND.add(n) } } }
+func xor32(a, b) { let o = 0; let k = 1; for i in 0..8 { let x = a % 16; let y = b % 16; o += XOR[x * 16 + y] * k; k *= 16; a = (a - x) / 16; b = (b - y) / 16 }; return o }
+func and32(a, b) { let o = 0; let k = 1; for i in 0..8 { let x = a % 16; let y = b % 16; o += AND[x * 16 + y] * k; k *= 16; a = (a - x) / 16; b = (b - y) / 16 }; return o }
+func rol(a, n) { let p = pow(2, 32 - n); let hi = floor(a / p); return (a - hi * p) * pow(2, n) + hi }
+func ror(a, n) { return rol(a, 32 - n) }
+let M32 = 4294967296
+func pad_(b) { let l = b.count; let o = b.map({ it }); o.add(128); while o.count % 64 != 56 { o.add(0) }; let n = l * 8; let k = []; for i in 0..8 { k.insert(0, n % 256); n = floor(n / 256) }; o.addAll(k); return o }
+func word(b, i) { return ((b[i] * 256 + b[i + 1]) * 256 + b[i + 2]) * 256 + b[i + 3] }
+func bytes4(x) { let o = []; for i in 0..4 { o.insert(0, x % 256); x = floor(x / 256) }; return o }
+func sha1(b) {
+    bits_(); b = pad_(b); let h = [1732584193, 4023233417, 2562383102, 271733878, 3285377520]
+    for s in 0..(b.count / 64) { let w = []; for i in 0..16 { w.add(word(b, s * 64 + i * 4)) }; for i in 16..80 { w.add(rol(xor32(xor32(w[i - 3], w[i - 8]), xor32(w[i - 14], w[i - 16])), 1)) }
+        let a = h[0]; let c1 = h[1]; let c = h[2]; let d = h[3]; let e = h[4]
+        for i in 0..80 { let f = 0; let k = 0; if i < 20 { f = xor32(d, and32(c1, xor32(c, d))); k = 1518500249 } else if i < 40 { f = xor32(xor32(c1, c), d); k = 1859775393 } else if i < 60 { f = xor32(and32(c1, c), and32(d, xor32(c1, c))); k = 2400959708 } else { f = xor32(xor32(c1, c), d); k = 3395469782 }; let x = (rol(a, 5) + f + e + k + w[i]) % M32; e = d; d = c; c = rol(c1, 30); c1 = a; a = x }
+        h = [(h[0] + a) % M32, (h[1] + c1) % M32, (h[2] + c) % M32, (h[3] + d) % M32, (h[4] + e) % M32] }
+    return h.flatMap({ bytes4(it) })
+}
+var K256 = []; var H256 = []
+/// The numbers of SHA-256: the first bits of the roots of the prime numbers.
+func primes_() { if not K256.empty { return }; let n = 2; while K256.count < 64 { let p = true; let k = 2; while k * k <= n { if n % k == 0 { p = false; break }; k += 1 }; if p { K256.add(frac_(n, 3)); if H256.count < 8 { H256.add(frac_(n, 2)) } }; n += 1 } }
+/// floor(root(n) * 2^32) mod 2^32, exact: digit by digit with whole numbers.
+func frac_(n, r) { let x = r == 2 ? sqrt(n) : pow(n, 1 / 3); let i = floor(x + 0.0000001); let f = floor((x - i) * 65536); let v = i * 65536 + f; while cmp(v + 1, r, n, 16) { v += 1 }; while not cmp(v, r, n, 16) { v -= 1 }; let hi = v; let lo = 0; let k = 32768; while k >= 1 { if cmp2(hi, lo + k, r, n) { lo += k }; k = k / 2 }; return (hi - i * 65536) * 65536 + lo }
+func cmp(v, r, n, s) { return big_le(r == 2 ? mul(num2(v), num2(v)) : mul(mul(num2(v), num2(v)), num2(v)), mul(num2(n), pow2(s * r))) }
+func cmp2(hi, lo, r, n) { let v = norm([lo, hi]); let p = mul(v, v); if r == 3 { p = mul(p, v) }; return big_le(p, mul(num2(n), pow2(32 * r))) }
+func num2(v) { let o = []; while v > 0 { o.add(v % 65536); v = floor(v / 65536) }; return o.empty ? [0] : o }
+func pow2(s) { let o = []; while s >= 16 { o.add(0); s -= 16 }; o.add(pow(2, s)); return o }
+func norm(l) { let c = 0; let o = []; for x in l { let v = x + c; o.add(v % 65536); c = floor(v / 65536) }; while c > 0 { o.add(c % 65536); c = floor(c / 65536) }; return o }
+func mul(a, b) { let o = []; for i in 0..(a.count + b.count) { o.add(0) }; for i, x in a { let c = 0; for j, y in b { let v = o[i + j] + x * y + c; o[i + j] = v % 65536; c = floor(v / 65536) }; o[i + b.count] += c }; return o }
+func big_le(a, b) { let n = max(a.count, b.count); let i = n - 1; while i >= 0 { let x = i < a.count ? a[i] : 0; let y = i < b.count ? b[i] : 0; if x != y { return x < y }; i -= 1 }; return true }
+func shr(a, n) { return floor(a / pow(2, n)) }
+func sha256(b) {
+    bits_(); primes_(); b = pad_(b); let h = H256.map({ it })
+    for s in 0..(b.count / 64) { let w = []; for i in 0..16 { w.add(word(b, s * 64 + i * 4)) }; for i in 16..64 { let x = w[i - 15]; let y = w[i - 2]; let s0 = xor32(xor32(ror(x, 7), ror(x, 18)), shr(x, 3)); let s1 = xor32(xor32(ror(y, 17), ror(y, 19)), shr(y, 10)); w.add((w[i - 16] + s0 + w[i - 7] + s1) % M32) }
+        let v = h.map({ it }); for i in 0..64 { let e = v[4]; let a = v[0]; let s1 = xor32(xor32(ror(e, 6), ror(e, 11)), ror(e, 25)); let ch = xor32(v[6], and32(e, xor32(v[5], v[6]))); let t1 = (v[7] + s1 + ch + K256[i] + w[i]) % M32; let s0 = xor32(xor32(ror(a, 2), ror(a, 13)), ror(a, 22)); let mj = xor32(and32(a, v[1]), and32(v[2], xor32(a, v[1]))); v = [(t1 + s0 + mj) % M32, a, v[1], v[2], (v[3] + t1) % M32, e, v[5], v[6]] }
+        h = h.map({ x, i in (x + v[i]) % M32 }) }
+    return h.flatMap({ bytes4(it) })
+}
+func hmac(h, key, msg) { bits_(); if key.count > 64 { key = h == 1 ? sha1(key) : sha256(key) }; let a = []; let b = []; for i in 0..64 { let k = i < key.count ? key[i] : 0; a.add(xor32(k, 54)); b.add(xor32(k, 92)) }; return h == 1 ? sha1(b + sha1(a + msg)) : sha256(b + sha256(a + msg)) }
+func hexed(b) { let d = "0123456789abcdef".letters(); return b.map({ d[floor(it / 16)] + d[it % 16] }).join("") }
+/// The bytes of a text as UTF-8.
+func utf8(s) { let o = []; for c in s.letters() { for ch in c.letters() { let n = ch.code(); if n < 128 { o.add(n) } else if n < 2048 { o.add(192 + floor(n / 64)); o.add(128 + n % 64) } else if n < 65536 { o.add(224 + floor(n / 4096)); o.add(128 + floor(n / 64) % 64); o.add(128 + n % 64) } else { o.add(240 + floor(n / 262144)); o.add(128 + floor(n / 4096) % 64); o.add(128 + floor(n / 64) % 64); o.add(128 + n % 64) } } }; return o }

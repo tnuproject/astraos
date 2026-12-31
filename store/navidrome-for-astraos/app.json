@@ -1,0 +1,25 @@
+{
+  "id": "navidrome-for-astraos",
+  "name": "Navidrome (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "media",
+  "about": "Your own music from a Navidrome server, or any other that speaks Subsonic. Albums, artists, playlists, songs that go with others, and the words. Unofficial app, not affiliated with the Navidrome project.",
+  "words": [
+    "navidrome",
+    "subsonic",
+    "airsonic",
+    "gonic",
+    "music",
+    "server",
+    "streaming",
+    "musica",
+    "self hosted"
+  ],
+  "allow": [
+    "network"
+  ]
+}

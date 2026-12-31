@@ -1,0 +1,28 @@
+{
+  "id": "gems",
+  "name": "Gems",
+  "names": {
+    "it": "Gemme",
+    "es": "Gemas",
+    "fr": "Gemmes",
+    "de": "Edelsteine",
+    "pt": "Gemas"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Swap two gems, line up three or more, and watch what comes down. With time, or without.",
+  "words": [
+    "match three",
+    "jewels",
+    "bejeweled",
+    "gemme",
+    "joyas",
+    "bijoux",
+    "Juwelen",
+    "combo"
+  ],
+  "allow": []
+}

@@ -1,0 +1,14 @@
+Pairs = Pares
+Players = Jogadores
+Player {} = Jogador {}
+Alone = Sozinho
+All found in {} moves = Todas em {} jogadas
+Best: {} = Recorde: {}
+A new record! = Novo recorde!
+Play again = Jogar de novo
+New game = Novo jogo
+Game = Jogo
+{} moves = {} jogadas
+A draw = Empate
+Medium = Médio
+Two players = Dois jogadores

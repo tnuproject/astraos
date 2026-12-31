@@ -1,0 +1,17 @@
+Branches = Gedankenkarten
+Main idea = Hauptidee
+New idea = Neue Idee
+New map = Neue Karte
+Branch = Zweig
+Beside it = Daneben
+Fold = Einklappen
+Save as SVG… = Als SVG sichern…
+Save as outline… = Als Gliederung sichern…
+From an outline… = Aus einer Gliederung…
+Delete this map? = Diese Karte löschen?
+Tab: a branch · Enter: one beside it · Double click: write = Tab: ein Zweig · Enter: einer daneben · Doppelklick: schreiben
+Centre = Zentrieren
+Map = Karte
+Undo = Rückgängig
+Redo = Wiederholen
+Save = Merken

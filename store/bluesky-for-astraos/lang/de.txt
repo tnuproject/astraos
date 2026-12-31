@@ -1,0 +1,11 @@
+Your handle or e-mail = Dein Handle oder E-Mail
+App password = App-Passwort
+Make one under Settings, Privacy and security, App passwords. Never your main password. = Erstelle eines unter Einstellungen, Privatsphäre und Sicherheit, App-Passwörter. Nie dein Hauptpasswort.
+Open that page = Diese Seite öffnen
+Sign in = Anmelden
+Following = Folge ich
+Notifications = Mitteilungen
+Discover = Entdecken
+Sensitive content = Sensibler Inhalt
+Sign in again = Melde dich neu an
+The server answers  = Der Server antwortet 

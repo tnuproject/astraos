@@ -1,0 +1,26 @@
+{
+  "id": "patterns",
+  "name": "Patterns",
+  "names": {
+    "it": "Espressioni regolari",
+    "es": "Expresiones regulares",
+    "fr": "Expressions régulières",
+    "de": "Reguläre Ausdrücke",
+    "pt": "Expressões regulares"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "develop",
+  "about": "Try regular expressions while you write them: what they find lights up in your text, groups are listed, replacements are shown, and each sign is explained.",
+  "words": [
+    "regex",
+    "regexp",
+    "regular expression",
+    "match",
+    "replace",
+    "developer"
+  ],
+  "allow": []
+}

@@ -1,0 +1,17 @@
+Blocks = Blöcke
+Points = Punkte
+Rows = Reihen
+Level = Stufe
+Best = Rekord
+Next = Nächste
+Kept = Gemerkt
+Game over = Spiel vorbei
+A new record! = Neuer Rekord!
+Play again = Nochmal spielen
+Paused = Pausiert
+New game = Neues Spiel
+Move, turn, drop = Bewegen, drehen, fallen lassen
+Arrows move and turn, space drops, C keeps a piece for later. = Pfeile bewegen und drehen, Leertaste lässt fallen, C merkt ein Teil.
+Where it lands = Wo es landet
+Keep the piece = Teil merken
+Game = Spiel

@@ -1,0 +1,9 @@
+Pipes = Canos
+Press a piece to turn it. The other button turns it back. = Prima uma peça para a rodar. O outro botão roda ao contrário.
+{} of {} have water = {} de {} têm água
+Edges are open = As margens estão abertas
+Play again = Jogar de novo
+New game = Novo jogo
+Game = Jogo
+{} moves = {} jogadas
+Solved! = Resolvido!

@@ -1,0 +1,9 @@
+/// 1234567.891 as people write it: 1.234.567,89
+func dots(v, d = 2) { let a = abs(v); let p = pow(10, d); let i = floor(a); let c = round((a - i) * p); if c >= p { i += 1; c = 0 }; let s = str(i); let o = ""; while s.count > 3 { o = (app.lang == "en" ? "," : ".") + s.slice(s.count - 3) + o; s = s.slice(0, s.count - 3) }; return (v < 0 and (i > 0 or c > 0) ? "-" : "") + s + o + (d > 0 ? (app.lang == "en" ? "." : ",") + str(c).pad(d, "0") : "") }
+func two(n) { return str(floor(n)).pad(2, "0") }
+func day_of(x) { let d = date(x); return time(d.year, d.month, d.day) }
+func day_key(x) { let d = date(x); return d.year + "-" + two(d.month) + "-" + two(d.day) }
+func from_key(s) { let p = s.split("-").map({ it.number() ?? 1 }); return time(p[0], p[1], p[2], 12, 0) }
+func full_day(x) { let d = date(x); return d.day + " " + monthName(d.month) + " " + d.year }
+component steps(v, lo, hi, do_, by = 1) { row(gap: 4) { iconButton("minus") { do_(max(lo, v - by)) }.disabled(v <= lo); text(v, 14).weight(650).digits().center().width(38); iconButton("plus") { do_(min(hi, v + by)) }.disabled(v >= hi) } }
+func size_text(n) { let u = ["B", "kB", "MB", "GB", "TB"]; let i = 0; let v = n ?? 0; while v >= 1000 and i < 4 { v /= 1000; i += 1 }; return dots(v, i == 0 or v >= 100 ? 0 : 1) + " " + u[i] }

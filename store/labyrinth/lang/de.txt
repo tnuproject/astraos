@@ -1,0 +1,11 @@
+Small = Klein
+Middle = Mittel
+Large = Groß
+Huge = Riesig
+In the dark = Im Dunkeln
+Show the way = Weg zeigen
+You are out! = Du bist draußen!
+{} steps, {} needed = {} Schritte, {} hätten gereicht
+Best: {} = Rekord: {}
+New maze = Neues Labyrinth
+Game = Spiel

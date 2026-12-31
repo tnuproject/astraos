@@ -1,0 +1,33 @@
+{
+  "id": "jsonview",
+  "name": "JSON Viewer",
+  "names": {
+    "it": "Visore JSON",
+    "es": "Visor JSON",
+    "fr": "Visionneuse JSON",
+    "de": "JSON-Betrachter",
+    "pt": "Visualizador JSON"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "develop",
+  "about": "Open JSON from a file, an address or the clipboard and walk through it as a tree, search it, copy the path to any value, make it neat or small, and see lists as tables.",
+  "words": [
+    "json",
+    "tree",
+    "format",
+    "pretty",
+    "validate",
+    "api",
+    "developer"
+  ],
+  "allow": [
+    "network"
+  ],
+  "opens": [
+    "json",
+    "geojson"
+  ]
+}

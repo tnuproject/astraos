@@ -1,0 +1,26 @@
+{
+  "id": "wordhunt",
+  "name": "Word Hunt",
+  "names": {
+    "it": "Caccia alle parole",
+    "es": "Sopa de letras",
+    "fr": "Mots cachés",
+    "de": "Wortsuche",
+    "pt": "Sopa de letras"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Words hide in a square of letters, across, down, slanting and backwards. Pull over them with the mouse. Three sizes, a clock, and always a new square in your language.",
+  "words": [
+    "word search",
+    "find",
+    "puzzle",
+    "crucipuzzle",
+    "parole intrecciate",
+    "letters"
+  ],
+  "allow": []
+}

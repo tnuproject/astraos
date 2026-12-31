@@ -1,0 +1,6 @@
+// Chance that nobody can work out: it comes from the system itself, and there is no weaker way when that fails.
+var POOL = []
+func fill_() { let r = process.run(["od", "-An", "-v", "-tx1", "-N", "1024", "/dev/urandom"]); let l = r.text.words(); if not r.ok or l.count != 1024 { throw_() }; let d = "0123456789abcdef"; POOL = POOL + l.map({ let x = it.letters(); d.index(x[0]) * 16 + d.index(x[1]) }) }
+func throw_() { files.read("app:no-chance-from-the-system") }
+/// A whole number below n, each as likely as the others.
+func chance(n) { let top = floor(16777216 / n) * n; while true { if POOL.count < 3 { fill_() }; let v = POOL.pop() * 65536 + POOL.pop() * 256 + POOL.pop(); if v < top { return v % n } } }

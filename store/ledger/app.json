@@ -1,0 +1,30 @@
+{
+  "id": "ledger",
+  "name": "Ledger",
+  "names": {
+    "it": "Conti",
+    "es": "Cuentas",
+    "fr": "Comptes",
+    "de": "Haushaltsbuch",
+    "pt": "Contas"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "work",
+  "about": "Where the money goes: write down what comes in and what goes out, see it by month and by kind, set limits, let what repeats write itself. Nothing leaves this computer.",
+  "words": [
+    "money",
+    "budget",
+    "expenses",
+    "spese",
+    "soldi",
+    "bilancio",
+    "gastos",
+    "budget",
+    "finance",
+    "bank"
+  ],
+  "allow": []
+}

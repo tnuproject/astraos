@@ -1,0 +1,17 @@
+Roomy = Espacio
+Map = Mapa
+Largest files = Archivos más grandes
+Not touched for a year = Sin tocar en un año
+Choose a folder… = Elegir carpeta…
+Looking… = Mirando…
+Small things = Cosas pequeñas
+Show in Files = Mostrar en Archivos
+Put {} in the bin? = ¿Mover {} a la papelera?
+You can take it back from the bin until you empty it. = Puedes recuperarlo hasta que la vacíes.
+Home = Inicio
+{} files = {} archivos
+Look = Mirar
+Moved to the bin = Movido a la papelera
+Move to the bin = Mover a la papelera
+Up = Subir
+Nothing found = Sin resultados

@@ -1,0 +1,16 @@
+The newest = L'ultimo
+One by chance = Uno a caso
+Number = Numero
+What does it mean? = Cosa vuol dire?
+Previous = Precedente
+Next = Successivo
+Loved = Preferiti
+Comic = Fumetto
+Look through = Sfoglia
+Try again = Riprova
+Nothing came back = Nessuna risposta
+Nothing found = Nessun risultato
+Open in the browser = Apri nel browser
+Copy the link = Copia il link
+Add to favourites = Aggiungi ai preferiti
+Remove = Rimuovi

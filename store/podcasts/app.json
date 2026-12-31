@@ -1,0 +1,29 @@
+{
+  "id": "podcasts",
+  "name": "Podcasts",
+  "names": {
+    "it": "Podcast",
+    "es": "Pódcasts",
+    "fr": "Podcasts",
+    "de": "Podcasts",
+    "pt": "Podcasts"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "media",
+  "about": "Find a show, follow it, listen where you left off, faster or slower, with a queue and downloads. The catalogue is Apple's open directory; the shows come straight from who makes them.",
+  "words": [
+    "podcast",
+    "audio",
+    "episodes",
+    "shows",
+    "puntate",
+    "episodios",
+    "overcast"
+  ],
+  "allow": [
+    "network"
+  ]
+}

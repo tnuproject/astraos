@@ -1,0 +1,17 @@
+Roomy = Espace
+Map = Carte
+Largest files = Plus gros fichiers
+Not touched for a year = Intacts depuis un an
+Choose a folder… = Choisir un dossier…
+Looking… = Je regarde…
+Small things = Petites choses
+Show in Files = Afficher dans Fichiers
+Put {} in the bin? = Mettre {} à la corbeille ?
+You can take it back from the bin until you empty it. = Tu peux le reprendre tant que tu ne la vides pas.
+Home = Accueil
+{} files = {} fichiers
+Look = Regarder
+Moved to the bin = Mis à la corbeille
+Move to the bin = Mettre à la corbeille
+Up = Remonter
+Nothing found = Aucun résultat

@@ -1,0 +1,22 @@
+{
+  "id": "flap",
+  "name": "Flap",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "One key, one bird, and gaps that are never quite where you want them.",
+  "words": [
+    "bird",
+    "flappy",
+    "one button",
+    "arcade",
+    "uccellino",
+    "pájaro",
+    "oiseau",
+    "Vogel"
+  ],
+  "allow": []
+}

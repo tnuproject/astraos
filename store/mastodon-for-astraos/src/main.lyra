@@ -1,0 +1,51 @@
+app "Mastodon (for astraOS)"
+
+let NAME = "Mastodon"; let LIMIT = 500; let FIRST_TAB = "hot"
+save server = "mastodon.social"; save me = none
+state step = 0; state srv = ""; state code = ""; state says = ""
+var token = ""; var client = none
+
+on start { if me != none { token = secret.get("token") ?? ""; if token == "" { me = none } }; begin() }
+func signed() { return me != none }
+func me_face() { return me.face }
+func me_name() { return me.name }
+func me_handle() { return me.handle }
+func me_id() { return me.id }
+func leave_() { let t_ = token; token = ""; secret.set("token", ""); me = none; begin(); spawn { try { let c = (secret.get("client") ?? "null").json(); if c != none { http.post("https://" + server + "/oauth/revoke", form: [client_id: c.id, client_secret: c.secret, token: t_]) } } catch e { } } }
+func heads() { return token == "" ? [:] : ["Authorization": "Bearer " + token] }
+func api(p) { return http.json("https://" + server + "/api/" + p, headers: heads(), wait: 20) }
+func send(p, body = [:]) { let r = http.post("https://" + server + "/api/" + p, body: body, headers: heads(), wait: 20); if not r.ok { let e = none; try { e = r.text.json() } catch x { }; throw e != none and e.error != none ? e.error : "The server answers " + r.status }; return r.text.json() }
+func post_of(s) {
+    let by = ""; if s.reblog != none { by = s.account.display_name == "" ? s.account.username : s.account.display_name }; let k = s.id; let s = s.reblog ?? s; let a = s.account; let pics = []; let film = ""
+    for m in s.media_attachments ?? [] { if m.type == "image" { let r = ((m.meta ?? [:]).original ?? [:]); pics.add([m.preview_url ?? m.url, m.url ?? m.preview_url, m.description ?? "", (r.width ?? 0) > 0 ? r.height / r.width : 0]) } else { film = m.url ?? m.remote_url ?? ""; if m.preview_url != none and m.type != "audio" { pics.add([m.preview_url, m.preview_url, m.description ?? "", 0]) } } }
+    let c = s.card; let poll = s.poll == none ? "" : "<ul>" + s.poll.options.map({ o in "<li>" + o.title + " — " + (o.votes_count ?? 0) + "</li>" }).join("") + "</ul>"; let qu = none; if s.quote != none and s.quote.get("quoted_status") != none { qu = post_of(s.quote.quoted_status) }
+    return [key: k, id: s.id, url: s.url ?? s.uri, name: a.display_name == "" ? a.username : emoji_(a.display_name, a.emojis), handle: a.acct, who: a.id, face: a.avatar_static ?? "", blocks: html_blocks(emoji_(s.content, s.emojis) + poll, "", ["invisible"]), pics: pics, film: film, card: c == none or not pics.empty ? none : [c.url, c.title, c.description ?? "", c.image ?? ""], quote: qu, time: web_time(s.created_at), talk: s.replies_count ?? 0, boosts: s.reblogs_count ?? 0, likes: s.favourites_count ?? 0, boosted: s.reblogged == true ? "1" : "", liked: s.favourited == true ? "1" : "", by: by, warn: s.spoiler_text != "" ? s.spoiler_text : s.sensitive == true ? "Sensitive content" : ""]
+}
+/// Pictures of a server in the middle of words have no place here: their names are taken out.
+func emoji_(s, l) { for e in l ?? [] { s = s.replace(":" + e.shortcode + ":", "") }; return s }
+func src_tabs() { let l = [["hot", "Discover", "trend-up"], ["local", "This server", "house-line"], ["all", "All servers", "globe-hemisphere-west"]]; return signed() ? [["home", "Home", "house"], ["notes", "Notifications", "bell"]] + l : l }
+func paged(p, next, by = "max_id") { let l = api(p + (p.has("?") ? "&" : "?") + "limit=25" + (next == none ? "" : "&" + by + "=" + next)); return l }
+func src_tab(id, next) {
+    if id == "hot" { let l = paged("v1/trends/statuses", next, "offset"); return [l.map({ post_of(it) }), l.count < 20 ? none : (next ?? 0) + l.count] }
+    if id == "notes" { let l = paged("v1/notifications", next); return [l.map({ n in [id: n.id, kind: [favourite: "like", reblog: "boost", follow: "follow", mention: "talk"].get(n.type, n.type), name: n.account.display_name == "" ? n.account.username : n.account.display_name, face: n.account.avatar_static, who: n.account.id, time: web_time(n.created_at), text: n.status == none ? "" : bare(n.status.content), post: n.status == none ? none : post_of(n.status)] }), l.count < 20 ? none : l.last.id] }
+    let l = paged([home: "v1/timelines/home", local: "v1/timelines/public?local=true", all: "v1/timelines/public"][id], next); return [l.map({ post_of(it) }), l.count < 15 ? none : l.last.id]
+}
+func person_of(a) { return [id: a.id, name: a.display_name == "" ? a.username : emoji_(a.display_name, a.emojis), handle: a.acct, face: a.avatar_static ?? "", banner: (a.header_static ?? "").has("missing.png") ? "" : a.header_static ?? "", about: bare(a.note), blocks: html_blocks(emoji_(a.note, a.emojis), "", ["invisible"]), fans: a.followers_count ?? 0, friends: a.following_count ?? 0, count: a.statuses_count ?? 0, follows: "", me: me != none and me.id == a.id] }
+func src_people(w) { return api("v2/search?type=accounts&limit=5&q=" + w.url()).accounts.map({ person_of(it) }) }
+func src_find(w, next) { if w.starts("#") or token == "" { let l = paged("v1/timelines/tag/" + w.replace("#", "").replace(" ", "").url(), next); return [l.map({ post_of(it) }), l.count < 15 ? none : l.last.id] }; let l = api("v2/search?type=statuses&limit=25&q=" + w.url()).statuses; return [l.map({ post_of(it) }), none] }
+func src_person(id) { let p = person_of(api("v1/accounts/" + id)); if signed() and not p.me { try { let r = api("v1/accounts/relationships?id[]=" + id); p.follows = r[0].following ? "1" : "" } catch e { } }; return p }
+func src_posts(p, next) { let l = paged("v1/accounts/" + p.id + "/statuses?exclude_replies=true", next); return [l.map({ post_of(it) }), l.count < 15 ? none : l.last.id] }
+func src_thread(p) { let r = api("v1/statuses/" + p.id + "/context"); return r.ancestors.map({ post_of(it) }) + [p] + r.descendants.map({ post_of(it) }) }
+func src_like(p, on, old) { send("v1/statuses/" + p.id + (on ? "/favourite" : "/unfavourite")); return on ? "1" : "" }
+func src_boost(p, on, old) { send("v1/statuses/" + p.id + (on ? "/reblog" : "/unreblog")); return on ? "1" : "" }
+func src_follow(p, on, old) { send("v1/accounts/" + p.id + (on ? "/follow" : "/unfollow")); return on ? "1" : "" }
+func src_write(w, to) { let b = [status: w]; if to != none { b.in_reply_to_id = to.id; let who = "@" + to.handle; if not w.has(who) and to.who != me.id { b.status = who + " " + w } }; send("v1/statuses", b) }
+func src_link(u) {
+    if u.has("/tags/") { go_([kind: "find", id: "#" + u.after("/tags/").before("/").unurl()]); return true }
+    if u.has("/@") { let n = u.after("/@"); let host = u.after("//").before("/"); if not n.has("/") { try { let who = n.before("?"); if not who.has("@") and host != server { who += "@" + host }; let a = api("v1/accounts/lookup?acct=" + who.url()); go_([kind: "person", id: a.id]); return true } catch e { } } }; return false
+}
+func clean(s) { return s.trim().replace("https://", "").replace("http://", "").before("/").lower() }
+func ask_() { says = ""; let h = clean(srv); if h == "" { return }; try { let r = http.post("https://" + h + "/api/v1/apps", body: [client_name: "Mastodon (for astraOS)", redirect_uris: "urn:ietf:wg:oauth:2.0:oob", scopes: "read write follow", website: "https://astraos.it"], wait: 20); if not r.ok { throw "The server answers " + r.status }; let c = r.text.json(); client = [id: c.client_id, secret: c.client_secret, host: h]; app.open("https://" + h + "/oauth/authorize?response_type=code&scope=read+write+follow&redirect_uri=urn%3Aietf%3Awg%3Aoauth%3A2.0%3Aoob&client_id=" + c.client_id.url()); step = 1 } catch e { says = e } }
+func enter_() { says = ""; try { let r = http.post("https://" + client.host + "/oauth/token", form: [grant_type: "authorization_code", code: code.trim(), client_id: client.id, client_secret: client.secret, redirect_uri: "urn:ietf:wg:oauth:2.0:oob"], wait: 20); if not r.ok { throw "The server answers " + r.status }; token = r.text.json().access_token; server = client.host; let a = api("v1/accounts/verify_credentials"); secret.set("token", token); secret.set("client", json(client)); me = [id: a.id, name: a.display_name == "" ? a.username : emoji_(a.display_name, a.emojis), handle: a.acct + "@" + server, face: a.avatar_static]; asking = false; step = 0; code = ""; go_([kind: "tab", id: "home"]) } catch e { token = ""; says = e } }
+component signin_view() { sheet(close: { asking = false; step = 0 }, width: 420) { heading("Sign in"); if step == 0 { small("Your server"); field($srv, hint: "mastodon.social", onEnter: { ask_() }).focus() } else { small("Your browser opens the page of your server. Allow access there, copy the code and put it here."); field($code, hint: "Code", secret: true, onEnter: { enter_() }).focus() }; if says != "" { small(says).color(.red) }; row { gap(); button("Cancel", style: .soft) { asking = false; step = 0 }; button("Continue", style: .main) { if step == 0 { ask_() } else { enter_() } } } } }
+menu "Server" { for s in ["mastodon.social", "mastodon.uno", "mstdn.social", "mastodon.online", "fosstodon.org", "hachyderm.io", "infosec.exchange", "mas.to"] { command(s, on: server == s, disabled: signed()) { server = s; begin() } } }

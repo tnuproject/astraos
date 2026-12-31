@@ -1,0 +1,33 @@
+app "Pairs"
+
+let SIGNS = ["heart", "star", "sun", "moon", "cat", "dog", "bird", "fish", "flower-lotus", "tree", "car", "airplane-tilt", "rocket", "sailboat", "bicycle", "umbrella", "guitar", "football", "pizza", "ice-cream", "cherries", "crown", "diamond", "ghost", "butterfly", "gift", "camera", "anchor", "key", "lightning", "snowflake", "cactus"]
+let INKS = ["#fa4d64", "#ff9430", "#e0a800", "#36b861", "#14b0b8", "#3d7bfa", "#7a5cf0", "#d34ad0"]
+let SIZES = [small: [4, 3], medium: [6, 4], large: [8, 6]]
+save size = "medium"; save bests = [:]; save players = 1
+state cards = []; state up = []; state moves = 0; state found = [0, 0]; state turn = 0; state wait_ = false; state done = false; state record = false; state deal = 0
+
+on start { fresh() }
+func fresh() { let n = SIZES[size][0] * SIZES[size][1] / 2; let l = []; for i, s in SIGNS.shuffled().take(n) { let c = INKS[i % 8]; l.add([s, c]); l.add([s, c]) }; deal += 1; cards = l.shuffled().map({ x, i in [id: deal * 1000 + i, s: x[0], c: x[1], got: false, by: 0] }); up = []; moves = 0; found = [0, 0]; turn = 0; wait_ = false; done = false; record = false }
+func tap(c) {
+    if wait_ or c.got or up.has(c.id) { return }; up.add(c.id); if up.count < 2 { return }; moves += 1; wait_ = true; let a = cards.find({ it.id == up[0] })
+    if a.s == c.s { spawn { let g = deal; sleep(0.4); if g != deal { return }; a.got = true; c.got = true; a.by = turn; c.by = turn; found[turn] += 1; up = []; wait_ = false; if cards.all({ it.got }) { done = true; if players == 1 and (bests.get(size) == none or moves < bests[size]) { bests[size] = moves; record = true } } } }
+    else { spawn { let g = deal; sleep(0.95); if g != deal { return }; up = []; wait_ = false; if players == 2 { turn = 1 - turn } } }
+}
+window "Pairs", width: 820, height: 680, minWidth: 520, minHeight: 460 {
+    let cs = SIZES[size][0]; let rs = SIZES[size][1]; let z = floor(min((win.width - 50) / cs, (win.height - 150) / rs, 170)) - 10
+    stack {
+        column(gap: 14, align: .center) {
+            gap(30)
+            row(gap: 14) { segment([small: "Small", medium: "Medium", large: "Large"], size) { v in size = v; fresh() }; segment(["1": "Alone", "2": "Two players"], str(players)) { v in players = v.number(); fresh() }; gap()
+                if players == 1 { small(t("{} moves", moves)); if bests.get(size) != none { small(t("Best: {}", bests[size])) } } else { for i in 0..2 { text(t("Player {}", i + 1) + "  " + found[i], 13).weight(turn == i ? 700 : 400).color(turn == i ? .accent : .text2) } }
+                iconButton("arrow-clockwise", tip: "New game") { fresh() } }.padding(left: 20, right: 20)
+            gap()
+            grid(columns: cs, gap: 10) { for c in cards { let open_ = c.got or up.has(c.id)
+                stack { if open_ { symbol(c.s + ".fill", z * 0.52).color(c.c).enter(.pop) } else { symbol("sparkle.fill", z * 0.26).color("#ffffff/0.4") } }.size(z, z).round(z * 0.2).background(open_ ? .card : gradient(#ff5fa2, #c0268c)).border(open_ ? c.c.fade(0.5) : .clear, 2).opacity(c.got ? 0.55 : 1).scale(up.has(c.id) ? 1.05 : 1).press(0.92).id(c.id).onTap { tap(c) }
+            } }.width(cs * (z + 10) - 10)
+            gap()
+        }.fill()
+        if done { party("confetti", deal); column(gap: 12, align: .center) { symbol("trophy.fill", 44).color(#ffb020); heading(players == 2 ? (found[0] == found[1] ? "A draw" : t("Player {}", found[0] > found[1] ? 1 : 2)) : t("All found in {} moves", moves)); if record { small("A new record!") }; button("Play again", style: .main) { fresh() } }.padding(26).background(.window).round(24).shadow(40, 12).enter(.pop) }
+    }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() } }

@@ -1,0 +1,11 @@
+Space Rocks = Weltraumfelsen
+Left and right turn, up pushes, space shoots, down jumps somewhere else. = Links und rechts drehen, hoch schiebt, Leertaste schießt, runter springt woandershin.
+Wave {} = Welle {}
+Points = Punkte
+Best = Rekord
+Game over = Spiel vorbei
+A new record! = Neuer Rekord!
+Play again = Nochmal spielen
+Paused = Pausiert
+New game = Neues Spiel
+Game = Spiel

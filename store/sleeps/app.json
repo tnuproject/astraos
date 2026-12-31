@@ -1,0 +1,27 @@
+{
+  "id": "sleeps",
+  "name": "Sleeps",
+  "names": {
+    "it": "Quanto manca",
+    "es": "Cuánto falta",
+    "fr": "Bientôt",
+    "de": "Wie lange noch",
+    "pt": "Quanto falta"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "How many days until the holidays, the exam, the birthday, and how many since the day it all began. Big cards with a colour and a sign, repeated every year if you like, with a reminder.",
+  "words": [
+    "countdown",
+    "days",
+    "event",
+    "birthday",
+    "holiday",
+    "conto alla rovescia",
+    "giorni"
+  ],
+  "allow": []
+}

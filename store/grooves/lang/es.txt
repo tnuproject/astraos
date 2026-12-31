@@ -1,0 +1,16 @@
+Grooves = Batería
+Kick = Bombo
+Snare = Caja
+Closed hat = Hi-hat cerrado
+Open hat = Hi-hat abierto
+Clap = Palmas
+Low tom = Tom grave
+High tom = Tom agudo
+Cowbell = Cencerro
+Rhythms = Ritmos
+Save as sound… = Guardar como audio…
+Click for a hit, click again for a loud one = Clic para un golpe, otro clic para uno fuerte
+Beat = Ritmo
+By chance = Al azar
+Keep this one = Guardar este
+My beats = Mis ritmos

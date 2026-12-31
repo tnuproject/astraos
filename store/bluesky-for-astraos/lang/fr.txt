@@ -1,0 +1,10 @@
+Your handle or e-mail = Ton identifiant ou e-mail
+App password = Mot de passe d'application
+Make one under Settings, Privacy and security, App passwords. Never your main password. = Crées-en un dans Paramètres, Confidentialité et sécurité, Mots de passe d'application. Jamais le principal.
+Open that page = Ouvrir cette page
+Sign in = Se connecter
+Following = Abonnements
+Discover = Découvrir
+Sensitive content = Contenu sensible
+Sign in again = Reconnecte-toi
+The server answers  = Le serveur répond 

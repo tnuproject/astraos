@@ -1,0 +1,11 @@
+Nonograms = Nonogramme
+Fill = Füllen
+Cross out = Ausstreichen
+Pull over several squares at once. The other button crosses out. = Ziehe über mehrere Felder. Die andere Taste streicht aus.
+Making a puzzle… = Rätsel wird gemacht…
+A new record! = Neuer Rekord!
+New game = Neues Spiel
+Game = Spiel
+Solved! = Gelöst!
+Hint = Tipp
+Undo = Rückgängig

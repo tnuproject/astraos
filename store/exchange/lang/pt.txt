@@ -1,0 +1,14 @@
+Exchange = Câmbio
+Add a currency = Adicionar uma moeda
+Rates of {} = Taxas de {}
+1 month = 1 mês
+1 year = 1 ano
+5 years = 5 anos
+3 months = 3 meses
+Highest {} = Máximo {}
+Lowest {} = Mínimo {}
+European Central Bank, working days about 16:00 = Banco Central Europeu, dias úteis pelas 16h
+Currency = Moeda
+Reload = Atualizar
+Remove = Remover
+Copy = Copiar

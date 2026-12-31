@@ -1,0 +1,30 @@
+{
+  "id": "courier",
+  "name": "Courier",
+  "names": {
+    "it": "Richieste HTTP",
+    "es": "Peticiones HTTP",
+    "fr": "Requêtes HTTP",
+    "de": "HTTP-Anfragen",
+    "pt": "Pedidos HTTP"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "develop",
+  "about": "Try web services: choose the method, headers and body, send, and read the answer neatly laid out. Requests are kept in collections with values that change from place to place.",
+  "words": [
+    "http",
+    "rest",
+    "api",
+    "client",
+    "postman",
+    "curl",
+    "request",
+    "developer"
+  ],
+  "allow": [
+    "network"
+  ]
+}

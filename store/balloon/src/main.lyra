@@ -1,0 +1,24 @@
+app "Last Balloon"
+
+let INKS = ["#ff5c7a", "#ffd34d", "#5ce0a0", "#3a8bff", "#b07bff", "#ff9a3c", "#34c9d8"]; let KEYS = app.lang == "fr" ? ["azertyuiop", "qsdfghjklm", "wxcvbn"] : app.lang == "de" ? ["qwertzuiop", "asdfghjkl", "yxcvbnm"] : ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+save word = ""; save tried = []; save streak = 0; save best = 0; state ask = none; state swing = 0; state won = 0; var last = []; var told = false
+on start { if word == "" { fresh() } }
+func fresh() { let l = nouns().filter({ not last.has(it) and it.count > 3 }); word = l.random(); last = ([word] + last).take(25); tried = []; won = 0; told = false }
+func misses() { return tried.filter({ not word.has(it) }) }
+func saved() { return word != "" and word.letters().all({ tried.has(it) }) }
+func lost() { return misses().count >= 7 }
+func say_(c) { if saved() or lost() or tried.has(c) or c.count != 1 or not "abcdefghijklmnopqrstuvwxyz".has(c) { return }; tried = tried + [c]; if saved() { won += 1; if not told { streak += 1; best = max(best, streak) } } else if lost() { streak = 0 } }
+every 0.03 { if win.active { swing = now() } }
+window "Last Balloon", width: 760, height: 700, minWidth: 600, minHeight: 600 {
+    let left = 7 - misses().count; let bad = misses(); let hh = win.height - 370
+    column(gap: 0, align: .fill) { row(gap: 0) { gap(60); header("Last Balloon") { if streak > 1 { small(t("{} in a row", streak)).digits() }; tools { iconButton("user-plus", tip: "A word for a friend") { ask = "" }; iconButton("arrow-clockwise", tip: "Again") { fresh() } } } }
+        canvas(win.width, hh) { let cx = win.width / 2; let down = lost() ? hh - 46 : hh - 92 + sin(swing * 1.6) * 7 - (saved() ? 26 : 0); let sx = cx + sin(swing * 0.9) * 9; for i in 0..left { let k = i - (left - 1) / 2; let bx = sx + k * 42 + sin(swing * 1.3 + i) * 4; let by = down - 128 + abs(k) * 13 + (i % 2) * 24 + cos(swing * 1.1 + i * 2) * 4; path("M" + bx + " " + (by + 33) + "Q" + (bx * 0.6 + sx * 0.4) + " " + (down - 46) + " " + sx + " " + (down - 24), "#8a94a6", line: 1.5); path("M" + (bx - 25) + " " + by + "C" + (bx - 25) + " " + (by - 40) + " " + (bx + 25) + " " + (by - 40) + " " + (bx + 25) + " " + by + "C" + (bx + 25) + " " + (by + 20) + " " + (bx + 8) + " " + (by + 33) + " " + bx + " " + (by + 34) + "C" + (bx - 8) + " " + (by + 33) + " " + (bx - 25) + " " + (by + 20) + " " + (bx - 25) + " " + by + "Z", INKS[i]); circle(bx - 9, by - 13, 5, "#ffffff70") }; let c = "#c98a52"; circle(sx - 17, down - 19, 9, c); circle(sx + 17, down - 19, 9, c); circle(sx, down, 25, c); circle(sx, down + 8, 11, "#efd2ae"); circle(sx, down + 4, 4, "#3a2415"); for e in [-9, 9] { if lost() { path("M" + (sx + e - 4) + " " + (down - 8) + "l8 6m0 -6l-8 6", "#3a2415", line: 2.2) } else { circle(sx + e, down - 5, 3.2, "#3a2415") } }; rect(cx - 160, hh - 18, 320, 7, "#8a94a640", round: 4) }.size(win.width, hh)
+        row(gap: 8) { gap(); for i, c in word.letters() { let on = tried.has(c); let z = min(50, (win.width - 70) / word.count - 8); column(gap: 4, align: .center) { text(on or lost() ? c.upper() : " ", z * 0.72).weight(780).color(on ? .text : .red); stack { gap() }.size(z, 4).round(2).background(on ? .accent : .text3) }.width(z).id(i) }; gap() }.height(66)
+        if saved() or lost() { column(gap: 14, align: .center) { gap(); text(saved() ? t("Saved!") : t("It was {}", word.cap()), 25).weight(780); button("Again", style: .main) { fresh() }; gap() }.height(210).fillWidth() }
+        else { column(gap: 8, align: .center) { gap(); for r in KEYS { row(gap: 7) { for c in r.letters() { let u = tried.has(c); stack { text(c.upper(), 16).weight(680).color(u ? (word.has(c) ? .green : .text3) : .text) }.size(44, 46).round(13).background(u ? .clear : .field).id(c).press().onTap { say_(c) } } } }; gap() }.height(210).fillWidth() }
+    }.focus().onKey("any") { k in if (saved() or lost()) and k == "enter" { fresh() } else { say_(k.lower()) } }
+    if ask != none { sheet(close: { ask = none }, width: 340) { heading("A word for a friend"); field(ask, secret: true, onChange: { v in ask = v }, onEnter: { own() }).focus(); small("Only letters, at least three"); row { gap(); button("Cancel", style: .soft) { ask = none }; button("Start", style: .main) { own() } } } }
+    if won > 0 and saved() { party("balloons", won) }
+}
+func own() { let w = (ask ?? "").trim().lower(); if w.count < 3 or w.count > 14 or not w.letters().all({ "abcdefghijklmnopqrstuvwxyz".has(it) }) { return }; word = w; tried = []; ask = none; won = 0; told = true }
+menu "Game" { command("Again", symbol: "arrow-clockwise", keys: "cmd+n") { fresh() } }

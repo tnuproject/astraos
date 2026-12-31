@@ -1,0 +1,12 @@
+This server = Questo server
+All servers = Tutti i server
+Your server = Il tuo server
+The server you look at = Il server che stai guardando
+Your browser opens the page of your server. Allow access there, copy the code and put it here. = Si apre la pagina del tuo server nel browser. Autorizza l'accesso, copia il codice e incollalo qui.
+Code = Codice
+Continue = Continua
+Sign in = Accedi
+Notifications = Notifiche
+Discover = Scopri
+Sensitive content = Contenuto sensibile
+The server answers  = Il server risponde 
