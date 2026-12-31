@@ -40,7 +40,7 @@ component bedPage() {
             1 { row(gap: 64 * k) { bedDial(d, 292 * k, ink); bedMonth(d, k, ink) } }
             2 { row(gap: 54 * k, align: .center) { column(gap: 0, align: .center) { text(when(t0, as: "EEEE").upper(), 25 * k).weight(700).color(night_() ? ink : #ff0084); text(str(d.day), 206 * k).weight(700).digits().color(ink).height(222 * k) }; column(gap: 4 * k, align: .start) { text(d.hour.pad(2) + ":" + d.minute.pad(2), 92 * k).weight(300).digits().color(ink); text(when(t0, as: "MMMM yyyy"), 24 * k).weight(500).color(ink.fade(0.6)); gap(6 * k); bedAlarm(k, ink) } } }
             else { column(gap: 0, align: .center) { text(d.hour.pad(2) + ":" + d.minute.pad(2), 262 * k).weight(700).digits().color(ink).height(272 * k); row(gap: 22 * k) { text(when(t0, as: "EEEE d MMMM"), 21 * k).weight(600).color(ink.fade(0.6)); bedAlarm(k, ink) } } }
-        } }.offset(sx, sy).id("face\(bedFace)").enter(.fade).exit(.fade)
+        } }.scale(on ? 0.82 : 1).offset(sx, sy - (on ? 26 * k : 0)).id("face\(bedFace)").enter(.fade).exit(.fade)
         if on { row(gap: 12) {
             for i, c in INKS { let me = i; if not night_() { stack { stack { gap() }.size(26, 26).round(13).background(c); if bedInk == i { stack { gap() }.size(36, 36).round(18).border(#ffffff, 2) } }.size(38, 38).press(0.9).onTap { bedInk = me; bed.touched = now() } } }
             stack { symbol(bedRed ? "moon.fill" : "moon", 21).color(bedRed ? #ff6a5e : #ffffff) }.size(46, 46).round(23).background(#ffffff1f).press(0.92).onTap { bedRed = not bedRed; bed.touched = now(); dimmed() }
