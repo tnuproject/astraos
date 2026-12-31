@@ -178,6 +178,8 @@ impl View {
     pub fn at(mut self, x: f32, y: f32) -> View { self.m.at = Some([x, y]); self }
     /// A page of a phone that comes from below over another one, and goes down again with the finger: then this is told.
     pub fn falls(mut self, a: Act) -> View { self.m.enter = Some(Trans::Sheet); self.m.exit = Some(Trans::Sheet); self.m.keys.push(("falls:".into(), a)); self }
+    /// What is scrolled comes to rest on one of the parts, which are so wide (or high) with the gap between them.
+    pub fn steps(mut self, n: f32) -> View { self.m.keys.push(("steps:".into(), n.round() as Act)); self }
     /// A picture that is the same one as another of this name: when that one goes, or this one lies over it, it flies here from there.
     pub fn flies(mut self, name: &str) -> View { let k = key_of(name); self.m.keys.push(("flies:".into(), (k ^ k >> 32) as Act)); self }
     pub fn on_key(mut self, k: &str, a: Act) -> View { self.m.keys.push((k.into(), a)); self }

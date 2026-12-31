@@ -16,11 +16,13 @@ impl Pan {
     /// True: the page does not want this pull (it is at its end, or cannot be scrolled), so it is meant for the panel.
     pub fn moved(&mut self, x: f32, y: f32) -> bool {
         let (px, py) = (x - self.r.x, y - self.r.y); match self.state {
-            1 => { let (dx, dy) = (x - self.from[0], y - self.from[1]); if !self.ui.holds() && dx.hypot(dy) > 9.0 { self.ui.cancel(); self.ui.leave(); let goes = self.ui.wheel(px, py, 0.0, 0.0001f32.copysign(-dy), false); self.state = if dy.abs() >= dx.abs() && goes { 2 } else { 3 }; self.last = [x, y]; return self.state == 3; } self.ui.moved(px, py); false }
-            2 => { self.ui.wheel(px, py, 0.0, self.last[1] - y, false); self.last = [x, y]; false } 3 => true, _ => false }
+            1 => { let (dx, dy) = (x - self.from[0], y - self.from[1]); if !self.ui.holds() && dx.hypot(dy) > 9.0 { self.ui.cancel(); self.ui.leave(); let side = dx.abs() > dy.abs(); let goes = if side { self.ui.wheel(px, py, 0.0001f32.copysign(-dx), 0.0, false) } else { self.ui.wheel(px, py, 0.0, 0.0001f32.copysign(-dy), false) }; self.state = if !goes { 3 } else if side { 4 } else { 2 }; self.last = [x, y]; return self.state == 3; } self.ui.moved(px, py); false }
+            2 => { self.ui.wheel(px, py, 0.0, self.last[1] - y, false); self.last = [x, y]; false }
+            // (a row that goes from side to side)
+            4 => { self.ui.wheel(px, py, self.last[0] - x, 0.0, false); self.last = [x, y]; false } 3 => true, _ => false }
     }
-    pub fn up(&mut self, x: f32, y: f32) { match self.state { 1 => { self.ui.up(x - self.r.x, y - self.r.y); self.ui.leave(); } 2 => self.ui.wheel_end(), _ => {} } self.state = 0; }
-    pub fn cancel(&mut self) { self.ui.cancel(); self.ui.leave(); if self.state == 2 { self.ui.wheel_end(); } self.state = 0; }
+    pub fn up(&mut self, x: f32, y: f32) { match self.state { 1 => { self.ui.up(x - self.r.x, y - self.r.y); self.ui.leave(); } 2 | 4 => self.ui.wheel_end(), _ => {} } self.state = 0; }
+    pub fn cancel(&mut self) { self.ui.cancel(); self.ui.leave(); if matches!(self.state, 2 | 4) { self.ui.wheel_end(); } self.state = 0; }
     pub fn take(&mut self) -> Vec<Msg> { let mut m = vec![]; for o in std::mem::take(&mut self.ui.out) { if let Out::Event(e) = o { m.extend(self.acts.msg(e.act, e.val)); } } m }
     pub fn draw(&mut self, c: &mut Rec) { let r = self.r; c.with(|c| { c.shift(r.x, r.y); self.ui.draw(c, None); }); }
 }
