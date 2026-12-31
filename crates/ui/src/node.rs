@@ -79,7 +79,7 @@ impl Node {
         // those that are not named any more go, from where they are
         for i in (0..old.len()).rev() {
             let Some(mut o) = old[i].take() else { continue };
-            if !o.gone { ch = true; o.gone = true; o.trans = if o.m.rigid { Trans::None } else { o.m.exit.or(way.filter(|_| matches!(o.m.enter, Some(Trans::Next | Trans::Prev | Trans::Fade)))).or(o.m.enter).unwrap_or(if self.m.still { Trans::None } else { Trans::Zoom }) }; if o.trans == Trans::None { continue; } o.tr.set_with(0.0, if matches!(o.trans, Trans::Next | Trans::Prev) && way.is_some() { trans_spring(o.trans) } else if o.trans == Trans::Sheet { Spring::new(0.34, 1.0) } else { Spring::new(0.26, 1.0) }); }
+            if !o.gone { ch = true; o.gone = true; o.trans = if o.m.rigid { Trans::None } else { o.m.exit.or(way.filter(|_| matches!(o.m.enter, Some(Trans::Next | Trans::Prev | Trans::Fade)))).or(o.m.enter).unwrap_or(if self.m.still { Trans::None } else { Trans::Zoom }) }; if o.trans == Trans::None { continue; } o.tr.set_with(0.0, if matches!(o.trans, Trans::Next | Trans::Prev) && way.is_some() { trans_spring(o.trans) } else if o.trans == Trans::Sheet { Spring::new(0.34, 1.0) } else { Spring::new(0.26, 1.0) }); if o.m.key == key_of("sheet") && o.kids.iter().any(|k| k.m.key == key_of("hold")) { o.tr.set_with(0.0, Spring::new(0.4, 1.0)); falls(&mut o); } }
             let p = from.iter().rposition(|f| f.is_some_and(|f| f < i)).map_or(0, |p| p + 1); fresh.insert(p, o); from.insert(p, Some(i));
         }
         self.kids = fresh; if ch { self.memo.clear(); self.sum(); } ch
@@ -224,6 +224,8 @@ impl Node {
         go
     }
 }
+/// The sheet of a phone goes: down, and its veil fades.
+fn falls(n: &mut Node) { for k in &mut n.kids { if k.m.key == key_of("hold") { falls(k); } else if !k.gone && k.m.key == key_of("veil") { k.gone = true; k.trans = Trans::Fade; k.tr.set_with(0.0, Spring::new(0.34, 1.0)); } else if !k.gone && k.m.key == key_of("body") { k.gone = true; k.trans = Trans::Sheet; k.tr.set_with(0.0, Spring::new(0.4, 1.0)); } } }
 pub fn trans_spring(t: Trans) -> Spring { match t { Trans::Pop => Spring::new(0.5, 0.52), Trans::Fade => Spring::SMOOTH, Trans::Next | Trans::Prev => Spring::new(0.44, 0.92), Trans::Sheet => Spring::new(0.48, 0.74), Trans::Up | Trans::Down | Trans::Left | Trans::Right => Spring::new(0.46, 0.76), Trans::Slam => Spring::new(0.42, 0.62), Trans::Loud => Spring::new(1.25, 1.0), Trans::Soft => Spring::new(1.5, 1.0), _ => Spring::new(0.38, 0.74) } }
 /// A word goes on in the next line.
 pub fn broken(t: &gfx::Text, s: &str) -> bool { t.lines.windows(2).any(|l| s.get(..l[0].end).unwrap_or("").ends_with(char::is_alphanumeric) && s.get(l[1].start..).unwrap_or("").starts_with(char::is_alphanumeric)) }

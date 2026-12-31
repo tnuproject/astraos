@@ -103,7 +103,7 @@ pub fn avatar(src: &str, size: f32) -> View { if src.is_empty() { pile().size(si
 /// A question or a task on top of the window; what is below steps back.
 pub fn sheet(v: View, close: Act) -> View {
     // (on a phone it comes from below, where the thumb is, and is as wide as the screen)
-    if phone() { let mut v = v.fill_w(); v.m.max[0] = 460.0; return pile().fill().key("sheet").add(pile().fill().bg(black(0.5)).tap(close).trans(Trans::Fade).key("veil")).add(pile().fill().pad(8.0).add(v.round(38.0).glass(Glass::Panel).at(0.5, 1.0).trans(Trans::Sheet).key("body")).key("hold")).trans(Trans::Fade); }
+    if phone() { let mut v = pile().fill_w().add(v.fill_w()).add(pile().pad4(0.0, 7.0, 0.0, 0.0).at(0.5, 0.0).add(pile().size(36.0, 5.0).round(2.5).bg(Tone::Line))); v.m.max[0] = 460.0; return pile().fill().key("sheet").add(pile().fill().bg(black(0.5)).tap(close).trans(Trans::Fade).key("veil")).add(pile().fill().pad(8.0).add(v.round(38.0).glass(Glass::Panel).at(0.5, 1.0).trans(Trans::Sheet).key("body")).key("hold")).trans(Trans::Fade); }
     pile().fill().key("sheet").add(pile().fill().bg(black(0.34)).tap(close).trans(Trans::Fade).key("veil")).add(v.bg(Tone::Window).round(SHEET).border(1.0, Tone::Line).shadow(36.0, 14.0, black(0.42)).trans(Trans::Sheet).key("body")).trans(Trans::Fade) 
 }
 /// What the panels of glass over the desktop are made of (control centre,
