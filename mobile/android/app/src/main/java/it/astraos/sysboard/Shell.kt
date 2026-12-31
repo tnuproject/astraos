@@ -147,7 +147,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         // a notice that has just come needs more of the upper edge
         val b = s ushr 8; if (b != brow && b > 0) { brow = b; main.post { if (topAt.height != b) { topAt.height = b; wm.updateViewLayout(top, topAt); reach() } } }
         if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else running = false
-        if (frames >= 300 || !running) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "%d frames, %.1f ms each, %.1f at most".format(frames, spent / frames, longest)); frames = 0; spent = 0f; longest = 0f }
+        if (frames >= 300 || !running) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "%d frames, %.1f ms each, %.1f at most".format(frames, spent / frames, longest) + if (running) ", still: ${Engine.why()}" else ""); frames = 0; spent = 0f; longest = 0f }
     }
     /** Something small lies over an app (how loud it is, a picture of the screen): the rest of the app takes the finger as before. */
     private var places: IntArray? = null

@@ -18,6 +18,8 @@ object Engine {
     external fun key(name: String, words: String)
     /** 1: more is to come, 2: the large window is not needed now, 4: words are being written, 8: it takes the finger only where `spots` says. */
     external fun frame(seconds: Float): Int
+    /** What keeps it from resting. */
+    external fun why(): String
     /** Draws what `frame` has moved. Before it, `glass` says where the system has to blur what an app shows: eleven numbers for each place. */
     external fun paint()
     external fun glass(): FloatArray?
