@@ -33,6 +33,11 @@ drag 330 400 40 400 120; n 08-page2; drag 330 400 40 400 120; n 09-gallery; drag
 # an icon that is held: its menu, and a word that opens the app with
 drag 161 296 161 296 900; sleep 1; n 10b-quick; tap 190 387 7; n 10c-camera; a shell input keyevent 3; sleep 2; drag 326 495 326 495 900; sleep 1; n 10d-quick; tap 20 640 1; n 10e-away
 a shell am start -a android.settings.SETTINGS >/dev/null; sleep 14; n 11-settings; a shell dumpsys activity activities | grep -m1 ResumedActivity; drag 192 826 192 500 700; n 12-switcher; a shell input keyevent 3; sleep 2; n 13-home
+# WALK=short: does it start, can one get in, and does every app of the system open? The rest only when the whole way is asked for
+if [ "$WALK" = short ]; then
+    a shell pm list packages it.astraos | tr -d '\r' | sed 's/package://' | sort > "$O/apps.txt"; for p in $(grep -v "sysboard\|look\|asks\|choose" "$O/apps.txt"); do a shell am start -W -n "$p/it.astraos.player.Main" 2>/dev/null </dev/null | grep -q "Status: ok" || { echo "walk: $p has no face"; continue; }; sleep 3; n "66-${p##*.}"; done; a shell input keyevent 3; sleep 2; n 68-home
+    a logcat -d -b crash | grep -aE "FATAL|Process:|Exception|Error|signal|panicked|#0" | head -40 | tee "$O/crash.txt"; return 0
+fi
 a shell cmd battery unplug >/dev/null; sleep 2; a shell cmd battery set ac 1 >/dev/null; sleep 1; n 14-charge; sleep 1; n 15-charge
 # an app of astraOS is opened, put there and started
 if [ -s "$B/orbita.apkg" ]; then a push "$B/orbita.apkg" /data/local/tmp/orbita.apkg >/dev/null; a shell chmod 644 /data/local/tmp/orbita.apkg; a shell am start -n it.astraos.sysboard/.Unpack -d file:///data/local/tmp/orbita.apkg >/dev/null; sleep 4; n 16-pack; tap 192 691 6; n 17-packed; tap 192 691 4; n 18-opened; a shell pm list packages it.astraos; a shell input keyevent 3; sleep 2; fi

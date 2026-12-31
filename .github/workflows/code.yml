@@ -22,7 +22,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.13" }
-      - run: rustup target add aarch64-linux-android x86_64-linux-android && PARTS=player sh mobile/engine.sh && cd mobile/android && gradle --no-daemon -q :player:assembleWholeRelease
+      - run: rustup target add aarch64-linux-android x86_64-linux-android && PARTS=player sh mobile/engine.sh && cd mobile/android && gradle -q :player:assembleWholeRelease
       - run: mkdir out && cp $(find mobile/android/player/build/outputs/apk/whole/release -name '*.apk' | head -1) out/player.apk && ANDROID_HOME=$ANDROID_HOME sh mobile/try/lyra.sh out/player.apk "$PWD/try.apkg"; ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: player, path: out, retention-days: 5 }
@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget", key: "code-linux-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "code-linux-" }
+        with: { path: "~/.cargo/registry\ntarget", key: "code-linux-${{ hashFiles('Cargo.lock') }}", restore-keys: "code-linux-" }
       - run: rustup toolchain install 1.100.1 --profile minimal --target aarch64-unknown-linux-gnu && rustup default 1.100.1
       - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq gcc-aarch64-linux-gnu >/dev/null
       - run: cargo build --release --locked -p stage -p bridge --target x86_64-unknown-linux-gnu --target aarch64-unknown-linux-gnu
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget", key: "code-windows-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "code-windows-" }
+        with: { path: "~/.cargo/registry\ntarget", key: "code-windows-${{ hashFiles('Cargo.lock') }}", restore-keys: "code-windows-" }
       - run: rustup toolchain install 1.100.1 --profile minimal --target aarch64-pc-windows-msvc; rustup default 1.100.1
       - run: cargo build --release --locked -p stage -p bridge --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
         env: { RUSTFLAGS: "-C target-feature=+crt-static" }

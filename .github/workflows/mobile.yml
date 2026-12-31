@@ -1,14 +1,19 @@
 # astraOS Mobile: SysBoard for Android (Rust, then Kotlin), and the system around it.
+#
+# The system for phones is ready after about ten minutes and waits for nobody: beside it the same one is started in a
+# pretended phone, set up, and every app opened once (short). By hand with walk = whole it goes everywhere there, and
+# somebody touches everything: 45 minutes. With walk = none only the one for phones is made. What has not changed is
+# not built again (tools/ci.py).
 name: mobile
 on:
   push:
     branches: [mobile]
     tags: ["v*"]
     paths: ["mobile/**", "!mobile/oneos/**", "!mobile/astraify/**", "crates/gfx/**", "crates/ui/**", "crates/sysanim/**", "crates/tongue/**", "crates/drivers/**", "crates/rom/**", "crates/wits/**", "tools/miria.sh", "phone/app/**", "phone/mechat/**", "phone/engine/**", ".github/workflows/mobile.yml"]
-  workflow_dispatch: { inputs: { rom: { description: "build the system too", type: boolean, default: true }, market: { description: "the apps of the system from the Market, as people get them", type: boolean, default: false }, live: { description: "ask Google Play whether the Market can still read it", type: boolean, default: false } } }
+  workflow_dispatch: { inputs: { rom: { description: "build the system too", type: boolean, default: true }, walk: { description: "the pretended phone: started and every app opened (short), everywhere (whole, 45 minutes), or not at all", type: choice, options: [short, whole, none], default: short }, market: { description: "the apps of the system from the Market, as people get them", type: boolean, default: false }, live: { description: "ask Google Play whether the Market can still read it", type: boolean, default: false } } }
 concurrency: { group: "mobile-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read, actions: read }
-env: { RUSTUP_TOOLCHAIN: stable }
+env: { RUSTUP_TOOLCHAIN: stable, CARGO_INCREMENTAL: "0" }
 jobs:
   engine:
     runs-on: ubuntu-24.04
@@ -22,15 +27,29 @@ jobs:
         uses: actions/cache@v4
         with: { path: "mobile/android/app/src/main/jniLibs\nmobile/android/player/src/main/jniLibs", key: "both-${{ matrix.cpu }}-${{ steps.key.outputs.tree }}" }
       - if: steps.had.outputs.cache-hit != 'true'
-        run: rustup target add ${{ matrix.cpu }}-linux-android && sh mobile/engine.sh ${{ matrix.cpu }}
+        uses: actions/cache/restore@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "droid-${{ matrix.cpu }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}", restore-keys: "droid-${{ matrix.cpu }}-${{ hashFiles('Cargo.lock') }}-\ndroid-${{ matrix.cpu }}-" }
+      - if: steps.had.outputs.cache-hit != 'true'
+        run: python3 tools/ci.py fresh; rustup target add ${{ matrix.cpu }}-linux-android && sh mobile/engine.sh ${{ matrix.cpu }} && python3 tools/ci.py keep
+      - if: steps.had.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "droid-${{ matrix.cpu }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}" }
       - uses: actions/upload-artifact@v4
         with: { name: "engine-${{ matrix.cpu }}", path: "mobile/android/*/src/main/jniLibs", retention-days: 3 }
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions: { contents: read, actions: write }
+    env: { CARGO_PROFILE_RELEASE_DEBUG: "0" }
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --release --locked -p sysboard-mobile -p drivers -p rom -p wits -p apk && cargo test --locked -p lyra --lib
+      - uses: actions/cache/restore@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "mobile-tests-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}", restore-keys: "mobile-tests-${{ hashFiles('Cargo.lock') }}-\nmobile-tests-" }
+      - run: python3 tools/ci.py fresh; cargo test --release --locked -p sysboard-mobile -p drivers -p rom -p wits -p apk -p lyra --lib --bins --tests && python3 tools/ci.py keep
+      - uses: actions/cache/save@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "mobile-tests-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}" }
+      - run: python3 tools/ci.py room mobile-tests- droid-aarch64- droid-x86_64- both-aarch64- both-x86_64- gradle-transforms-v1- gradle-dependencies-v1- "gradle-home-v1|Linux-X64|apk" astraify-linux- astraify-windows- astraify-macos-
+        env: { GH_TOKEN: "${{ github.token }}" }
   apk:
     needs: engine
     runs-on: ubuntu-24.04
@@ -43,7 +62,7 @@ jobs:
         with: { gradle-version: "8.13", cache-read-only: false }
       - uses: actions/download-artifact@v4
         with: { pattern: "engine-*", path: mobile/android, merge-multiple: true }
-      - run: gradle --no-daemon -q --continue assembleRelease
+      - run: gradle -q --continue assembleRelease
         working-directory: mobile/android
       - if: github.event_name == 'workflow_dispatch' && inputs.live
         run: ASTRA_LIVE=1 gradle --no-daemon :app:testReleaseUnitTest 2>&1 | grep -vE '^(> Task|$)' | tail -80
@@ -55,7 +74,7 @@ jobs:
         with: { path: phone/mechat/src/main/jniLibs, key: "mechat-both-${{ hashFiles('phone/engine/**', 'phone/engine.sh', 'crates/link/**', 'crates/post/**', 'crates/hardware/**', 'crates/chess/**') }}" }
       - if: steps.chat.outputs.cache-hit != 'true'
         run: rustup target add aarch64-linux-android x86_64-linux-android && sh phone/engine.sh aarch64 && sh phone/engine.sh x86_64
-      - run: python3 phone/pick.py && python3 phone/mechat/words.py && python3 phone/mechat/pick.py && cd phone && gradle --no-daemon -q :app:assembleSystemRelease :mechat:assembleFullRelease
+      - run: python3 phone/pick.py && python3 phone/mechat/words.py && python3 phone/mechat/pick.py && cd phone && gradle -q :app:assembleSystemRelease :mechat:assembleFullRelease
       - run: mkdir out; cp $(find phone/app/build/outputs/apk/system/release -name '*.apk' | head -1) out/beside.apk; cp $(find phone/mechat/build/outputs/apk/full/release -name '*.apk' | head -1) out/mechat.apk
       - run: for m in app look asks; do cp $(find mobile/android/$m/build/outputs/apk/release -name '*.apk' | head -1) out/$m.apk; done; for k in whole thin vlc stream; do cp $(find mobile/android/player/build/outputs/apk/$k/release -name '*.apk' | head -1) out/player-$k.apk; done; mv out/player-whole.apk out/player.apk; ls -l out
       - uses: actions/upload-artifact@v4
@@ -101,14 +120,15 @@ jobs:
         with: { name: "miria-${{ matrix.cpu }}", path: "build/miria/[va][0-9]*", retention-days: 3 }
   rom:
     needs: [apk, apps, miria]
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.rom }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { cpu: [x86_64, arm64] } }
+    strategy: { fail-fast: false, matrix: { cpu: "${{ fromJSON(inputs.walk == 'none' && '[\"arm64\"]' || '[\"arm64\", \"x86_64\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
       - name: room, and what builds it
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup & sudo apt-get update -qq; sudo apt-get install -y -qq e2fsprogs erofs-utils vorbis-tools >/dev/null; sudo modprobe erofs || sudo apt-get install -y -qq linux-modules-extra-$(uname -r) >/dev/null; sudo modprobe erofs || true; wait; df -h / | tail -1
+          sudo apt-get update -qq; sudo apt-get install -y -qq e2fsprogs erofs-utils vorbis-tools >/dev/null; sudo modprobe erofs || sudo apt-get install -y -qq linux-modules-extra-$(uname -r) >/dev/null; sudo modprobe erofs || true; wait; df -h / | tail -1
           echo "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)" >> $GITHUB_PATH
       - run: mobile/rom/get.sh ${{ matrix.cpu }} base
       - uses: actions/download-artifact@v4
@@ -141,6 +161,7 @@ jobs:
           mkdir -p base/cvd && tar xzf cvd.tgz -C base/cvd && rm cvd.tgz; mobile/rom/super.sh base out; rm out/system.img; df -h / | tail -1
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sudo usermod -aG kvm,cvdnetwork,render $USER; sudo modprobe -a vhost_vsock vhost_net || true; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; sudo chmod 666 /dev/vhost-vsock /dev/vhost-net || true; ls -l /dev/kvm /dev/vhost*
       - if: matrix.cpu == 'x86_64'
+        env: { WALK: "${{ inputs.walk || 'short' }}" }
         run: sh mobile/try/app.sh "$PWD/base/orbita.apkg"; sh mobile/try/lyra.sh apk/player.apk "$PWD/base/lista.apkg"; curl -fsSL --retry 5 -A "Mozilla/5.0 (compatible; build-script)" -o base/tiny.gguf https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf; echo "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d  base/tiny.gguf" | sha256sum -c || rm -f base/tiny.gguf; cargo build -q -p bridge && cp target/debug/astra base/astra; export ASTRA_DRIVERS="$PWD/drivers"; sudo -E su $USER -c "PATH='$PATH' sh mobile/rom/try.sh base out"
       - if: matrix.cpu == 'x86_64' && always()
         uses: actions/upload-artifact@v4

@@ -4,7 +4,7 @@
 name: oneos
 on:
   push: { branches: [mobile], paths: ["mobile/oneos/**", ".github/workflows/oneos.yml"] }
-  workflow_dispatch: { inputs: { system: { description: "the run of mobile.yml whose system is taken (empty: the last one)", default: "" } } }
+  workflow_dispatch: { inputs: { system: { description: "the run of mobile.yml whose system is taken (empty: the last one)", default: "" }, test: { description: "the way it is set up and started, tried on a pretended phone", type: boolean, default: false } } }
 concurrency: { group: "oneos-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read, actions: read, packages: read }
 jobs:
@@ -18,30 +18,28 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: room, and what builds it
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup & sudo apt-get update -qq; sudo apt-get install -y -qq e2fsprogs erofs-utils pigz zstd >/dev/null; wait
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup > /dev/null 2>&1 & sudo apt-get update -qq; sudo apt-get install -y -qq e2fsprogs erofs-utils pigz zstd >/dev/null
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37" "build-tools;37.0.0" >/dev/null || ls $ANDROID_HOME/platforms $ANDROID_HOME/build-tools; df -h / | tail -1
       - name: the last system
         env: { SYSTEM: "${{ inputs.system }}" }
         run: |
           I=$(gh api "repos/$GITHUB_REPOSITORY/actions/${SYSTEM:+runs/$SYSTEM/}artifacts?name=astraos-mobile-arm64&per_page=1" --jq '.artifacts[0].id'); gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$I/zip" > rom.zip; mkdir rom oem out; unzip -q rom.zip -d rom; rm rom.zip; ls -l rom
           zstd -q -d --rm rom/*.astrarom -o out/system.img; cp rom/astraOS-mobile-*.json out/rom.json; V=$(python3 -c "import json;print(json.load(open('out/rom.json'))['version'])"); echo "V=$V" >> $GITHUB_ENV
-          sudo debugfs -R "rdump / oem" rom/drivers-e3q.img; sudo chown -R $USER oem; find oem -type f | sort; pigz -n -9 -k -c out/system.img > "out/astraOS-mobile-$V.img.gz"; ls -l out
+          sudo debugfs -R "rdump / oem" rom/drivers-e3q.img; sudo chown -R $USER oem; find oem -type f | sort; pigz -n -6 -k -c out/system.img > "out/astraOS-mobile-$V.img.gz"; ls -l out
       # (a debug build asks for one and the same key each time, or the phone would not take the next one over the last)
       - uses: actions/cache@v4
         with: { path: ~/.android/debug.keystore, key: oneos-debug-key }
       - run: '[ -s ~/.android/debug.keystore ] || { mkdir -p ~/.android; keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"; }'
       - run: sh mobile/oneos/get.sh "$RUNNER_TEMP/oneos" && python3 -I mobile/oneos/port.py vold "$RUNNER_TEMP/oneos" out/system.img
-      - name: OneOS's own patches, on our system
+      - name: OneOS's own patches on our system, and beside them its part that runs in the other one
+        # (one library of its lies on GitHub's own shelf, which wants a name even for what everybody may have: this run's own, that can only read)
         run: |
+          python3 -I "$GITHUB_WORKSPACE/mobile/oneos/port.py" inside . || exit 1; sh scripts/build-guest-manager.sh debug > "$GITHUB_WORKSPACE/out/guest.txt" 2>&1 & G=$!
           make() { APKTOOL="$PWD/tools-astra/apktool.jar" sh scripts/make-overlays.sh "$GITHUB_WORKSPACE/out/system.img" "$1" 2>&1 | tee "$GITHUB_WORKSPACE/out/$2.txt"; return "${PIPESTATUS[0]}"; }
-          if make out/overlays_astraos overlays; then ls -l out/overlays_astraos; exit 0; fi
+          if make out/overlays_astraos overlays; then ls -l out/overlays_astraos; wait $G || { tail -60 "$GITHUB_WORKSPACE/out/guest.txt"; exit 1; }; exit 0; fi
           # one patch does not fit: which others do not either? (once more, with a python3 that never says no; what it makes is thrown away)
           mkdir ../soft; printf '#!/bin/sh\n/usr/bin/python3 "$@" || { echo "::error::does not fit: $(basename "$2") ($?)" >&2; exit 0; }\n' > ../soft/python3; chmod +x ../soft/python3; echo "---- once more, all of them"; PATH="$PWD/../soft:$PATH" make out/soft all || true; exit 1
         shell: bash
-        working-directory: ${{ runner.temp }}/oneos
-      - name: the part of OneOS that runs in the other system
-        # (one library of its lies on GitHub's own shelf, which wants a name even for what everybody may have: this run's own, that can only read)
-        run: python3 -I "$GITHUB_WORKSPACE/mobile/oneos/port.py" inside . && sh scripts/build-guest-manager.sh debug
         working-directory: ${{ runner.temp }}/oneos
       - run: python3 -I mobile/oneos/port.py sets "$RUNNER_TEMP/oneos" out/system.img "out/astraOS-mobile-$V.img.gz" out/rom.json oem "$RUNNER_TEMP/oneos/out/overlays_astraos"; rm out/system.img
       - run: python3 -I mobile/oneos/port.py only "$RUNNER_TEMP/oneos" e3q
@@ -59,7 +57,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: oneos-around, path: around, retention-days: 7, compression-level: 0 }
       # setting it up and starting it on a pretended phone, with the lists that have just gone into the app (after the files, so that one can look at them when this fails)
-      - run: sudo apt-get install -y -qq busybox mksh >/dev/null; export ASTRA_ASSETS="$PWD/app-android/app/build/generated/oneos/assets"; ls "$ASTRA_ASSETS/oneos"; cd app-android && ./gradlew -q :core:root:testDebugUnitTest --tests '*AstraTest' || { python3 -c "import glob,re;[print(m[:3000]) for f in glob.glob('core/root/build/test-results/**/*AstraTest*.xml',recursive=True) for m in re.findall(r'<failure message=.(.*?)type=',open(f).read(),re.S)]"; exit 1; }
+      - if: github.event_name == 'push' || inputs.test
+        run: sudo apt-get install -y -qq busybox mksh >/dev/null; export ASTRA_ASSETS="$PWD/app-android/app/build/generated/oneos/assets"; ls "$ASTRA_ASSETS/oneos"; cd app-android && ./gradlew -q :core:root:testDebugUnitTest --tests '*AstraTest' || { python3 -c "import glob,re;[print(m[:3000]) for f in glob.glob('core/root/build/test-results/**/*AstraTest*.xml',recursive=True) for m in re.findall(r'<failure message=.(.*?)type=',open(f).read(),re.S)]"; exit 1; }
         working-directory: ${{ runner.temp }}/oneos
       - if: always()
         uses: actions/upload-artifact@v4
