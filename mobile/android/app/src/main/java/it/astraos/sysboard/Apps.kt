@@ -98,6 +98,8 @@ class Apps(private val sh: Shell) {
         if (shut && lit) back.postDelayed(this, 250)
     } }
     fun over() { back.post(watch) }
+    /** Something is already seen over the lock: who calls, what rings. */
+    internal fun covered() = above.isNotEmpty()
     /** What an app offers when its icon is held: at most four, those it has pinned to itself first. */
     private var cuts: List<ShortcutInfo> = emptyList()
     private fun offers(id: String) { val p = synchronized(at) { at[id] }?.packageName ?: return; if (names.containsKey(id)) return; val la = sh.getSystemService(LauncherApps::class.java)

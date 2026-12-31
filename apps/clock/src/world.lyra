@@ -49,5 +49,6 @@ component world() {
             }
             column(gap: 8, align: .center, spread: .center) { symbol("plus", 26).color(.text2); small("Add a City…") }.minHeight(178).fillWidth().round(12).border().hover().onTap { picking = true }
         }
+        if app.phone { row(gap: 13) { symbol("moon.fill", 21).color(.accent); column(gap: 1) { text("Bedside clock", 15.5).weight(600); small("At the charger and on its side it comes by itself.") }.fillWidth(); symbol("caret-right.bold", 14).color(.text3) }.padding(16, 13).round(16).background(.card).press(0.98).onTap { lieDown(false) } }
     }.padding(left: 24, right: 24, top: 8, bottom: 24) }
 }

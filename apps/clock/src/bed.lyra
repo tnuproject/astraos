@@ -1,0 +1,53 @@
+// The clock for the bedside: a phone that lies on its side while it is charged shows it by itself, over the lock too.
+// A swipe leads to the next face, a tap shows what there is to choose. At night it is red and dark.
+save bedFace = 0; save bedInk = 0; save bedRed = true
+state bed = none                // [since, touched, alone]: alone when the phone opened it, so it also ends by itself
+state bedDark = 0               // how bright the screen was asked to be last
+let INKS = [#ffffff, #ff0084, #ff9f0a, #30d158, #64d2ff, #bf5af2]
+
+func night_() { let h = date(t0).hour; return bedRed and (h >= 22 or h < 7) }
+func lieDown(alone) { bed = [since: now(), touched: alone ? 0 : now(), alone: alone]; bedDark = 0; try board.ask("screen", [side: "wide", bare: true]); try board.ask("bed", true); dimmed() }
+func getUp() { if bed == none { return }; bed = none; try board.ask("bright", false); try board.ask("screen", [side: "", bare: false]); try board.ask("bed", false) }
+func dimmed() { let v = night_() ? 0.02 : 0.35; if v != bedDark { bedDark = v; try board.ask("bright", v) } }
+every 2 { if bed != none { dimmed(); if bed.alone { let p = try board.ask("power"); if p != none and p.plug == false { getUp() } } } }
+
+/// The alarm that rings next, if that is within a day.
+func soon_() { let o = none; for a in alarms.filter({ it.on }) { let n = next(a); if not a.days.empty { let w = date(n).weekday; if not (w in a.days) { continue } }; if o == none or n < o { o = n } }; return o }
+
+component bedDial(d, z, ink) {
+    let hand = { turn, long, wide, c in let a = turn * 2 * pi - pi / 2; line([[50 - cos(a) * 7, 50 - sin(a) * 7], [50 + cos(a) * long, 50 + sin(a) * long]], wide, c) }
+    canvas(100, 100) {
+        for i in 0..60 { let a = i / 30 * pi; let five = i % 5 == 0; line([[50 + cos(a) * (five ? 41 : 44.5), 50 + sin(a) * (five ? 41 : 44.5)], [50 + cos(a) * 47.5, 50 + sin(a) * 47.5]], five ? 1.7 : 0.7, ink.fade(five ? 0.95 : 0.35)) }
+        hand((d.hour % 12 + d.minute / 60) / 12, 23, 4.2, ink); hand((d.minute + d.second / 60) / 60, 37, 3, ink); hand(d.second / 60, 42, 1, night_() ? ink : #ff0084)
+        circle(50, 50, 2.6, night_() ? ink : #ff0084)
+    }.size(z)
+}
+component bedMonth(d, k, ink) {
+    let first = date(time(d.year, d.month, 1, 12, 0, 0)).weekday; let many = date(time(d.year, d.month + 1, 0, 12, 0, 0)).day; let z = 41 * k
+    column(gap: 0, align: .start) {
+        text(when(t0, as: "MMMM"), 21 * k).weight(700).color(night_() ? ink : #ff0084).padding(left: 10 * k, bottom: 6 * k)
+        row(gap: 0) { for i in days { text(dayName(i).slice(0, 1).upper(), 12.5 * k).weight(600).color(ink.fade(0.5)).center().width(z) } }.padding(bottom: 3 * k)
+        for w in 0..6 { if w * 7 - first < many { row(gap: 0) { for i in 0..7 { let n = w * 7 + i - first + 1; let on = n == d.day; stack { if on { stack { gap() }.size(33 * k, 33 * k).round(17 * k).background(night_() ? ink : #ff0084) }; if n > 0 and n <= many { text(str(n), 16.5 * k).weight(on ? 700 : 500).digits().color(on ? (night_() ? #000000 : #ffffff) : ink.fade(i > 4 ? 0.5 : 0.95)) } }.size(z, 37 * k) } } } }
+    }
+}
+component bedAlarm(k, ink) { let a = soon_(); if a != none { row(gap: 6 * k) { symbol("alarm.fill", 17 * k).color(ink.fade(0.6)); text(date(a).hour.pad(2) + ":" + date(a).minute.pad(2), 17 * k).weight(600).digits().color(ink.fade(0.6)) } } }
+component bedPage() {
+    let d = date(t0); let ink = night_() ? #d3201c : INKS[bedInk]; let k = min(win.width / 832, win.height / 384); let on = now() - bed.touched < 5
+    // (it moves a little from minute to minute, so that nothing is burnt into the screen)
+    let sx = ((d.minute * 7) % 11 - 5) * 1.6; let sy = ((d.minute * 5) % 7 - 3) * 1.6
+    stack {
+        stack { match bedFace {
+            1 { row(gap: 64 * k) { bedDial(d, 292 * k, ink); bedMonth(d, k, ink) } }
+            2 { row(gap: 54 * k, align: .center) { column(gap: 0, align: .center) { text(when(t0, as: "EEEE").upper(), 25 * k).weight(700).color(night_() ? ink : #ff0084); text(str(d.day), 206 * k).weight(700).digits().color(ink).height(222 * k) }; column(gap: 4 * k, align: .start) { text(d.hour.pad(2) + ":" + d.minute.pad(2), 92 * k).weight(300).digits().color(ink); text(when(t0, as: "MMMM yyyy"), 24 * k).weight(500).color(ink.fade(0.6)); gap(6 * k); bedAlarm(k, ink) } } }
+            else { column(gap: 0, align: .center) { text(d.hour.pad(2) + ":" + d.minute.pad(2), 262 * k).weight(700).digits().color(ink).height(272 * k); row(gap: 22 * k) { text(when(t0, as: "EEEE d MMMM"), 21 * k).weight(600).color(ink.fade(0.6)); bedAlarm(k, ink) } } }
+        } }.offset(sx, sy).id("face\(bedFace)").enter(.fade).exit(.fade)
+        if on { row(gap: 12) {
+            for i, c in INKS { let me = i; if not night_() { stack { stack { gap() }.size(26, 26).round(13).background(c); if bedInk == i { stack { gap() }.size(36, 36).round(18).border(#ffffff, 2) } }.size(38, 38).press(0.9).onTap { bedInk = me; bed.touched = now() } } }
+            stack { symbol(bedRed ? "moon.fill" : "moon", 21).color(bedRed ? #ff6a5e : #ffffff) }.size(46, 46).round(23).background(#ffffff1f).press(0.92).onTap { bedRed = not bedRed; bed.touched = now(); dimmed() }
+            stack { symbol("x.bold", 19).color(#ffffff) }.size(46, 46).round(23).background(#ffffff1f).press(0.92).onTap { getUp() }
+        }.padding(14, 8).round(34).background(#1c1c1ef0).at(0.5, 0.9).enter(.up).exit(.fade) }
+        row(gap: 7) { for i in 0..3 { stack { gap() }.size(6, 6).round(3).background(ink.fade(i == bedFace ? 0.8 : 0.22)) } }.at(0.5, 0.03).opacity(on ? 1 : 0)
+    }.fill().background(#000000).bare(edges: true, clear: true, dark: true)
+        .onTap { bed.touched = on ? 0 : now() }
+        .onDrag { p in if p.end { if p.dx < -50 { bedFace = (bedFace + 1) % 3; bed.touched = now() } else if p.dx > 50 { bedFace = (bedFace + 2) % 3; bed.touched = now() } } }
+}

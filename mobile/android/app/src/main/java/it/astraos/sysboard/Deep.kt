@@ -250,11 +250,12 @@ class Deep(private val sh: Shell) {
         l.group(foot = "Fewer blue tones are easier on the eyes in the evening.") { switch("night", "Night light", Settings.Secure.getInt(r, "night_display_activated", 0) == 1); switch("dusk", "From sunset to sunrise", auto); slide("warm", "Warmth", ((4082 - warm) / 1486f).coerceIn(0f, 1f), "moon") }
         l.group { go("off", "Turn the screen off after", "now" to (offs.minByOrNull { Math.abs(it.first - offNow()) }!!.second)); if (fast > 65) switch("smooth", "Smooth motion", Settings.System.getFloat(r, "peak_refresh_rate", fast) > 65, "note" to w("Up to {} pictures a second. Without it the battery lasts longer.", Math.round(fast))); switch("turn", "Rotate automatically", Settings.System.getInt(r, Settings.System.ACCELEROMETER_ROTATION, 0) == 1) }
         if (Doze.can(sh)) l.group(foot = "The time and who has written stay to be seen, very dark, while the phone rests.") { switch("rests", "Always-on display", Doze.wanted(sh)) }
+        l.group(foot = "On its side at the charger the phone shows a large clock, a month or the day.") { switch("stand", "Bedside clock", sh.stand.wanted()) }
         l.group("Text size", "Apps follow it as well.") { slide("text", "", words(), "text") }
         return l }
     private fun displayDid(id: String, x: String, on: Boolean) { when (id) { "light" -> sh.sys.set("dark", 0.0); "dark" -> sh.sys.set("dark", 1.0); "bright" -> sh.sys.set("light", x.toDouble()); "auto" -> Settings.System.putInt(r, Settings.System.SCREEN_BRIGHTNESS_MODE, if (on) 1 else 0); "night" -> sh.sys.set("night", if (on) 1.0 else 0.0)
         "dusk" -> Hidden.call(sh.getSystemService("color_display"), "setNightDisplayAutoMode", if (on) 2 else 0); "warm" -> Hidden.call(sh.getSystemService("color_display"), "setNightDisplayColorTemperature", (4082 - x.toFloat() * 1486).toInt()); "smooth" -> { Settings.System.putFloat(r, "peak_refresh_rate", if (on) fast else 60f); Settings.System.putFloat(r, "min_refresh_rate", 0f) }
-        "rests" -> Doze.want(sh, on); "turn" -> sh.sys.set("turn", if (on) 1.0 else 0.0); "text" -> letters(x.toFloat()) } }
+        "rests" -> Doze.want(sh, on); "stand" -> sh.stand.want(on); "turn" -> sh.sys.set("turn", if (on) 1.0 else 0.0); "text" -> letters(x.toFloat()) } }
     private fun off(): Leaf { val l = Leaf("Turn the screen off after"); val n = offs.minByOrNull { Math.abs(it.first - offNow()) }!!.first; l.group { for ((ms, t) in offs) pick("$ms", t, ms == n) }; return l }
 
     // ---- the picture behind everything

@@ -61,7 +61,7 @@ const THERE: &[(&str, &str, u32, &str, &str)] = &[
     ("Display", "sun.fill", 0x2f8bf0, "x>display", ""),
     ("Appearance", "circle-half.fill", 0x2f8bf0, "x>display", "Display"),
     ("Brightness", "sun.fill", 0x2f8bf0, "x>display", "Display"),
-    ("Night light", "moon-stars.fill", 0x2f8bf0, "x>display", "Display"), ("Always-on display", "clock.fill", 0x5a5a64, "x>display", "Display"),
+    ("Night light", "moon-stars.fill", 0x2f8bf0, "x>display", "Display"), ("Always-on display", "clock.fill", 0x5a5a64, "x>display", "Display"), ("Bedside clock", "moon.fill", 0x5a5a64, "x>display", "Display"),
     ("Smooth motion", "waves.bold", 0x2f8bf0, "x>display", "Display"),
     ("Rotate automatically", "device-rotate.fill", 0x2f8bf0, "x>display", "Display"),
     ("Turn the screen off after", "timer.fill", 0x2f8bf0, "x>display>off", "Display"),
