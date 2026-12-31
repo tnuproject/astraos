@@ -54,7 +54,11 @@ def ready(tool, out, key, n, f):
 def main():
     if sys.argv[2] == "market":
         out = pathlib.Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True); v = re.search(r'(?m)^version = "([0-9.]+)"', (H / "Cargo.toml").read_text())[1]
-        tool = os.environ.get("APKG", H / "target/release/apkg"); market(tool, out, sys.argv[4:] or list(APPS), re.sub(r"^(\d+\.\d+)\.0$", r"\1", v))
+        tool = os.environ.get("APKG", H / "target/release/apkg"); hid = [n for n in APPS if any((x / n / "app.json").exists() and json.loads((x / n / "app.json").read_text()).get("hidden") for x in (H / "apps", H / "mobile/apps"))]
+        market(tool, out, sys.argv[4:] or [n for n in APPS if n not in hid], re.sub(r"^(\d+\.\d+)\.0$", r"\1", v))
+        # (what nobody sees as an app is not in the Market: it comes new with the system only, with a key that is thrown away)
+        if not sys.argv[4:] and hid:
+            with tempfile.TemporaryDirectory() as t: subprocess.run([sys.executable, __file__, str(out), f"{t}/key", sys.argv[3], *hid], check=True)
         return None if sys.argv[4:] else market(tool, out, ["mechat"], (H / "phone/mechat/version.txt").read_text().strip())
     out, key, player = (pathlib.Path(x).resolve() for x in sys.argv[1:4]); names = sys.argv[4:] or list(APPS); out.mkdir(parents=True, exist_ok=True)
     v = re.search(r'(?m)^version = "([0-9.]+)"', (H / "Cargo.toml").read_text())[1]; v = re.sub(r"^(\d+\.\d+)\.0$", r"\1", v); tool = os.environ.get("APKG", H / "target/release/apkg"); bad = []
