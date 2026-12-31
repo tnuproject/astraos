@@ -56,7 +56,7 @@ class StepsDoor : ContentProvider() {
     override fun onCreate() = true
     override fun call(what: String, with: String?, more: Bundle?): Bundle? {
         val sh = Shell.now ?: return null; val uid = Binder.getCallingUid(); val pass = Binder.clearCallingIdentity()
-        try { val a = runCatching { sh.packageManager.getApplicationInfo("it.astraos.steps", 0) }.getOrNull(); if (a == null || a.uid != uid || a.flags and ApplicationInfo.FLAG_SYSTEM == 0) return null; if (what == "goal") { sh.steps.goal(with?.toIntOrNull() ?: 8000); return null } return Bundle().apply { putString("days", sh.steps.days().toString()) } } finally { Binder.restoreCallingIdentity(pass) }
+        try { val a = runCatching { sh.packageManager.getApplicationInfo("it.astraos.steps", 0) }.getOrNull(); if (a == null || a.uid != uid || a.flags and ApplicationInfo.FLAG_SYSTEM == 0) return null; if (what == "goal") { sh.steps.goal(with?.toIntOrNull() ?: 8000); return null }; return Bundle().apply { putString("days", sh.steps.days().toString()) } } finally { Binder.restoreCallingIdentity(pass) }
     }
     override fun query(u: Uri, a: Array<String>?, s: String?, b: Array<String>?, o: String?) = null
     override fun getType(u: Uri): String? = null
