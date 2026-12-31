@@ -61,7 +61,7 @@ object Hands {
         "refresh" -> true
         // what somebody waits for: files, or none
         "give" -> { val l = (w as? JSONArray)?.let { l -> List(l.length()) { l.getString(it) } } ?: listOfNotNull((w as? String)?.ifEmpty { null }); main.post { (Run.seen as? Give)?.done(l) }; true }
-        "people" -> People.all(app)
+        "people" -> People.show(app)
         "people.keep" -> { People.keep(app, w as JSONArray); true }
         "days" -> Days.all(app)
         "days.keep" -> { Days.keep(app, w as JSONArray); true }

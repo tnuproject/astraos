@@ -3462,6 +3462,7 @@ Your computer is up to date = На вашому комп’ютері встан
 Your computer opens the page once when you send a link. = Ваш комп’ютер один раз відкриває сторінку, коли ви надсилаєте посилання.
 Your computer will be activated automatically as soon as possible. Until then, astra services are unavailable. = Комп’ютер активується автоматично за першої нагоди. До цього служби astra недоступні.
 Your contacts = Ваші контакти
+Your contacts could not be read, so nothing was changed. = Не вдалося прочитати контакти, тому нічого не змінено.
 Your conversations are wherever your astraID is. = Ваші бесіди там, де ваш astraID.
 Your desktop and the lock screen show it. = Її показують робочий стіл і екран блокування.
 Your device = Ваш пристрій

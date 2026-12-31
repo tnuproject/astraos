@@ -3462,6 +3462,7 @@ Your computer is up to date = 你的电脑已是最新
 Your computer opens the page once when you send a link. = 发送链接时，你的电脑会打开该页面一次。
 Your computer will be activated automatically as soon as possible. Until then, astra services are unavailable. = 你的电脑会尽快自动激活。在此之前，astra 服务不可用。
 Your contacts = 您的通讯录
+Your contacts could not be read, so nothing was changed. = 无法读取通讯录，因此未做任何更改。
 Your conversations are wherever your astraID is. = 你的 astraID 在哪里，对话就在哪里。
 Your desktop and the lock screen show it. = 它会显示在桌面和锁定屏幕上。
 Your device = 你的设备

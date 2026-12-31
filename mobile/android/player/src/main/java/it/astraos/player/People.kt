@@ -44,11 +44,14 @@ object People {
         val room = File(c.cacheDir, "faces").apply { mkdirs() }; for ((id, u) in faces) { val o = m[id] ?: continue; val f = File(room, "${id}_${u.hashCode()}.jpg"); if (!f.exists()) runCatching { c.contentResolver.openInputStream(Uri.parse(u))!!.use { a -> f.outputStream().use { a.copyTo(it) } } }; if (f.length() > 0) o.put("face", f.path) }
         return JSONArray(m.values)
     }
+    /** Whom the app has been shown. Only one of these can be gone when it hands the list back: whoever came in the meantime, or was never shown, stays. */
+    @Volatile private var shown = emptySet<String>()
+    fun show(c: Context): JSONArray { val l = all(c); shown = List(l.length()) { l.getJSONObject(it).getString("id") }.toSet(); return l }
     /** Only what is different is written, one person after the other. */
     fun keep(c: Context, l: JSONArray) {
         may(c, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS); val had = all(c).let { a -> List(a.length()) { a.getJSONObject(it) } }.associateBy { it.getString("id") }; val now = HashSet<String>()
         for (i in 0 until l.length()) { val o = l.getJSONObject(i); val id = o.optString("id"); val old = had[id]; if (old != null) { now += id; if (same(old, o)) continue }; write(c, o, old) }
-        for (id in had.keys - now) c.contentResolver.delete(ContentUris.withAppendedId(Con.Contacts.CONTENT_URI, id.toLong()), null, null)
+        for (id in had.keys.intersect(shown) - now) c.contentResolver.delete(ContentUris.withAppendedId(Con.Contacts.CONTENT_URI, id.toLong()), null, null)
     }
     private val words = listOf("first", "last", "company", "phones", "mails", "birth", "address", "site", "note", "star", "face")
     private fun same(a: JSONObject, b: JSONObject) = words.all { a.opt(it)?.toString().orEmpty() == b.opt(it)?.toString().orEmpty() }

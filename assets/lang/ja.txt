@@ -3462,6 +3462,7 @@ Your computer is up to date = コンピュータは最新の状態です
 Your computer opens the page once when you send a link. = リンクを送信すると、このコンピュータがそのページを一度開きます。
 Your computer will be activated automatically as soon as possible. Until then, astra services are unavailable. = コンピュータはできるだけ早く自動的にアクティベートされます。それまでastraサービスは使えません。
 Your contacts = 連絡先
+Your contacts could not be read, so nothing was changed. = 連絡先を読み込めなかったため、何も変更していません。
 Your conversations are wherever your astraID is. = 会話はastraIDのある場所ならどこでも使えます。
 Your desktop and the lock screen show it. = デスクトップとロック画面に表示されます。
 Your device = あなたのデバイス

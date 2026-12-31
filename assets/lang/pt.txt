@@ -3462,6 +3462,7 @@ Your computer is up to date = O teu computador está atualizado
 Your computer opens the page once when you send a link. = O seu computador abre a página uma vez quando você envia um link.
 Your computer will be activated automatically as soon as possible. Until then, astra services are unavailable. = O computador será ativado automaticamente assim que possível. Até lá, os serviços astra não estão disponíveis.
 Your contacts = Os seus contactos
+Your contacts could not be read, so nothing was changed. = Não foi possível ler os contactos, por isso nada foi alterado.
 Your conversations are wherever your astraID is. = As suas conversas estão onde estiver o seu astraID.
 Your desktop and the lock screen show it. = Aparece na secretária e no ecrã bloqueado.
 Your device = O teu dispositivo
