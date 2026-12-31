@@ -58,12 +58,13 @@ pub struct Keys {
     spaced: bool, drawn: bool, last_space: f32, /// for writing with signs: what they are made of
     pre: String, shown: Scroller, /// emoji: how far down, those used last, and what is looked for
     list: Scroller, recent: Vec<String>, seek: Option<String>, sides: Speed, pub copied: Vec<String>, fresh: f32,
-    pub ear: Ear, /// the languages to choose from lie over the keys
+    pub ear: Ear, /// what is kept for this field: what it is called in the phone, a name, and a word below it
+    pub offers: Vec<[String; 3]>, /// the languages to choose from lie over the keys
     langs: Anim, named: f32, turn: Anim, now: f32, pub out: Vec<Value>, store: Option<std::path::PathBuf>, unsaved: f32, pub dirty: bool }
 
 impl Keys {
     pub fn new(w: f32, scale: f32) -> Keys {
-        let mut k = Keys { w, wide: w > 560.0, scale, dark: true, flat: false, over: false, conf: Conf::default(), lang: 0, words: Words::empty(""), coming: None, table: None, hangul: Hangul::default(), field: Field { guess: true, learn: true, caps: 1, ..Default::default() }, page: Page::Letters, shift: Shift::Off, shifted: -9.0, keys: vec![], taps: vec![], tips: vec![], pick: None, think: true, before: String::new(), word: String::new(), hits: vec![], undo: None, kept: HashSet::new(), spaced: false, drawn: false, last_space: -9.0, pre: String::new(), shown: Scroller::default(), list: Scroller::default(), recent: vec![], seek: None, sides: Speed::default(), copied: vec![], fresh: -99.0, ear: Ear::Off, langs: Anim::at(0.0).with(Spring::new(0.34, 0.8)), named: -9.0, turn: Anim::at(1.0).with(Spring::new(0.3, 0.86)), now: 0.0, out: vec![], store: None, unsaved: 0.0, dirty: true };
+        let mut k = Keys { w, wide: w > 560.0, scale, dark: true, flat: false, over: false, conf: Conf::default(), lang: 0, words: Words::empty(""), coming: None, table: None, hangul: Hangul::default(), field: Field { guess: true, learn: true, caps: 1, ..Default::default() }, page: Page::Letters, shift: Shift::Off, shifted: -9.0, keys: vec![], taps: vec![], tips: vec![], pick: None, think: true, before: String::new(), word: String::new(), hits: vec![], undo: None, kept: HashSet::new(), spaced: false, drawn: false, last_space: -9.0, pre: String::new(), shown: Scroller::default(), list: Scroller::default(), recent: vec![], seek: None, sides: Speed::default(), copied: vec![], fresh: -99.0, ear: Ear::Off, offers: vec![], langs: Anim::at(0.0).with(Spring::new(0.34, 0.8)), named: -9.0, turn: Anim::at(1.0).with(Spring::new(0.3, 0.86)), now: 0.0, out: vec![], store: None, unsaved: 0.0, dirty: true };
         k.conf.langs = vec![tongue::which().split('-').next().unwrap_or("en").into()]; if k.conf.langs[0] != "en" { k.conf.langs.push("en".into()); } k.lay(); k
     }
     /// Where what was learned is kept (nothing of it leaves the phone).
@@ -128,9 +129,9 @@ impl Keys {
     // ---- what the phone says
     /// Something wants to be written in.
     pub fn begin(&mut self, f: Field, before: &str) {
-        self.field = f; self.taps.clear(); self.word.clear(); self.pre.clear(); self.undo = None; self.spaced = false; self.drawn = false; self.seek = None; self.langs.snap(0.0); self.ear = Ear::Off; self.page = match self.field.kind { Kind::Number => Page::Number, Kind::Phone => Page::Phone, _ => Page::Letters }; self.shift = Shift::Off; self.hangul.end(); self.named = self.now; self.before.clear(); self.text(before, true); self.shift_auto(); self.lay(); self.load();
+        self.field = f; self.offers.clear(); self.taps.clear(); self.word.clear(); self.pre.clear(); self.undo = None; self.spaced = false; self.drawn = false; self.seek = None; self.langs.snap(0.0); self.ear = Ear::Off; self.page = match self.field.kind { Kind::Number => Page::Number, Kind::Phone => Page::Phone, _ => Page::Letters }; self.shift = Shift::Off; self.hangul.end(); self.named = self.now; self.before.clear(); self.text(before, true); self.shift_auto(); self.lay(); self.load();
     }
-    pub fn end(&mut self) { self.finish(); self.taps.clear(); self.word.clear(); self.before.clear(); self.pre.clear(); self.tips.clear(); if self.unsaved > 0.0 { self.save(); } if self.ear != Ear::Off { self.ear = Ear::Off; self.say("ear", json!("off")); } }
+    pub fn end(&mut self) { self.finish(); self.offers.clear(); self.taps.clear(); self.word.clear(); self.before.clear(); self.pre.clear(); self.tips.clear(); if self.unsaved > 0.0 { self.save(); } if self.ear != Ear::Off { self.ear = Ear::Off; self.say("ear", json!("off")); } }
     /// What really lies in front of the caret. Mostly that is what we thought.
     pub fn text(&mut self, before: &str, sure: bool) { if !sure && (before == self.before || self.before.ends_with(before) && before.chars().count() > 20 || before.ends_with(&self.before) && !self.before.is_empty()) { return; } self.before = before.into(); self.undo = None; self.spaced = false; self.drawn = false; self.hangul.end(); self.again(); self.shift_auto(); self.lay(); }
     /// The word at the caret, read from what is there.
@@ -192,6 +193,7 @@ impl Keys {
     fn enter(&mut self) { if !self.pre.is_empty() { let p = std::mem::take(&mut self.pre); let p = self.table.as_ref().map_or(p.clone(), |t| t.plain(&p)); self.put(0, &p); self.lay(); return; } if self.seek.take().is_some() { self.lay(); return; } self.hangul.end(); self.finish(); self.undo = None; self.say("enter", json!(self.field.enter)); if self.field.lines { self.before.push('\n'); } self.think = true; self.off(); }
     /// One of the words that are offered.
     fn take(&mut self, i: usize) {
+        if self.offering() { if let Some(o) = self.offers.get(i) { let id = o[0].clone(); self.say("key", json!(id)); self.offers.clear(); self.dirty = true; } return; }
         if let Some(q) = self.seek.clone() { if let Some(e) = found(&q).get(i) { self.emoji(e); } return; } if !self.pre.is_empty() { self.choose(i); return; }
         let Some(t) = self.tips.get(i).cloned() else { return }; let prev = self.prev(); let n = self.word.chars().count(); if t.raw { self.kept.insert(t.word.to_lowercase()); } self.put(n, &format!("{} ", t.word)); self.word.clear(); self.hits.clear(); self.drawn = false; self.undo = None; self.spaced = true; self.learn(&prev, &t.word, t.raw); self.think = true; self.shift = if self.shift == Shift::Once { Shift::Off } else { self.shift }; self.shift_auto(); self.lay();
     }
@@ -261,9 +263,12 @@ impl Keys {
     }
     fn spots(&self) -> Vec<(usize, Rect)> {
         let (w, h) = (self.w, self.top()); if self.seek.is_some() || !self.pre.is_empty() { let mut x = if self.seek.is_some() { 128.0 } else { 12.0 } - self.shown.at; let mut v = vec![]; if self.seek.is_some() { v.push((104, rect(0.0, 0.0, 120.0, h))); } for (i, s) in self.row().iter().enumerate() { let u = (word_w(s, 21.0) + 22.0).max(42.0); if x + u > if self.seek.is_some() { 124.0 } else { 0.0 } && x < w { v.push((i, rect(x, 0.0, u, h))); } x += u; } return v; }
+        if self.offering() { let n = self.offers.len().min(2); let u = (w - 54.0) / n as f32; let mut v: Vec<_> = (0..n).map(|i| (i, rect(u * i as f32, 0.0, u, h))).collect(); v.push((103, rect(w - 54.0, 0.0, 48.0, h))); return v; }
         let n = self.tips.len(); if n > 0 { let u = w / n.max(3) as f32; let x0 = (w - u * n as f32) / 2.0; return (0..n).map(|i| (i, rect(x0 + u * i as f32, 0.0, u, h))).collect(); }
         let mut v = vec![(100, rect(6.0, 0.0, 48.0, h)), (101, rect(56.0, 0.0, 48.0, h)), (103, rect(w - 54.0, 0.0, 48.0, h))]; if self.chip() { v.push((102, rect(110.0, 5.0, w - 172.0, h - 10.0))); } v
     }
+    /// A name or a password that is kept: as long as nothing is written yet.
+    fn offering(&self) -> bool { !self.offers.is_empty() && self.word.is_empty() && self.before.is_empty() && self.seek.is_none() && self.pre.is_empty() }
     /// What was copied a moment ago is offered.
     fn chip(&self) -> bool { self.now - self.fresh < 60.0 && !self.copied.is_empty() && self.field.kind != Kind::Secret }
     fn row(&self) -> Vec<String> { if let Some(q) = &self.seek { return found(q); } self.table.as_ref().map(|t| t.find(&self.pre, 40).into_iter().map(|x| x.0).collect()).unwrap_or_default() }
@@ -338,6 +343,7 @@ impl Keys {
         if self.seek.is_some() || !self.pre.is_empty() { let row = self.row(); let x0 = if let Some(q) = &self.seek { 124.0_f32.min(124.0 + 0.0 * q.len() as f32) } else { 0.0 }; c.with(|c| { c.clip(rect(x0, 0.0, self.w - x0, h)); for (i, r) in spots.iter().filter(|s| s.0 < 100) { pressed(c, *i, *r); if self.seek.is_none() && *i == 0 && self.pick.is_none() { c.fill(rect(r.x + 3.0, 17.0, r.w - 6.0, h - 19.0), 9.0, ink.with_a(0.1)); } word(c, &row[*i], if self.seek.is_some() { 25.0 } else { 20.0 }, 400, Align::Center, rect(r.x, y - if self.seek.is_some() { 18.0 } else { 9.5 }, r.w, 34.0), ink); } });
             if let Some(q) = &self.seek { let r = rect(8.0, 7.0, 112.0, h - 12.0); c.fill(r, r.h / 2.0, ink.with_a(0.1)); c.symbol("x.bold", rect(r.x + 10.0, r.cy() - 6.5, 13.0, 13.0), ink.with_a(0.6)); let s = if q.is_empty() { t("Search") } else { q.clone() }; word(c, &s, 14.5, 500, Align::Start, rect(r.x + 30.0, r.cy() - 10.0, r.w - 38.0, 20.0), ink.with_a(if q.is_empty() { 0.45 } else { 1.0 })); if row.is_empty() && !q.is_empty() { word(c, &t("Nothing found"), 14.0, 400, Align::Start, rect(136.0, y - 10.0, 200.0, 20.0), ink.with_a(0.5)); } }
             else if let Some(p) = &self.table { word(c, &p.plain(&self.pre), 11.5, 600, Align::Start, rect(18.0, 3.0, self.w - 36.0, 14.0), hex(TINT)); } return; }
+        if self.offering() { for (i, o) in self.offers.iter().take(2).enumerate() { let Some(r) = at(i) else { continue }; let r = r.inset2(4.0, 5.0); c.fill(r, 14.0, ink.with_a(if self.pick == Some(i) { 0.2 } else { 0.1 })); c.symbol(if o[0] == "new" { "sparkle.fill" } else { "key.fill" }, rect(r.x + 11.0, r.cy() - 9.0, 18.0, 18.0), hex(TINT)); let two = !o[2].is_empty(); word(c, &o[1], if two { 14.0 } else { 15.0 }, 600, Align::Start, rect(r.x + 37.0, r.cy() - if two { 16.5 } else { 10.0 }, r.w - 45.0, 20.0), ink); if two { word(c, &o[2], 11.5, 450, Align::Start, rect(r.x + 37.0, r.cy() + 1.0, r.w - 45.0, 16.0), ink.with_a(0.6)); } } if let Some(r) = at(103) { pressed(c, 103, r); c.symbol("caret-down.bold", rect(r.cx() - 11.0, y - 11.0, 22.0, 22.0), ink.with_a(0.62)); } return; }
         let n = self.tips.len(); for (i, t) in self.tips.iter().enumerate() { let Some(r) = at(i) else { continue }; pressed(c, i, r); if t.fix { c.fill(r.inset2(5.0, 8.0), 11.0, ink.with_a(0.12)); } let s = if t.raw { format!("“{}”", t.word) } else { t.word.clone() }; let mut z = 17.0; while word_w(&s, z) > r.w - 14.0 && z > 11.0 { z -= 1.0; } word(c, &s, z, if t.fix { 600 } else { 450 }, Align::Center, rect(r.x + 4.0, y - z * 0.72, r.w - 8.0, z * 1.5), ink.with_a(if t.raw { 0.75 } else { 1.0 })); if i + 1 < n { c.fill(rect(r.right() - 0.5, y - 10.0, 1.0, 20.0), 0.5, ink.with_a(0.14)); } }
         if n == 0 { for (k, s) in [(100, "smiley.bold"), (101, "clipboard-text.bold"), (103, "caret-down.bold")] { if let Some(r) = at(k) { pressed(c, k, r); c.symbol(s, rect(r.cx() - 11.0, y - 11.0, 22.0, 22.0), ink.with_a(0.62)); } } if let Some(r) = at(102) { c.fill(r, r.h / 2.0, ink.with_a(if self.pick == Some(102) { 0.2 } else { 0.1 })); c.symbol("clipboard-text.bold", rect(r.x + 12.0, r.cy() - 8.0, 16.0, 16.0), ink.with_a(0.7)); let s = self.copied[0].split_whitespace().collect::<Vec<_>>().join(" "); word(c, &s, 14.0, 500, Align::Start, rect(r.x + 36.0, r.cy() - 9.5, r.w - 50.0, 20.0), ink); } }
     }
@@ -390,6 +396,10 @@ mod tests { use super::*;
         let mut k = new("ko"); assert_eq!(kind(&mut k, "ㅎㅏㄴㄱㅡㄹ"), "한글"); let mut k = new("zh"); assert_eq!(kind(&mut k, "nihao "), "你好"); let mut k = new("ja"); assert_eq!(kind(&mut k, "nihon "), "日本"); let mut k = new("ru"); assert_eq!(kind(&mut k, "привет"), "Привет");
     }
     #[test] fn a_finger_that_slides() { let mut k = new("it"); let mut s = String::new(); let p: Vec<[f32; 2]> = "domani".chars().map(|c| k.key_at(&c.to_string()).unwrap()).collect(); k.down(1, p[0][0], p[0][1]); for w in p.windows(2) { for i in 1..=10 { let q = i as f32 / 10.0; k.moved(1, w[0][0] + (w[1][0] - w[0][0]) * q, w[0][1] + (w[1][1] - w[0][1]) * q); k.tick(0.008); } } let l = p[p.len() - 1]; k.up(1, l[0], l[1]); after(&mut k, &mut s); assert_eq!(s, "Domani"); }
+    #[test] fn what_is_kept_is_offered() { let mut k = new("it"); k.begin(Field { kind: Kind::Secret, ..Default::default() }, ""); k.offers = vec![["a1".into(), "anna@example.org".into(), "example.org".into()], ["b2".into(), "lavoro".into(), "example.org".into()]]; k.out.clear();
+        let r = k.spots()[1].1; k.down(1, r.cx(), r.cy()); k.up(1, r.cx(), r.cy()); assert_eq!(k.out.iter().find(|o| o[0] == "key").map(|o| o[1].clone()), Some(json!("b2"))); assert!(k.offers.is_empty());
+        // whoever writes a word of their own is not disturbed any more, and the next field knows nothing of it
+        k.offers = vec![["a1".into(), "x".into(), "".into()]]; let p = k.key_at("a").unwrap(); k.down(1, p[0], p[1]); k.up(1, p[0], p[1]); assert!(!k.offering()); k.begin(Field::default(), ""); assert!(k.offers.is_empty()); }
     #[test] fn held_keys() {
         // the other signs of a letter; the caret goes with a finger on the space bar
         let mut k = new("it"); let mut s = String::new(); k.shift = Shift::Off; k.lay(); let p = k.key_at("e").unwrap(); k.down(1, p[0], p[1]); for _ in 0..50 { k.tick(0.01); } k.up(1, p[0], p[1]); after(&mut k, &mut s); assert_eq!(s, "è");

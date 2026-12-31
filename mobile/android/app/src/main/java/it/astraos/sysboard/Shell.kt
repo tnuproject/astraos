@@ -51,7 +51,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     lateinit var apps: Apps
     lateinit var update: Update
     lateinit var packs: Packs
-    lateinit var first: First
+    lateinit var first: First; lateinit var vault: Vault
     lateinit var mine: Mine; lateinit var enter: Enter; lateinit var google: Google
     lateinit var mind: Mind
     lateinit var shop: Shop
@@ -65,7 +65,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         wm = getSystemService(WindowManager::class.java); val b = wm.maximumWindowMetrics.bounds; w = b.width(); h = b.height()
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
-        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); mine = Mine(this); enter = Enter(this); google = Google(this); mind = Mind(this); shop = Shop(this); deep = Deep(this); watch = Watch(this)
+        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); vault = Vault(this); mine = Mine(this); enter = Enter(this); google = Google(this); mind = Mind(this); shop = Shop(this); deep = Deep(this); watch = Watch(this)
         board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); watch.begin(); Engine.keys("start", JSONObject().put("conf", Keys.conf(this)).toString()); learned(); kick() }; main.post { deep.hold() }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }

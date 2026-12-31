@@ -72,8 +72,8 @@ class Deep(private val sh: Shell) {
 
     fun act(with: String) { val what = with.substringBefore(' '); val x = with.substringAfter(' ', ""); back.post { when (what) {
         "look" -> { leave(); page = x; come(); show() }
-        "still" -> { leave(); page = "" }
-        "do" -> { val p = page; safe("$p, $x") { did(p, x.substringBefore(' '), x.substringAfter(' ', "")) }; soon() }
+        "still" -> { leave(); page = ""; sh.vault.shut() }
+        "do" -> { val p = page; safe("$p, ${x.substringBefore(' ')}") { did(p, x.substringBefore(' '), x.substringAfter(' ', "")) }; soon() }
     } } }
     /** Something changed that may stand on the page that is looked at. */
     fun fresh() { if (page.isNotEmpty()) soon() }
@@ -101,7 +101,7 @@ class Deep(private val sh: Shell) {
     private fun leaf(p: String): Leaf { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) {
         "wifi" -> wifi(); "net" -> net(raw(x)); "bt" -> bt(); "dev" -> dev(x); "cell" -> cell(); "kind" -> kinds(); "spot" -> spot()
         "lock" -> lock(); "sound" -> sound(); "tone" -> tone(x); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "photo" -> photo()
-        "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools(); "keyboard" -> keyboard(); "writes" -> writes()
+        "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools(); "keyboard" -> keyboard(); "writes" -> writes(); "keys" -> sh.vault.leaf(); "keyone" -> sh.vault.one(x); "keynew" -> sh.vault.new()
         else -> rest.leaf(p) ?: Leaf()
     } }
     private fun did(p: String, id: String, x: String) { val on = x == "1"; val arg = p.substringAfter(' ', ""); when (p.substringBefore(' ')) {
@@ -109,7 +109,7 @@ class Deep(private val sh: Shell) {
         "net" -> netDid(raw(arg), id, x, on); "bt" -> btDid(id, x, on); "dev" -> devDid(arg, id, on); "cell" -> cellDid(id, on); "kind" -> kindDid(id); "spot" -> spotDid(id, x, on)
         "lock" -> lockDid(id, x); "sound" -> soundDid(id, x, on); "tone" -> toneDid(arg, id, x); "focus" -> focusDid(id, on); "display" -> displayDid(id, x, on); "off" -> Settings.System.putInt(r, Settings.System.SCREEN_OFF_TIMEOUT, id.toInt())
         "wall", "photo" -> wallDid(id, x); "access" -> accessDid(id, x, on); "colours" -> colourDid(id); "clock" -> clockDid(id, on); "zone" -> if (id == "seek") seekZone = x else sh.first.act("zone $id")
-        "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on); "keyboard" -> keyDid(id, x, on); "writes" -> writeDid(id, on)
+        "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on); "keyboard" -> keyDid(id, x, on); "writes" -> writeDid(id, on); "keys", "keyone", "keynew" -> sh.vault.did(p, id, x)
         else -> rest.did(p, id, x)
     } }
 

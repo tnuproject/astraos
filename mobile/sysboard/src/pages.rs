@@ -38,6 +38,8 @@ const THERE: &[(&str, &str, u32, &str, &str)] = &[
     ("Personal hotspot", "broadcast.fill", 0x32c75a, "x>cell>spot", "Mobile network"),
     ("Passcode", "lock-key.fill", 0x32c75a, "x>lock", ""),
     ("Fingerprint", "fingerprint.bold", 0x32c75a, "x>lock", "Passcode"),
+    ("Passwords", "key.fill", 0x8a8a94, "x>keys", ""),
+    ("Add a password", "key.fill", 0x8a8a94, "x>keys>keynew", "Passwords"),
     ("Notifications", "bell.fill", 0xff3b30, "x>notes", ""),
     ("Hide contents on the lock screen", "eye-slash.fill", 0xff3b30, "x>notes", "Notifications"),
     ("Sound", "speaker-high.fill", 0xff2d6b, "x>sound", ""),
@@ -111,6 +113,7 @@ pub fn settings(s: &Sys, h: f32, words: &str, a: &mut Acts) -> View {
     let on = |b: bool| t(if b { "On" } else { "Off" }); let mut near = vec![line("laptop.fill", hex(0xff0084), "MyAstra", &s.computer, my), line("flower-lotus.fill", hex(0x9a4dff), "PetalDrop", &on(s.petal), pd), line("sparkle.fill", hex(0xd83cc8), "Miria", "", mi)]; near.insert(0, line("wifi-high.bold", hex(0x2f8bf0), "Wi-Fi", if s.wifi { &s.net } else { "" }, to("wifi"))); near.insert(1, line("bluetooth.bold", hex(0x2f6df0), "Bluetooth", &on(s.bt), to("bt"))); if s.cell_there { near.insert(2, line("cell-signal-full.fill", hex(0x32c75a), "Mobile network", &s.carrier, to("cell"))); }
     let state = match s.rom.state.as_str() { "new" => s.rom.version.clone(), "comes" | "lays" => format!("{} %", (s.rom.far * 100.0) as u32), "ready" => t("Restart"), _ => String::new() };
     let mut safe = vec![]; if s.finger || s.finger_there { safe.push(line("fingerprint.bold", hex(0x32c75a), "Fingerprint and passcode", "", to("lock"))); } else { safe.push(line("lock-key.fill", hex(0x32c75a), "Passcode", "", to("lock"))); }
+    safe.push(line("key.fill", hex(0x8a8a94), "Passwords", "", to("keys")));
     let c = column().gap(18.0).align(Side::Fill).fill_w().add(bar).add(group(d, vec![who])).add(group(d, near)).add(group(d, vec![line("arrow-clockwise.bold", hex(0x8a8a94), "Updates", &state, u), line("puzzle-piece.fill", hex(0xff9f0a), "Drivers", &if s.parts.is_empty() { String::new() } else { format!("{}", s.parts.iter().filter(|p| p.1).count()) }, v)]))
         .add(group(d, vec![line("bell.fill", hex(0xff3b30), "Notifications", "", to("notes")), line("speaker-high.fill", hex(0xff2d6b), "Sound", "", to("sound")), line("moon.fill", hex(0x5a54d8), "Focus", &on(s.focus), to("focus"))]))
         .add(group(d, vec![line("sun.fill", hex(0x2f8bf0), "Display", "", to("display")), line("image.fill", hex(0x23b0d8), "Wallpaper", "", to("wall")), line("battery-full.fill", hex(0x32c75a), "Battery", &format!("{} %", (s.battery * 100.0).round() as u32), to("battery"))])).add(group(d, safe)).add(group(d, vec![line("gear-six.fill", hex(0x8a8a94), "General", "", to("general")), line("squares-four.fill", hex(0x5a54d8), "Apps", "", to("apps")), line("hand.fill", hex(0x2f6df0), "Privacy", "", to("privacy")), line("person-arms-spread.fill", hex(0x2f8bf0), "Accessibility", "", to("access"))]))

@@ -63,8 +63,16 @@ object Web {
     private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var found = 0; var at = 0; var bad = false; var kept = 0; var own = false; var root: File? = null; var said: JSONObject? = null }
     /** Something the page wants to know: answered once. */
     private class Ask(val id: Int, val tab: String, val kind: String, val host: String, val text: String, val had: String, val answer: (Boolean, String) -> Unit)
+    private const val FIELD = "(()=>{let e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;if(!e||e.tagName!='INPUT')return '';if(e.type=='password')return 'word';if(!/^(text|email|tel)$/.test(e.type))return '';const f=e.form||document;return /user|e-?mail|login|account/i.test([e.autocomplete,e.name,e.id,e.placeholder].join(' '))||f.querySelector('input[type=password]')?'user':''})()"
     /** In a page of our own, what can be done with chosen words is shown by the app: Android's bar over them stays away. */
     private class Leaf(c: Context, val t: Tab) : WebView(c) {
+        /** The keyboard keeps names and passwords. Only the page knows what a field is for, and only we know whose page it is: a field in
+         *  a frame of somebody else gets no answer, nor does a page that everybody on the way can read. */
+        override fun onCreateInputConnection(o: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? {
+            val c = super.onCreateInputConnection(o); if (t.quiet) o.imeOptions = o.imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING; if (c == null || t.own) return c
+            post { val u = Uri.parse(url ?: ""); if (u.scheme == "https" || u.host == "localhost") evaluateJavascript(FIELD) { r -> val role = r?.trim('"').orEmpty(); if (role == "user" || role == "word") context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.sendAppPrivateCommand(this, "it.astraos.site", android.os.Bundle().apply { putString("site", u.host.orEmpty()); putString("role", role) }) } }
+            return c
+        }
         override fun startActionMode(b: ActionMode.Callback, kind: Int): ActionMode? { if (!t.own) return super.startActionMode(b, kind); return Bare(this, b).takeIf { b.onCreateActionMode(it, it.getMenu()) }?.also { b.onPrepareActionMode(it, it.getMenu()) } }
     }
     private class Bare(val v: View, val b: ActionMode.Callback) : ActionMode() {

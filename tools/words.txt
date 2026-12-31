@@ -1460,3 +1460,26 @@ New Contact
 New Reminder
 Leisure
 Leisure
+Passwords
+Password
+Add a password
+Keep this password?
+Change the password that is kept?
+Keep
+Change
+Never for this one
+The new password
+Strong password
+That code is not right.
+The passwords are shown once the code of this phone was typed.
+They are kept on this phone alone, closed with a key that never leaves it. The keyboard offers them where they belong.
+Show it
+What is copied is forgotten after a minute.
+Copy the name
+Copy the password
+Belongs to
+Site
+Delete this password
+It is gone from this phone, and nobody else has it.
+The address of the site, like example.org.
+With this it is kept.

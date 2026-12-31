@@ -19,7 +19,7 @@ import kotlin.math.abs
 /** The keyboard of the phone, as Android asks for it. What it looks like and what it knows of words is in Rust (keys.rs), on the same
  *  thread and card as the rest of SysBoard; here is what is being written in, and what is done to it. */
 class Keys : InputMethodService() {
-    companion object { var now: Keys? = null
+    companion object { var now: Keys? = null; private const val Web = "it.astraos.browser"; private const val SITE = "it.astraos.site"
         /** How it is wished to be: `Conf` in keys.rs. */
         fun conf(sh: Shell): JSONObject { val o = runCatching { JSONObject(Settings.Secure.getString(sh.contentResolver, "astra_keys") ?: "{}") }.getOrElse { JSONObject() }; if (!o.has("langs")) o.put("langs", JSONArray(listOf(sh.language().substringBefore('-'), "en").distinct())); return o }
         fun set(sh: Shell, k: String, v: Any) { val o = conf(sh).put(k, v); Settings.Secure.putString(sh.contentResolver, "astra_keys", o.toString()); sh.keys("conf", o.toString()); now?.high() }
@@ -47,13 +47,31 @@ class Keys : InputMethodService() {
         val caps = when { !text || kind != "" -> 0; f and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0 -> 3; f and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0 -> 2; f and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0 -> 1; else -> 0 }
         some = i.initialSelStart >= 0 && i.initialSelStart != i.initialSelEnd
         sh.keys("begin", JSONObject().put("w", window.window!!.decorView.width).put("kind", kind).put("enter", enter).put("lines", lines).put("caps", caps).put("guess", !plain && f and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 && kind == "").put("learn", i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0).put("before", before() ?: "").toString()); sh.typing(true)
+        if (!again || i.packageName != whose) { ask(); held = "" }; whose = i.packageName; role = if (secret) "word" else if (kind == "mail" || kind == "" && named(i)) "user" else ""; site = ""; learns = i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0; offers()
     }
-    override fun onFinishInputView(done: Boolean) { super.onFinishInputView(done); sh.keys("end", "null"); sh.mind.hush(); sh.typing(false) }
+    override fun onFinishInputView(done: Boolean) { super.onFinishInputView(done); ask(); role = ""; sh.keys("end", "null"); sh.mind.hush(); sh.typing(false) }
     private fun before() = runCatching { currentInputConnection?.getTextBeforeCursor(60, 0)?.toString() }.getOrNull()
     // (what we did ourselves comes back a moment later: only what is still different then was somebody else)
-    private val look = Runnable { before()?.let { sh.keys("text", JSONObject.quote(it)) } }
+    private val look = Runnable { before()?.let { sh.keys("text", JSONObject.quote(it)) }; hold() }
     private fun soon() { sh.main.removeCallbacks(look); sh.main.postDelayed(look, 120) }
     override fun onUpdateSelection(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) { super.onUpdateSelection(a, b, c, d, e, f); some = c != d; soon() }
+
+    // ---- names and passwords (Vault.kt): what belongs here is offered over the keys, and a new one is asked about when its field is left
+    private var role = ""; private var whose = ""; private var site = ""; private var learns = true
+    /** What stands in the field now, and the name that was written before it: known only until the question is asked. */
+    private var held = ""; private var user = ""; private var userAt = ""; private var given = ""; private var givenAt = ""
+    private fun place() = if (site.isNotEmpty()) site else if (whose.isEmpty() || whose == packageName || whose == Web) "" else "app:$whose"
+    /** A field that asks who somebody is, by what it says about itself. */
+    private fun named(i: EditorInfo) = Regex("user.?name|e-?mail|log.?in|account|utente|indirizzo di posta|usuario|correo|identifiant|benutzer|anmeld|usu[áa]rio|логин|почт|ユーザー|メール|아이디|이메일|用户名|邮箱", RegexOption.IGNORE_CASE).containsMatchIn("${i.hintText ?: ""} ${i.label ?: ""} ${i.fieldName ?: ""}")
+    private fun offers() { val at = place(); val r = role; if (at.isEmpty() || r.isEmpty()) return; Thread { val v = JSONArray(); val l = sh.vault.find(at); if (r == "user") l.filter { it.user.isNotEmpty() }.forEach { v.put(JSONArray(listOf(it.id, it.user, it.name))) } else { val first = l.firstOrNull { it.user == user && userAt == at }; (listOfNotNull(first) + l.filter { it !== first }).forEach { v.put(JSONArray(listOf(it.id, it.user.ifEmpty { it.name }, Rom.word("Password")))) }
+            if (given.isNotEmpty() && givenAt == at) v.put(JSONArray(listOf("again", Rom.word("The new password"), ""))) else if (l.isEmpty() && learns) v.put(JSONArray(listOf("new", Rom.word("Strong password"), ""))) }
+        sh.main.post { if (at == place() && r == role && v.length() > 0) sh.keys("offers", v.toString()) } }.start() }
+    /** The browser says afterwards what the field is for: it has to ask its page first. */
+    override fun onAppPrivateCommand(what: String?, b: android.os.Bundle?) { if (what != SITE || b == null) return; if (info?.packageName == Web) site = b.getString("site")?.takeIf { it.isNotEmpty() }?.let { "web:" + Vault.host(it) }.orEmpty(); if (role.isEmpty() && b.getString("role") == "user") role = "user"; offers() }
+    private fun hold() { if (role.isEmpty() || place().isEmpty()) return; val c = currentInputConnection ?: return; val s = runCatching { c.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString() }.getOrNull() ?: return; if (role == "word") held = s else if (s.isNotBlank()) { user = s.trim(); userAt = place() } }
+    private fun ask() { val s = held; held = ""; val at = place(); if (s.isEmpty() || role != "word" || at.isEmpty() || !learns) return; if (s == given) given = ""; sh.vault.offer(at, if (userAt == at) user else "", s) }
+    private fun key(id: String) { val c = currentInputConnection ?: return; val r = role; val at = place(); if (id == "new") { given = sh.vault.fresh(); givenAt = at; sh.main.postDelayed({ given = "" }, 300_000); c.commitText(given, 1); held = given; return }; if (id == "again" && givenAt == at) { c.commitText(given, 1); held = given; return }
+        Thread { val i = sh.vault.find(at).firstOrNull { it.id == id } ?: return@Thread; sh.main.post { if (at == place() && r == role) { if (r == "user") { user = i.user; userAt = at }; currentInputConnection?.commitText(if (r == "user") i.user else i.word, 1) } } }.start() }
 
     /** What the keyboard wants done. */
     fun act(what: String, v: Any?) { val c = currentInputConnection; when (what) {
@@ -61,10 +79,10 @@ class Keys : InputMethodService() {
             if (plain && n > 0) repeat(n) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) } else if (some && s.isEmpty()) c.commitText("", 1) else if (n > 0 && !some) c.deleteSurroundingText(n, 0)
             if (s.isNotEmpty()) c.commitText(s, 1); c.endBatchEdit(); some = false }
         "erase" -> if (some) { c?.commitText("", 1); some = false } else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-        "enter" -> { val i = info; val k = i?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0; if (i != null && i.actionId != 0 && i.actionLabel != null) c?.performEditorAction(i.actionId) else if (i != null && i.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && k > EditorInfo.IME_ACTION_NONE) c?.performEditorAction(k) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+        "enter" -> { hold(); val i = info; val k = i?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0; if (i != null && i.actionId != 0 && i.actionLabel != null) c?.performEditorAction(i.actionId) else if (i != null && i.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && k > EditorInfo.IME_ACTION_NONE) c?.performEditorAction(k) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
         "move" -> { val n = v as Int; repeat(abs(n)) { sendDownUpKeyEvents(if (n < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; soon() }
         "hide" -> requestHideSelf(0); "settings" -> { requestHideSelf(0); sh.tell("page", "\"x>general>keyboard\"") }
-        "ear" -> sh.mind.dictate(v as String); "feel" -> feel(v as String); else -> Log.i(Shell.TAG, "the keyboard wants $what") } }
+        "key" -> key(v as String); "ear" -> sh.mind.dictate(v as String); "feel" -> feel(v as String); else -> Log.i(Shell.TAG, "the keyboard wants $what") } }
 
     private val shake by lazy { getSystemService(Vibrator::class.java) }; private val audio by lazy { getSystemService(AudioManager::class.java) }
     private val tick = VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK); private val click = VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
