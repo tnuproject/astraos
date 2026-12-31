@@ -16,9 +16,12 @@ func learn(f) { let a = try media.about(f.path) ?? none; if a == none { return }
     let c = files.path("app:stills/" + uuid() + ".jpg"); files.make(files.path("app:stills")); try media.picture(f.path, c, min(a.len * 0.12, 90), wide: 480); known[f.path] = [time: f.time, len: a.len, w: a.w, h: a.h, still: files.exists(c) ? c : ""] }
 func show(p) { keep(); let s = seen[p] ?? 0; player.load(p, s > 15 ? s - 3 : 0); idle = 0 }
 func keep() { if player.path != "" and player.length > 60 { if player.pos > 15 and player.pos < player.length * 0.95 { seen[player.path] = player.pos } else { seen.remove(player.path) } } }
-func back() { keep(); player.stop(); if little { small_() } }
+func back() { keep(); player.stop(); if little { small_() }; if app.phone { side_ = false; screen_() } }
+/// On a phone a film has the screen for itself: on its side if one likes, and without the bars as soon as nothing else is seen.
+state side_ = false; var said_ = ""
+func screen_() { if not app.phone { return }; let bare = player.path != "" and idle >= 3 and not player.paused; let s = (side_ ? "wide" : "") + str(bare); if s != said_ { said_ = s; try board.ask("screen", [side: side_ ? "wide" : "", bare: bare]) } }
 func small_() { little = not little; idle = 3; if little { let k = known[player.path]; let r = (k?.w ?? 0) > 0 and k.h > 0 ? k.w / k.h : 16 / 9; let w = r > 1 ? 420 : 250; win.little(w, w / r) } else { win.little() } }
-every 1 { if player.path != "" { idle += 1; if floor(player.pos) % 10 == 0 { keep() } } }
+every 1 { if player.path != "" { idle += 1; if floor(player.pos) % 10 == 0 { keep() }; screen_() } }
 func names(kind_) { return player.tracks.filter({ it.type == kind_ }).map({ t_ in [id: t_.id, name: [t_.title ?? "", (t_.lang ?? "").upper()].filter({ it != "" }).join(" · ").trim(), on: t_.selected == true] }) }
 
 window "Videos", width: 960, height: 620, minWidth: 520, minHeight: 340 {
@@ -56,7 +59,8 @@ component small_bar(bar) { stack { stack { gap() }.fill().onTap { idle = bar ? 9
         row(gap: 8) { stack { symbol("caret-left.bold", 21).color(#ffffff) }.size(44, 44).onTap { back() }.press(0.88); text(player.path.stem, 16).weight(600).color(#ffffff).lines(1).fillWidth()
             stack { symbol("subtitles", 21).color(#ffffff) }.size(44, 44).press(0.88).menu { command("None", on: player.sub == 0 or player.sub == false) { player.set("sid", "no") }; for s in names("sub") { command(s.name == "" ? t("Track {}", s.id) : s.name, on: s.on) { player.set("sid", s.id) } } }
             stack { symbol("translate", 21).color(#ffffff) }.size(44, 44).press(0.88).menu { for s in names("audio") { command(s.name == "" ? t("Track {}", s.id) : s.name, on: s.on) { player.set("aid", s.id) } } }
-            stack { symbol("gauge", 21).color(#ffffff) }.size(44, 44).press(0.88).menu { for v in [0.5, 0.75, 1, 1.25, 1.5, 2] { command(v + "×", on: player.speed == v) { player.set("speed", v) } } } }
+            stack { symbol("gauge", 21).color(#ffffff) }.size(44, 44).press(0.88).menu { for v in [0.5, 0.75, 1, 1.25, 1.5, 2] { command(v + "×", on: player.speed == v) { player.set("speed", v) } } }
+            stack { symbol(side_ ? "corners-in" : "corners-out", 21).color(#ffffff) }.size(44, 44).press(0.88).onTap { side_ = not side_; idle = 0; screen_() } }
         gap(); row(gap: 0) { gap(); for b in [["clock-counter-clockwise", { player.skip(-10) }, 32], [player.paused ? "play.fill" : "pause.fill", { player.toggle() }, 50], ["clock-clockwise", { player.skip(10) }, 32]] { stack { symbol(b[0], b[2]).color(#ffffff) }.size(94, 94).press(0.86).onTap { idle = 0; b[1]() } }; gap() }; gap()
         row(gap: 11) { text(clockText(player.pos), 13).digits().color(#ffffff); slider(player.length > 0 ? player.pos / player.length : 0) { v in idle = 0; player.seek(v * player.length) }.fillWidth(); text("-" + clockText(player.length - player.pos), 13).digits().color(#ffffff) }.padding(8, 6)
     }.fill().padding(left: 10, right: 10, top: app.top + 4, bottom: app.bottom + 10) }.fill().enter(.fade).exit(.fade)

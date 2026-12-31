@@ -14,15 +14,15 @@ android {
     dependenciesInfo { includeInApk = false; includeInBundle = false }
     packaging { resources.excludes += listOf("META-INF/**", "kotlin/**", "**/*.kotlin_builtins", "DebugProbesKt.bin") }
     // whole: with everything that an app needs, for any phone. thin: for the apps that come with astraOS, which has the engine, the
-    // letters and the symbols once for all of them (mobile/rom/build.py)
-    flavorDimensions += "kind"; productFlavors { create("whole") { dimension = "kind" }; create("thin") { dimension = "kind" } }
+    // letters and the symbols once for all of them (mobile/rom/build.py). vlc: thin, and with libVLC (src/vlc)
+    flavorDimensions += "kind"; productFlavors { create("whole") { dimension = "kind" }; create("thin") { dimension = "kind" }; create("vlc") { dimension = "kind"; ndk { abiFilters += listOf("arm64-v8a", "x86_64") } } }
     sourceSets["main"].jniLibs.setSrcDirs(emptyList<String>())
     sourceSets["whole"].jniLibs.setSrcDirs(listOf("src/main/jniLibs")); sourceSets["whole"].assets.srcDir(layout.buildDirectory.dir("astra"))
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 // (private tabs of a browser: a place of their own for what pages keep; the kit itself has no word for it)
-dependencies { implementation("androidx.webkit:webkit:1.12.1") { isTransitive = false }; compileOnly("androidx.annotation:annotation-jvm:1.9.1") }
+dependencies { "vlcImplementation"("org.videolan.android:libvlc-all:3.7.8") { isTransitive = false }; implementation("androidx.webkit:webkit:1.12.1") { isTransitive = false }; compileOnly("androidx.annotation:annotation-jvm:1.9.1") }
 
 val astra by tasks.registering(Sync::class) {
     from("../../../assets") { include("fonts/Inter.ttf", "fonts/Inter-Italic.ttf", "fonts/JetBrainsMono.ttf", "fonts/NotoSans.ttf", "fonts/NotoColorEmoji.ttf", "icons/png/*.png", "lang/*.txt", "symbols.txt", "signs.txt") }

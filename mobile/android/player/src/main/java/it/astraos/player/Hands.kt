@@ -25,6 +25,10 @@ object Hands {
     lateinit var app: Context; val main = Handler(Looper.getMainLooper()); val slow = Executors.newCachedThreadPool()
     private val films = HashMap<Int, Film>(); private val ears = HashMap<Int, Ear>()
 
+    /** What only one app brings along (src/vlc). */
+    interface More { fun ask(w: JSONObject): Any? }
+    private var more: More? = null
+
     fun say(id: Int, v: JSONObject) = Engine.answer(JSONArray().put(id).put(v).toString())
     fun prop(id: Int, name: String, data: Any?) = say(id, JSONObject().put("event", "property-change").put("name", name).put("data", data ?: JSONObject.NULL))
     private fun reply(id: Int, f: () -> Any?) { val a = JSONArray().put(id); try { val v = f() ?: JSONObject.NULL; a.put(true).put(v) } catch (e: Exception) { Log.w("Lyra", "asked: $e"); a.put(false).put(e.message ?: "$e") }; Engine.answer(a.toString()) }
@@ -48,6 +52,8 @@ object Hands {
         "picture" -> { val j = w as JSONObject; picture(j.getString("path"), j.getString("to"), j.optDouble("at", 0.0), j.optInt("wide", 600)) }
         "cameras" -> Eye.all(app)
         "offset" -> TimeZone.getTimeZone((w as? String)?.ifEmpty { null } ?: TimeZone.getDefault().id).getOffset(System.currentTimeMillis()) / 60000
+        "screen" -> Screen.ask(w as JSONObject)
+        "vlc" -> { val o = more ?: Class.forName("it.astraos.player.Vlc").getDeclaredConstructor().newInstance().let { it as More }.also { more = it }; o.ask(w as JSONObject) }
         "share" -> { val l = (w as? JSONArray)?.let { l -> List(l.length()) { l.getString(it) } } ?: listOf("$w"); main.post { share(l) }; true }
         "open" -> { val p = (w as? JSONObject)?.optString("path") ?: "$w"; main.post { open(p) }; true }
         "set" -> { val j = w as? JSONObject; if (j?.optString("k") == "wallpaper") { val p = j.getString("v"); main.post { wallpaper(p) } }; true }

@@ -12,7 +12,7 @@ that is there. They all have the version of the system that they belong to.
 Instead of an app of the system, a folder: a client (its app/ with phone/ in it), with its own version and signed with KEY too.
 One that shows a site has only phone/src/site.lyra; the rest is in mobile/clients/site.
 """
-import json, os, pathlib, re, shutil, subprocess, sys, tempfile, urllib.request
+import json, os, pathlib, re, shutil, subprocess, sys, tempfile, urllib.request, zipfile
 
 H = pathlib.Path(__file__).resolve().parents[1]
 # what an app may use on a phone beyond what it says for computers, and what it opens there
@@ -36,6 +36,13 @@ def market(tool, out, names, v):
         if MAKER not in i: sys.exit(f"{n}: not signed by astraOS\n{i[-300:]}")
         inside(tool, f, out / f"{n}.apk"); print(n, v, "from the Market")
 
+def lean(player, abi, to):
+    """The player for one kind of processor only: what goes to the Market is for phones, not for the computer that tries it."""
+    with zipfile.ZipFile(player) as a, zipfile.ZipFile(to, "w") as b:
+        for i in a.infolist():
+            if not i.filename.startswith("lib/") or i.filename.startswith(f"lib/{abi}/"): b.writestr(i, a.read(i), i.compress_type)
+    return to
+
 def main():
     if sys.argv[2] == "market":
         out = pathlib.Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True); v = re.search(r'(?m)^version = "([0-9.]+)"', (H / "Cargo.toml").read_text())[1]
@@ -52,9 +59,12 @@ def main():
             # (phone/app.json of a client says only what is different there: "about" for one)
             j = json.loads((a / "app.json").read_text()) if own else {}; j.update(json.loads((d / "app.json").read_text())); more = APPS.get(n, {}); j["device"] = "phone"
             for k in ("run", "guest"): j.pop(k, None)
+            # (with libVLC: the player that has it, beside the other)
+            by = player.with_name(f"player-{j.pop('player')}.apk") if "player" in j else player
+            if (only := os.environ.get("ASTRA_ABI")): by = lean(by, only, pathlib.Path(t) / "player.apk")
             j["allow"] = [x for x in j.get("allow", []) if x != "programs"] + [x for x in more.get("allow", []) if x not in j.get("allow", [])]
             j["opens"] = more.get("opens", j.get("opens", [])); (d / "app.json").write_text(json.dumps(j, ensure_ascii=False, indent=2) + "\n")
-            r = subprocess.run([tool, "pack", d, "-k", key, "-o", out / f"{n}.apkg", *([] if own else ["--system", v])], env={**os.environ, "ASTRA_PLAYER": str(player), "ASTRA_ASSETS": str(H / "assets")}, text=True, capture_output=True)
+            r = subprocess.run([tool, "pack", d, "-k", key, "-o", out / f"{n}.apkg", *([] if own else ["--system", v])], env={**os.environ, "ASTRA_PLAYER": str(by), "ASTRA_ASSETS": str(H / "assets")}, text=True, capture_output=True)
             if r.returncode: bad.append(n); print(n, "not packed:", (r.stderr or r.stdout).strip()[:600])
             else: inside(tool, out / f"{n}.apkg", out / f"{n}.apk"); print(n, j["version"] if own else v, (out / f"{n}.apkg").stat().st_size >> 10, "KB")
     sys.exit(f"{len(bad)} without a package" if bad else 0)

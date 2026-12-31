@@ -8,5 +8,6 @@ soundcloud-for-astraos
 telegram-for-astraos
 tiktok-for-astraos
 twitch-for-astraos
+vlc-for-astraos
 x-for-astraos
 youtube-for-astraos

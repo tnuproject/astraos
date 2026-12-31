@@ -81,12 +81,29 @@ class Shell : Application(), Choreographer.FrameCallback {
     private fun params(wide: Int, high: Int, at: Int, name: String) = WindowManager.LayoutParams(wide, high, OVER, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED, PixelFormat.TRANSLUCENT).apply {
         gravity = at; title = "SysBoard $name"; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; fitInsetsTypes = 0; windowAnimations = 0; preferredRefreshRate = 120f
     }
-    private lateinit var bigAt: WindowManager.LayoutParams; private lateinit var topAt: WindowManager.LayoutParams
+    private lateinit var bigAt: WindowManager.LayoutParams; private lateinit var topAt: WindowManager.LayoutParams; private lateinit var lowAt: WindowManager.LayoutParams
     private fun windows() {
         // (added in this order, so that the strips lie above the large one and get the first touch)
         bigAt = params(w, h, Gravity.TOP or Gravity.START, "board"); wm.addView(big, bigAt)
-        topAt = params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar"); wm.addView(top, topAt); wm.addCrossWindowBlurEnabledListener { tell("flat", "${!it}") }; wm.addView(low, params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"))
+        topAt = params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar"); wm.addView(top, topAt); wm.addCrossWindowBlurEnabledListener { tell("flat", "${!it}") }; lowAt = params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"); wm.addView(low, lowAt)
+        // (only a window below Android's own bars hears that an app does without them)
+        val ear = android.view.View(this); ear.setOnApplyWindowInsetsListener { _, i -> bared(!i.isVisible(android.view.WindowInsets.Type.statusBars())); i }
+        runCatching { wm.addView(ear, params(1, 1, Gravity.TOP or Gravity.START, "ear").apply { type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY; flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; alpha = 0f }) }.onFailure { Log.w(TAG, "bars: $it") }
+        getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(object : android.hardware.display.DisplayManager.DisplayListener { override fun onDisplayAdded(n: Int) {}; override fun onDisplayRemoved(n: Int) {}; override fun onDisplayChanged(n: Int) { if (n == 0) turn() } }, main); turn()
     }
+    /** An app lies on its side (a film, a game): the strips go along, and our own pages, which stand upright, turn the screen back when they come. */
+    var turned = false; private var bare = false
+    /** How far what comes from above stands in the middle then. */
+    val inset get() = if (turned) (h - w) / 2f else 0f
+    private fun turn() {
+        val r = getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(0)?.rotation ?: 0; val on = r == 1 || r == 3; if (on == turned) return; turned = on; val n = if (on) h else w
+        topAt.width = n; wm.updateViewLayout(top, topAt); lowAt.width = n; wm.updateViewLayout(low, lowAt); tell("turned", "$on"); reach()
+    }
+    /** An app fills the whole screen: nothing of ours is seen over it, and only the very edges are ours. */
+    private fun bared(on: Boolean) { if (on == bare) return; bare = on; tell("bared", "$on"); reach() }
+    private fun reach() { val n = if (turned) h else w; val z = (13 * scale).roundToInt(); val l = (26 * scale).roundToInt()
+        top.rootSurfaceControl?.setTouchableRegion(if (bare && brow <= (41 * scale).roundToInt()) android.graphics.Region(0, 0, n, z) else null); low.rootSurfaceControl?.setTouchableRegion(if (bare) android.graphics.Region((n * 0.2f).toInt(), l - z, (n * 0.8f).toInt(), l) else null) }
+    private fun upright() { val o = if (away || places != null) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; if (bigAt.screenOrientation != o) { bigAt.screenOrientation = o; wm.updateViewLayout(big, bigAt) } }
 
     fun tell(what: String, json: String) { board.post { Engine.tell(what, json); kick() } }
     fun say(what: String, s: String) = tell(what, JSONObject.quote(s))
@@ -118,9 +135,9 @@ class Shell : Application(), Choreographer.FrameCallback {
     override fun doFrame(t: Long) {
         val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); runCatching { glass() }.onFailure { Log.w(TAG, "glass: $it") }; Engine.paint(); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
         pump()
-        if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s; val only = if (s and 8 != 0) Engine.spots() else null; if (!only.contentEquals(places)) { places = only; main.post { touched(only) } }
+        if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s; val only = if (s and 8 != 0) Engine.spots() else null; if (!only.contentEquals(places)) { places = only; main.post { touched(only); upright() } }
         // a notice that has just come needs more of the upper edge
-        val b = s ushr 8; if (b != brow && b > 0) { brow = b; main.post { if (topAt.height != b) { topAt.height = b; wm.updateViewLayout(top, topAt) } } }
+        val b = s ushr 8; if (b != brow && b > 0) { brow = b; main.post { if (topAt.height != b) { topAt.height = b; wm.updateViewLayout(top, topAt); reach() } } }
         if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else running = false
         if (frames >= 300 || !running) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "%d frames, %.1f ms each, %.1f at most".format(frames, spent / frames, longest)); frames = 0; spent = 0f; longest = 0f }
     }
@@ -144,7 +161,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     private fun aside(quiet: Boolean, writes: Boolean) {
         writing = writes
         if (quiet != away) { away = quiet; SurfaceControl.Transaction().use { it.setVisibility(big.surfaceControl, !quiet).apply() } }
-        val f = bigAt.flags; bigAt.flags = (if (quiet) f or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else f and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()).let { if (writes) it and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else it or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE }; if (bigAt.flags != f) wm.updateViewLayout(big, bigAt)
+        val f = bigAt.flags; bigAt.flags = (if (quiet) f or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else f and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()).let { if (writes) it and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else it or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE }; if (bigAt.flags != f) wm.updateViewLayout(big, bigAt); upright()
         val k = getSystemService(InputMethodManager::class.java); if (writes) { big.requestFocus(); big.post { k.showSoftInput(big, 0) } } else if (f and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0) k.hideSoftInputFromWindow(big.windowToken, 0)
     }
     fun wall() { val m = android.app.WallpaperManager.getInstance(this); val b = runCatching { if (m.wallpaperInfo == null && m.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM) > 0) (m.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap else null }.getOrNull() ?: runCatching { assets.open("astra/wallpapers/wallpaper_dark.png").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() ?: return; val k = maxOf(w.toFloat() / b.width, h.toFloat() / b.height); val ww = (w / k).roundToInt(); val hh = (h / k).roundToInt(); picture("wall", Bitmap.createScaledBitmap(Bitmap.createBitmap(b, (b.width - ww) / 2, (b.height - hh) / 2, ww, hh), w, h, true)) }
@@ -165,14 +182,21 @@ class Shell : Application(), Choreographer.FrameCallback {
 class Pane(private val sh: Shell, private val which: Int) : SurfaceView(sh), SurfaceHolder.Callback {
     init { setZOrderOnTop(true); holder.setFormat(PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = which == 0; isFocusableInTouchMode = which == 0; if (which == 0) setOnApplyWindowInsetsListener { _, i -> sh.sys.say("keys" to i.getInsets(android.view.WindowInsets.Type.ime()).bottom / sh.scale); i } }
     override fun surfaceCreated(h: SurfaceHolder) = sh.surface(which, h)
-    private var tall = 0
-    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, x: Int) { if (which == 1 && tall != 0 && tall != x) sh.surface(which, h); tall = x }
+    private var tall = 0; private var wide = 0
+    override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, x: Int) { if (which != 0 && tall != 0 && (tall != x || wide != w)) sh.surface(which, h); tall = x; wide = w }
     override fun surfaceDestroyed(h: SurfaceHolder) = sh.surface(which, null)
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) { requestUnbufferedDispatch(e); if (which != 0) sh.apps.look() }
         val k = when (e.actionMasked) { MotionEvent.ACTION_DOWN -> 0; MotionEvent.ACTION_MOVE -> 1; MotionEvent.ACTION_UP -> 2; MotionEvent.ACTION_CANCEL -> 3; else -> return true }
-        sh.touch(k, e.rawX, e.rawY); return true
+        if (sh.turned && which != 0 && !(which == 1 && height > 41 * sh.scale)) return pulled(k, e)
+        sh.touch(k, e.rawX - if (which == 1) sh.inset else 0f, e.rawY); return true
+    }
+    /** Over an app that lies on its side: from above come the notices and the control centre, from below the way home. */
+    private var from: FloatArray? = null
+    private fun pulled(k: Int, e: MotionEvent): Boolean {
+        if (k == 0) from = floatArrayOf(e.rawX, e.rawY); val f = from ?: return true; val d = (e.rawY - f[1]) / sh.scale; val s = (e.rawX - f[0]) / sh.scale
+        if (which == 1 && d > 18) { from = null; sh.tell("show", if (f[0] > sh.h / 2f) "\"control\"" else "\"notes\"") } else if (which == 2 && -d > 22 && -d > Math.abs(s)) { from = null; sh.tell("home", "null") }; if (k > 1) from = null; return true
     }
     // words from the keyboard
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && which == 0) post { sh.focused() } }

@@ -24,6 +24,18 @@ class Glass(private val name: String, private val ready: (Surface, SurfaceTextur
     fun end() { over = true; Run.does { sf?.release(); st?.release(); Engine.film(name, false) } }
 }
 
+/** A film may have the screen for itself: on its side, without the bars; and while one is seen, the phone does not fall asleep. */
+object Screen {
+    private val seen = HashSet<Any>(); private var side = ""; private var bare = false
+    fun wake(who: Any, on: Boolean) { Hands.main.post { if (on) seen.add(who) else seen.remove(who); lay() } }
+    /** {side: "wide" | "high" | "", bare: whether it is without the bars} */
+    fun ask(w: JSONObject): Any? { Hands.main.post { side = w.optString("side"); bare = w.optBoolean("bare"); lay() }; return true }
+    fun lay() { val a = Run.seen ?: return; val f = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON; if (seen.isNotEmpty()) a.window.addFlags(f) else a.window.clearFlags(f)
+        val o = when (side) { "wide" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; "high" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT; else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }; if (was || side.isNotEmpty()) { was = side.isNotEmpty(); if (a.requestedOrientation != o) a.requestedOrientation = o }
+        val i = a.window.insetsController ?: return; val t = android.view.WindowInsets.Type.systemBars(); if (bare) { i.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; i.hide(t); gone = true } else if (gone) { gone = false; i.show(t) } }
+    private var was = false; private var gone = false
+}
+
 /** Plays music and films, and shows what the camera sees. It is spoken to like the player of the computer (mpv). */
 class Film(private val id: Int, private val name: String) {
     private var p: MediaPlayer? = null; private var eye: Eye? = null; private var glass: Glass? = null; private var pane: Surface? = null
@@ -53,7 +65,7 @@ class Film(private val id: Int, private val name: String) {
     private fun fast() { val m = p ?: return; if (ready && !paused && !ended) runCatching { m.playbackParams = m.playbackParams.setSpeed(speed) } }
     fun hold(on: Boolean) {
         paused = on; eye?.let { return }; val m = p; if (m != null && ready) { if (on) { if (m.isPlaying) m.pause() } else if (heard()) { if (ended) { ended = false; m.seekTo(0) }; m.start(); fast(); Hands.main.removeCallbacks(tick); Hands.main.post(tick) } else paused = true }
-        Hands.prop(id, "pause", paused)
+        Hands.prop(id, "pause", paused); Screen.wake(this, name.isNotEmpty() && !paused && p != null)
     }
     /** Somebody else wants to be heard (a call): then this waits, and goes on afterwards. */
     private var waits = false
@@ -64,7 +76,7 @@ class Film(private val id: Int, private val name: String) {
     private fun sort() = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(if (name.isEmpty()) AudioAttributes.CONTENT_TYPE_MUSIC else AudioAttributes.CONTENT_TYPE_MOVIE).build()
     private fun wrong(e: Any?) { Log.w("Lyra", "$path: $e"); Hands.say(id, JSONObject().put("event", "end-file").put("reason", "error")) }
 
-    private fun end() { Hands.main.removeCallbacks(tick); p?.release(); p = null; ready = false; ended = false; eye?.end(); eye = null; focus?.let { am.abandonAudioFocusRequest(it) }; focus = null; if (hears) { hears = false; runCatching { Hands.app.unregisterReceiver(loud) } } }
+    private fun end() { Screen.wake(this, false); Hands.main.removeCallbacks(tick); p?.release(); p = null; ready = false; ended = false; eye?.end(); eye = null; focus?.let { am.abandonAudioFocusRequest(it) }; focus = null; if (hears) { hears = false; runCatching { Hands.app.unregisterReceiver(loud) } } }
     private fun load(what: String) {
         end(); path = what; val seen = what.startsWith("camera:") || what.startsWith("av:"); if (name.isEmpty()) return open(null); val g = pane; if (g != null) return open(g)
         if (glass == null) glass = Glass(name) { s, t -> pane = s; if (path.isNotEmpty() && p == null && eye == null) { if (seen) t.setDefaultBufferSize(1920, 1080); tex = t; open(s) } }
@@ -76,7 +88,7 @@ class Film(private val id: Int, private val name: String) {
             m.setAudioAttributes(sort()); m.setWakeMode(Hands.app, PowerManager.PARTIAL_WAKE_LOCK); if (path.startsWith("http")) m.setDataSource(Hands.app, android.net.Uri.parse(path)) else m.setDataSource(path); if (s != null) m.setSurface(s)
             m.setOnVideoSizeChangedListener { _, w, h -> glass?.let { it.w = w; it.h = h }; Hands.prop(id, "dwidth", w); Hands.prop(id, "dheight", h) }
             m.setOnPreparedListener { if (p != m) return@setOnPreparedListener; ready = true; Hands.prop(id, "duration", maxOf(0, m.duration) / 1000.0); if (start > 0) m.seekTo((start * 1000).toLong(), MediaPlayer.SEEK_CLOSEST); start = 0.0; noise(); tracks(); Hands.say(id, JSONObject().put("event", "file-loaded")); hold(paused); Hands.main.post(tick) }
-            m.setOnCompletionListener { ended = true; paused = true; Hands.prop(id, "time-pos", maxOf(0, m.duration) / 1000.0); Hands.prop(id, "pause", true); Hands.prop(id, "eof-reached", true) }
+            m.setOnCompletionListener { ended = true; paused = true; Screen.wake(this, false); Hands.prop(id, "time-pos", maxOf(0, m.duration) / 1000.0); Hands.prop(id, "pause", true); Hands.prop(id, "eof-reached", true) }
             m.setOnSeekCompleteListener { Hands.main.removeCallbacks(tick); tick.run() }
             m.setOnInfoListener { _, k, _ -> if (k == MediaPlayer.MEDIA_INFO_BUFFERING_START || k == MediaPlayer.MEDIA_INFO_BUFFERING_END) Hands.prop(id, "paused-for-cache", k == MediaPlayer.MEDIA_INFO_BUFFERING_START); false }
             m.setOnTimedTextListener { _, t -> Hands.prop(id, "sub-text", t?.text?.trim() ?: "") }
