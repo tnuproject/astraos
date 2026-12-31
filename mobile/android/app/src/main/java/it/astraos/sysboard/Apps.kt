@@ -42,7 +42,7 @@ class Apps(private val sh: Shell) {
         fun part(a: ApplicationInfo) = when (a.category) { ApplicationInfo.CATEGORY_GAME -> "play"; ApplicationInfo.CATEGORY_SOCIAL -> "talk"; ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO, ApplicationInfo.CATEGORY_IMAGE -> "pictures"; ApplicationInfo.CATEGORY_PRODUCTIVITY -> "work"; ApplicationInfo.CATEGORY_MAPS, ApplicationInfo.CATEGORY_NEWS, ApplicationInfo.CATEGORY_ACCESSIBILITY -> "tools"; else -> "android" }
     }
     /** What only a SIM card has to say, and the page that shows files for other apps. */
-    private val not = setOf("com.android.stk", Choose.PAGE)
+    private val not = setOf("com.android.stk", "com.android.settings", Choose.PAGE)
     private val at = HashMap<String, ComponentName>()
     private val back = HandlerThread("apps").apply { start() }.let { Handler(it.looper) }
     private var began = false
@@ -57,7 +57,8 @@ class Apps(private val sh: Shell) {
         for (i in v) { val p = i.activityInfo.packageName; if (p in had) continue; val id = "$p/${i.activityInfo.name}"; synchronized(at) { at[id] = ComponentName(p, i.activityInfo.name) }
             runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }
             a.put(JSONObject().put("id", id).put("name", plain(i.loadLabel(pm).toString())).put("icon", "plate:app.$p").put("kind", part(i.activityInfo.applicationInfo)).put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
-        // (the Market is no app of Android: it is a part of SysBoard)
+        // (these are no apps of Android: they are parts of SysBoard)
+        a.put(JSONObject().put("id", "settings").put("name", "Settings").put("icon", "settings").put("kind", "system").put("system", true).put("ours", true))
         a.put(JSONObject().put("id", "market").put("name", "Market").put("icon", "market").put("kind", "system").put("system", true).put("ours", true))
         a.put(JSONObject().put("id", "miria").put("name", "Miria").put("icon", "miria").put("kind", "system").put("system", true).put("ours", true))
         sh.tell("apps", a.toString()); sh.shop.have()

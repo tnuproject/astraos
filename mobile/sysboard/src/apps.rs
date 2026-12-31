@@ -12,3 +12,8 @@ const OURS: &[(&str, &str, &str, &str)] = &[
 pub fn ours() -> Vec<App> { OURS.iter().map(|a| App { id: a.0.into(), name: tongue::t(a.1), icon: a.2.into(), kind: a.3, android: false, system: true }).collect() }
 /// The parts of the App Gallery, in the order in which they stand there.
 pub const KINDS: &[(&str, &str)] = &[("talk", "Social"), ("pictures", "Photos & Music"), ("work", "Productivity"), ("tools", "Utilities"), ("play", "Games"), ("android", "Other Apps"), ("system", "System")];
+#[cfg(test)]
+mod tests {
+    /// What is shown here is what the phone has: the list on the side of Android names the same apps.
+    #[test] fn the_phone_has_them_all() { let k = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../android/app/src/main/java/it/astraos/sysboard/Apps.kt")).unwrap(); for a in super::OURS { assert!(k.contains(&format!("listOf(\"{}\", \"it.astraos.", a.0)) || k.contains(&format!(".put(\"id\", \"{}\").put(\"name\", \"{}\")", a.0, a.1)), "{}", a.0); } assert_eq!(k.matches("\", \"it.astraos.").count() + k.matches("a.put(JSONObject().put(\"id\", \"").count(), super::OURS.len()); }
+}
