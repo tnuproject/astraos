@@ -94,7 +94,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     fun touch(k: Int, x: Float, y: Float) { board.post { Engine.touch(k, x, y); kick() } }
     fun atHome(y: Boolean) { apps.home = y; if (y) tell("came", "\"\"") else main.postDelayed({ apps.came() }, 300) }
     fun held() { val down = Hidden.static("android.hardware.input.InputManagerGlobal", "getInstance")?.let { Hidden.call(it, "getKeyCodeState", -1, InputDevice.SOURCE_ANY, KeyEvent.KEYCODE_VOLUME_DOWN) } as? Int ?: 0; tell("hold", if (down > 0) "\"power\"" else "\"miria\"") }
-    fun surface(which: Int, s: SurfaceHolder?) { if (s != null) board.post { Engine.surface(which, s.surface); kick() } else { val l = java.util.concurrent.CountDownLatch(1); board.post { Engine.surface(which, null); l.countDown() }; l.await(400, java.util.concurrent.TimeUnit.MILLISECONDS) } }
+    fun surface(which: Int, s: SurfaceHolder?) { if (s != null) board.post { /* (a new surface has no glass yet) */ if (which == 3) lies = lies.toList().chunked(11).filter { it[0].toInt() != 3 }.flatten().toFloatArray(); Engine.surface(which, s.surface); kick() } else { val l = java.util.concurrent.CountDownLatch(1); board.post { Engine.surface(which, null); l.countDown() }; l.await(400, java.util.concurrent.TimeUnit.MILLISECONDS) } }
 
     /** What is to be done by the system goes to its thread. */
     private fun pump() { while (true) { val o = Engine.next() ?: break; val a = JSONArray(o); main.post { for (i in 0 until a.length()) { val p = a.getJSONArray(i); runCatching { act(p.getString(0), p.getString(1)) }.onFailure { Log.w(TAG, "${p.getString(0)}: $it") } } } } }
@@ -116,7 +116,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     /** Draw from now on, until nothing moves any more. Only on the thread of the board. */
     fun kick() { if (running) return; running = true; last = 0; Choreographer.getInstance().postFrameCallback(this) }
     override fun doFrame(t: Long) {
-        val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); glass(); Engine.paint(); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
+        val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); runCatching { glass() }.onFailure { Log.w(TAG, "glass: $it") }; Engine.paint(); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
         pump()
         if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s; val only = if (s and 8 != 0) Engine.spots() else null; if (!only.contentEquals(places)) { places = only; main.post { touched(only) } }
         // a notice that has just come needs more of the upper edge
@@ -132,7 +132,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     private var lies = FloatArray(0)
     private fun glass() {
         val g = Engine.glass() ?: FloatArray(0); if (g.contentEquals(lies)) return; val all = (g.toList().chunked(11) + lies.toList().chunked(11)).map { it[0].toInt() }.toSet(); lies = g
-        for (n in all) { val v: SurfaceView = when (n) { 0 -> big; 3 -> keyPane ?: continue; else -> top }; val sc = v.surfaceControl; if (!sc.isValid) continue; val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }.toTypedArray(); val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }; if (l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
+        for (n in all) { val v: SurfaceView = when (n) { 0 -> big; 3 -> keyPane ?: continue; else -> top }; val sc: SurfaceControl? = v.surfaceControl; if (sc?.isValid != true) continue; val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }.toTypedArray(); val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }; if (l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
     }
     private var frames = 0; private var spent = 0f; private var longest = 0f
     private var away = false; private var brow = 0

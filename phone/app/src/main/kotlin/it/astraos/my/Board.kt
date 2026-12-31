@@ -55,7 +55,7 @@ object Board {
     private fun read() { one.execute { val b = tell("me") ?: return@execute; base = b.getString("base")?.trimEnd('/')?.ifEmpty { null } ?: BuildConfig.BASE; pass = b.getString("pass").orEmpty(); name = b.getString("name").orEmpty()
         val v = b.getString("me").orEmpty().let { if (it.isEmpty()) null else runCatching { JSONObject(it) }.getOrNull() }?.takeIf { it.optString("token").isNotEmpty() }
         // (the key for drops between one's own devices is made anew each time: the line says which it is)
-        val m = v?.let { Me(it.optString("id"), it.optString("name"), it.optString("mail"), it.optString("device"), it.getString("token"), Keys.unb64(it.getString("key")), Pair2.new()) }; Hub.ui { Hub.be(m) } } }
+        val m = v?.let { runCatching { Me(it.optString("id"), it.optString("name"), it.optString("mail"), it.optString("device"), it.getString("token"), Keys.unb64(it.getString("key")), Pair2.new()) }.getOrNull() }; Hub.ui { Hub.be(m) } } }
     /** With the pass where the server asks for it. */
     fun sign(b: okhttp3.Request.Builder) { if (pass.isNotEmpty()) b.header("X-Astra-Pass", pass); b.header("User-Agent", "astraOS-mobile/${BuildConfig.VERSION_NAME}") }
 
