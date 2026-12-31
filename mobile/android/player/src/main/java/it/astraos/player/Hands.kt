@@ -34,7 +34,7 @@ object Hands {
 
     fun say(id: Int, v: JSONObject) = Engine.answer(JSONArray().put(id).put(v).toString())
     fun prop(id: Int, name: String, data: Any?) = say(id, JSONObject().put("event", "property-change").put("name", name).put("data", data ?: JSONObject.NULL))
-    private fun reply(id: Int, f: () -> Any?) { val a = JSONArray().put(id); try { val v = f() ?: JSONObject.NULL; a.put(true).put(v) } catch (e: Exception) { Log.w("Lyra", "asked: $e"); a.put(false).put(e.message ?: "$e") }; Engine.answer(a.toString()) }
+    private fun reply(id: Int, what: String = "", f: () -> Any?) { val a = JSONArray().put(id); try { val v = f() ?: JSONObject.NULL; a.put(true).put(v) } catch (e: Exception) { Log.w("Lyra", "asked${if (what.isEmpty()) "" else " $what"}: $e"); a.put(false).put(e.message ?: "$e") }; Engine.answer(a.toString()) }
 
     /** Its app.json says that it waits for messages also when nobody looks (`"stays": true`). For what only rings at a time there is `Due`. */
     private val stays by lazy { runCatching { JSONObject(app.assets.open("app/app.json").use { it.readBytes().decodeToString() }).optBoolean("stays") }.getOrDefault(false) }

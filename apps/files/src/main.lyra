@@ -120,6 +120,7 @@ func window_(path) { let p = Place(); go(p, path, false); places.add(p); open("f
 /// The parts of other disks that hold files; those of the system stay out of
 /// sight, and so does the home folder when it has a disk of its own.
 func findDisks() {
+    if app.phone { return }     // (what is plugged into a phone comes as a folder)
     let r = try board.root("disk.all", [:]) ?? none; if r == none { return }
     let o = []
     for d in r { for q in d.parts ?? [] {
