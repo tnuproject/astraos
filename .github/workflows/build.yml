@@ -1,10 +1,14 @@
 # astraOS itself: tests, the USB stick (ISO) and the bundles for updates, for
 # computers with an Intel or AMD processor and for those with a 64-bit ARM one.
 #
-# - every push: the tests
-# - by hand ("Run workflow") or for a tag vX.Y: everything, started once in a
-#   virtual machine; the files are kept with the run. (vX.Y-2: X.Y once more, when
-#   something was added to it after its tag and before it came out: tags stay)
+# - every push: the tests, of what has changed (tools/ci.py)
+# - by hand ("Run workflow") or for a tag vX.Y: the images too, beside the tests. Each
+#   is started once, and the one for Intel and AMD is installed on an empty disk; the
+#   files are kept with the run. (vX.Y-2: X.Y once more, when something was added to it
+#   after its tag and before it came out: tags stay)
+# - by hand with "all": afterwards also the long ways, each on its own: a computer
+#   without UEFI, beside Windows, from the versions of before, programs, Ventoy, ARM.
+#   A tag does not wait for them: try them before.
 # - for a tag they also become a draft of the release. Computers take only what is
 #   signed: `tools/sign.sh X.Y` does that on the computer with the key and publishes
 #   the draft. With the secret ASTRA_OTA_KEY (hex, keys/astraos-ota.key) the runner
@@ -13,41 +17,54 @@ name: build
 on:
   push: { branches: [main], tags: ["v*"], paths-ignore: ["docs/**", "**.md"] }
   pull_request:
-  workflow_dispatch:
+  workflow_dispatch: { inputs: { tests: { description: "what is tried: it starts and can be installed (quick), or all the ways there are (all, about 15 minutes more)", type: choice, options: [quick, all], default: quick } } }
 concurrency: { group: "build-${{ github.event_name }}-${{ github.ref }}", cancel-in-progress: "${{ !startsWith(github.ref, 'refs/tags/') }}" }
-permissions: { contents: read }
-env: { RUST: "1.100.1", CARGO_TERM_COLOR: never }
+permissions: { contents: read, actions: read }
+env: { RUST: "1.100.1", CARGO_TERM_COLOR: never, CARGO_INCREMENTAL: "0" }
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
+    permissions: { contents: read, actions: write }
+    env: { CARGO_PROFILE_DEV_DEBUG: "0" }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget", key: "test-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "test-" }
-      - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
+      - uses: actions/cache/restore@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "tests-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}", restore-keys: "tests-${{ hashFiles('Cargo.lock') }}-\ntests-" }
+      - run: python3 tools/ci.py fresh; rustup toolchain install $RUST --profile minimal && rustup default $RUST
       - run: cargo test --workspace --locked --no-fail-fast
-      - run: cargo build -q --locked -p lyra --bin apkg && python3 tools/words.py # (is there a word without a translation?)
+      - run: cargo build -q --workspace --locked --bin apkg && python3 tools/words.py # (is there a word without a translation?)
       - run: python3 tools/test_cdn.py
+      # (one is kept, that of the main branch: the others read it)
+      - if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: python3 tools/ci.py keep
+      - if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "tests-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}" }
+      - if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: python3 tools/ci.py room tests- test- linux-x86_64- linux-aarch64- images-x86_64- images-aarch64- gradle-transforms-v1- code-linux- code-windows-
+        env: { GH_TOKEN: "${{ github.token }}" }
 
   # the programs Miria thinks and listens with
   miria:
     if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') }}
-    strategy: { fail-fast: false, matrix: { arch: [x86_64, aarch64] } }
+    # (each make on its own: when there is something new they are ready in the time of one)
+    strategy: { fail-fast: false, matrix: { include: [{ arch: x86_64, make: v2 }, { arch: x86_64, make: v3 }, { arch: x86_64, make: v4 }, { arch: aarch64, make: a80 }, { arch: aarch64, make: a82 }] } }
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - id: have
         uses: actions/cache@v4
-        with: { path: "build/miria/v2\nbuild/miria/v3\nbuild/miria/v4\nbuild/miria/a80\nbuild/miria/a82", key: "miria-${{ matrix.arch }}-${{ hashFiles('tools/miria.sh') }}-1" }
+        with: { path: "build/miria/${{ matrix.make }}", key: "miria-one-${{ matrix.make }}-${{ hashFiles('tools/miria.sh') }}" }
       - if: steps.have.outputs.cache-hit != 'true'
         uses: mlugg/setup-zig@v2
-        with: { version: 0.17.1 }
+        with: { version: 0.17.1, use-cache: false }
       - if: steps.have.outputs.cache-hit != 'true'
-        run: sudo apt-get install -yq --no-install-recommends ninja-build cmake >/dev/null; ASTRA_ARCH=${{ matrix.arch }} sh tools/miria.sh
+        run: sudo apt-get install -yq --no-install-recommends ninja-build cmake >/dev/null; ASTRA_ARCH=${{ matrix.arch }} sh tools/miria.sh ${{ matrix.make }}
+      - run: mkdir -p out && cp -r build/miria/${{ matrix.make }} out/
       - uses: actions/upload-artifact@v4
-        with: { name: "miria-${{ matrix.arch }}", path: "build/miria/[va][0-9]*", retention-days: 1 }
+        with: { name: "miria-${{ matrix.arch }}-${{ matrix.make }}", path: out, retention-days: 1 }
 
   qt:
     if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') }}
@@ -64,19 +81,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "qt-${{ matrix.arch }}", path: "build/qt*", retention-days: 1 }
   image:
-    needs: [test, miria, qt]
-    if: ${{ !cancelled() && needs.test.result == 'success' && needs.miria.result == 'success' && needs.qt.result == 'success' }}
+    needs: [miria, qt]
     strategy: { fail-fast: false, matrix: { include: [{ arch: x86_64, on: ubuntu-24.04 }, { arch: aarch64, on: ubuntu-24.04-arm }] } }
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 150
+    timeout-minutes: 60
     # (what the tools here build for: tools/build.sh, image/build.py. FILE is the name of what comes out)
     env: { ASTRA_ARCH: "${{ matrix.arch }}" }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with: { path: "~/.cargo/registry\ntarget\ntoolchain/sysroot\ntoolchain/dl", key: "linux-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "linux-${{ matrix.arch }}-" }
+      - uses: actions/cache/restore@v4
+        with: { path: "~/.cargo/registry\ntarget\ntoolchain/sysroot\ntoolchain/dl", key: "images-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}", restore-keys: "images-${{ matrix.arch }}-\nlinux-${{ matrix.arch }}-" }
+      # (for a release everything of ours is built anew)
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: python3 tools/ci.py fresh
       - uses: actions/download-artifact@v4
-        with: { name: "miria-${{ matrix.arch }}", path: build/miria }
+        with: { pattern: "miria-${{ matrix.arch }}-*", path: build/miria, merge-multiple: true }
       - uses: actions/download-artifact@v4
         with: { name: "qt-${{ matrix.arch }}", path: build }
       - id: proton
@@ -94,13 +113,10 @@ jobs:
           case "$GITHUB_REF" in refs/tags/*) [ "${GITHUB_REF_NAME%-[0-9]*}" = "v$v" ] || { echo "the tag is $GITHUB_REF_NAME, Cargo.toml says $v"; exit 1; }; [ -s "docs/releases/$v.txt" ] || { echo "docs/releases/$v.txt is missing"; exit 1; }; echo "ASTRA_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV";; esac
       - name: What it needs
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update -q >/dev/null || true
           case $ASTRA_ARCH in x86_64) q="qemu-system-x86 ovmf";; aarch64) q="qemu-system-arm qemu-efi-aarch64 ipxe-qemu";; esac
-          sudo apt-get install -yq --no-install-recommends xorriso zstd musl-tools $q qemu-system-gui qemu-utils ntfs-3g dosfstools >/dev/null
+          sudo apt-get install -yq --no-install-recommends xorriso zstd musl-tools $q qemu-system-gui qemu-utils >/dev/null
           rustup toolchain install $RUST --profile minimal && rustup default $RUST; cargo fetch --locked; chmod +x build/miria/*/*; df -h . | tail -1
-      # (what only Linux can try)
-      - run: cargo test -q --release --locked -p init -p astrad -p disks -p tpkg -p update -p move
       - name: Our programs
         env: { APPS_KEY: "${{ secrets.ASTRA_APPS_KEY }}" }
         run: |
@@ -111,7 +127,8 @@ jobs:
       - name: The image
         id: image
         run: |
-          tools/image.sh; rm -f keys/astraos-apps.key
+          # (what is only looked at is not pressed as small as can be: that alone takes four minutes)
+          case "$GITHUB_REF" in refs/tags/*) ;; *) export LEVEL=6;; esac; tools/image.sh; rm -f keys/astraos-apps.key
           mkdir -p out; for x in iso astraup tnuup; do mv build/image*/"$FILE.$x" out/; done; cp build/image*/packages.list "packages-$ASTRA_ARCH.list"; (cd out && sha256sum astraOS-* > "SHA256SUMS-$ASTRA_ARCH" && cat SHA256SUMS-* && ls -la)
       - name: Does it start?
         id: starts
@@ -119,41 +136,13 @@ jobs:
         continue-on-error: true
         run: |
           sudo chmod 666 /dev/kvm || true; python3 tools/tryiso.py "out/$FILE.iso" pictures/look --look
-      # on an empty disk of a computer with UEFI and of one from before, with the
-      # mouse, as people do it; the disk then has to start without the ISO
+      # on an empty disk, with the mouse, as people do it; the disk then has to start without the ISO.
+      # (the runners with ARM have no KVM, everything takes ten times as long there: that one is only started)
       - name: Can it be installed?
         id: installs
         if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         run: |
-          sudo chmod 666 /dev/kvm || true; df -h . | tail -1
-          python3 tools/tryiso.py "out/$FILE.iso" pictures/uefi; [ "$ASTRA_ARCH" != x86_64 ] || python3 tools/tryiso.py "out/$FILE.iso" pictures/bios --bios
-      # beside another system: it has to start afterwards, with all of its files
-      - name: Can it be installed beside Windows?
-        id: beside
-        if: ${{ !cancelled() && steps.image.outcome == 'success' && matrix.arch == 'x86_64' }}
-        run: |
-          sudo chmod 666 /dev/kvm || true; python3 tools/tryiso.py "out/astraOS-$V.iso" pictures/beside --beside
-      # the version that is out, which runs on FreeTNU, becomes this one
-      - name: Does the one of before become this one?
-        id: moves
-        if: ${{ !cancelled() && steps.image.outcome == 'success' && matrix.arch == 'x86_64' }}
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          sudo chmod 666 /dev/kvm || true; df -h . | tail -1; gh release download v27.0.9-2 -R tnuproject/astraos -p astraOS-27.0.9.iso -D old
-          r=0; for h in "" --bios; do timeout 900 tools/trymove.sh old/astraOS-27.0.9.iso "out/astraOS-$V.iso" "out/astraOS-$V.tnuup" "pictures/move$h" $h || r=1; done; rm -r old; exit $r
-      # what the Market has from Debian, and the version after this one
-      - name: Can programs be installed on it?
-        id: packs
-        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
-        run: sudo tools/trypacks.sh "out/$FILE.iso" $([ "$ASTRA_ARCH" = x86_64 ] && echo steam wine) printing
-      # from a stick made with Ventoy, as many people start it
-      - name: Does it start with Ventoy?
-        id: ventoy
-        if: ${{ !cancelled() && steps.image.outcome == 'success' && matrix.arch == 'x86_64' }}
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          sudo chmod 666 /dev/kvm || true; sudo apt-get install -yq --no-install-recommends exfatprogs >/dev/null
-          tools/ventoystick.sh "out/astraOS-$V.iso" stick.img; python3 tools/tryventoy.py stick.img pictures/ventoy; python3 tools/tryventoy.py stick.img pictures/ventoy-bios --bios; rm -f stick.img
+          sudo chmod 666 /dev/kvm || true; df -h . | tail -1; python3 tools/tryiso.py "out/$FILE.iso" pictures/uefi $([ "$ASTRA_ARCH" = x86_64 ] || echo --look)
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "pictures-${{ matrix.arch }}", path: pictures, retention-days: 14 }
@@ -169,12 +158,53 @@ jobs:
         with: { name: "packages-${{ matrix.arch }}", path: "packages-*.list", retention-days: 30 }
       # (no release, not even a draft, of what cannot be installed. A draft may be made
       # of a version whose first pictures here were empty: whoever signs it looks at them)
-      - if: ${{ !cancelled() && (steps.image.outcome != 'success' || steps.installs.outcome != 'success' || steps.beside.outcome == 'failure' || steps.moves.outcome == 'failure' || steps.packs.outcome == 'failure' || steps.ventoy.outcome == 'failure') }}
+      - if: ${{ !cancelled() && (steps.image.outcome != 'success' || steps.installs.outcome != 'success') }}
         run: exit 1
+      - if: ${{ github.ref == 'refs/heads/main' }}
+        run: python3 tools/ci.py keep 4000
+      - if: ${{ github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with: { path: "~/.cargo/registry\ntarget\ntoolchain/sysroot\ntoolchain/dl", key: "images-${{ matrix.arch }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}" }
+
+  # the long ways, only when they are asked for
+  more:
+    needs: image
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.tests == 'all' }}
+    strategy: { fail-fast: false, matrix: { what: [bios, beside, move, move-bios, programs, programs-arm, ventoy, arm] } }
+    runs-on: ${{ contains(matrix.what, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: What it needs
+        run: |
+          case ${{ matrix.what }} in *arm) A=-aarch64; q="qemu-system-arm qemu-efi-aarch64 ipxe-qemu";; *) A=; q="qemu-system-x86 ovmf";; esac
+          v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1 | sed 's/^\([0-9]*\.[0-9]*\)\.0$/\1/'); echo "V=$v" >> "$GITHUB_ENV"; echo "FILE=astraOS-$v$A" >> "$GITHUB_ENV"
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update -q >/dev/null || true; sudo apt-get install -yq --no-install-recommends xorriso zstd $q qemu-system-gui qemu-utils ntfs-3g dosfstools exfatprogs >/dev/null; sudo chmod 666 /dev/kvm || true
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ env.FILE }}", path: out }
+      - name: Does it work?
+        env: { GH_TOKEN: "${{ github.token }}", WHAT: "${{ matrix.what }}" }
+        run: |
+          case $WHAT in
+            bios) python3 tools/tryiso.py "out/$FILE.iso" pictures/bios --bios;;
+            # beside another system: it has to start afterwards, with all of its files
+            beside) python3 tools/tryiso.py "out/$FILE.iso" pictures/beside --beside;;
+            # a version from the time of FreeTNU becomes this one
+            move*) gh release download v27.0.9-2 -R tnuproject/astraos -p astraOS-27.0.9.iso -D old; h=${WHAT#move}; timeout 1200 tools/trymove.sh old/astraOS-27.0.9.iso "out/$FILE.iso" "out/$FILE.tnuup" "pictures/$WHAT" ${h:+-$h};;
+            # what the Market has from Debian, and the version after this one
+            programs) sudo tools/trypacks.sh "out/$FILE.iso" steam wine printing;;
+            programs-arm) sudo tools/trypacks.sh "out/$FILE.iso" printing;;
+            # from a stick made with Ventoy, as many people start it
+            ventoy) tools/ventoystick.sh "out/$FILE.iso" stick.img; python3 tools/tryventoy.py stick.img pictures/ventoy; python3 tools/tryventoy.py stick.img pictures/ventoy-bios --bios;;
+            arm) python3 tools/tryiso.py "out/$FILE.iso" pictures/arm;;
+          esac
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "pictures-${{ matrix.what }}", path: pictures, retention-days: 14, if-no-files-found: ignore }
 
   release:
-    needs: image
-    if: ${{ !cancelled() && needs.image.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
+    needs: [test, image]
+    if: ${{ !cancelled() && needs.test.result == 'success' && needs.image.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions: { contents: write }

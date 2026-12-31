@@ -19,7 +19,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.13" }
       - run: python3 phone/pick.py
-      - run: gradle --no-daemon -q :app:assembleWebDebug :app:assembleFullDebug :app:assembleWebRelease :app:assembleFullRelease :app:bundlePlayRelease
+      - run: gradle -q :app:assembleWebRelease :app:assembleFullRelease :app:bundlePlayRelease
         working-directory: phone
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: "phone/app/build/outputs/apk/**/*.apk", retention-days: 5 }
