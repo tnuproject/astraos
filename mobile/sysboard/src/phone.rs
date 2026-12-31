@@ -102,8 +102,8 @@ impl Phone {
     /// One step back in it.
     fn step(&mut self) { if self.in_shop() { if self.shop.way.len() > 1 { self.shop("back"); } else { self.go_home([0.0; 2]); } } else if matches!(self.page.as_str(), "wait" | "before") { self.page("update"); } else if self.page != "settings" { let up = crate::deep::parent(&self.page); self.page(&up); } else { self.go_home([0.0; 2]); } }
     fn opens(&mut self, id: &str) { if id == "market" { self.host.go("home", id); } else if id != "settings" { self.host.go("open", id); } else if !self.deep { self.host.go("home", id); if self.page.starts_with("x>") { self.looks_at(true); } } }
-    pub fn known(&mut self) { self.known = true; if self.pad.goal() > 0.5 { self.unlock(); } }
-    pub fn unlock(&mut self) { self.locked = false; self.typed.clear(); self.lock.set(0.0); self.pad.set(0.0); if self.front.is_none() { self.arrive.snap(0.0); self.arrive.set(1.0); } self.host.go("unlocked", ""); self.dropped(); }
+    pub fn known(&mut self) { self.known = true; self.fresh(); if self.pad.goal() > 0.5 { self.unlock(); } }
+    pub fn unlock(&mut self) { self.locked = false; self.typed.clear(); self.lock.set(0.0); self.pad.set(0.0); if self.front.is_none() { self.arrive.snap(0.0); self.arrive.set(1.0); } self.host.go("unlocked", ""); self.fresh(); }
     fn digits(&self) -> usize { self.host.sys().digits.clamp(4, 16) }
     /// Whether what was typed is the code.
     pub fn answer(&mut self, right: bool) { if let Some(s) = &mut self.setup { if s.answer(right, &mut *self.host) { return; } } if right { self.unlock(); self.host.go("sound", "done"); } else { self.typed.clear(); self.wrong.kick(900.0); self.host.go("tick", "error"); self.host.go("sound", "error"); } self.stale = true; }
@@ -117,7 +117,7 @@ impl Phone {
     pub fn came(&mut self, id: &str) { if id.is_empty() && self.in_shop() { return; } if self.front.as_ref().is_some_and(|f| f.app.id == "settings") { if id.is_empty() || id == "settings" { self.deep = !id.is_empty(); self.stale = true; return; } } if self.front.as_ref().is_some_and(|f| f.app.id == id) || self.leaving.iter().any(|l| l.app.id == id && l.r.moving) { return; } if id.is_empty() { if self.front.is_some() && !self.front.as_ref().unwrap().r.moving { self.go_home([0.0; 2]); } return; } if self.home.app(id).is_some() { self.deep = id == "settings"; self.start(id); } }
     /// Something that has no icon of its own is in front (a picker, a question of Android): it is an app for so long.
     pub fn guest(&mut self, id: &str, name: &str) { if self.home.app(id).is_none() { self.home.guests.push(App { id: id.into(), name: name.into(), icon: format!("plate:app.{}", id.trim_start_matches('?')), kind: "android", android: true, system: true }); } self.came(id); }
-    pub fn lock(&mut self) { self.locked = true; self.known = false; self.typed.clear(); self.lock.snap(1.0); self.pad.snap(0.0); for a in &mut self.over { a.snap(0.0); } self.cards.snap(0.0); self.power.snap(0.0); self.hush(); self.miria.snap(0.0); self.home.edit = false; self.shelf.snap(0.0); self.grab = Grab::None; self.notes.low = false; self.stale = true; }
+    pub fn lock(&mut self) { self.locked = true; self.known = false; self.typed.clear(); self.lock.snap(1.0); self.pad.snap(0.0); for a in &mut self.over { a.snap(0.0); } self.cards.snap(0.0); self.power.snap(0.0); self.hush(); self.miria.snap(0.0); self.home.edit = false; self.shelf.snap(0.0); self.grab = Grab::None; self.notes.low = false; self.fresh(); }
     pub fn sleep(&mut self, on: bool) { self.slept(on); self.host.go(if on { "sleep" } else { "wake" }, ""); }
     /// The screen went dark, or came on, without us: what Android says about it is never an order back to it (it may have changed its mind since).
     pub fn slept(&mut self, on: bool) { if on { self.lock(); self.awake.set(0.0); } else { self.awake.set(1.0); } }
@@ -319,7 +319,7 @@ impl Phone {
     /// Something came that a page shows.
     pub fn renew(&mut self) { self.stale = true; }
     /// The notices, as they are now.
-    pub fn fresh(&mut self) { if let Some(s) = &mut self.setup { s.stale = true; } let n = self.host.notes(); let free = !self.locked && !self.new_here() && !self.on(Over::Notes) && self.awake.goal() > 0.5; self.pop.see(&n, free, self.w); self.notes.set(n, &self.home.apps); self.stale = true; self.dropped(); }
+    pub fn fresh(&mut self) { if let Some(s) = &mut self.setup { s.stale = true; } let mut n = self.host.notes(); if self.locked && !self.known && self.host.sys().code { crate::notes::shut(&mut n, &self.home.apps); } let free = !self.locked && !self.new_here() && !self.on(Over::Notes) && self.awake.goal() > 0.5; self.pop.see(&n, free, self.w); self.notes.set(n, &self.home.apps); self.stale = true; self.dropped(); }
 
     pub fn tick(&mut self, dt: f32) -> bool {
         let _l = gfx::Letters::round(true); self.now += dt; let mut m = false; if self.host.poll() { if self.home.news(self.host.apps()) { self.keep(); } self.fresh(); }
@@ -400,7 +400,7 @@ impl Phone {
     }
     /// What stays over an app: the status bar (`top`), or the line at the lower edge. The picture begins at the edge.
     /// A notice comes, as it would on a phone (for pictures).
-    #[cfg(not(target_os = "android"))] pub fn host_said(&mut self, app: &str, what: &str) { let mut v = self.host.notes(); let (a, b) = what.split_once('|').unwrap_or((what, "")); v.insert(0, crate::host::Note { id: 900 + self.now as u32, app: app.into(), title: a.into(), text: b.into(), when: String::new(), pop: self.now as f64 + 1.0 }); self.pop.see(&v, !self.locked, self.w); self.notes.set(v, &self.home.apps); }
+    #[cfg(not(target_os = "android"))] pub fn host_said(&mut self, app: &str, what: &str) { let mut v = self.host.notes(); let (a, b) = what.split_once('|').unwrap_or((what, "")); v.insert(0, crate::host::Note { id: 900 + self.now as u32, app: app.into(), title: a.into(), text: b.into(), when: String::new(), pop: self.now as f64 + 1.0 , hide: 0 }); self.pop.see(&v, !self.locked, self.w); self.notes.set(v, &self.home.apps); }
     /// How high the upper strip has to be now.
     pub fn brow(&self) -> f32 { if self.quiet() { EDGE.max(self.pop.high()) } else { EDGE } }
     /// The colours of what is in glass: without the blur of the system it has to be nearly solid over an app.

@@ -24,7 +24,7 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
 
     fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); "enter" -> enter(); "google" -> google(); else -> null } }
     fun did(p: String, id: String, x: String) { val a = p.substringAfter(' ', ""); val on = x == "1"; when (p.substringBefore(' ')) {
-        "app" -> appDid(a, id, x, on); "notes" -> { val q = x.substringBefore(' '); tellNotes(q, x.endsWith(" 1")) }; "battery" -> if (id == "saver") sh.sys.set("saver", if (on) 1.0 else 0.0) else Settings.Global.putInt(r, "adaptive_battery_management_enabled", if (on) 1 else 0)
+        "app" -> appDid(a, id, x, on); "notes" -> if (id == "shy") { Settings.Secure.putInt(r, Notices.SHY, if (on) 0 else 1); Notices.now?.all() } else { val q = x.substringBefore(' '); tellNotes(q, x.endsWith(" 1")) }; "battery" -> if (id == "saver") sh.sys.set("saver", if (on) 1.0 else 0.0) else Settings.Global.putInt(r, "adaptive_battery_management_enabled", if (on) 1 else 0)
         "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> sh.enter.drop(x); "google" -> { val then = { sh.tell("shop", "[\"anew\",0]"); fresh() }; if (id == "in") sh.main.post { sh.google.sign(then) } else if (id == "out") { sh.google.leave(); then() } }
     } }
 
@@ -87,7 +87,7 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
     private val board by lazy { Hidden.service("notification", "android.app.INotificationManager") }
     private fun may(p: String, uid: Int) = Hidden.call(board, "areNotificationsEnabledForPackage", p, uid) != false
     private fun tellNotes(p: String, on: Boolean) { Hidden.call(board, "setNotificationsEnabledForPackage", p, pm.getApplicationInfo(p, 0).uid, on) }
-    private fun notes(): Leaf { val l = Leaf("Notifications"); l.group(foot = "Whoever may not send any stays silent, too.") { for (o in all()) app("switch", "notes ${o.pack}", o, "on" to or(true) { may(o.pack, pm.getApplicationInfo(o.pack, 0).uid) }) }; return l }
+    private fun notes(): Leaf { val l = Leaf("Notifications"); l.group(foot = "Until the phone is unlocked it only says which app has something new.") { switch("shy", "Hide contents on the lock screen", Settings.Secure.getInt(sh.contentResolver, Notices.SHY, 1) == 0) }; l.group("Apps", foot = "Whoever may not send any stays silent, too.") { for (o in all()) app("switch", "notes ${o.pack}", o, "on" to or(true) { may(o.pack, pm.getApplicationInfo(o.pack, 0).uid) }) }; return l }
 
     // ---- the battery
     private fun battery(): Leaf { val l = Leaf("Battery"); val b = sh.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)); val v = b?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1) } ?: 0; val plug = (b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0

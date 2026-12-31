@@ -3,6 +3,7 @@ package it.astraos.sysboard
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
@@ -10,7 +11,7 @@ import org.json.JSONObject
 
 /** The notices of all apps. Android gives them to us, SysBoard shows them. */
 class Notices : NotificationListenerService() {
-    companion object { var now: Notices? = null }
+    companion object { var now: Notices? = null; const val SHY = "lock_screen_allow_private_notifications" }
     private val keys = HashMap<Int, String>(); private var count = 1
     /** What the parts below say to each other's users: a network without internet, a cable, a keyboard, a computer. SysBoard shows all
      *  that where it belongs, or in the settings; as a notice it would only be the voice of somebody nobody knows. */
@@ -24,12 +25,12 @@ class Notices : NotificationListenerService() {
     override fun onNotificationRemoved(s: StatusBarNotification) = all()
     private fun number(k: String) = keys.entries.firstOrNull { it.value == k }?.key ?: (count++).also { keys[it] = k }
     private fun age(ms: Long): String { val m = (System.currentTimeMillis() - ms) / 60000; return when { m < 1 -> ""; m < 60 -> "$m min"; m < 1440 -> "${m / 60} h"; else -> "${m / 1440} d" } }
-    private fun all() {
-        val sh = Shell.now ?: return; val rank = currentRanking; val a = JSONArray(); val r = Ranking()
+    fun all() {
+        val sh = Shell.now ?: return; val rank = currentRanking; val a = JSONArray(); val r = Ranking(); val shy = Settings.Secure.getInt(sh.contentResolver, SHY, 1) == 0
         for (s in runCatching { activeNotifications }.getOrNull().orEmpty()) { val n = s.notification; val x = n.extras; val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(); val text = (x.getCharSequence(Notification.EXTRA_TEXT) ?: x.getCharSequence(Notification.EXTRA_BIG_TEXT))?.toString().orEmpty()
             if (title.isEmpty() && text.isEmpty() || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || n.category == Notification.CATEGORY_TRANSPORT || rank.getRanking(s.key, r) && r.importance < 2 || quiet(s.packageName)) continue
             val fresh = s.key !in keys.values
-            a.put(JSONObject().put("id", number(s.key)).put("app", if (n.channelId == "apps" && s.packageName == sh.packageName) "market" else of(sh, s.packageName)).put("title", title.ifEmpty { text }).put("text", if (title.isEmpty()) "" else text.replace('\n', ' ')).put("when", age(s.postTime)).put("pop", if (r.key == s.key && r.importance >= 3 && r.suppressedVisualEffects and NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK == 0 && n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_LOCAL_ONLY) == 0 && System.currentTimeMillis() - s.postTime < 20000 && !(n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 && !fresh)) s.postTime else 0)) }
+            a.put(JSONObject().put("id", number(s.key)).put("app", if (n.channelId == "apps" && s.packageName == sh.packageName) "market" else of(sh, s.packageName)).put("title", title.ifEmpty { text }).put("text", if (title.isEmpty()) "" else text.replace('\n', ' ')).put("when", age(s.postTime)).put("hide", if (n.visibility == Notification.VISIBILITY_SECRET) 2 else if (shy && n.visibility != Notification.VISIBILITY_PUBLIC) 1 else 0).put("pop", if (r.key == s.key && r.importance >= 3 && r.suppressedVisualEffects and NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK == 0 && n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_LOCAL_ONLY) == 0 && System.currentTimeMillis() - s.postTime < 20000 && !(n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 && !fresh)) s.postTime else 0)) }
         sh.tell("notes", a.toString())
     }
     fun drop(id: Int) { keys[id]?.let(::cancelNotification) }

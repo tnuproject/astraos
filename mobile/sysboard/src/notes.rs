@@ -19,6 +19,8 @@ const H: f32 = 92.0; const GAP: f32 = 10.0; const SIDE: f32 = 12.0; const ICON: 
 const LEFT: f32 = ICON + 28.0; const RIGHT: f32 = 16.0;
 /// So high is a card with these words.
 fn tall(n: &Note, w: f32) -> f32 { let r = (w - 2.0 * SIDE - LEFT - RIGHT).max(80.0); let t = gfx::text(&n.text, &gfx::Style::new(TEXT, 400), &gfx::Lay { width: r, align: Align::Start, lines: LINES }); (t.h + 55.0).max(H) }
+/// On a phone that is shut: from whom it is, or not even that.
+pub fn shut(n: &mut Vec<Note>, apps: &[App]) { n.retain(|x| x.hide < 2); for x in n.iter_mut().filter(|x| x.hide == 1) { x.title = apps.iter().find(|a| a.id == x.app).map_or_else(|| t("Notification"), |a| t(&a.name)); x.text = t("Unlock to read it"); } }
 impl Notes {
     pub fn set(&mut self, v: Vec<Note>, apps: &[App]) {
         for c in &mut self.cards { if !c.gone && !v.iter().any(|n| n.id == c.note.id) { c.gone = true; c.there.set_with(0.0, Spring::new(0.26, 1.0)); } }
@@ -91,11 +93,12 @@ impl Pop {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn some(n: u32) -> Notes { let mut a = Notes::default(); a.stand(rect(0.0, 300.0, 384.0, 400.0), true); a.set((0..n).map(|i| Note { id: i, app: "a".into(), title: "t".into(), text: "x".into(), when: "".into(), pop: 0.0 }).collect(), &[]); for _ in 0..200 { a.tick(0.01); } a }
+    fn some(n: u32) -> Notes { let mut a = Notes::default(); a.stand(rect(0.0, 300.0, 384.0, 400.0), true); a.set((0..n).map(|i| Note { id: i, app: "a".into(), title: "t".into(), text: "x".into(), when: "".into(), pop: 0.0 , hide: 0 }).collect(), &[]); for _ in 0..200 { a.tick(0.01); } a }
+    #[test] fn a_shut_phone_does_not_say_what_was_written() { let n = |id: u32, hide: u8| Note { id, app: "x".into(), title: "Anna".into(), text: "Il codice e 1234".into(), when: "".into(), pop: 0.0, hide }; let mut v = vec![n(1, 0), n(2, 1), n(3, 2)]; shut(&mut v, &[]); assert_eq!(v.iter().map(|x| x.id).collect::<Vec<_>>(), [1, 2]); assert_eq!(v[0].title, "Anna"); assert!(!v[1].title.contains("Anna") && !v[1].text.contains("1234")); }
     #[test] fn a_pile_at_the_lower_end_until_it_is_touched() { let mut a = some(9); let y = a.rect(0, 384.0).bottom(); assert!(y > 660.0 && y <= 700.0, "{y}"); assert!(a.rect(8, 384.0).y - a.rect(0, 384.0).y < 40.0 && !a.glides()); a.part(true); for _ in 0..300 { a.tick(0.01); } assert_eq!(a.rect(0, 384.0).y.round(), 300.0); assert!(a.glides() && a.rect(8, 384.0).y > 900.0); }
     #[test] fn a_few_that_are_spread_out_still_stand_at_the_lower_end() { let mut a = some(2); a.part(true); for _ in 0..300 { a.tick(0.01); } assert_eq!(a.rect(1, 384.0).bottom().round(), 700.0); assert!(!a.glides()); }
     #[test] fn what_has_just_come_is_shown_once_for_a_few_seconds() {
-        let n = |id: u32, pop: f64| Note { id, app: "a".into(), title: "t".into(), text: "x".into(), when: "".into(), pop }; let mut p = Pop::default(); p.see(&[n(1, 50.0)], false, 384.0); assert!(!p.on()); p.see(&[n(2, 60.0), n(1, 50.0)], true, 384.0); assert!(p.on()); for _ in 0..200 { p.tick(0.01); } assert!(p.hit(190.0, 80.0, 384.0));
+        let n = |id: u32, pop: f64| Note { id, app: "a".into(), title: "t".into(), text: "x".into(), when: "".into(), pop, hide: 0 }; let mut p = Pop::default(); p.see(&[n(1, 50.0)], false, 384.0); assert!(!p.on()); p.see(&[n(2, 60.0), n(1, 50.0)], true, 384.0); assert!(p.on()); for _ in 0..200 { p.tick(0.01); } assert!(p.hit(190.0, 80.0, 384.0));
         for _ in 0..600 { p.tick(0.01); } assert!(!p.on()); p.see(&[n(2, 60.0)], true, 384.0); assert!(!p.on()); p.see(&[n(2, 61.0)], false, 384.0); assert!(!p.on()); p.see(&[n(2, 62.0)], true, 384.0); assert!(p.on()); p.see(&[], true, 384.0); for _ in 0..100 { p.tick(0.01); } assert!(!p.on());
     }
     #[test] fn the_last_one_needs_no_pile() { let mut a = some(2); a.part(true); a.release(0, 9000.0, 384.0); assert!(!a.open()); assert_eq!(a.many(), 1); }
