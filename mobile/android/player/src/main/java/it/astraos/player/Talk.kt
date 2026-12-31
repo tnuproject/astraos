@@ -49,16 +49,27 @@ class Talk : InCallService() {
         /** As the phone near a computer says it: { id, phones, call: { number, name, state, out, since }, mute }, and what only the phone itself has. */
         @Suppress("DEPRECATION")
         fun look(app: Context): JSONObject {
-            val o = JSONObject().put("id", "here").put("phones", org.json.JSONArray().put(JSONObject().put("id", "here").put("name", Build.MODEL))); val c = now() ?: return o; val s = here?.callAudioState; val st = c.details.state
+            val o = JSONObject().put("id", "here").put("phones", org.json.JSONArray().put(JSONObject().put("id", "here").put("name", Build.MODEL))); said?.let { o.put("said", it); said = null }; val c = now() ?: return o; val s = here?.callAudioState; val st = c.details.state
             return o.put("mute", s?.isMuted == true).put("loud", s?.route == CallAudioState.ROUTE_SPEAKER).put("bluetooth", s?.route == CallAudioState.ROUTE_BLUETOOTH).put("ears", (s?.supportedRouteMask ?: 0) and CallAudioState.ROUTE_BLUETOOTH != 0)
                 .put("held", st == Call.STATE_HOLDING).put("holds", c.details.can(Call.Details.CAPABILITY_HOLD)).put("others", (here?.calls?.count { it.parent == null } ?: 1) - 1).put("joins", c.conferenceableCalls.isNotEmpty() || c.details.can(Call.Details.CAPABILITY_MERGE_CONFERENCE))
                 .put("call", JSONObject().put("number", number(c)).put("name", name(c)).put("state", if (st == Call.STATE_ACTIVE || st == Call.STATE_HOLDING) "on" else "ring").put("out", c.details.callDirection == Call.Details.DIRECTION_OUTGOING).put("since", c.details.connectTimeMillis))
         }
+        /** What the operator answered to a code ("*123#"): read once by the page. */
+        private var said: JSONObject? = null
+        /** A code for the operator is no call: its answer comes back as words. False where the phone may not. */
+        private fun code(app: Context, n: String): Boolean = try {
+            fun tell(ok: Boolean, s: String) { said = JSONObject().put("ok", ok).put("code", n).put("text", s); Run.does { Engine.tell("news", "calls") } }
+            app.getSystemService(android.telephony.TelephonyManager::class.java).sendUssdRequest(n, object : android.telephony.TelephonyManager.UssdResponseCallback() {
+                override fun onReceiveUssdResponse(t: android.telephony.TelephonyManager, q: String, r: CharSequence) = tell(true, r.toString().trim())
+                override fun onReceiveUssdResponseFailed(t: android.telephony.TelephonyManager, q: String, why: Int) = tell(false, "")
+            }, Hands.main); true
+        } catch (e: Exception) { false }
         /** On the main thread. */
         @Suppress("DEPRECATION")
         fun say(app: Context, what: String, w: JSONObject) {
             val t = here; val c = now(); when (what) {
-                "dial" -> { val n = w.getString("number"); try { app.getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", n, null), null) } catch (e: SecurityException) { app.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                "dial" -> { val n = w.getString("number"); if (n == "*#06#") { app.startActivity(Intent(android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return }; if (!w.optBoolean("plain") && n.matches(Regex("[*#][0-9*#]*#")) && code(app, n)) return
+                    try { app.getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", n, null), null) } catch (e: SecurityException) { app.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", n, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                 "answer" -> { c?.answer(VideoProfile.STATE_AUDIO_ONLY); if (t != null) open(t) }
                 "decline" -> c?.reject(Call.REJECT_REASON_DECLINED)
                 "hangup" -> c?.disconnect()

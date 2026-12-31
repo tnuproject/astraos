@@ -1423,3 +1423,6 @@ Hide contents on the lock screen
 Until the phone is unlocked it only says which app has something new.
 Compass
 Personal
+No answer to {}
+The operator refused the code, or it asks something back. Then it has to be dialled as a call.
+Dial it

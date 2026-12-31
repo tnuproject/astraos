@@ -21,7 +21,9 @@ on news(what) { if what == "phone" or what == "calls" { let had = near.call != n
 on open(l) { for f in l { let s = str(f); if s.starts("tel:") { num_ = tidy(s.slice(4).unurl()); page = "keys"; look(); if phone() != none and near.call == none { let who = person(num_); if not app.phone and confirm(t("Call {}?", who == none ? num_ : full(who)), t("With {}.", phone().name), yes: "Call") { call(num_) } } } } }
 every 1 { if near.call != none { minute = now() } else if phone() == none { look(); if phone() != none { recent() } } }
 
-func look() { near = try board.ask("near", [do: "look"]) ?? near }
+func look() { near = try board.ask("near", [do: "look"]) ?? near; let q = near.said; if q != none { near.said = none; asked = 0; coded(q) } }
+/// The operator's answer to a code such as *123#. One that wants to be answered goes the long way, over a page of its own.
+func coded(q) { if q.ok { alert(q.code, q.text) } else if confirm(t("No answer to {}", q.code), "The operator refused the code, or it asks something back. Then it has to be dialled as a call.", yes: "Dial it") { say("dial", [number: q.code, plain: true]) } }
 func say(do_, with = [:]) { try { board.ask("near", [do: "say", with: [do: do_, with: with]]) } catch e { alert("Something went wrong", str(e).t()) } }
 func bring() { if app.phone { let l = try board.ask("people") ?? none; if l != none { people = l.filter({ (it.phones ?? []).count > 0 }); return } }; try { people = files.read("~/.local/share/astra/contacts.json").json().filter({ (it.phones ?? []).count > 0 }) } catch e { people = [] } }
 func recent() { if phone() == none { return }; try { list = board.ask("near", [do: "calls"]).list; why = "" } catch e { if list == none { why = str(e) } } }
