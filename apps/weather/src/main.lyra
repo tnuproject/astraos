@@ -70,7 +70,7 @@ component sky(c, s) {
     stack {
         stack { gap() }.fill().background(gradient(l[0], l[1])).bare(edges: true)
         if s.day and s.code < 3 { stack { gap() }.size(420, 420).round(210).background(gradient(#fff3b060, #fff3b000, kind: "round")).at(1, 0).offset(110, -130) }
-        scroll { column(gap: 14, align: .fill) {
+        column { if app.phone { gap(app.top) }; scroll { column(gap: 14, align: .fill) {
             column(gap: 0, align: .center) {
                 text(c.name, app.phone ? 32 : 25).weight(500).color(#ffffff).center()
                 row(gap: 14) { icon(s.code, s.day, 62); text(deg(s.temp), 84).weight(300).color(#ffffff).tracking(-0.03).roll() }
@@ -98,7 +98,7 @@ component sky(c, s) {
             }
             grid(min: app.phone ? 150 : 170, gap: 12) {
                 box("thermometer-simple", "Feels like") { big(deg(s.feels)); say(abs(s.feels - s.temp) < 2 ? "Similar to the actual temperature." : s.feels < s.temp ? "Wind is making it feel colder." : "Humidity is making it feel warmer.") }
-                box("wind", "Wind") { row { column(gap: 5) { big(speed(s.wind)); say(t("Gusts up to {}", speed(s.gust))) }.fillWidth(); canvas(58, 58) { circle(29, 29, 27, #ffffff40, line: 1.5); for k in 0..4 { write(["N", "E", "S", "W"][k], 29 + sin(k * pi / 2) * 20, 29 - cos(k * pi / 2) * 20 - 7, 9, align: .center, color: #ffffffa0) }; let a = s.from * pi / 180; line([[29 + sin(a) * 13, 29 - cos(a) * 13], [29 - sin(a) * 13, 29 + cos(a) * 13]], 2.5, #ffffff); circle(29 - sin(a) * 13, 29 + cos(a) * 13, 4, #ffffff) } } }
+                box("wind", "Wind") { row { column(gap: 5) { if app.phone { let w = speed(s.wind).words(); row(gap: 4, align: .end) { big(w[0]); text(w[1], 14).weight(600).color(#ffffff).padding(bottom: 4) } } else { big(speed(s.wind)) }; say(t("Gusts up to {}", speed(s.gust))) }.fillWidth(); canvas(58, 58) { circle(29, 29, 27, #ffffff40, line: 1.5); for k in 0..4 { write(["N", "E", "S", "W"][k], 29 + sin(k * pi / 2) * 20, 29 - cos(k * pi / 2) * 20 - 7, 9, align: .center, color: #ffffffa0) }; let a = s.from * pi / 180; line([[29 + sin(a) * 13, 29 - cos(a) * 13], [29 - sin(a) * 13, 29 + cos(a) * 13]], 2.5, #ffffff); circle(29 - sin(a) * 13, 29 + cos(a) * 13, 4, #ffffff) } } }
                 box("drop", "Humidity") { big(str(s.wet) + "%"); progress(s.wet / 100).color(#a8e0ff) }
                 box("sun-dim", "Ultraviolet") { big(str(d.uv.round())); stack { stack { gap() }.height(5).fillWidth().round(2.5).background(gradient(#30d158, #ffd60a, #ff9f0a, #ff375f, #bf5af2, kind: "across")); stack { gap() }.size(9, 9).round(4.5).background(#ffffff).at(min(1, d.uv / 11), 0.5) }; say(d.uv < 3 ? "Low" : d.uv < 6 ? "Moderate" : "High") }
                 box("sun-horizon", "Sunrise and sunset") { let m = { q in q.slice(0, 2).number() * 60 + q.slice(3, 5).number() }; let k = (m(s.time) - m(d.up)) / max(1, m(d.down) - m(d.up)); canvas(146, 44) { let q = (0..25).map({ i in [3 + i * 5.8, 40 - sin(i / 24 * pi) * 34] }); line(q, 2, #ffffff50); if k > 0 and k < 1 { circle(3 + k * 139, 40 - sin(k * pi) * 34, 6, #ffd84a) } }; say("↑ " + d.up + "    ↓ " + d.down) }
@@ -107,7 +107,7 @@ component sky(c, s) {
                 box("gauge", "Pressure") { big(str(s.press.round()) + " hPa"); say(s.press > 1016 ? "High" : s.press < 1005 ? "Low" : "Average") }
             }
             row { gap(); text(t("Weather data by Open-Meteo.com"), 11).color(#ffffff90); gap() }.onTap { board.ask("url", "https://open-meteo.com/") }
-        }.padding(app.phone ? 18 : 22).padding(top: app.phone ? app.top + 14 : 22, bottom: app.phone ? app.bottom + 24 : 22) }.fill()
+        }.padding(app.phone ? 18 : 22).padding(top: app.phone ? 14 : 22, bottom: app.phone ? app.bottom + 24 : 22) }.fill() }.fill()
         if app.phone { stack { symbol("list-bullets.bold", 18).color(#ffffff) }.size(42, 42).round(21).background(#00000038).border(#ffffff24).at(1, 0).offset(-16, app.top + 6).onTap { app.go(0) }.press(0.9) }
     }.fill().clip()
 }
