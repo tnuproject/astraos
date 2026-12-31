@@ -1,0 +1,87 @@
+# Apps for phones
+
+An app for phones with astraOS is written in Lyra like one for the computer, and packed as an `.apkg` with `"device": "phone"`. Inside
+is an `app.apk` that the packer makes by itself (`crates/apk`): the player (`mobile/android/player`) with the files of the app, its
+name, its icon and only the rights it asks for. Nobody has to write Kotlin, and neither Gradle nor the Android SDK is needed.
+
+    apkg check DIR                       # reads app.json and the code, says what is wrong
+    apkg pack DIR OUT.apkg -k KEY        # ASTRA_PLAYER=player.apk says with which player
+
+One folder can serve both. What is only for phones lies in `phone/` beside the rest and is laid over it (`mobile/apps.py`): most
+apps of the system are the same file on both, with `app.phone ? … : …` where a finger needs more room than a mouse.
+
+## What a page knows of the phone
+
+| | |
+|---|---|
+| `app.phone` | true on a phone |
+| `app.top`, `app.bottom` | how high the status bar and the line at the bottom are: nothing to tap goes there |
+| `win.width`, `win.height` | the room there is, in points |
+| `.bare(edges: true, clear: true, dark: true)` | the window reaches under both bars; `dark` makes what stands in them white |
+| `app.back("Label") { … }` | the way back in a page of your own: the button above, and the swipe from the edge |
+| `split(…)` | two columns on the computer, one after the other on a phone |
+| `on news(what)` | something of the phone has changed: `"where"`, `"calls"`, `"people"`, `"vlc"` … |
+| `on open(l)` | files and addresses that were opened with the app |
+
+## What an app may ask
+
+`board.ask(NAME, WITH)` gives an answer or `none`; put a `try` before it, so that it also runs where there is no such thing. What
+needs a right stands in `"allow"` of `app.json`; the person is asked the first time.
+
+| Asked | Right | Answer |
+|---|---|---|
+| `"where"`, `[on: true, way: true]` | `where` | `[lat, lon, acc, head, speed, high, at]`, or `[no: "may"/"off"/"yet"]`; with `on` it goes on listening and tells `news("where")` |
+| `"place"` | `place` | the town, roughly |
+| `"sense"`, `[lat:, lon:]` | – | `[north, deg, x, y, tilt, flat, sure]`: where the phone points and how it lies; with a place the north of the maps |
+| `"buzz"`, `"strong"` | – | a small knock under the finger |
+| `"people"`, `"people.keep"` | `people` | the contacts, and writing them |
+| `"days"`, `"days.keep"` | `days` | the calendar, and writing it |
+| `"calls"`, `"near"` | `calls` | the calls that were, and the one that is on |
+| `"me"` | – | who is signed in with an astraID ([astraid.md](astraid.md)) |
+| `"screen"`, `[side: "wide"/"high"/"", bare: true]` | – | the page lies on its side, or fills the whole screen without the bars |
+| `"share"`, `[paths]` | – | the sheet for sharing |
+| `"open"`, `path` | – | opened by the app for it |
+| `"give"`, `[paths]` | – | gives back what another app wanted to have chosen (`"opens": ["choose"]`) |
+| `"picture"`, `[path, to, at, wide]` | – | a small picture of a film or a photo |
+| `"about"`, `path` | – | what a file with sound or pictures is |
+| `"pdf"`, `"pdf.page"` | – | the pages of a PDF, one as a picture |
+| `"zip"`, `"unzip"`, `"book"` | – | packing, unpacking, the parts of an EPUB |
+| `"web"`, `"web.shot"` | `network` | what goes on in a `web(…)` view |
+| `"cameras"` | `camera` | what cameras there are |
+| `"sound"`, `"zones"`, `"offset"` | – | how loud it is, the time zones, the distance to UTC in minutes |
+
+`"mind"` is Miria. She answers only apps of the system: what she is told stays on the phone.
+
+`app.open(ADDRESS)` leads to the app for it: `geo:` to Maps, `tel:` to Phone, `mailto:` to Mail, `https:` to Planet.
+
+## What an app opens
+
+Each ending in `"opens"` becomes a door that other apps see, Android's as well:
+
+| `"opens"` | What arrives in `on open(l)` |
+|---|---|
+| endings of files (`mp4`, `pdf`, `epub`, …) | the path |
+| `mailto`, `url`, `tel`, `geo` | the address |
+| `vcf` | the file, or `new?name=…&phone=…&mail=…&company=…&note=…&address=…`: a contact to be written down |
+| `ics` | the file, or `new?title=…&place=…&note=…&from=…&to=…&all=…` (times in milliseconds): an event |
+| `alarm` | `alarm:7:30:Label`, `set:7:30:Label` (without a question), `timer:SECONDS`, `alarms`, `timers` |
+| `camera` | `photo`, `film`; `wants:photo` when another app waits for it |
+| `choose` | `wants:…`: another app waits for files, see `"give"` |
+
+## The apps of the system
+
+`mobile/apps.py OUT KEY PLAYER.apk [NAMES]` packs them: those of the computer (`apps/`) that make sense on a phone, and those that
+only a phone has (`mobile/apps/`: Maps, Books, Translate, Compass). Without a list it packs all. The thin player has neither
+letters nor the engine in it, since they lie in the system once for all (`/system_ext/etc/astra`): an app of the system is a few
+hundred kilobytes. What is handed on outside of astraOS needs the whole player.
+
+`mobile/clients/site` is what the clients share that show the site of a service (`mobile/clients/list.txt`): a page in our own
+frame with the way back, the accounts, downloads, sharing and pictures from our own apps. `"player": "vlc"` in the `phone/app.json`
+of an app takes the player with libVLC in it (LGPL-2.1-or-later), as VLC does.
+
+## Trying it
+
+    ASTRA_STAGE=1 ASTRA_SCRIPT=steps.txt ASTRA_OUT=pictures astra-code DIR
+
+shows a phone without one and follows `steps.txt` (`wait 1`, `click X Y`, `type …`, `shot NAME`, `quit`). What asks the phone
+gets `none` there. `mobile/rom/try.sh` starts the whole system in a pretended phone and walks through every app.
