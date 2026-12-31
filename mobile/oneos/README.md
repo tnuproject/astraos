@@ -5,6 +5,8 @@ One UI's own kernel and drivers. This folder makes astraOS one of its systems. N
 
 - `base.json`: which version of OneOS, and for which phones.
 - `get.sh DIR`: fetches it from its own repository.
+- `open.sh oneos-try.zip KEYS OUT.apk`: opens what the workflow made on the computer of its owner, and signs it with a key that
+  stays the same, so that a phone takes it over the version before.
 - `port.py`: puts astraOS in: its image, the files OneOS's own scripts patch, the drivers of the phone (`mobile/drivers`).
 - `astraos_oem.sh`: lays those drivers at `/oem` when astraOS is started there.
 
