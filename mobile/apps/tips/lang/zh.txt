@@ -1,2 +1,4 @@
-Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = 长按应用，常用操作会立即出现，例如新建备忘录或拍照。长按通知也会显示它的按钮。
-Straight to it = 直达操作
+For an emergency = 以防紧急情况
+The time at a glance = 一眼看时间
+With the always-on display (Settings, Display) the time and who has written stay to be seen while the phone rests. = 开启始终显示（设置、显示器）后，手机待机时仍能看到时间和谁发来了消息。
+Write down your blood group, allergies and whom to call (Settings, Passcode): helpers find it on the lock without the code. = 写下血型、过敏和联系人（设置、密码）：救助者无需密码即可在锁定屏幕上查看。

@@ -1,2 +1,4 @@
-Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = Gardez le doigt sur une app : ses actions les plus utiles apparaissent, comme une nouvelle note ou une photo. Les notifications montrent leurs boutons de la même façon.
-Straight to it = Droit au but
+For an emergency = En cas d'urgence
+The time at a glance = L'heure d'un coup d'œil
+With the always-on display (Settings, Display) the time and who has written stay to be seen while the phone rests. = Avec l'écran toujours activé (Réglages, Écran), l'heure et qui t'a écrit restent visibles quand le téléphone est au repos.
+Write down your blood group, allergies and whom to call (Settings, Passcode): helpers find it on the lock without the code. = Note ton groupe sanguin, tes allergies et qui appeler (Réglages, Code) : les secours les trouvent sur l'écran verrouillé, sans le code.

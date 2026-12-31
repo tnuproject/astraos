@@ -75,13 +75,14 @@ Each ending in `"opens"` becomes a door that other apps see, Android's as well:
 ## The apps of the system
 
 `mobile/apps.py OUT KEY PLAYER.apk [NAMES]` packs them: those of the computer (`apps/`) that make sense on a phone, and those that
-only a phone has (`mobile/apps/`: Maps, Books, Podcasts, Translate, Compass, Tips). Without a list it packs all. The thin player has neither
+only a phone has (`mobile/apps/`: Maps, Books, Podcasts, Translate, Compass, Cards, Steps, Magnifier, Tips). Without a list it packs all. The thin player has neither
 letters nor the engine in it, since they lie in the system once for all (`/system_ext/etc/astra`): an app of the system is a few
 hundred kilobytes. What is handed on outside of astraOS needs the whole player.
 
 `mobile/clients/site` is what the clients share that show the site of a service (`mobile/clients/list.txt`): a page in our own
 frame with the way back, the accounts, downloads, sharing and pictures from our own apps. `"player": "vlc"` in the `phone/app.json`
-of an app takes the player with libVLC in it (LGPL-2.1-or-later), as VLC does.
+of an app takes the player with libVLC in it (LGPL-2.1-or-later), as VLC does. The games and small tools of `store/` run on both and are packed
+in the same way (`mobile/apps.py … store/sudoku`).
 
 ## Trying it
 

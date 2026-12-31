@@ -1,2 +1,4 @@
-Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = アプリを長押しすると、新規メモや写真撮影などよく使う操作がすぐに表示されます。通知も同じように長押しするとボタンが表示されます。
-Straight to it = すぐに実行
+For an emergency = 緊急のときに
+The time at a glance = 時刻をひと目で
+With the always-on display (Settings, Display) the time and who has written stay to be seen while the phone rests. = 「常に表示」（設定、ディスプレイ）をオンにすると、待機中も時刻と通知の相手が見えます。
+Write down your blood group, allergies and whom to call (Settings, Passcode): helpers find it on the lock without the code. = 血液型、アレルギー、連絡先を入力しておくと（設定、パスコード）、助ける人がロック画面からコードなしで確認できます。

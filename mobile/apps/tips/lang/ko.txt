@@ -1,2 +1,4 @@
-Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = 앱을 길게 누르면 새 메모나 사진 찍기처럼 자주 쓰는 동작이 바로 나타납니다. 알림도 같은 방법으로 버튼을 보여 줍니다.
-Straight to it = 바로 실행
+For an emergency = 긴급 상황을 위해
+The time at a glance = 한눈에 보는 시간
+With the always-on display (Settings, Display) the time and who has written stay to be seen while the phone rests. = 상시 표시(설정, 디스플레이)를 켜면 휴대전화가 쉬는 동안에도 시간과 새 알림이 보입니다.
+Write down your blood group, allergies and whom to call (Settings, Passcode): helpers find it on the lock without the code. = 혈액형, 알레르기, 연락할 사람을 적어 두세요(설정, 암호). 도와주는 사람이 잠금 화면에서 암호 없이 볼 수 있습니다.

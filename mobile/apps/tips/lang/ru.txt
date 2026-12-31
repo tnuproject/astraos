@@ -1,2 +1,4 @@
-Keep a finger on an app: what it does most comes at once, like a new note or a photo. Notifications show their buttons in the same way. = Удерживайте палец на приложении: сразу появятся его главные действия, например новая заметка или фото. Уведомления так же показывают свои кнопки.
-Straight to it = Сразу к делу
+For an emergency = На экстренный случай
+The time at a glance = Время одним взглядом
+With the always-on display (Settings, Display) the time and who has written stay to be seen while the phone rests. = Если включить «Экран всегда включён» (Настройки, Дисплей), время и новые сообщения видны, пока телефон отдыхает.
+Write down your blood group, allergies and whom to call (Settings, Passcode): helpers find it on the lock without the code. = Запишите группу крови, аллергии и кому позвонить (Настройки, Код-пароль): спасатели увидят это на блокировке без кода.
