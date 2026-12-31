@@ -76,6 +76,7 @@ if a shell pm path it.astraos.notes | grep -q package; then go -n it.astraos.not
 for x in WIFI BLUETOOTH DISPLAY SOUND APPLICATION INPUT_METHOD LOCATION_SOURCE BATTERY_SAVER DATE PRIVACY; do go -a android.settings.${x}_SETTINGS; sleep 4; n "65-$x"; done; out
 # every app of the system, as it opens
 for x in browser calculator calendar camera chess clock contacts calls editor files mail music photos preview reminders stickies videos voice; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
+go -a android.intent.action.VIEW_DOWNLOADS; sleep 7; n 66a-downloads; out
 # the clients that people get from the Market: as they open, and what comes when one goes on from there
 if [ -d "$B/clients" ]; then for f in "$B"/clients/*.apk; do x=$(basename "$f" -for-astraos.apk); a install -r -g "$f" >/dev/null 2>&1 || echo "$x: not installed"; go -n "app.$(echo "$x" | tr - _)_for_astraos/it.astraos.player.Main"; sleep 9; n "67-$x"
     case $x in youtube|twitch) tap 190 300 14; n "67-$x-on"; a shell input keyevent 4; sleep 3; n "67-$x-small" ;; soundcloud) tap 150 250 9; n "67-$x-on"; tap 150 690 4; n "67-$x-song" ;; plex|home-assistant) ;; *) tap 192 770 16; n "67-$x-on" ;; esac; out; a shell am force-stop "app.$(echo "$x" | tr - _)_for_astraos"; done
