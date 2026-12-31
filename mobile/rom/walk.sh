@@ -132,6 +132,8 @@ a shell input keyevent 3; sleep 1; a shell input keyevent 223; sleep 3; a shell 
 tap 315 755 9; n 71-camera; a shell dumpsys window | grep -m2 -E "mOccluded|isKeyguardShowing"; drag 192 826 192 400 200 3; n 71b-away; a shell am start -a talk -n it.astraos.calls/it.astraos.player.Main >/dev/null; sleep 7; n 72-call; drag 192 826 192 400 200 3
 a shell am start -a due:x -n it.astraos.clock/it.astraos.player.Main --es files '\[\"timers\"\]' >/dev/null; sleep 7; n 73-alarm; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3; n 73b-lit; drag 192 700 192 200 180 2; unlock; n 74-home
 # what it costs when nobody does anything: the home screen, then the dark
+for x in notes weather calculator photos mail music maps; do go -n "it.astraos.$x/it.astraos.player.Main"; sleep 8; echo "at rest, $x:"; a shell top -b -n 2 -d 5 -o PID,%CPU,RES,ARGS | grep -a "sysboard\|it.astraos.$x" | tail -2; done
+go -a android.settings.WIFI_SETTINGS; sleep 6; echo "at rest, settings:"; a shell top -b -n 2 -d 5 -o PID,%CPU,RES,ARGS | grep -a "sysboard" | tail -1
 out; sleep 6; echo "at rest, home:"; a shell top -b -n 2 -d 10 -o PID,%CPU,RES,ARGS | grep -a "sysboard\|surfaceflinger\|system_server" | tail -3; a logcat -d -s SysBoard | grep -a "frames, " | tail -3; a shell input keyevent 223; sleep 6; echo "at rest, dark:"; a shell top -b -n 2 -d 10 -o PID,%CPU,RES,ARGS | grep -a "sysboard\|surfaceflinger\|system_server" | tail -3; a shell input keyevent 224; sleep 2; unlock
 a logcat -d -b crash | grep -aE "FATAL|Process:|Exception|Error" | head -40; a shell settings get secure theme_customization_overlay_packages; a shell cmd overlay list | grep -iE "astra|x\] .*systemui" | head
 # astra platform-tools: without adb, over the line of their own
