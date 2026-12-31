@@ -1287,6 +1287,7 @@ Leave this list? = Quitter cette liste ?
 Leave this page? = Quitter cette page ?
 Leave “{}”? = Quitter « {} » ?
 Lebanon = Liban
+left = restantes
 Left and right play the same, for whoever hears with one ear. = Gauche et droite jouent la même chose, pour qui entend d’une seule oreille.
 Left index finger = Index gauche
 Left little finger = Auriculaire gauche

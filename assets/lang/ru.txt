@@ -1287,6 +1287,7 @@ Leave this list? = Выйти из этого списка?
 Leave this page? = Покинуть страницу?
 Leave “{}”? = Выйти из «{}»?
 Lebanon = Ливан
+left = осталось
 Left and right play the same, for whoever hears with one ear. = Слева и справа звучит одно и то же — для тех, кто слышит одним ухом.
 Left index finger = Левый указательный палец
 Left little finger = Левый мизинец

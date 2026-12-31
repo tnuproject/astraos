@@ -1287,6 +1287,7 @@ Leave this list? = 要退出此列表吗？
 Leave this page? = 离开此页面？
 Leave “{}”? = 要退出“{}”吗？
 Lebanon = 黎巴嫩
+left = 剩余
 Left and right play the same, for whoever hears with one ear. = 左右播放相同声音，方便单耳听音的人。
 Left index finger = 左手食指
 Left little finger = 左手小指

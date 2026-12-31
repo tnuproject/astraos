@@ -1287,6 +1287,7 @@ Leave this list? = 이 목록에서 나갈까요?
 Leave this page? = 이 페이지에서 나갈까요?
 Leave “{}”? = ‘{}’에서 나갈까요?
 Lebanon = 레바논
+left = 남음
 Left and right play the same, for whoever hears with one ear. = 한쪽 귀로 듣는 사람을 위해 양쪽에서 같은 소리가 납니다.
 Left index finger = 왼손 검지
 Left little finger = 왼손 새끼손가락

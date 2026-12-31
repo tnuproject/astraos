@@ -1287,6 +1287,7 @@ Leave this list? = ¿Salir de esta lista?
 Leave this page? = ¿Salir de esta página?
 Leave “{}”? = ¿Salir de “{}”?
 Lebanon = Líbano
+left = restantes
 Left and right play the same, for whoever hears with one ear. = Izquierda y derecha suenan igual, para quien oye con un solo oído.
 Left index finger = Índice izquierdo
 Left little finger = Meñique izquierdo

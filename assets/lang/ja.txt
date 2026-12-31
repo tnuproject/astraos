@@ -1287,6 +1287,7 @@ Leave this list? = このリストから抜けますか？
 Leave this page? = このページを離れますか？
 Leave “{}”? = “{}”を退出しますか？
 Lebanon = レバノン
+left = 残り
 Left and right play the same, for whoever hears with one ear. = 片耳で聞く人のために、左右で同じ音を鳴らします。
 Left index finger = 左手の人差し指
 Left little finger = 左手の小指
