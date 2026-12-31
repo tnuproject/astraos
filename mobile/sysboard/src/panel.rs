@@ -10,7 +10,8 @@ use ui::*;
 /// Views on a part of the screen, moved by a finger: a press presses, a pull scrolls.
 pub struct Pan { pub ui: Ui, pub acts: Acts, pub r: Rect, from: [f32; 2], last: [f32; 2], pub state: u8 }
 impl Pan {
-    pub fn new(t: Theme) -> Pan { Pan { ui: Ui::new(100.0, 100.0, t), acts: Acts::default(), r: Rect::default(), from: [0.0; 2], last: [0.0; 2], state: 0 } }
+    /// (in the letters of astraOS, whoever asks for it: a link or a notice opens pages too)
+    pub fn new(t: Theme) -> Pan { let _l = gfx::Letters::round(true); Pan { ui: Ui::new(100.0, 100.0, t), acts: Acts::default(), r: Rect::default(), from: [0.0; 2], last: [0.0; 2], state: 0 } }
     pub fn view(&mut self, r: Rect, fresh: bool, f: impl FnOnce(&mut Acts) -> View) { let mut a = Acts::default(); let v = f(&mut a); self.acts = a; if fresh { self.ui.root = None; } self.ui.resize(r.w, r.h, !fresh); self.ui.set(v); self.r = r; }
     pub fn down(&mut self, x: f32, y: f32) { self.from = [x, y]; self.last = [x, y]; self.state = 1; self.ui.down(x - self.r.x, y - self.r.y, 0, false); }
     /// True: the page does not want this pull (it is at its end, or cannot be scrolled), so it is meant for the panel.
