@@ -99,7 +99,7 @@ class Deep(private val sh: Shell) {
         heard = h; sh.registerReceiver(h, f, null, back, Context.RECEIVER_EXPORTED) }
 
     private fun leaf(p: String): Leaf { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) {
-        "wifi" -> wifi(); "net" -> net(raw(x)); "bt" -> bt(); "dev" -> dev(x); "cell" -> cell(); "kind" -> kinds(); "spot" -> spot()
+        "wifi" -> wifi(); "net" -> net(raw(x)); "share" -> share(raw(x)); "bt" -> bt(); "dev" -> dev(x); "cell" -> cell(); "kind" -> kinds(); "spot" -> spot()
         "lock" -> lock(); "aid" -> aid.leaf(); "sound" -> sound(); "tone" -> tone(x); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "photo" -> photo()
         "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools(); "keyboard" -> keyboard(); "writes" -> writes(); "keys" -> sh.vault.leaf(); "keyone" -> sh.vault.one(x); "keynew" -> sh.vault.new()
         else -> rest.leaf(p) ?: Leaf()
@@ -109,7 +109,7 @@ class Deep(private val sh: Shell) {
         "net" -> netDid(raw(arg), id, x, on); "bt" -> btDid(id, x, on); "dev" -> devDid(arg, id, on); "cell" -> cellDid(id, on); "kind" -> kindDid(id); "spot" -> spotDid(id, x, on)
         "lock" -> lockDid(id, x); "sound" -> soundDid(id, x, on); "tone" -> toneDid(arg, id, x); "focus" -> focusDid(id, on); "display" -> displayDid(id, x, on); "off" -> Settings.System.putInt(r, Settings.System.SCREEN_OFF_TIMEOUT, id.toInt())
         "wall", "photo" -> wallDid(id, x); "access" -> accessDid(id, x, on); "colours" -> colourDid(id); "clock" -> clockDid(id, on); "zone" -> if (id == "seek") seekZone = x else sh.first.act("zone $id")
-        "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on); "keyboard" -> keyDid(id, x, on); "writes" -> writeDid(id, on); "aid" -> aid.did(id, x, on); "keys", "keyone", "keynew" -> sh.vault.did(p, id, x)
+        "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on); "keyboard" -> keyDid(id, x, on); "writes" -> writeDid(id, on); "aid" -> aid.did(id, x, on); "keys", "keyone", "keynew", "share" -> sh.vault.did(p, id, x)
         else -> rest.did(p, id, x)
     } }
 
@@ -127,9 +127,17 @@ class Deep(private val sh: Shell) {
         if (on) l.group { val m = get(ConnectivityManager::class.java)!!; val i = wifi!!.connectionInfo; val p = m.allNetworks.firstOrNull { m.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true }?.let { m.getLinkProperties(it) }
             info("IP address", p?.linkAddresses?.map { it.address }?.firstOrNull { it is java.net.Inet4Address }?.hostAddress); info("Router", p?.routes?.firstOrNull { it.isDefaultRoute && it.gateway is java.net.Inet4Address }?.gateway?.hostAddress); info("DNS", p?.dnsServers?.firstOrNull()?.hostAddress)
             info("Speed", if (i.linkSpeed > 0) "${i.linkSpeed} Mbit/s" else null); info("Band", when { i.frequency > 5925 -> "6 GHz"; i.frequency > 4900 -> "5 GHz"; i.frequency > 2000 -> "2.4 GHz"; else -> null }) }
+        if (c != null) l.group { go("share ${esc(n)}", "Share this network", "sym" to "qr-code.bold", "col" to BLUE) }
         l.group { info("Security", e?.optString("safe")) }
         if (c != null) l.group { line("ask", "forget", "Forget this network", "red" to true, "now" to "Forget", "note" to "The phone does not connect to it any more, and its password is deleted.") }
         return l }
+    /** A code that says how one gets into a network: another phone reads it with the camera. For the hotspot of this one the name is empty. */
+    @Suppress("DEPRECATION") private fun share(n: String): Leaf { val l = Leaf("Share this network"); val mine = n.isEmpty(); if (!mine && !sh.vault.free()) return sh.vault.ask(l)
+        val c = if (mine) null else (Hidden.call(wifi, "getPrivilegedConfiguredNetworks") as? List<*>)?.filterIsInstance<android.net.wifi.WifiConfiguration>()?.firstOrNull { it.SSID.trim('"') == n }; val a = if (mine) ap() else null
+        val name = if (mine) Hidden.call(a, "getSsid") as? String ?: "" else n; val word = if (mine) Hidden.call(a, "getPassphrase") as? String ?: "" else c?.preSharedKey?.trim('"') ?: ""; val new = c != null && c.allowedKeyManagement[8] && !c.allowedKeyManagement[1]
+        val q = { s: String -> s.replace(Regex("([\\\\;,:\"])"), "\\\\$1") }
+        l.group("", "Point the camera of the other phone at it.") { line("qr", "", name, "raw" to true, "now" to if (word.isEmpty()) "WIFI:T:nopass;S:${q(name)};;" else "WIFI:T:${if (new) "SAE" else "WPA"};S:${q(name)};P:${q(word)};;") }
+        if (word.isNotEmpty()) l.group { info("Password", word, "raw" to false) }; return l }
     @Suppress("DEPRECATION") private fun netDid(n: String, id: String, x: String, on: Boolean) { when (id) { "join" -> sh.first.act("join " + JSONObject().put("name", n).put("word", x)); "again" -> sh.first.act("join " + JSONObject().put("name", n).put("word", "")); "auto" -> conf(n)?.let { Hidden.call(wifi, "allowAutojoin", it.networkId, on) }; "forget" -> conf(n)?.let { wifi!!.removeNetwork(it.networkId); sh.tell("page", "\"x>wifi\"") } } }
 
     // ---- Bluetooth
@@ -176,7 +184,7 @@ class Deep(private val sh: Shell) {
     private fun hot() = Hidden.call(wifi, "isWifiApEnabled") == true
     private fun ap(): Any? = Hidden.call(wifi, "getSoftApConfiguration")
     private fun spot(): Leaf { val l = Leaf("Personal hotspot"); val c = ap(); l.group(foot = "Other devices go online with the mobile data of this phone.") { switch("on", "Share the connection", hot()) }
-        l.group("Name") { line("text", "name", "Name", "v" to 1f, "now" to (Hidden.call(c, "getSsid") as? String).orEmpty()) }; l.group("Password", "At least 8 characters.") { line("text", "pass", "Password", "v" to 8f, "now" to (Hidden.call(c, "getPassphrase") as? String).orEmpty()) }; return l }
+        l.group("Name") { line("text", "name", "Name", "v" to 1f, "now" to (Hidden.call(c, "getSsid") as? String).orEmpty()) }; l.group("Password", "At least 8 characters.") { line("text", "pass", "Password", "v" to 8f, "now" to (Hidden.call(c, "getPassphrase") as? String).orEmpty()) }; l.group { go("share ", "Share this network", "sym" to "qr-code.bold", "col" to BLUE) }; return l }
     private fun spotDid(id: String, x: String, on: Boolean) { if (id == "on") { val t = sh.getSystemService("tethering"); if (!on) { Hidden.call(t, "stopTethering", 0); return }
             val k = Hidden.cls("android.net.TetheringManager\$StartTetheringCallback")!!; val h = java.lang.reflect.Proxy.newProxyInstance(k.classLoader, arrayOf(k)) { p, m, a -> when (m.name) { "hashCode" -> System.identityHashCode(p); "equals" -> p === a?.get(0); "toString" -> "hotspot"; else -> { soon(); null } } }
             val b = Hidden.cls("android.net.TetheringManager\$TetheringRequest\$Builder")!!.getConstructor(Int::class.javaPrimitiveType).newInstance(0); Hidden.call(t, "startTethering", Hidden.call(b, "build"), sh.mainExecutor, h); return }

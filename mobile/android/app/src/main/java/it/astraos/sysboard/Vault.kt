@@ -60,6 +60,8 @@ class Vault(private val sh: Shell) {
     // ---- the page behind the settings: open for two minutes after the code was typed
     private var open = 0L; private var shown = ""; private var wrong = false; private var seek = ""
     private fun opened() = !sh.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure || SystemClock.elapsedRealtime() - open < 120_000 && open > 0
+    internal fun free() = opened()
+    internal fun ask(l: Leaf) = door(l)
     fun shut() { open = 0; shown = "" }
     private fun door(l: Leaf): Leaf { l.group("", if (wrong) "That code is not right." else "The passwords are shown once the code of this phone was typed.") { line("word", "open", "Passcode", "v" to 4f) }; return l }
     internal fun leaf(): Leaf { val l = Leaf("Passwords"); if (!opened()) return door(l); val v = all().sortedBy { it.name.lowercase() }
