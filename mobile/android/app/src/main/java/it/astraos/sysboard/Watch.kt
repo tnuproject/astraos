@@ -56,7 +56,9 @@ class Watch(private val sh: Shell) {
     }
 
     /** The small lamps beside the clock: green for the camera, orange for the microphone. */
-    private fun lamps() { val on = HashSet<String>(); val m = get(AppOpsManager::class.java); m.startWatchingActive(arrayOf(AppOpsManager.OPSTR_CAMERA, AppOpsManager.OPSTR_RECORD_AUDIO), sh.mainExecutor) { op, uid, p, y -> val k = "$op $uid $p"; if (y) on += k else on -= k; sh.sys.say("cam" to on.any { it.startsWith(AppOpsManager.OPSTR_CAMERA) }, "mic" to on.any { it.startsWith(AppOpsManager.OPSTR_RECORD_AUDIO) }) } }
+    private fun lamps() { val on = HashSet<String>(); val m = get(AppOpsManager::class.java); m.startWatchingActive(arrayOf(AppOpsManager.OPSTR_CAMERA, AppOpsManager.OPSTR_RECORD_AUDIO), sh.mainExecutor) { op, uid, p, y -> val k = "$op $uid $p"; if (y) on += k else on -= k; sh.sys.say("cam" to on.any { it.startsWith(AppOpsManager.OPSTR_CAMERA) }, "mic" to on.any { it.startsWith(AppOpsManager.OPSTR_RECORD_AUDIO) }) }
+        // (they are watched from here on: only now does Android's own sign, which would lie over ours, stay away)
+        Hidden.static("android.provider.DeviceConfig", "setProperty", "privacy", "camera_mic_icons_enabled", "false", true) }
 
     private fun cast() { val m = Hidden.service("media_projection", "android.media.projection.IMediaProjectionManager"); Hidden.call(m, "addCallback", object : IMediaProjectionWatcherCallback.Stub() {
         override fun onStart(i: MediaProjectionInfo) { sh.sys.say("cast" to if (i.packageName == sh.packageName) Reel.SIGN else name(i.packageName)) }
