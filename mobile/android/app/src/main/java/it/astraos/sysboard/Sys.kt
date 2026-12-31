@@ -59,7 +59,10 @@ class Sys(private val sh: Shell) {
     fun leave() = safe("back") { sh.startActivity(Intent().setClassName(OTHER, "$OTHER.ReturnSplashActivity").putExtra("asked_at", System.currentTimeMillis()).putExtra("$OTHER.REASON", "app").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     private fun safe(what: String, f: () -> Unit) { try { f() } catch (e: Throwable) { Log.w(Shell.TAG, "$what: $e") } }
 
+    /** Dark now, whoever has decided it: the person, or the hour. */
+    fun dark() = when (get(UiModeManager::class.java)?.nightMode) { UiModeManager.MODE_NIGHT_NO -> false; UiModeManager.MODE_NIGHT_CUSTOM, UiModeManager.MODE_NIGHT_AUTO -> sh.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES; else -> true }
     fun begin() = sh.main.post {
+        safe("night") { sh.night.begin() }
         sh.tell("ambient", "${Doze.wanted(sh)}"); letters()
         val f = IntentFilter(); listOf(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT, Intent.ACTION_USER_UNLOCKED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CONFIGURATION_CHANGED, BluetoothAdapter.ACTION_STATE_CHANGED, "android.bluetooth.adapter.action.CONNECTION_STATE_CHANGED", WifiManager.WIFI_STATE_CHANGED_ACTION, WifiManager.RSSI_CHANGED_ACTION, "android.media.VOLUME_CHANGED_ACTION", PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, NfcAdapter.ACTION_ADAPTER_STATE_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).forEach(f::addAction)
         sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = heard(i) }, f, Context.RECEIVER_EXPORTED)?.let(::heard)
@@ -130,7 +133,7 @@ class Sys(private val sh: Shell) {
         val s = sh.contentResolver; val max = audio!!.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         say("wifi" to (wifi?.isWifiEnabled == true), "bt" to (bt?.isEnabled == true), "volume" to audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat(), "saver" to power.isPowerSaveMode, "nfc_there" to (nfc != null), "nfc" to (nfc?.isEnabled == true),
             "plane" to (Settings.Global.getInt(s, Settings.Global.AIRPLANE_MODE_ON, 0) == 1), "turn" to (Settings.System.getInt(s, Settings.System.ACCELEROMETER_ROTATION, 0) == 1), "light" to light(), "night" to (Settings.Secure.getInt(s, "night_display_activated", 0) == 1), "petal" to (Settings.Secure.getInt(s, "astra_petal", 1) == 1),
-            "dark" to (get(UiModeManager::class.java)?.nightMode != UiModeManager.MODE_NIGHT_NO), "focus" to ((get(NotificationManager::class.java)?.currentInterruptionFilter ?: 1) > NotificationManager.INTERRUPTION_FILTER_ALL)); cell(); sh.walls.turn()
+            "dark" to dark(), "focus" to ((get(NotificationManager::class.java)?.currentInterruptionFilter ?: 1) > NotificationManager.INTERRUPTION_FILTER_ALL)); cell(); sh.walls.turn()
     }
     private val display = get(android.hardware.display.DisplayManager::class.java)
     fun light(): Float = (Hidden.call(display, "getBrightness", 0) as? Float)?.takeIf { it in 0f..1f }?.let { Math.pow(it.toDouble(), 1 / 2.2).toFloat() } ?: (Settings.System.getInt(sh.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)

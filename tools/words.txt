@@ -1583,3 +1583,10 @@ Block a number
 Calls and SMS from these numbers do not arrive. They are not told.
 They can call and write to you again.
 They cannot call you or write SMS to you any more, and are not told.
+Light by day, dark at night
+Dark from
+Light from
+Every night
+Begins at
+Ends at
+Whoever turns it on or off by hand is obeyed until the next time.

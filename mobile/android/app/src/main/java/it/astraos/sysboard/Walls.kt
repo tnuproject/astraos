@@ -1,6 +1,5 @@
 package it.astraos.sysboard
 
-import android.app.UiModeManager
 import android.app.WallpaperManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -18,7 +17,7 @@ class Walls(private val sh: Shell) {
     private val files by lazy { sh.assets.list("astra/wallpapers") ?: arrayOf() }
     val names by lazy { (listOf(FIRST) + files.filter { it.endsWith(".art") }.map { it.removeSuffix(".art") }.sorted() + files.filter { "_dark." in it }.map { it.substringBefore("_dark.") }.sorted()).distinct() }
     private var was: Boolean? = null
-    fun dark() = sh.getSystemService(UiModeManager::class.java)?.nightMode != UiModeManager.MODE_NIGHT_NO
+    fun dark() = sh.sys.dark()
     /** Which of ours it is, or nothing. Android counts the pictures it is given: another number, and somebody else has set one since. */
     fun on(): String? {
         val s = sh.store(); val id = runCatching { m.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(0); val n = s.getString("wall", null)?.substringBefore("_dark.")?.substringBefore("_light.")
