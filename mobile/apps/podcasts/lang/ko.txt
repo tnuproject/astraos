@@ -23,6 +23,7 @@ Play = 재생
 Plays next = 다음에 재생됩니다
 Podcast, or the address of a feed = 팟캐스트 또는 피드 주소
 Remove the download = 다운로드 제거
+Say when there is a new episode = 새 에피소드 알림
 Search the episodes = 에피소드 검색
 Something to listen to = 들을 거리
 The episode could not be fetched = 에피소드를 다운로드할 수 없습니다

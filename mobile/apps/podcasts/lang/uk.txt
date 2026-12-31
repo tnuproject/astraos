@@ -23,6 +23,7 @@ Play = Слухати
 Plays next = Буде наступним
 Podcast, or the address of a feed = Подкаст або адреса стрічки
 Remove the download = Видалити завантажене
+Say when there is a new episode = Повідомляти про нові випуски
 Search the episodes = Пошук у випусках
 Something to listen to = Що послухати
 The episode could not be fetched = Не вдалося завантажити випуск

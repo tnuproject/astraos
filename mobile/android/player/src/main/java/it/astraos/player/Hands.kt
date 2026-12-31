@@ -51,6 +51,7 @@ object Hands {
         "about" -> about(w as String)
         "picture" -> { val j = w as JSONObject; picture(j.getString("path"), j.getString("to"), j.optDouble("at", 0.0), j.optInt("wide", 600)) }
         "cameras" -> Eye.all(app)
+        "feeds" -> { Feeds.keep(app, w as JSONObject); true }
         "offset" -> TimeZone.getTimeZone((w as? String)?.ifEmpty { null } ?: TimeZone.getDefault().id).getOffset(System.currentTimeMillis()) / 60000
         "screen" -> Screen.ask(w as JSONObject)
         "vlc" -> { val o = more ?: Class.forName("it.astraos.player.Vlc").getDeclaredConstructor().newInstance().let { it as More }.also { more = it }; o.ask(w as JSONObject) }

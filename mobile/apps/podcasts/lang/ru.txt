@@ -23,6 +23,7 @@ Play = Слушать
 Plays next = Будет следующим
 Podcast, or the address of a feed = Подкаст или адрес ленты
 Remove the download = Удалить загрузку
+Say when there is a new episode = Сообщать о новых выпусках
 Search the episodes = Поиск по выпускам
 Something to listen to = Что послушать
 The episode could not be fetched = Не удалось загрузить выпуск

@@ -23,6 +23,7 @@ Play = Wiedergeben
 Plays next = Kommt als Nächstes
 Podcast, or the address of a feed = Podcast oder Adresse eines Feeds
 Remove the download = Download entfernen
+Say when there is a new episode = Bei neuen Folgen Bescheid geben
 Search the episodes = Folgen durchsuchen
 Something to listen to = Etwas zum Hören
 The episode could not be fetched = Die Folge konnte nicht geladen werden

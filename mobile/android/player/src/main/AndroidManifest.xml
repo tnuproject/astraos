@@ -39,6 +39,7 @@
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
         <service android:name="it.astraos.player.Stay" android:exported="false" android:foregroundServiceType="mediaPlayback|microphone" />
+        <service android:name="it.astraos.player.Round" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name="it.astraos.player.Bell" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /><action android:name="android.intent.action.TIME_SET" /><action android:name="android.intent.action.TIMEZONE_CHANGED" /></intent-filter>
         </receiver>

@@ -23,6 +23,7 @@ Play = 播放
 Plays next = 将接着播放
 Podcast, or the address of a feed = 播客或订阅源地址
 Remove the download = 移除下载
+Say when there is a new episode = 有新单集时通知
 Search the episodes = 搜索单集
 Something to listen to = 找点东西听
 The episode could not be fetched = 无法下载该单集

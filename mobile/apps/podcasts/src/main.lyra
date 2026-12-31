@@ -9,7 +9,7 @@ save kept = [:]                 // episode → where it lies on the phone
 save own = []                   // the episodes that lie there
 save queue = []                 // what comes next
 save song = none                // the episode that plays, or played last
-save rate = 1; save tidy = true; save land = ""
+save rate = 1; save tidy = true; save tells = true; save land = ""
 state page = "home"             // home, shelf, find
 state trail = []                // what was opened over it: [kind: "show", …] or [kind: "one", …]
 state big = false; state remark = none; state comes = [:]
@@ -20,6 +20,8 @@ state player = Player()
 
 on start { if land == "" { land = LANDS_OF[app.lang] ?? "US" }; player.over = { over_() }; fresh_() }
 on reopen { fresh_() }
+// (from a notice of a new episode)
+on open(l) { for f in l { if str(f).starts("feed:") { let p = shows.find({ it.id == str(f).slice(5) }); if p != none { big = false; trail = []; page = "home"; see_(p) } } } }
 on quit { keep_(); player.close(); app.live(none) }
 every 1 {
     if remark != none and now() - remark.at > 2.8 { remark = none }
@@ -68,11 +70,13 @@ func feed_(p) {
 
 // ---- those that are followed
 func mine_(p) { return shows.find({ it.id == p.id }) }
-func follow_(p, l) { if mine_(p) != none { shows = shows.filter({ it.id != p.id }); try files.delete(files.path("app:shows/" + p.id + ".json")) } else { let x = p.copy(); x.at = now(); x.fresh = (l ?? []).take(4); shows = [x] + shows; if l != none { store_(p, l) }; say_("New episodes will stand under Listen") } }
+func follow_(p, l) { if mine_(p) != none { shows = shows.filter({ it.id != p.id }); try files.delete(files.path("app:shows/" + p.id + ".json")) } else { let x = p.copy(); x.at = now(); x.fresh = (l ?? []).take(4); shows = [x] + shows; if l != none { store_(p, l) }; say_("New episodes will stand under Listen") }; watch_() }
 func store_(p, l) { try { files.make(files.path("app:shows")); files.write(files.path("app:shows/" + p.id + ".json"), json(l, line: true)) } catch e { } }
 func stored_(p) { return try files.read(files.path("app:shows/" + p.id + ".json")).json() }
 /// Asks each of them for new episodes, at most every half hour.
-func fresh_(must = false) { if looking { return }; let l = shows.filter({ must or now() - it.at > 1800 }); if l.empty { return }; looking = true; for p in l { let e = try eps_(p); let x = mine_(p); if e != none and x != none { x.fresh = e.take(4); x.at = now(); x.art = p.art; store_(x, e); shows = shows } }; looking = false }
+func fresh_(must = false) { if looking { return }; let l = shows.filter({ must or now() - it.at > 1800 }); if l.empty { return }; looking = true; for p in l { let e = try eps_(p); let x = mine_(p); if e != none and x != none { x.fresh = e.take(4); x.at = now(); x.art = p.art; x.feed = p.feed; store_(x, e); shows = shows } }; looking = false; watch_() }
+/// The phone looks at them now and then, also when this is closed, and says when there is something new.
+func watch_() { try board.ask("feeds", [name: t("New Episodes"), list: tells ? shows.filter({ (it.feed ?? "") != "" }).map({ p in let e = p.fresh.first; return [id: p.id, name: p.name, url: p.feed, art: pic_(p.art, 160), last: e?.name ?? "", when: e?.when ?? 0] }) : []]) }
 func news_() { let o = []; for p in shows { for e in p.fresh { if now() - e.when < 3600 * 24 * 30 and prog[e.id]?.done != true { o.add(e) } } }; return o.sortBy({ -it.when }).take(30) }
 func going_() { let o = []; for p in own + shows.flatMap({ it.fresh }) + queue + (song == none ? [] : [song]) { let g = prog[p.id]; if g != none and not g.done and g.at > 20 and not o.any({ it.id == p.id }) { o.add(p) } }; return o.sortBy({ -prog[it.id].when }).take(8) }
 func see_(p) { let x = [kind: "show", p: p, eps: stored_(p), wrong: "", find: ""]; trail.add(x); try { let e = eps_(p); x.eps = e; let m = mine_(p); if m != none { m.fresh = e.take(4); m.at = now(); store_(m, e); shows = shows } } catch e { if x.eps == none { x.wrong = str(e) } }; trail = trail }
@@ -134,7 +138,7 @@ component homePage() { let g = going_(); let n = news_(); scroll { column(gap: 0
 }.padding(bottom: 20) }.fill().id("home") }
 component shelfPage() { let z = floor((win.width - 36 - 28) / 3); scroll { column(gap: 0, align: .fill) { head_("Library")
     if shows.empty and own.empty and queue.empty { nothing("books", "Nothing here yet", "What you follow and what you have downloaded stands here.") }
-    if not shows.empty { stack { grid(columns: 3, gap: 14) { for p in shows { let x = p; tile_(p, z).id(p.id).context { goodbye(x) } } } }.padding(18, 10) }
+    if not shows.empty { stack { grid(columns: 3, gap: 14) { for p in shows { let x = p; tile_(p, z).id(p.id).context { goodbye(x) } } } }.padding(18, 10); stack { row { text(t("Say when there is a new episode"), 15).weight(500).fillWidth(); toggle(tells) { v in tells = v; watch_() } }.padding(16, 12).round(20).background(.card) }.padding(18, 4) }
     if not queue.empty { said_("Up Next"); lot_(queue) }
     if not own.empty { said_("Downloaded"); lot_(own); stack { row { text(t("Delete once heard"), 15).weight(500).fillWidth(); toggle($tidy) }.padding(16, 12).round(20).background(.card) }.padding(18, 14) }
 }.padding(bottom: 20) }.fill().id("shelf") }

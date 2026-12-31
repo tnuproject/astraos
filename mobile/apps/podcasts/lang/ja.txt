@@ -23,6 +23,7 @@ Play = 再生
 Plays next = 次に再生します
 Podcast, or the address of a feed = 番組名またはフィードのアドレス
 Remove the download = ダウンロードを削除
+Say when there is a new episode = 新しいエピソードを通知
 Search the episodes = エピソードを検索
 Something to listen to = 何か聴いてみましょう
 The episode could not be fetched = エピソードをダウンロードできませんでした
