@@ -4,7 +4,8 @@ save look = [by: "use", all: false]
 state list = []; state apps = []
 state load = none
 state hist = [cpu: [], mem: [], in: [], out: [], read: [], write: []]
-state chosen = 0; state find = ""; state page = "programs"
+state chosen = 0; state find = ""
+save page = "programs"
 var last = none; var before = none; var when_ = 0
 
 on start { apps = try board.ask("apps") ?? []; step(); sleep(1); step() }

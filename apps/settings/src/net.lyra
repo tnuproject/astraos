@@ -20,7 +20,9 @@ component joinSheet() {
 }
 component circleOn() { stack { gap() }.size(9, 9).round(4.5).background(#30d158) }
 every 4 { if page == "bluetooth" and win.id >= 0 { board.ask("bt.watch") } }
-component bluetooth() { spawn { board.ask("bt.watch") }; leaf("Bluetooth", none) {
+/// When a page last looked. (It is drawn anew with each thing that is found: to look every time would never end.)
+state btAt = 0; state netAt = 0
+component bluetooth() { if now() - btAt > 5 { btAt = now(); spawn { board.ask("bt.watch") } }; leaf("Bluetooth", none) {
     if sys.bt_there == false { group { nothing("bluetooth-slash", "No Bluetooth was found", "").height(200) } } else {
         group { setting("Bluetooth", symbol: "bluetooth.bold", color: hue.blue, sub: sys.bt ? t("Seen by others as “{}”", sys.name) : "") { toggle(sys.bt) { v in sys.bt = v; board.ask("bt", v) } } }
         if sys.bt { let l = sys.devs ?? []; let mine = l.filter { it.paired }; let row_ = { d in setting(d.name, sub: d.on ? t("Connected") + (d.battery != none ? " · " + d.battery + "%" : "") : d.paired ? "Not connected" : "", symbol: d.kind.has("head") or d.kind.has("audio") ? "headphones.fill" : d.kind.has("mouse") ? "mouse.fill" : d.kind.has("key") ? "keyboard.fill" : d.kind.has("phone") ? "device-mobile.fill" : d.kind.has("game") ? "game-controller.fill" : "bluetooth.bold") { button(d.on ? "Disconnect" : "Connect") { board.ask("btdev", d.mac) } }.id(d.mac).context { command(d.on ? "Disconnect" : "Connect", symbol: "bluetooth") { board.ask("btdev", d.mac) } } }
@@ -70,14 +72,14 @@ component blocked() { if open_ != none { group("Blocked sites") {
     setting("zapret, by bol-van (MIT licence)", sub: "It is downloaded when you turn it on. Respect the laws of the place where you are.") { }
 } } }
 func netEdit(n) { let s = n.set; let k = s.dns.empty ? "" : (NAMES.find({ it.dns == s.dns })?.id ?? "own"); netOf = [id: n.id, name: n.name, kind: n.kind, way: s.way, ip: s.ip.empty ? (n.ip.first ?? "").before("/") : s.ip, mask: s.mask, router: s.router.empty ? n.router : s.router, names: k, own: s.dns.join(", "), six: s.six, real: s.real, wrong: "", busy: false] }
-component network() { spawn { netLook(); openLook() }; leaf("Network", none) {
+component network() { if now() - netAt > 20 { netAt = now(); spawn { netLook(); openLook() } }; leaf("Network", none) {
     if nets == none { row { gap(); ring(none, 24); gap() }.padding(40) } else if nets.empty { group { nothing("wifi-slash", "Not connected", "Connect to a Wi-Fi network or plug in a cable.").height(200) } }
-    for n in nets ?? [] { group(n.name) {
+    for n in nets ?? [] { stack { group(n.name) {
         setting(n.kind == "wifi" ? "Wi-Fi" : n.kind == "cable" ? "Cable" : n.device, symbol: n.kind == "wifi" ? "wifi-high.bold" : "plugs-connected.fill", color: n.kind == "wifi" ? hue.blue : hue.green, sub: "Connected") { button("Edit…") { netEdit(n) } }
         if not n.ip.empty { setting("IP address") { text(n.ip[0].before("/"), 13).color(.text2).digits() } }; if n.router != "" { setting("Router") { text(n.router, 13).color(.text2).digits() } }
         if not n.dns.empty { setting("DNS servers") { text(n.dns.slice(0, 3).join(", "), 13).color(.text2).lines(1) } }; if not n.ip6.empty { setting("IPv6 address") { text(n.ip6[0].before("/"), 13).color(.text2).lines(1) } }
         if n.mac != "" { setting("Hardware address (MAC)") { text(n.mac, 13).color(.text2) } }; if n.speed != "" { setting("Speed") { text(n.speed, 13).color(.text2) } }
-    }.context { command("Edit…", symbol: "pencil-simple") { netEdit(n) }; command("Copy the IP address", symbol: "copy") { clip.set((n.ip.first ?? "").before("/")) } } }
+    }.context { command("Edit…", symbol: "pencil-simple") { netEdit(n) }; command("Copy the IP address", symbol: "copy") { clip.set((n.ip.first ?? "").before("/")) } } }.fillWidth().id(n.id) }
     if sys.wifi { group { setting("Hidden network", symbol: "eye-slash.fill", color: hue.grey, sub: "Connect to a Wi-Fi network that does not show its name") { button("Connect…") { netOf = [hidden: true, name: "", pass: "", wrong: "", busy: false] } } } }
     blocked()
 } }

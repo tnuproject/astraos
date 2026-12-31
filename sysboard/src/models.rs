@@ -85,7 +85,7 @@ fn note(id: &str, v: Option<f32>) { let mut g = AT.lock().unwrap(); let m = g.ge
 pub fn at(id: &str) -> Option<f32> { AT.lock().unwrap().as_ref().and_then(|m| m.get(id).copied()) }
 fn stopped(id: &str) -> bool { STOP.lock().unwrap().as_ref().is_some_and(|s| s.contains(id)) }
 pub fn state(ram: f32) -> Value {
-    let mut o = serde_json::Map::new(); for m in ALL { o.insert(m.id.into(), json!({ "size": m.size, "there": there(m.id), "at": at(m.id), "about": m.about, "fits": ram + 0.6 >= m.ram, "best": m.best(ram) == m.id })); }
+    let mut o = serde_json::Map::new(); for m in ALL { o.insert(m.id.into(), json!({ "size": m.size, "there": there(m.id), "at": at(m.id), "about": m.about, "fits": ram + 0.6 >= m.ram, "ram": m.ram.ceil(), "best": m.best(ram) == m.id })); }
     for id in std::iter::once("ear".to_string()).chain(packs()) { let v = json!({ "size": size(&id), "there": there(&id), "at": at(&id) }); o.insert(id, v); } o.into()
 }
 /// What is still to be fetched of a part, or what it takes when it is here (the mouth, which they share, is not counted then).

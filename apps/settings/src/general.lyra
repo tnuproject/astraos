@@ -55,6 +55,8 @@ component lights(w, h, tall = false) { canvas(w, h) {
         let a = w * 0.5; let s = h * 0.30; let r = (a * a + s * s) / (2 * s); circle(w * 0.46, h * 0.36 + r, r, color: #ffffff1c, line: h * 0.19)
     }
 } }
+/// Who taps the version often enough sees something.
+state taps = 0; let SHOWS = ["fireworks", "confetti", "balloons", "hearts", "snow"]
 component about() { leaf("About this computer", "general") {
     if drawn == none { spawn { drawn = try board.ask("drawn") ?? "" } }
     let w = win.width - 227 - 44; let v = sys.version ?? "27"; let n = NAMED[v.before(".")]
@@ -62,9 +64,11 @@ component about() { leaf("About this computer", "general") {
         lights(w, 268)
         column(gap: 0, align: .center) { text("astra", 88).font("Poppins").weight(700).color(#ffffff).tracking(-0.035).leading(1.12); text(n == none ? v : v + " “" + n + "”", 20).font("Poppins").weight(500).color(#ffffffd8) }.at(0.5, 0.5)
         symbol("caret-right.bold", 20).color(#ffffffe0).at(0.965, 0.9)
+        if taps >= 7 { party(SHOWS[(taps - 7) % 5], taps).frame(w, 268).id("p" + taps).enter(.none) }
     }.frame(w, 268).round(24).clip().tip("Updates").press(0.985).onTap { page = "update" }
     group {
         setting("Name", symbol: "laptop.fill", color: hue.grey) { if newName == none { small(sys.name ?? ""); button("Change…") { newName = sys.name } } else { field($newName, onEnter: { rename() }).width(170).focus(); button("Save", style: .main) { rename() } } }
+        setting("Version", symbol: "sparkle.fill", color: hue.purple, onTap: { taps = taps + 1 }) { small("astraOS " + v) }
         setting("Processor", symbol: "cpu.fill", color: hue.indigo) { small(sys.cpu ?? "").lines(1).maxWidth(300) }
         setting("Graphics", symbol: "graphics-card.fill", color: hue.green) { small(sys.gpu ?? "").lines(2).maxWidth(300) }
         if (drawn ?? "") != "" { setting("Rendered by", symbol: "paint-brush.fill", color: hue.pink, sub: drawn == "card" ? "" : "No graphics driver is in use. Performance is reduced.") { small(drawn == "card" ? "The graphics card" : "The processor") } }
