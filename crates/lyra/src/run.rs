@@ -178,6 +178,14 @@ fn merge(base: &Value, mine: &Value, other: &Value) -> Value {
         _ => mine.clone(),
     }
 }
+/// `pages`: deeper, at the same depth, and back; and `app.go` opens the first one from a list that lies alone.
+#[test]
+fn pages_know_the_way() {
+    let mut h = Host { win: 1, ..Default::default() }; h.wins.push(Win { id: 1, decl: 0, args: vec![], acts: VecDeque::new(), gen: 0, last: None, title: String::new(), w: 0.0, h: 0.0, active: true, closed: false, sent: false, on_close: None, asked: (0.0, 0.0), deep: None, levels: 0, back: false, name: String::new(), on_back: None, page: Default::default(), turn: None });
+    let turn = || Some(V::from("back")); let deep = |h: &Host| h.wins[0].deep;
+    assert!(!h.piled(1, turn(), "A".into())); h.go(None); assert_eq!(deep(&h), Some(1)); assert!(!h.piled(2, turn(), "B".into())); assert!(!h.piled(4, turn(), "C".into())); assert_eq!((deep(&h), h.wins[0].name.as_str()), (Some(3), "C"));
+    assert!(h.piled(3, turn(), "B".into())); assert!(h.piled(3, turn(), "B".into()), "drawn once more on the way back"); assert!(!h.piled(4, turn(), "C".into())); h.go(Some(0)); assert!(h.piled(1, turn(), "A".into())); assert_eq!(deep(&h), Some(0));
+}
 #[test]
 fn both_have_changed() {
     let i = |id: &str, t: &str, d: u8| json!({ "id": id, "text": t, "done": d }); let base = json!({ "items": [i("a", "Pane", 0), i("b", "Latte", 0), i("c", "Uova", 0), i("d", "Sale", 0)], "show": false });
