@@ -1605,3 +1605,5 @@ The source code of astraOS is at github.com/tnuproject/astraos. The notices of e
 App of the Day
 Game of the Day
 Collection
+slide to power off
+slide to restart
