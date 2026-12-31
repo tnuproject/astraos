@@ -1421,3 +1421,4 @@ Until the phone is unlocked it only says which app has something new.
 Notification
 Hide contents on the lock screen
 Until the phone is unlocked it only says which app has something new.
+Compass

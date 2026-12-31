@@ -523,6 +523,7 @@ Coming up = 今後の予定
 Command-line access to the system. = コマンドラインでシステムにアクセス。
 Company = 会社
 Compare it to be sure that nobody is between you. = 比較して、間に誰もいないことを確かめてください。
+Compass = コンパス
 Completed item = 完了した項目
 Compress = 圧縮
 Computer = コンピュータ

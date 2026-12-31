@@ -523,6 +523,7 @@ Coming up = 即将到来
 Command-line access to the system. = 通过命令行访问系统。
 Company = 公司
 Compare it to be sure that nobody is between you. = 请进行比对，确保你们之间没有其他人。
+Compass = 指南针
 Completed item = 已完成的项目
 Compress = 压缩
 Computer = 电脑

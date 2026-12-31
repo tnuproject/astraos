@@ -64,7 +64,7 @@ component pastRow(p) { let x = p; row(gap: 12) { column(gap: 3, align: .start) {
 
 /// So large that somebody else can read it, across the table.
 component bigPage(w, h) { let s = out.trim(); let n = s.count; stack { stack { gap() }.fill().background(gradient(PINK, BLUE, kind: "slant")); scroll { stack { text((s), n < 14 ? 92 : n < 40 ? 64 : n < 110 ? 44 : 30).weight(780).color(#ffffff).center().leading(1.18).maxWidth(w - 120) }.minHeight(h).fillWidth() }.fill()
-    stack { symbol("x.bold", 20).color(#ffffff) }.size(46, 46).round(23).background(#ffffff2e).at(1, 0).offset(-26, 22).press(0.84).onTap { small_() }
+    stack { symbol("x.bold", 20).color(#ffffff) }.size(46, 46).round(23).background(#ffffff2e).at(1, 0).offset(-26, max(20, app.top + 6)).press(0.84).onTap { small_() }
 }.fill().bare(edges: true, clear: true) }
 func small_() { big = false; try board.ask("screen", [side: "", bare: false]) }
 

@@ -523,6 +523,7 @@ Coming up = Далі
 Command-line access to the system. = Доступ до системи через командний рядок.
 Company = Компанія
 Compare it to be sure that nobody is between you. = Порівняйте його, щоб переконатися, що між вами нікого немає.
+Compass = Компас
 Completed item = Виконаний пункт
 Compress = Стиснути
 Computer = Комп’ютер

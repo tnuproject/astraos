@@ -1,0 +1,58 @@
+app "Compass"
+// Where the phone points, where it is, and whether it lies level. Nothing of it is kept or sent.
+
+state deg_ = 0; state x_ = 0; state y_ = 0; state tilt_ = 0; state flat_ = true; state have = none; state sure = 3; state page = "north"; state at_ = none; state fixed = none
+var beat = 0; var last = 0; var even_ = false
+let RED = #ff375f; let GREEN = #30d158
+let W8 = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+on start { place_() }
+on active { place_() }
+func place_() { let p = try board.ask("where", [on: true]); if p?.lat != none { at_ = p } }
+on news(what) { if what == "where" { place_2() } }
+func place_2() { let p = try board.ask("where", [:]); if p?.lat != none { at_ = p } }
+on quit { try board.ask("where", [on: false]) }
+func sense_() { return try board.ask("sense", at_ == none ? none : [lat: at_.lat, lon: at_.lon, high: at_.high ?? 0]) }
+func way(d) { return t(W8[round(d / 45) % 8]) }
+/// The short way round, a part of it each time: the dial glides and does not shake.
+func near(a, b, k) { let d = ((b - a) % 360 + 540) % 360 - 180; return (a + d * k + 360) % 360 }
+every 0.02 {
+    let s = sense_(); if s == none { if have == none or have { have = false }; return }
+    have = true; sure = s.sure ?? 3; if s.deg == none { return }
+    if s.north { deg_ = near(deg_, s.deg, 0.22) }; x_ += (s.x - x_) * 0.25; y_ += (s.y - y_) * 0.25; tilt_ = s.tilt; flat_ = s.flat
+    // (a knock at each of the four, and when it lies level)
+    if page == "north" { let q = floor((deg_ + 1) / 90) * 90; if abs(deg_ + 1 - q - 1) < 1 and q != last { last = q; try board.ask("buzz", "strong") }; if abs(deg_ - last) > 8 and abs(deg_ - last) < 352 { last = -1 } }
+    else { let e = level(); if e and not even_ { try board.ask("buzz", "strong") }; even_ = e }
+}
+func side_() { return flat_ ? 0 : ((tilt_ + 45) % 90 + 90) % 90 - 45 }
+func level() { return flat_ ? abs(x_) < 0.6 and abs(y_) < 0.6 : abs(side_()) < 0.5 }
+func part(v, a, b) { let k = abs(v); let g = floor(k); let m = floor((k - g) * 60); let s = floor(((k - g) * 60 - m) * 60); return str(g) + "° " + str(m) + "′ " + str(s) + "″ " + t(v >= 0 ? a : b) }
+
+component dial(z) { let c = z / 2; let r = c - 6; canvas(z, z) {
+    for i in 0..120 { let a = (i * 3 - deg_) * pi / 180; let big = i % 10 == 0; let o = r; let n = r - (big ? 20 : 12); line([[c + sin(a) * o, c - cos(a) * o], [c + sin(a) * n, c - cos(a) * n]], big ? 2.6 : 1.4, big ? #ffffff : #ffffff70) }
+    for i in 0..12 { let a = (i * 30 - deg_) * pi / 180; write(str(i * 30), c + sin(a) * (r - 38), c - cos(a) * (r - 38) - 8, 13, weight: 560, align: .center, color: #ffffffa0) }
+    for i, l in ["N", "E", "S", "W"] { let a = (i * 90 - deg_) * pi / 180; write(t(l), c + sin(a) * (r - 74), c - cos(a) * (r - 74) - 17, 28, weight: 760, align: .center, color: i == 0 ? RED : #ffffff) }
+    let n = -deg_ * pi / 180; let p = { a, d in [c + sin(n + a) * d, c - cos(n + a) * d] }; shape([p(0, r + 5), p(-0.055, r - 13), p(0.055, r - 13)], RED)
+    if fixed != none { let k = ((fixed - deg_) % 360 + 540) % 360 - 180; arc(c, c, r - 0, min(0, k) / 360, max(0, k) / 360, 5, #ff375fc0) }
+    line([[c - 44, c], [c + 44, c]], 1, #ffffff50); line([[c, c - 44], [c, c + 44]], 1, #ffffff50)
+    let q = max(-34, min(34, x_ * 1.6)); let e = max(-34, min(34, y_ * 1.6)); circle(c - q, c - e, 15, abs(x_) < 1.5 and abs(y_) < 1.5 ? #30d15890 : #ffffff38)
+} }
+component northPage(w) { column(gap: 0, align: .center) { gap()
+    column(gap: 6, align: .center) { stack { gap() }.size(4, 44).round(2).background(#ffffff); dial(min(w - 36, 350)).onTap { fixed = fixed == none ? deg_ : none; try board.ask("buzz") } }
+    gap(); row(gap: 14) { text(str(round(deg_) % 360) + "°", 66).weight(300).digits().color(#ffffff); text((way(deg_)), 34).weight(700).color(#ffffffb0) }
+    if fixed != none { text(t("{}° away from where you were going", round(abs(((fixed - deg_) % 360 + 540) % 360 - 180))), 14).weight(600).color(RED).enter(.up) } else { text("A tap on the dial keeps the direction", 14).color(#ffffff70) }
+    gap(14)
+    if at_ != none { column(gap: 3, align: .center) { text((part(at_.lat, "N", "S")) + "   " + (part(at_.lon, "E", "W")), 15).weight(560).digits().color(#ffffffc8); if (at_.high ?? none) != none { text(t("{} m above the sea", round(at_.high)), 13.5).color(#ffffff80) } }.onTap { app.open("geo:" + str(at_.lat) + "," + str(at_.lon)) }.enter(.up) }
+    if sure < 2 { row(gap: 8) { symbol("infinity.bold", 18).color(#ffd60a); text("Draw an eight in the air with the phone, then it knows better.", 13.5).color(#ffd60a).lines(2) }.padding(30, 8).enter(.up) }
+    gap()
+}.fill() }
+component levelPage(w) { let e = level(); let z = min(w - 40, 330); let c = z / 2; let v = flat_ ? max(abs(x_), abs(y_)) : abs(side_()); column(gap: 0, align: .center) { gap(); canvas(z, z) {
+    circle(c, c, c - 2, #ffffff14); circle(c, c, 46, e ? #ffffffe0 : #ffffff50, line: 2)
+    if flat_ { let q = max(-1, min(1, x_ / 24)) * (c - 48); let u = max(-1, min(1, y_ / 24)) * (c - 48); circle(c - q, c - u, 43, e ? #ffffff : #ffffffd8) }
+    else { let a = side_() * pi / 180; let r = c - 8; line([[c - cos(a) * r, c - sin(a) * r], [c + cos(a) * r, c + sin(a) * r]], 4, #ffffff); line([[8, c], [26, c]], 3, #ffffff80); line([[z - 26, c], [z - 8, c]], 3, #ffffff80) }
+}; gap(26); text(str(round(v)) + "°", 74).weight(300).digits().color(#ffffff); text(e ? "It is level" : flat_ ? "Lay it on the table" : "Hold it against the edge", 15).weight(600).color(#ffffffa0); gap() }.fill() }
+
+window main "Compass", width: 384, height: 832 { let w = win.width; let e = page == "level" and have == true and level(); stack { stack { gap() }.fill().background(e ? GREEN : #0b0b0d).id(e).enter(.fade).exit(.fade)
+    if have == false { stack { nothing("compass", "This phone has no compass", "It has no sense for where it points.") }.fill() } else { stack { if page == "north" { northPage(w) } else { levelPage(w) } }.fill().id(page).enter(.fade).exit(.fade).padding(top: app.top + 10, bottom: app.bottom + 86) }
+    row(gap: 4) { for x in [["north", "Compass", "compass"], ["level", "Level", "ruler"]] { let k = x[0]; let on = page == k; row(gap: 8) { symbol(on ? x[2] + ".fill" : x[2], 19).color(#ffffff); text(t(x[1]), 15).weight(640).color(#ffffff) }.padding(20, 12).round(24).background(on ? #ffffff2e : #ffffff00).press(0.94).onTap { page = k; try board.ask("buzz") } } }.padding(5, 5).round(29).background(#ffffff14).at(0.5, 1).offset(0, -(app.bottom + 20))
+}.fill().dark().bare(edges: true, dark: true) }

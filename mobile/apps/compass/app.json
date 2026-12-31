@@ -1,0 +1,5 @@
+{
+  "id": "compass", "name": "Compass", "names": { "it": "Bussola", "es": "Brújula", "fr": "Boussole", "de": "Kompass", "pt": "Bússola", "ru": "Компас", "uk": "Компас", "ja": "コンパス", "ko": "나침반", "zh": "指南针" },
+  "version": "27.1", "author": "astraOS", "about": "Where the north is, where you are, and whether the table is level.", "icon": "compass", "category": "tools", "device": "phone",
+  "words": ["north", "direction", "level", "altitude", "nord", "direzione", "livella", "altitudine", "nivel", "niveau", "wasserwaage"], "allow": ["where"], "opens": []
+}

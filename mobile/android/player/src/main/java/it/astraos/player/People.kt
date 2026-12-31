@@ -110,7 +110,7 @@ object Place {
             if (w.getBoolean("on")) { val each = if (w.optBoolean("way")) 1000L else 4000L; val h = object : android.location.LocationListener { override fun onLocationChanged(l: Location) { val o = at; if (o != null && l.provider != o.provider && l.time - o.time < 9000 && l.accuracy > o.accuracy * 1.5f) return; at = l; Run.does { Engine.tell("news", "where") } }; override fun onProviderDisabled(p: String) {}; override fun onProviderEnabled(p: String) {}; @Deprecated("") override fun onStatusChanged(p: String?, s: Int, b: android.os.Bundle?) {} }
                 hears = h; for (p in m.getProviders(true)) if (p == LocationManager.FUSED_PROVIDER || p == LocationManager.NETWORK_PROVIDER || p == LocationManager.GPS_PROVIDER && fine) runCatching { m.requestLocationUpdates(p, each, 0f, h, Hands.main.looper) } } }
         val l = at ?: m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return JSONObject().put("no", "yet")
-        return JSONObject().put("lat", l.latitude).put("lon", l.longitude).put("acc", l.accuracy.toDouble()).put("head", if (l.hasBearing() && l.hasSpeed() && l.speed > 0.8f) l.bearing.toDouble() else JSONObject.NULL).put("speed", if (l.hasSpeed()) l.speed.toDouble() else 0.0).put("at", l.time / 1000.0)
+        return JSONObject().put("lat", l.latitude).put("lon", l.longitude).put("acc", l.accuracy.toDouble()).put("head", if (l.hasBearing() && l.hasSpeed() && l.speed > 0.8f) l.bearing.toDouble() else JSONObject.NULL).put("speed", if (l.hasSpeed()) l.speed.toDouble() else 0.0).put("at", l.time / 1000.0).put("high", if (l.hasAltitude()) l.altitude else JSONObject.NULL)
     }
 }
 

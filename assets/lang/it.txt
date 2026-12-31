@@ -523,6 +523,7 @@ Coming up = In arrivo
 Command-line access to the system. = Accesso al sistema da riga di comando.
 Company = Azienda
 Compare it to be sure that nobody is between you. = Confrontalo per essere certo che nessuno sia in mezzo.
+Compass = Bussola
 Completed item = Elemento completato
 Compress = Comprimi
 Computer = Computer

@@ -523,6 +523,7 @@ Coming up = À venir
 Command-line access to the system. = Accès au système en ligne de commande.
 Company = Société
 Compare it to be sure that nobody is between you. = Comparez-le pour être sûr que personne n’est entre vous.
+Compass = Boussole
 Completed item = Élément terminé
 Compress = Compresser
 Computer = Ordinateur
