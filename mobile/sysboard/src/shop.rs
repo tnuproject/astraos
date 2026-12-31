@@ -4,7 +4,7 @@ use crate::acts::{Acts, Msg};
 use crate::host::Sys;
 use crate::pages::{page, plate, rows};
 use crate::panel::{Pan, ASKS};
-use gfx::{hex, white};
+use gfx::{black, hex, white, Rect};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -12,6 +12,10 @@ use tongue::{t, tf};
 use ui::*;
 
 const PINK: u32 = 0xff0084;
+/// How high the card of the day is, if it is so wide.
+const HERO: f32 = 440.0;
+const WIDE: f32 = 350.0;
+const ROOTS: [(&str, &str, &str); 4] = [("home", "Today", "newspaper"), ("games", "Games", "game-controller"), ("apps", "Apps", "squares-four"), ("look", "Search", "magnifying-glass")];
 const PLATES: [(u32, u32); 5] = [(0xff0084, 0x7a2cff), (0x0a84ff, 0x5e3ce6), (0xff7a1a, 0xf0246e), (0x00a99d, 0x0a6cff), (0x9b2bea, 0xf02a8c)];
 /// The same kinds as on the computer.
 pub const CATS: [(&str, &str, &str, u32); 9] = [("games", "Games", "game-controller.fill", 0xff375f), ("create", "Create", "paint-brush.fill", 0xff9f0a), ("work", "Work", "briefcase.fill", 0x0a84ff), ("media", "Music & Film", "film-strip.fill", 0xbf5af2), ("internet", "Internet", "globe.fill", 0x32ade6), ("learn", "Learn", "graduation-cap.fill", 0x30d158), ("tools", "Tools", "wrench.fill", 0x8e8e93), ("system", "System", "gear-six.fill", 0x6b7a90), ("develop", "Develop", "brackets-curly.bold", 0x5e5ce6)];
@@ -20,6 +24,8 @@ pub const CATS: [(&str, &str, &str, u32); 9] = [("games", "Games", "game-control
 pub struct Card { pub kind: &'static str, pub id: String, pub name: String, pub about: String, pub by: String, pub icon: String, pub version: String, pub code: i64, pub size: u64, pub file: String, pub sum: String, pub key: String, pub price: String, pub no: String }
 impl Card {
     pub fn read(v: &Value, kind: &'static str) -> Option<Card> { let s = |k: &str| v[k].as_str().unwrap_or("").to_string(); let lang = tongue::which(); let named = v["names"][lang.split('-').next().unwrap_or("en")].as_str().map(String::from); let c = Card { kind, id: s("id"), name: named.unwrap_or_else(|| s("name")), about: s("about"), by: if s("by").is_empty() { s("author") } else { s("by") }, icon: s("icon"), version: s("version"), code: v["code"].as_i64().unwrap_or(0), size: v["size"].as_u64().unwrap_or(0), file: s("file"), sum: s("sum"), key: s("key"), price: s("price"), no: s("no") }; (!c.id.is_empty() && !c.name.is_empty()).then_some(c) }
+    /// Its name where all are ours: without the "(for astraOS)" at its end.
+    fn short(&self) -> &str { self.name.strip_suffix(" (for astraOS)").unwrap_or(&self.name) }
     pub fn at(&self) -> String { format!("{}:{}", self.kind, self.id) }
 }
 fn cards(v: &Value, kind: &'static str) -> Vec<Card> { v.as_array().into_iter().flatten().filter_map(|x| Card::read(x, kind)).collect() }
@@ -40,19 +46,21 @@ pub struct Shop { /// where one is, from the first page on, each with its own pl
     pub way: Vec<String>, pub pans: RefCell<Vec<Pan>>, /// the page one has just come back from
     pub gone: Option<Pan>, said: HashMap<String, Value>, wrong: HashSet<String>, asked: RefCell<HashSet<String>>, want: RefCell<Vec<String>>, pics: HashSet<String>, pub find: String, typed: f64, pub have: HashMap<String, Have>, pub jobs: HashMap<String, Job>, sure: bool, /// wanted, but the server has yet to say where they are
     late: Vec<String>, /// all of the description is wanted
-    whole: bool, theme: Theme }
+    whole: bool, theme: Theme, /// the page that came out of a card: how deep it lies, what it shows, what stood over its name, and where the card is
+    pub out: Option<(usize, String, String, Rect)> }
 /// Newer than that? "1.10" is newer than "1.9".
 fn newer(a: &str, b: &str) -> bool { let n = |s: &str| s.split(|c: char| !c.is_ascii_digit()).filter_map(|x| x.parse::<u64>().ok()).collect::<Vec<_>>(); n(a) > n(b) }
 fn esc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 impl Shop {
-    pub fn new(theme: Theme) -> Shop { Shop { way: vec!["home".into()], pans: RefCell::new(vec![Pan::new(theme)]), gone: None, said: HashMap::new(), wrong: HashSet::new(), asked: Default::default(), want: Default::default(), pics: HashSet::new(), find: String::new(), typed: 0.0, have: HashMap::new(), jobs: HashMap::new(), sure: false, late: vec![], whole: false, theme } }
+    pub fn new(theme: Theme) -> Shop { Shop { way: vec!["home".into()], pans: RefCell::new(vec![Pan::new(theme)]), gone: None, said: HashMap::new(), wrong: HashSet::new(), asked: Default::default(), want: Default::default(), pics: HashSet::new(), find: String::new(), typed: 0.0, have: HashMap::new(), jobs: HashMap::new(), sure: false, late: vec![], whole: false, out: None, theme } }
     fn cpu() -> &'static str { if cfg!(target_arch = "x86_64") { "x86_64" } else { "arm64-v8a" } }
     fn path(&self, p: &str) -> String { format!("{p}{}lang={}&cpu={}&on=phone", if p.contains('?') { '&' } else { '?' }, tongue::which(), Shop::cpu()) }
     /// What our server says of it, if it has said so; else it is asked.
     fn get(&self, p: &str) -> Option<&Value> { let k = self.path(p); if self.asked.borrow_mut().insert(k.clone()) { self.want.borrow_mut().push(format!("ask {k}")); } self.said.get(&k) }
     fn failed(&self, p: &str) -> bool { self.wrong.contains(&self.path(p)) }
     /// A picture, once it is here.
-    fn pic(&self, u: &str, big: bool) -> Option<String> { if u.is_empty() { return None; } let n = format!("{}{u}", if big { "shopbig:" } else { "shop:" }); if self.pics.contains(&n) { return Some(n); } if self.asked.borrow_mut().insert(n.clone()) { self.want.borrow_mut().push(format!("pic {n}")); } None }
+    fn pic(&self, u: &str, big: bool) -> Option<String> { self.pic_as(if big { "shopbig:" } else { "shop:" }, u) }
+    fn pic_as(&self, how: &str, u: &str) -> Option<String> { if u.is_empty() { return None; } let n = format!("{how}{u}"); if self.pics.contains(&n) { return Some(n); } if self.asked.borrow_mut().insert(n.clone()) { self.want.borrow_mut().push(format!("pic {n}")); } None }
     /// What is wanted of the system since the last time.
     pub fn wants(&self) -> Vec<String> { std::mem::take(&mut *self.want.borrow_mut()) }
     pub fn drawn(&mut self, name: &str) { self.pics.insert(name.into()); }
@@ -77,7 +85,9 @@ impl Shop {
     pub fn go(&mut self, w: &str, a: &mut Vec<Msg>) -> Option<bool> {
         let (what, with) = w.split_once(' ').unwrap_or((w, "")); let send = |s: String, a: &mut Vec<Msg>| a.push(Msg::Go("shop out".into(), s));
         match what {
-            "to" => { self.sure = false; self.whole = false; if self.way.last().is_some_and(|x| x == with) { return None; } self.way.push(with.into()); self.pans.get_mut().push(Pan::new(self.theme)); return Some(true); }
+            "tab" => { if self.way.len() == 1 && self.way[0] != with { self.way[0] = with.into(); } }
+            "hero" => { let mut p = with.splitn(3, ' '); let (k, id, kick) = (p.next().unwrap_or(""), p.next().unwrap_or(""), p.next().unwrap_or("")); let r = self.pans.get_mut().last().and_then(|p| p.ui.rect_of(key_of(("hero", format!("{k}:{id}"))))); let deep = self.go(&format!("to app {k} {id}"), a); if deep.is_some() { self.out = r.map(|r| (self.way.len() - 1, format!("{k}:{id}"), kick.to_string(), r)); } return deep; }
+            "to" => { self.sure = false; self.whole = false; if self.way.last().is_some_and(|x| x == with) { return None; } if self.out.as_ref().is_some_and(|o| self.way.len() <= o.0) { self.out = None; } self.way.push(with.into()); self.pans.get_mut().push(Pan::new(self.theme)); return Some(true); }
             "back" => return self.back().then_some(false),
             "get" => { self.late.retain(|x| x != with); if let Some((k, id)) = with.split_once(':').filter(|_| self.card(with).is_none()) { let p = page_of(k, id); if self.failed(&p) { let p = self.path(&p); self.wrong.remove(&p); self.asked.borrow_mut().remove(&p); } let _ = self.get(&p); self.jobs.insert(with.into(), Job { far: 0.0, state: "comes".into() }); self.late.push(with.into()); } if let Some(c) = self.card(with) { self.jobs.insert(c.at(), Job { far: 0.0, state: "comes".into() }); send(format!("get {}", json!({ "at": c.at(), "kind": c.kind, "id": c.id, "name": c.name, "file": c.file, "sum": c.sum, "key": c.key, "version": c.version, "code": c.code, "size": c.size })), a); } }
             "all" => for (c, _) in self.news() { if !self.jobs.get(&c.at()).is_some_and(|j| j.state == "comes" || j.state == "lays") { self.go(&format!("get {}", c.at()), a); } },
@@ -87,9 +97,11 @@ impl Shop {
             _ => {}
         } None
     }
+    /// Where the card lies out of which the page in front came (or, `gone`, the one that is just going back).
+    pub fn card_of(&self, gone: bool) -> Option<Rect> { self.out.as_ref().filter(|o| o.0 + !gone as usize == self.way.len()).map(|o| o.3) }
     pub fn back(&mut self) -> bool { self.gone = None; self.sure = false; self.whole = false; if self.way.len() < 2 { return false; } let w = self.way.pop().unwrap_or_default(); self.gone = self.pans.get_mut().pop(); if w.starts_with("app ") { self.pics.retain(|p| !p.starts_with("shopbig:")); self.asked.borrow_mut().retain(|p| !p.starts_with("shopbig:")); gfx::assets::leave("shopbig:"); } if w == "find" { self.find.clear(); } true }
     /// It is opened anew: from the first page, and updates are asked for again.
-    pub fn open(&mut self) { while self.back() {} self.anew(); }
+    pub fn open(&mut self) { while self.back() {} self.way[0] = "home".into(); self.out = None; self.anew(); }
     pub fn anew(&mut self) { self.go("again", &mut vec![]); self.said.retain(|k, _| !k.contains("/updates?")); self.asked.borrow_mut().retain(|k| !k.contains("/updates?")); }
     /// The app with everything that is needed to fetch it: from its page, or from the list of updates.
     fn card(&self, at: &str) -> Option<Card> { let (k, id) = at.split_once(':')?; self.news().into_iter().map(|x| x.0).find(|c| c.at() == at).or_else(|| self.get(&page_of(k, id)).and_then(|v| Card::read(v, kind(k)))).filter(|c| !c.file.is_empty()) }
@@ -98,8 +110,11 @@ impl Shop {
     pub fn rests(&self, now: f64) -> bool { now - self.typed > 0.35 }
 
     // ---- the pages
-    pub fn view(&self, s: &Sys, now: f64, w: f32, h: f32, a: &mut Acts) -> View { let p = self.way.last().map_or("home", |p| p.as_str()); let (what, with) = p.split_once(' ').unwrap_or((p, "")); match what { "cat" => self.cat(with, s, h, a), "app" => self.app(with, s, w, h, a), "updates" => self.updates(s, h, a), "find" => self.found(s, now, h, a), _ => self.home(s, w, h, a) } }
-    fn before(&self) -> String { let p = self.way.iter().rev().nth(1).map_or("home", |p| p.as_str()); match p.split_once(' ').unwrap_or((p, "")) { ("cat", c) => CATS.iter().find(|x| x.0 == c).map_or(c, |x| x.1).into(), ("updates", _) => "Updates".into(), ("find", _) => "Search apps".into(), ("app", _) => "Back".into(), _ => "Market".into() } }
+    pub fn view(&self, s: &Sys, now: f64, w: f32, h: f32, a: &mut Acts) -> View { let p = self.way.last().map_or("home", |p| p.as_str()); let (what, with) = p.split_once(' ').unwrap_or((p, "")); match what { "cat" => self.cat(with, s, h, a), "app" => self.app(with, s, w, h, a), "updates" => self.updates(s, h, a), "find" => self.found(s, now, h, a), "games" => self.games(w, h, a), "apps" => self.apps(w, h, s.dark, a), "look" => self.look(s.dark, h, a), _ => self.home(s, w, h, a) } }
+    fn before(&self) -> String { let p = self.way.iter().rev().nth(1).map_or("home", |p| p.as_str()); match p.split_once(' ').unwrap_or((p, "")) { ("cat", c) => CATS.iter().find(|x| x.0 == c).map_or(c, |x| x.1).into(), ("updates", _) => "Updates".into(), ("find", _) => "Search apps".into(), ("app", _) => "Back".into(), (r, _) => ROOTS.iter().find(|x| x.0 == r).map_or("Market", |x| x.1).into() } }
+    /// A picture of the app for its large card; its page is asked for that.
+    fn art(&self, c: &Card) -> Option<String> { let v = self.get(&page_of(c.kind, &c.id))?; let u = v["shots"].as_array()?.iter().find_map(|x| x.as_str().or(x["src"].as_str()))?.to_string(); self.pic_as("shopart:", &u) }
+    fn icon_of(&self, c: &Card) -> Option<String> { if let Some(n) = c.icon.strip_prefix("/common/icons/").and_then(|n| n.strip_suffix(".png")) { return Some(format!("plate:{n}")); } self.pic(&c.icon, false).map(|n| format!("plate:{n}")) }
     /// The icon as every app has it here: on a plate, as long as it is not one of ours.
     fn icon(&self, c: &Card, z: f32) -> View { let p = pile().size(z, z).round(z * 0.24).bg(Tone::Field); if let Some(n) = c.icon.strip_prefix("/common/icons/").and_then(|n| n.strip_suffix(".png")) { return image(format!("plate:{n}")).size(z, z); } match self.pic(&c.icon, false) { Some(n) => image(format!("plate:{n}")).size(z, z), None => if c.icon.is_empty() { p.add(symbol("squares-four.fill", z * 0.5).col(Tone::Text3)) } else { p } } }
     /// Get, how far it is, open.
@@ -115,27 +130,81 @@ impl Shop {
     /// Those that are made for astraOS stand in front: a coloured plate each.
     fn front(&self, l: &[Card], w: f32, a: &mut Acts) -> View {
         let wide = if l.len() == 1 { w - 40.0 } else { (w - 40.0) * 0.86 }; let v: Vec<View> = l.iter().map(|c| { let (x, y) = PLATES[c.id.bytes().fold(7usize, |n, b| n * 31 % 1009 + b as usize) % PLATES.len()]; let to = a.on(Msg::Go("shop".into(), format!("to app {} {}", c.kind, c.id)));
-            column().align(Side::Fill).w(wide).h(206.0).round(30.0).pad4(18.0, 18.0, 16.0, 16.0).bg(Fill::Slant(hex(x).into(), hex(y).into())).clip().press(0.975).light().tap(to).key(("front", c.at())).add(row().gap(14.0).fill_w().align(Side::Start).add(self.icon(c, 64.0)).add(column().gap(2.0).fill_w().min_h(64.0).add(space(6.0)).add(text(&c.name, 21.0).weight(700).lead(1.15).lines(1).fits().col(white(1.0)).fill_w()).add(text(&c.by, 13.0).lines(1).col(white(0.75)).fill_w()))).add(space(12.0)).add(text(&c.about, 14.5).lead(1.3).lines(2).col(white(0.92)).fill_w().h(40.0)).add(gap()).add(row().fill_w().add(gap()).add(self.get_it(c, false, true, a))) }).collect();
+            let light = self.icon_of(c).map(|n| cover(format!("glow:{n}")).size(wide, 206.0)); let on = pile().size(wide, 206.0).round(28.0).clip().press(0.975).light().tap(to).key(("front", c.at())); let on = match light { Some(l) => on.bg(hex(0x1b1a20)).add(l), None => on.bg(Fill::Slant(hex(x).into(), hex(y).into())) };
+            on.add(column().align(Side::Fill).size(wide, 206.0).pad4(18.0, 18.0, 16.0, 16.0).add(row().gap(14.0).fill_w().align(Side::Start).add(self.icon(c, 64.0)).add(column().gap(2.0).fill_w().min_h(64.0).add(space(6.0)).add(text(c.short(), 21.0).weight(700).lead(1.15).lines(1).fits().col(white(1.0)).fill_w()).add(text(&c.by, 13.0).lines(1).col(white(0.75)).fill_w()))).add(space(12.0)).add(text(&c.about, 14.5).lead(1.3).lines(2).col(white(0.92)).fill_w().h(40.0)).add(gap()).add(row().fill_w().add(gap()).add(self.get_it(c, false, true, a)))) }).collect();
         let r = row().gap(12.0).align(Side::Start).pad4(0.0, 0.0, 4.0, 0.0).kids(v); if l.len() == 1 { r.fill_w() } else { scroll_x(r).fill_w().hug_h() }
     }
-    fn line(&self, c: &Card, a: &mut Acts) -> View { let to = a.on(Msg::Go("shop".into(), format!("to app {} {}", c.kind, c.id))); row().gap(12.0).fill_w().h(68.0).key(("app", c.at())).add(row().gap(12.0).fill_w().fill_h().press(0.985).light().tap(to).add(self.icon(c, 54.0)).add(column().gap(1.0).fill_w().add(text(&c.name, 15.5).weight(550).lines(1).col(Tone::Text).fill_w()).add(text(if c.about.is_empty() { &c.by } else { &c.about }, 12.5).lead(1.25).lines(2).col(Tone::Text2).fill_w()))).add(self.knob(c, false, a)) }
+    fn line(&self, c: &Card, a: &mut Acts) -> View { let to = a.on(Msg::Go("shop".into(), format!("to app {} {}", c.kind, c.id))); row().gap(12.0).fill_w().h(68.0).key(("app", c.at())).add(row().gap(12.0).fill_w().fill_h().press(0.985).light().tap(to).add(self.icon(c, 54.0)).add(column().gap(1.0).fill_w().add(text(c.short(), 15.5).weight(550).lines(1).col(Tone::Text).fill_w()).add(text(if c.about.is_empty() { &c.by } else { &c.about }, 12.5).lead(1.25).lines(2).col(Tone::Text2).fill_w()))).add(self.knob(c, false, a)) }
     /// Three below each other, then the next three beside them.
     fn shelf(&self, l: &[Card], w: f32, a: &mut Acts) -> View { let one = l.len() <= 3; let wide = if one { w - 40.0 } else { (w - 40.0) * 0.9 }; let v: Vec<View> = l.chunks(3).map(|c| column().gap(2.0).align(Side::Fill).w(wide).kids(c.iter().map(|c| self.line(c, a)).collect::<Vec<_>>())).collect(); let r = row().gap(16.0).align(Side::Start).pad4(0.0, 0.0, 4.0, 0.0).kids(v); if one { r.fill_w() } else { scroll_x(r).fill_w().hug_h() } }
     fn part(&self, name: &str, l: &[Card], w: f32, a: &mut Acts) -> View { column().gap(6.0).align(Side::Fill).fill_w().key(("part", name)).add(text(t(name), 20.0).weight(700).col(Tone::Text)).add(self.shelf(l, w, a)) }
     fn waits(&self, p: &str, a: &mut Acts) -> View { if self.failed(p) { let again = a.on(Msg::Go("shop".into(), "again".into())); column().gap(14.0).fill_w().align(Side::Center).pad4(0.0, 60.0, 0.0, 40.0).key("none").add(symbol("cloud-slash.bold", 44.0).col(Tone::Text3)).add(text(t("The Market cannot be reached. Check the connection."), 15.0).lead(1.35).col(Tone::Text2).center()).add(pile().hug().h(42.0).pad2(22.0, 0.0).round(21.0).bg(Tone::Field).press(0.95).tap(again).add(text(t("Try again"), 15.0).weight(600).col(Tone::Text))) } else { pile().fill_w().h(220.0).key("waits").add(ring(None, 30.0)) } }
+    /// The app of the day and its like: a large card with the light of its icon and a picture of it, that opens into its page (`phone.rs: opened`).
+    /// `k`: how large everything on it is; on its page (`full`) it is the same card over the whole width.
+    fn hero(&self, c: &Card, kick: &str, w: f32, k: f32, full: bool, a: &mut Acts) -> View {
+        let z = |v: f32| v * k; let (h, n) = (z(HERO), self.icon_of(c)); let mut v = pile().size(w, h).clip().bg(hex(0x1b1a20)).key(("hero", c.at()));
+        if !full { let to = a.on(Msg::Go("shop".into(), format!("hero {} {} {kick}", c.kind, c.id))); v = v.round(28.0).press(0.97).light().tap(to); }
+        if let Some(n) = &n { v = v.add(cover(format!("glow:{n}")).size(w, h)); }
+        v = match self.art(c) {
+            Some(n) => { let r = gfx::assets::picture(&n).map_or(0.48, |i| { let (w, h) = i.size(); (w / h.max(1.0)).clamp(0.4, 2.4) }); let (sw, sh) = if r > 1.0 { (w - z(36.0), (w - z(36.0)) / r) } else { (z(196.0), z(196.0) / r) }; v.add(pile().size(sw, sh).round(z(22.0)).clip().shadow(34.0, 14.0, black(0.42)).at(0.5, 0.0).shift(0.0, z(if r > 1.0 { 74.0 } else { 56.0 })).add(image(n).size(sw, sh)).key("art").trans(if full { Trans::None } else { Trans::Fade })) }
+            None => v.add(self.icon(c, z(136.0)).shadow(34.0, 14.0, black(0.36)).at(0.5, 0.0).shift(0.0, z(72.0)).key("mark").trans(if full { Trans::None } else { Trans::Fade })),
+        };
+        let low = column().align(Side::Fill).size(w, z(300.0)).at(0.5, 1.0).pad4(z(20.0), 0.0, z(20.0), z(16.0)).bg(Fill::Linear([0.0, 0.0, 0.0, 1.0], vec![(0.0, black(0.0).into()), (0.42, black(0.50).into()), (1.0, black(0.80).into())])).add(gap())
+            .add(text(t(kick).to_uppercase(), z(12.0)).weight(750).lines(1).col(white(0.72)).fill_w()).add(space(z(3.0))).add(text(c.short(), z(29.0)).weight(780).lead(1.08).lines(2).col(white(1.0)).fill_w()).add(space(z(4.0))).add(text(&c.about, z(14.5)).lead(1.3).lines(2).col(white(0.82)).fill_w()).add(space(z(13.0)))
+            .add(row().gap(z(11.0)).fill_w().add(self.icon(c, z(42.0))).add(text(if c.by.is_empty() { from(c.kind) } else { c.by.clone() }, z(13.5)).weight(550).lines(1).col(white(0.80)).fill_w()).add(self.get_it(c, full, true, a)));
+        v.add(low)
+    }
+    /// A few apps on one card.
+    fn deck(&self, name: &str, kick: &str, l: &[Card], w: f32, d: bool, a: &mut Acts) -> View {
+        column().align(Side::Fill).w(w).round(28.0).bg(plate(d)).pad4(18.0, 18.0, 16.0, 12.0).key(("deck", name)).add(text(t(kick).to_uppercase(), 12.0).weight(750).lines(1).col(Tone::Text2).fill_w()).add(space(2.0)).add(text(t(name), 25.0).weight(750).lead(1.1).lines(2).col(Tone::Text).fill_w()).add(space(8.0)).add(self.list(l, a))
+    }
+    /// The first pages: the bar of glass is the same on each.
+    fn root(&self, on: &str, h: f32, title: &str, c: View, a: &mut Acts) -> View {
+        let l: Vec<(String, String, bool, u32)> = ROOTS.iter().map(|(id, name, sym)| (sym.to_string(), t(name), *id == on, a.on(Msg::Go("shop".into(), format!("tab {id}"))))).collect();
+        pile().fill().add(pile().fill().key(("root", on)).trans(Trans::Fade).add(page(title, None, h, c.add(space(58.0))))).add(tab_bar(&l, 0.0).at(0.5, 1.0).shift(0.0, -24.0))
+    }
+    fn updates_to(&self, d: bool, a: &mut Acts) -> Option<View> { let up = self.news().len(); if up == 0 { return None; } let to = a.on(Msg::Go("shop".into(), "to updates".into())); Some(row().gap(13.0).fill_w().h(58.0).pad2(15.0, 0.0).round(24.0).bg(plate(d)).press(0.985).light().tap(to).key("up").add(crate::pages::mark("arrow-clockwise.bold", hex(PINK), 32.0)).add(text(t("Updates"), 16.0).weight(500).col(Tone::Text).fill_w()).add(text(up.to_string(), 15.0).weight(600).col(Tone::Text2)).add(symbol("caret-right.bold", 13.0).col(Tone::Text3))) }
+    /// The card of the day: another one every day, of those that are not here yet.
+    fn day<'a>(&self, l: &'a [Card], day: u32, most: usize) -> Option<&'a Card> { let l = &l[..l.len().min(most)]; let new: Vec<&Card> = l.iter().filter(|c| self.here(c).is_none()).collect(); let l = if new.is_empty() { l.iter().collect() } else { new }; if l.is_empty() { None } else { Some(l[day as usize % l.len()]) } }
     fn home(&self, s: &Sys, w: f32, h: f32, a: &mut Acts) -> View {
-        let (d, o, p, n) = (s.dark, self.get("/api/market/home"), self.get("/play/home"), self.get("/api/droid/home")); let mut c = column().gap(24.0).align(Side::Fill).fill_w(); let find = a.on(Msg::Go("shop".into(), "to find".into()));
-        c = c.add(row().gap(10.0).fill_w().h(44.0).pad2(15.0, 0.0).round(22.0).bg(plate(d)).press(0.985).tap(find).key("find").add(symbol("magnifying-glass.bold", 17.0).col(Tone::Text2)).add(text(t("Search apps"), 16.0).col(Tone::Text2).fill_w()));
-        let up = self.news().len(); if up > 0 { let to = a.on(Msg::Go("shop".into(), "to updates".into())); c = c.add(row().gap(13.0).fill_w().h(58.0).pad2(15.0, 0.0).round(24.0).bg(plate(d)).press(0.985).light().tap(to).key("up").add(crate::pages::mark("arrow-clockwise.bold", hex(PINK), 32.0)).add(text(t("Updates"), 16.0).weight(500).col(Tone::Text).fill_w()).add(text(up.to_string(), 15.0).weight(600).col(Tone::Text2)).add(symbol("caret-right.bold", 13.0).col(Tone::Text3))); }
-        if o.is_none() && p.is_none() && n.is_none() { return page("Market", None, h, c.add(self.waits(if self.failed("/api/market/home") { "/api/market/home" } else { "/api/droid/home" }, a))); }
+        let (d, wide, o, p, n) = (s.dark, w - 40.0, self.get("/api/market/home"), self.get("/play/home"), self.get("/api/droid/home")); let mut c = column().gap(26.0).align(Side::Fill).fill_w();
+        c = c.add(column().align(Side::Fill).fill_w().pad4(0.0, 6.0, 0.0, 0.0).add(text(s.date.to_uppercase(), 13.0).weight(650).lines(1).col(Tone::Text2).fill_w()).add(text(t("Today"), 33.0).weight(780).col(Tone::Text).fill_w())); if let Some(u) = self.updates_to(d, a) { c = c.add(u); }
+        if o.is_none() && p.is_none() && n.is_none() { return self.root("home", h, "", c.add(self.waits(if self.failed("/api/market/home") { "/api/market/home" } else { "/api/droid/home" }, a)), a); }
         // (an app stands once on this page)
+        let mut seen = HashSet::new(); let mut ours: Vec<Card> = vec![]; let mut plays: Vec<Card> = vec![]; if let Some(o) = o { for k in ["first", "new", "top", "ours"] { for v in o[k].as_array().into_iter().flatten() { let Some(x) = Card::read(v, "ours").filter(|x| seen.insert(x.at())) else { continue }; if v["category"] == "games" { plays.push(x); } else { ours.push(x); } } } }
+        let list = |v: Option<&Value>, k: &[&str], kind| v.map_or(vec![], |v| k.iter().flat_map(|k| cards(&v[*k], kind)).collect::<Vec<_>>()); let (apps, games, free) = (list(p, &["apps"], "play"), list(p, &["games"], "play"), list(n, &["first", "new", "fresh"], "droid")); if !games.is_empty() { plays = games.clone(); }
+        let mut told: HashSet<String> = HashSet::new(); let mut rest = |l: &[Card], most: usize| -> Vec<Card> { l.iter().filter(|c| told.insert(c.at())).take(most).cloned().collect() };
+        if let Some(x) = self.day(&ours, s.day, 10).map(|x| rest(std::slice::from_ref(x), 1)).and_then(|l| l.into_iter().next()) { c = c.add(self.hero(&x, "App of the Day", wide, wide / WIDE, false, a)); }
+        let l = rest(&ours, 5); if !l.is_empty() { c = c.add(self.deck("Made for astraOS", "Collection", &l, wide, d, a)); }
+        if let Some(x) = self.day(&plays, s.day, 12).map(|x| rest(std::slice::from_ref(x), 1)).and_then(|l| l.into_iter().next()) { c = c.add(self.hero(&x, "Game of the Day", wide, wide / WIDE, false, a)); }
+        let l = rest(&apps, 12); if !l.is_empty() { c = c.add(self.part("Popular apps", &l, w, a)); }
+        if let Some(x) = self.day(&free, s.day, 14).map(|x| rest(std::slice::from_ref(x), 1)).and_then(|l| l.into_iter().next()) { c = c.add(self.hero(&x, "Free and open", wide, wide / WIDE, false, a)); }
+        let l = rest(&free, 5); if !l.is_empty() { c = c.add(self.deck("Free and open", "Collection", &l, wide, d, a)); }
+        let l = rest(&plays, 12); if !l.is_empty() { c = c.add(self.part("Popular games", &l, w, a)); }
+        self.root("home", h, "", c, a)
+    }
+    /// Games, and apps: plates that one pushes aside, then what is wanted most.
+    fn games(&self, w: f32, h: f32, a: &mut Acts) -> View {
+        let of = |q: &str, k| self.get(q).map_or(vec![], |v| cards(if v.is_array() { v } else { &v["apps"] }, k)); let (o, p, n) = (of("/api/market/apps?cat=games", "ours"), of("/play/cat/games", "play"), of("/api/droid/list/games", "droid")); let mut c = column().gap(24.0).align(Side::Fill).fill_w();
+        if o.is_empty() && p.is_empty() && n.is_empty() { return self.root("games", h, "Games", c.add(self.waits("/api/droid/list/games", a)), a); }
+        let first: Vec<Card> = p.iter().take(3).chain(o.iter().take(3)).chain(n.iter().take(if p.is_empty() { 3 } else { 0 })).cloned().collect(); c = c.add(self.front(&first, w, a)); let left = |l: Vec<Card>, n: usize| l.into_iter().filter(|c| !first.iter().any(|f| f.at() == c.at())).take(n).collect::<Vec<_>>();
+        for (name, l) in [("Popular games", left(p, 24)), ("Made for astraOS", left(o, 12)), ("Free and open", left(n, 24))] { if !l.is_empty() { c = c.add(self.part(name, &l, w, a)); } } self.root("games", h, "Games", c, a)
+    }
+    fn apps(&self, w: f32, h: f32, d: bool, a: &mut Acts) -> View {
+        let (o, p, n) = (self.get("/api/market/home"), self.get("/play/home"), self.get("/api/droid/home")); let mut c = column().gap(24.0).align(Side::Fill).fill_w(); if let Some(u) = self.updates_to(d, a) { c = c.add(u); }
+        if o.is_none() && p.is_none() && n.is_none() { return self.root("apps", h, "Apps", c.add(self.waits("/api/droid/home", a)), a); }
         let mut seen = HashSet::new(); let mut fresh = |l: Vec<Card>, most: usize| -> Vec<Card> { l.into_iter().filter(|c| seen.insert(c.at())).take(most).collect() };
-        if let Some(o) = o { let l = fresh(["first", "new", "top", "ours"].iter().flat_map(|k| cards(&o[*k], "ours")).collect(), 24); if !l.is_empty() { let (f, r) = l.split_at(l.len().min(6)); c = c.add(column().gap(12.0).align(Side::Fill).fill_w().key("front").add(text(t("Made for astraOS"), 20.0).weight(700).col(Tone::Text)).add(self.front(f, w, a)).add_if(!r.is_empty(), || self.shelf(r, w, a))); } }
-        if let Some(p) = p { for (k, name) in [("apps", "Popular apps"), ("games", "Popular games")] { let l = fresh(cards(&p[k], "play"), 18); if !l.is_empty() { c = c.add(self.part(name, &l, w, a)); } } }
-        if let Some(n) = n { let l = fresh(["first", "new", "fresh"].iter().flat_map(|k| cards(&n[*k], "droid")).collect(), 18); if !l.is_empty() { c = c.add(self.part("Free and open", &l, w, a)); } }
-        let g: Vec<View> = CATS.iter().map(|(id, name, sym, col)| { let to = a.on(Msg::Go("shop".into(), format!("to cat {id}"))); row().gap(10.0).fill_w().h(54.0).pad4(12.0, 0.0, 8.0, 0.0).round(18.0).bg(plate(d)).press(0.96).light().tap(to).key(*id).add(crate::pages::mark(sym, hex(*col), 30.0)).add(text(t(name), 15.0).weight(550).lines(1).fits().col(Tone::Text).fill_w()) }).collect();
+        if let Some(o) = o { let l = fresh(["new", "first", "top", "ours"].iter().flat_map(|k| cards(&o[*k], "ours")).collect(), 24); if !l.is_empty() { let (f, r) = l.split_at(l.len().min(6)); c = c.add(self.front(f, w, a)); if !r.is_empty() { c = c.add(self.part("Made for astraOS", r, w, a)); } } }
+        if let Some(p) = p { let l = fresh(cards(&p["apps"], "play"), 24); if !l.is_empty() { c = c.add(self.part("Popular apps", &l, w, a)); } }
+        if let Some(n) = n { let l = fresh(["first", "new", "fresh"].iter().flat_map(|k| cards(&n[*k], "droid")).collect(), 24); if !l.is_empty() { c = c.add(self.part("Free and open", &l, w, a)); } }
+        self.root("apps", h, "Apps", c, a)
+    }
+    fn look(&self, d: bool, h: f32, a: &mut Acts) -> View {
+        let find = a.on(Msg::Go("shop".into(), "to find".into())); let mut c = column().gap(24.0).align(Side::Fill).fill_w();
+        c = c.add(row().gap(10.0).fill_w().h(46.0).pad2(15.0, 0.0).round(23.0).bg(plate(d)).press(0.985).tap(find).key("find").add(symbol("magnifying-glass.bold", 17.0).col(Tone::Text2)).add(text(t("Search apps"), 16.0).col(Tone::Text2).fill_w()));
+        let g: Vec<View> = CATS.iter().map(|(id, name, sym, col)| { let to = a.on(Msg::Go("shop".into(), format!("to cat {id}"))); let q = hex(*col); column().align(Side::Fill).fill_w().h(92.0).pad4(14.0, 13.0, 12.0, 12.0).round(22.0).bg(Fill::Slant(q.mix(white(1.0), 0.06).into(), q.mix(black(1.0), 0.34).into())).clip().press(0.96).light().tap(to).key(*id).add(row().fill_w().add(symbol(*sym, 27.0).col(white(1.0)))).add(gap()).add(text(t(name), 16.0).weight(680).lines(1).fits().col(white(1.0)).fill_w()) }).collect();
         c = c.add(column().gap(10.0).align(Side::Fill).fill_w().add(text(t("Categories"), 20.0).weight(700).col(Tone::Text)).add(columns(2).fill_w().kids(g))).add(small(t("The other apps come from Google Play and F-Droid; what you search for is sent to both. You do not need a Google account.")));
-        page("Market", None, h, c)
+        self.root("look", h, "Search", c, a)
     }
     /// What is found under one name or kind: ours in front, then the others, each under where it comes from. While one is still asked, that shows.
     fn lists(&self, o: &str, p: &str, d: &str, a: &mut Acts) -> View {
@@ -164,13 +233,14 @@ impl Shop {
         let (k, id) = with.split_once(' ').unwrap_or(("droid", with)); let p = page_of(k, id); let back = a.on(Msg::Go("shop".into(), "back".into())); let d = s.dark; let Some(v) = self.get(&p) else { return page("", Some((&self.before(), back)), h, self.waits(&p, a)) }; let Some(x) = Card::read(v, kind(k)) else { return page("", Some((&self.before(), back)), h, self.waits(&p, a)) };
         let head = row().gap(16.0).fill_w().align(Side::Start).add(self.icon(&x, 96.0)).add(column().gap(3.0).fill_w().min_h(96.0).add(text(&x.name, 21.0).weight(700).lead(1.15).lines(2).col(Tone::Text).fill_w()).add_if(!x.by.is_empty(), || text(&x.by, 13.5).lines(1).col(Tone::Text2).fill_w()).add(text(from(&x.kind), 12.5).weight(500).lines(1).col(if k == "ours" { hex(PINK).into() } else { Col::from(Tone::Text3) }).fill_w()).add(space(5.0)).add_if(x.no.is_empty() || !x.price.is_empty() || self.here(&x).is_some(), || self.knob(&x, true, a)));
         let fact = |n: &str, v: String| column().gap(3.0).fill_w().align(Side::Center).add(text(t(n), 11.5).weight(500).lines(1).col(Tone::Text3)).add(text(v, 15.0).weight(600).lines(1).fits().col(Tone::Text2)); let mut f = row().gap(4.0).fill_w().pad2(0.0, 2.0).add(fact("Version", x.version.clone())).add(fact("Storage", crate::mine::size(x.size))); let rated = v["rated"].as_u64().unwrap_or(0); f = if rated > 0 { f.add(fact("Rating", format!("★ {}", tongue::dec(&format!("{:.1}", v["stars"].as_f64().unwrap_or(0.0)))))) } else { let l = v["licence"].as_str().unwrap_or(""); let f = f; f.add_if(!l.is_empty(), || fact("Licence", l.replace("-or-later", "+").replace("-only", ""))) }; let many = v["many"].as_str().unwrap_or(""); f = f.add_if(!many.is_empty(), || fact("Downloads", many.into()));
-        let mut c = column().gap(20.0).align(Side::Fill).fill_w().add(head); if let Some(j) = self.jobs.get(&x.at()).filter(|j| j.state != "comes" && j.state != "lays") { c = c.add(row().gap(11.0).fill_w().key("wrong").add(symbol("warning.fill", 20.0).col(hex(0xffc93c))).add(text(t(&j.state), 14.5).lead(1.3).col(Tone::Text).fill_w())); } else if !x.no.is_empty() { c = c.add(row().gap(11.0).fill_w().key("no").add(symbol("info.fill", 20.0).col(Tone::Text2)).add(text(t(why(&x.no)), 14.5).lead(1.35).col(Tone::Text).fill_w())); } c = c.add(f);
+        let out = self.out.as_ref().filter(|o| o.0 + 1 == self.way.len() && o.1 == x.at()); let mut c = column().gap(20.0).align(Side::Fill).fill_w().add_if(out.is_none(), || head); if let Some(j) = self.jobs.get(&x.at()).filter(|j| j.state != "comes" && j.state != "lays") { c = c.add(row().gap(11.0).fill_w().key("wrong").add(symbol("warning.fill", 20.0).col(hex(0xffc93c))).add(text(t(&j.state), 14.5).lead(1.3).col(Tone::Text).fill_w())); } else if !x.no.is_empty() { c = c.add(row().gap(11.0).fill_w().key("no").add(symbol("info.fill", 20.0).col(Tone::Text2)).add(text(t(why(&x.no)), 14.5).lead(1.35).col(Tone::Text).fill_w())); } c = c.add(f);
         let l: Vec<String> = v["shots"].as_array().into_iter().flatten().filter_map(|x| x.as_str().or(x["src"].as_str()).map(String::from)).collect(); if !l.is_empty() { let ratio = |n: &String| gfx::assets::picture(n).map_or(0.48, |i| { let (w, h) = i.size(); (w / h.max(1.0)).clamp(0.4, 2.4) }); let lies = l.first().and_then(|u| self.pic(u, true)).is_some_and(|n| ratio(&n) > 1.0); let sh = if lies { 196.0 } else { 372.0 }; c = c.add(scroll_x(row().gap(12.0).kids(l.iter().enumerate().map(|(i, u)| { let n = self.pic(u, true); let sw = sh * n.as_ref().map_or(0.48, ratio); let p = pile().size(sw, sh).round(22.0).bg(plate(d)).clip().key(("shot", i)); match n { Some(n) => p.add(image(n).size(sw, sh)), None => p } }).collect::<Vec<_>>())).w(w - 40.0).hug_h()); }
         let long = words(v["long"].as_str().unwrap_or("")); if !x.about.is_empty() { c = c.add(text(&x.about, 16.0).weight(550).lead(1.35).col(Tone::Text).fill_w()); } if !long.is_empty() && long != x.about { let more = !self.whole && (long.chars().count() > 260 || long.lines().count() > 5); let act = a.on(Msg::Go("shop".into(), "whole".into())); c = c.add(column().gap(6.0).align(Side::Fill).fill_w().add(text(long, 14.5).lead(1.5).lines(if more { 5 } else { 60 }).col(Tone::Text2).fill_w()).add_if(more, || row().hug().key("more").press(0.94).tap(act).pad4(0.0, 4.0, 12.0, 4.0).add(text(t("Show more"), 14.5).weight(600).col(hex(PINK))))); }
         let notes = words(v["notes"].as_str().or(v["versions"][0]["notes"].as_str()).unwrap_or("")); if !notes.is_empty() { c = c.add(column().gap(6.0).align(Side::Fill).fill_w().add(text(t("What's New"), 18.0).weight(700).col(Tone::Text)).add(text(notes, 14.5).lead(1.45).lines(14).col(Tone::Text2).fill_w())); }
         let may: Vec<&str> = v["may"].as_array().or(v["allow"].as_array()).into_iter().flatten().filter_map(|x| x.as_str()).map(asks).collect(); let asks: Vec<View> = ASKS.iter().filter(|k| may.contains(&k.0)).map(|k| row().gap(13.0).fill_w().min_h(46.0).pad2(16.0, 0.0).key(k.0).add(symbol(k.1, 20.0).col(Tone::Text2).size(24.0, 24.0)).add(text(t(k.2), 15.0).lines(1).col(Tone::Text).fill_w())).collect(); if !asks.is_empty() { c = c.add(column().gap(8.0).align(Side::Fill).fill_w().add(text(t("It can ask to use"), 18.0).weight(700).col(Tone::Text)).add(rows(d, 53.0, asks))); }
         for b in v["but"].as_array().into_iter().flatten().filter_map(|b| b.as_str()) { let w = match b { "GMS" => t("It expects Google's services, which astraOS does not have. Some parts, like notifications, may not work."), "Buys" => t("It sells things inside the app."), "Ads" => t("It shows advertising."), "Tracking" => t("It reports what you do in it, without being asked."), "NonFreeNet" => t("It needs a service on the internet that is not free software."), "KnownVuln" => t("It has a known security problem."), "NonFreeAdd" | "NonFreeDep" | "NonFreeAssets" => t("It uses or recommends parts that are not free software."), _ => continue }; c = c.add(row().gap(11.0).fill_w().key(("but", b.to_string())).add(symbol("info.fill", 19.0).col(Tone::Text3)).add(text(w, 13.5).lead(1.35).col(Tone::Text2).fill_w())); }
         let site = v["site"].as_str().unwrap_or(""); let mut end = vec![]; if k == "play" && !x.price.is_empty() { if x.no == "paid" { end.push(crate::pages::line("google-logo.bold", hex(0x4285f4), "Google account", "", a.on(Msg::Go("page".into(), "x>google".into())))); } end.push(crate::pages::line("shopping-bag.fill", hex(0x34a853), "Buy at Google Play", &x.price, a.on(Msg::Go("file".into(), format!("https://play.google.com/store/apps/details?id={}", x.id))))); } if site.starts_with("https://") { end.push(crate::pages::line("globe.fill", hex(0x32ade6), "Website", "", a.on(Msg::Go("file".into(), site.into())))); } if let Some((_, same)) = self.here(&x) { let at = if same { x.at() } else { format!("{}:{}", if k == "play" { "droid" } else { "play" }, x.id) }; let act = a.on(Msg::Go("shop".into(), format!("drop {at}"))); end.push(row().gap(13.0).fill_w().min_h(52.0).pad4(15.0, 0.0, 14.0, 0.0).press(0.985).tap(act).key("drop").add(crate::pages::mark("trash.fill", hex(0xff3b30), 32.0)).add(text(if self.sure { tf("Remove “{}”?", &x.name) } else { t("Remove") }, 16.0).weight(500).lines(1).col(hex(0xff453a)).fill_w())); } if !end.is_empty() { c = c.add(rows(d, 60.0, end)); }
+        if let Some(o) = out { let k = w / WIDE; return pile().fill().add(scroll(column().align(Side::Fill).fill_w().min_h(h).add(self.hero(&x, &o.2, w, k, true, a)).add(pile().fill_w().pad4(20.0, 20.0, 20.0, 46.0).add(c))).fill()).add(pile().size(36.0, 36.0).round(18.0).bg(black(0.42)).border(1.0, white(0.16)).press(0.86).light().tap(back).tip(t("Close")).key("back").trans(Trans::Pop).at(1.0, 0.0).shift(-18.0, 58.0).add(symbol("x.bold", 16.0).col(white(1.0)))); }
         page("", Some((&self.before(), back)), h, c)
     }
 }
@@ -185,6 +255,10 @@ fn words(s: &str) -> String {
 }
 #[cfg(test)]
 mod tests { use super::*; use crate::host::Host;
+    #[test] fn a_card_opens_and_shuts() { let mut s = shop(); s.pans.get_mut()[0].ui.set(ui::pile().fill().add(ui::pile().size(80.0, 90.0).key(("hero", "droid:org.a.b".to_string())))); let mut m = vec![];
+        assert_eq!(s.go("hero droid org.a.b App of the Day", &mut m), Some(true)); assert_eq!(s.way, ["home", "app droid org.a.b"]); let o = s.out.clone().unwrap(); assert_eq!((o.0, o.1.as_str(), o.2.as_str(), o.3.w), (1, "droid:org.a.b", "App of the Day", 80.0)); assert!(s.card_of(false).is_some() && s.card_of(true).is_none());
+        assert_eq!(s.go("back", &mut m), Some(false)); assert!(s.card_of(true).is_some()); assert_eq!(s.go("to app droid org.a.b", &mut m), Some(true)); assert!(s.card_of(false).is_none(), "from a list it is a page like any other");
+        s.back(); s.go("tab games", &mut m); assert_eq!(s.way, ["games"]); s.open(); assert_eq!(s.way, ["home"]); }
     fn shop() -> Shop { let mut s = Shop::new(Theme::default()); let k = s.path("/api/droid/app/org.a.b"); s.tell("said", &json!([k, { "id": "org.a.b", "name": "Bee", "version": "1.2", "code": 12, "size": 5, "file": "https://f-droid.org/repo/a.apk", "sum": "aa", "may": ["INTERNET", "CAMERA"], "long": "x" }])); s }
     #[test] fn it_asks_once_and_goes_deeper_and_back() { let mut s = shop(); s.view(&crate::host::Demo::new().sys().clone(), 0.0, 384.0, 832.0, &mut Acts::default()); let w = s.wants(); assert!(w.iter().any(|x| x.starts_with("ask /api/market/home?lang=")) && w.iter().any(|x| x.starts_with("ask /api/droid/home?lang="))); s.view(&crate::host::Demo::new().sys().clone(), 0.0, 384.0, 832.0, &mut Acts::default()); assert!(s.wants().is_empty()); let mut a = vec![]; assert_eq!(s.go("to app droid org.a.b", &mut a), Some(true)); assert_eq!(s.go("to app droid org.a.b", &mut a), None); assert_eq!(s.pans.borrow().len(), 2); assert!(s.back() && !s.back()); assert_eq!(s.pans.borrow().len(), 1); }
     #[test] fn an_app_is_fetched_with_its_sum() { let mut s = shop(); let mut a = vec![]; s.go("get droid:org.a.b", &mut a); let Msg::Go(w, v) = &a[0] else { panic!() }; assert_eq!(w, "shop out"); let v: Value = serde_json::from_str(v.strip_prefix("get ").unwrap()).unwrap(); assert_eq!((v["sum"].as_str(), v["code"].as_i64()), (Some("aa"), Some(12))); assert_eq!(s.jobs["droid:org.a.b"].state, "comes"); s.tell("job", &json!(["droid:org.a.b", 1, ""])); assert!(s.jobs.is_empty()); a.clear(); s.go("get droid:no.such", &mut a); assert!(a.is_empty() && s.jobs["droid:no.such"].state == "comes" && s.due().is_none()); let k = s.path("/api/droid/app/no.such"); s.tell("said", &json!([k, { "id": "no.such", "name": "N", "file": "f", "sum": "s" }])); assert_eq!(s.due().as_deref(), Some("droid:no.such")); s.go("get droid:no.such", &mut a); assert_eq!(a.len(), 1); a.clear(); s.go("get droid:none", &mut a); let k = s.path("/api/droid/app/none"); s.tell("said", &json!([k, null])); assert!(s.due().is_none() && s.jobs["droid:none"].state.starts_with("The Market")); s.go("drop droid:org.a.b", &mut a); assert!(a.is_empty()); s.go("drop droid:org.a.b", &mut a); assert_eq!(a.len(), 1); }

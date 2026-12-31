@@ -28,7 +28,7 @@ fn based(name: &str) -> Option<(&str, bool)> { name.strip_prefix("plate:").map(|
 pub fn picture(name: &str) -> Option<Arc<Image>> {
     // "dress:dark:music": this icon in these clothes, whatever the others wear
     if let Some((k, n)) = name.strip_prefix("dress:").and_then(|r| r.split_once(':')) { let d = clothes(k); return Some(cut(name, plain(n)?, d)); }
-    let i = plain(name)?; Some(if name.contains('/') && based(name).is_none() || name.starts_with("logo") { i } else { dressed(name, i) }) }
+    let i = plain(name)?; Some(if name.contains('/') && based(name).is_none() || name.starts_with("logo") || name.starts_with("glow:") { i } else { dressed(name, i) }) }
 /// What the icons of the apps wear, everywhere.
 pub fn wear(kind: &str, accent: u32, day: bool) -> bool { ACCENT.store(accent, Relaxed); DAY.store(day, Relaxed); let d = clothes(kind); let mut g = DRESS.lock().unwrap(); let new = *g != d; *g = d; new }
 static DRESS: Mutex<Dress> = Mutex::new(Dress::Own);
@@ -66,6 +66,7 @@ fn icon(name: &str, most: f32) -> Option<Arc<Image>> {
 fn plain(name: &str) -> Option<Arc<Image>> {
     let m = P.get_or_init(Default::default);
     if let Some(i) = m.lock().unwrap().get(name) { return i.clone(); }
+    if let Some(n) = name.strip_prefix("glow:") { let i = plain(n).map(|i| crate::plate::glow(&i)); m.lock().unwrap().insert(name.into(), i.clone()); return i; }
     if let Some((n, always)) = based(name) { let i = plain(n).map(|i| crate::plate::plate(&i, always, 512)); m.lock().unwrap().insert(name.into(), i.clone()); return i; }
     let p = if name.starts_with('/') { PathBuf::from(name) } else if name.contains('/') { dir().join(name) } else { dir().join("icons/png").join(format!("{name}.png")) };
     let i = Image::load(&p).or_else(|| if name.starts_with("wallpapers/") { crate::art::load(&p, 2560) } else { None }); let mut g = m.lock().unwrap();

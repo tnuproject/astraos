@@ -27,6 +27,19 @@ fn light(i: &Image, b: (i32, i32, i32, i32)) -> bool {
     for y in b.1..b.1 + b.3 { for x in b.0..b.0 + b.2 { let p = at(x, y); let a = p >> 24; if a < 128 { continue; } let c = |s: u32| ((p >> s & 255) * 255 / a).min(255) as f32 / 255.0; let (r, g, l) = (c(16), c(8), c(0)); let lum = 0.2126 * r + 0.7152 * g + 0.0722 * l; let white = lum > 0.8 && r.max(g).max(l) - r.min(g).min(l) < 0.22; all += 1; pale += white as u32; if [(near, 0), (-near, 0), (0, near), (0, -near)].iter().any(|d| at(x + d.0, y + d.1) >> 24 < 128) { rim += 1; rim_pale += white as u32; } } }
     if all == 0 { return false; } let tile = all as f32 / (b.2 * b.3) as f32 > 0.9; let left = 1.0 - pale as f32 / all as f32; left < 0.1 || !tile && rim_pale as f32 / rim.max(1) as f32 > 0.6
 }
+/// "glow:PICTURE": the colours of an icon as soft light, for a large surface behind it. White, black and grey count little.
+pub fn glow(i: &Image) -> Arc<Image> {
+    const G: usize = 4; const N: i32 = 72; let mut s = [[0.0f32; 4]; G * G]; let px = i.px(); let step = (i.w.max(i.h) / 96).max(1);
+    for y in (0..i.h).step_by(step as usize) { for x in (0..i.w).step_by(step as usize) { let p = px[(y * i.w + x) as usize]; let a = (p >> 24) as f32 / 255.0; if a < 0.5 { continue; } let c = [16u32, 8, 0].map(|k| ((p >> k & 255) as f32 / 255.0 / a).min(1.0)); let (hi, lo) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2])); let w = 0.015 + (hi - lo) * (hi - lo); let q = &mut s[(y as usize * G / i.h as usize) * G + x as usize * G / i.w as usize]; for k in 0..3 { q[k] += c[k] * w; } q[3] += w; } }
+    let all = s.iter().fold([0.0f32; 4], |o, c| [o[0] + c[0], o[1] + c[1], o[2] + c[2], o[3] + c[3]]); let mid = if all[3] > 0.0 { [all[0] / all[3], all[1] / all[3], all[2] / all[3]] } else { [0.3; 3] };
+    // (each corner a little like the whole; never so light that white words are lost on it)
+    let cell = s.map(|c| { let w = c[3] / (c[3] + all[3] / 24.0 + 1e-6); let mut o = [0.0f32; 3]; for k in 0..3 { o[k] = mid[k] + if c[3] > 0.0 { (c[k] / c[3] - mid[k]) * w * 0.85 } else { 0.0 }; } let l = o[0] * 0.3 + o[1] * 0.59 + o[2] * 0.11; for x in &mut o { *x = (l + (*x - l) * 0.94).clamp(0.0, 1.0); } let l = o[0] * 0.3 + o[1] * 0.59 + o[2] * 0.11; let most = 0.40 + 0.10 * (1.0 - (o[0].max(o[1]).max(o[2]) - o[0].min(o[1]).min(o[2]))); if l > most { for x in &mut o { *x *= most / l; } } o });
+    let ease = |t: f32| t * t * (3.0 - 2.0 * t); let mut v = Vec::with_capacity((N * N) as usize); for y in 0..N { for x in 0..N {
+        let at = |v: i32| { let f = v as f32 / (N - 1) as f32 * (G - 1) as f32; let i = (f as usize).min(G - 2); (i, ease(f - i as f32)) }; let ((cx, fx), (cy, fy)) = (at(x), at(y)); let fall = 1.12 - 0.42 * y as f32 / N as f32;
+        let mut p = 0xff00_0000u32; for k in 0..3 { let m = |a: f32, b: f32, t: f32| a + (b - a) * t; let c = m(m(cell[cy * G + cx][k], cell[cy * G + cx + 1][k], fx), m(cell[(cy + 1) * G + cx][k], cell[(cy + 1) * G + cx + 1][k], fx), fy); p |= ((c * fall).clamp(0.0, 1.0) * 255.0 + 0.5) as u32 >> 0 << (16 - 8 * k); } v.push(p);
+    } }
+    Image::from(N, N, v)
+}
 /// `size`: how many dots the sides will have.
 pub fn plate(i: &Arc<Image>, always: bool, size: i32) -> Arc<Image> {
     if !always && fits(i) { return i.clone(); } let n = size as f32; let Some(b) = filled(i) else { return i.clone() }; let base = if light(i, b) { BLACK } else { WHITE };

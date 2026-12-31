@@ -65,7 +65,7 @@ class Shop(private val sh: Shell) {
     private val pretended get() = sh.testing && sh.mine.base().startsWith("http://localhost:")
     private fun text(p: String): Any = if (p.startsWith("/play/") && !pretended) play.answer(p) else org.json.JSONTokener(String(bytes(p, 4 shl 20), Charsets.UTF_8)).nextValue()
     /** As large as it is shown, no larger. */
-    private fun picture(name: String): Bitmap { val most = if (name.startsWith("shopbig:")) 900 else 192; val u = name.substringAfter(':'); val b = if (u.startsWith(GPIC)) load(if ('=' in u.substringAfterLast('/')) u else "$u=s$most", 16 shl 20) else bytes(u, 16 shl 20)
+    private fun picture(name: String): Bitmap { val most = if (name.startsWith("shopbig:") || name.startsWith("shopart:")) 900 else 192; val u = name.substringAfter(':'); val b = if (u.startsWith(GPIC)) load(if ('=' in u.substringAfterLast('/')) u else "$u=s$most", 16 shl 20) else bytes(u, 16 shl 20)
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(b))) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val z = maxOf(i.size.width, i.size.height); if (z > most) d.setTargetSize(maxOf(1, i.size.width * most / z), maxOf(1, i.size.height * most / z)) } }
 
     // ---- what is here

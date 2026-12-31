@@ -1602,3 +1602,6 @@ Licence
 Letters and pictures
 Parts of the programs
 The source code of astraOS is at github.com/tnuproject/astraos. The notices of every part of Android are in the file /system/etc/NOTICE.xml.gz of this phone.
+App of the Day
+Game of the Day
+Collection
