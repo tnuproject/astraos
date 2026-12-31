@@ -22,11 +22,26 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
     private val pm = sh.packageManager; private val me = Process.myUserHandle(); private val r get() = sh.contentResolver
     private fun <T> or(d: T, f: () -> T): T = runCatching(f).getOrDefault(d)
 
-    fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); "enter" -> enter(); "google" -> google(); "vpn" -> vpn(); else -> null } }
+    fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); "enter" -> enter(); "google" -> google(); "vpn" -> vpn(); "time" -> time(); else -> null } }
     fun did(p: String, id: String, x: String) { val a = p.substringAfter(' ', ""); val on = x == "1"; when (p.substringBefore(' ')) {
         "app" -> appDid(a, id, x, on); "notes" -> if (id == "shy") { Settings.Secure.putInt(r, Notices.SHY, if (on) 0 else 1); Notices.now?.all() } else { val q = x.substringBefore(' '); tellNotes(q, x.endsWith(" 1")) }; "battery" -> if (id == "saver") sh.sys.set("saver", if (on) 1.0 else 0.0) else Settings.Global.putInt(r, "adaptive_battery_management_enabled", if (on) 1 else 0)
-        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> sh.enter.drop(x); "vpn" -> vpnDid(id, x); "google" -> { val then = { sh.tell("shop", "[\"anew\",0]"); fresh() }; if (id == "in") sh.main.post { sh.google.sign(then) } else if (id == "out") { sh.google.leave(); then() } }
+        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> sh.enter.drop(x); "vpn" -> vpnDid(id, x); "time" -> { day = x.toIntOrNull()?.coerceIn(0, 6) ?: 6 }; "google" -> { val then = { sh.tell("shop", "[\"anew\",0]"); fresh() }; if (id == "in") sh.main.post { sh.google.sign(then) } else if (id == "out") { sh.google.leave(); then() } }
     } }
+
+    // ---- how long the phone is looked at, and what for
+    private var day = 6; private val past = HashMap<Long, Pair<Map<String, Long>, Int>>()
+    /** So long was each app in front between the two, and so often was the phone opened. */
+    private fun spent(from: Long, to: Long): Pair<Map<String, Long>, Int> { val m = HashMap<String, Long>(); var on = ""; var since = 0L; var opened = 0; val e = sh.getSystemService(android.app.usage.UsageStatsManager::class.java).queryEvents(from, to) ?: return m to 0; val v = android.app.usage.UsageEvents.Event()
+        fun close(t: Long) { if (on.isNotEmpty()) m[on] = (m[on] ?: 0) + (t - since).coerceAtLeast(0); on = "" }
+        while (e.hasNextEvent()) { e.getNextEvent(v); when (v.eventType) { 1 -> if (v.packageName != on) { close(v.timeStamp); on = v.packageName; since = v.timeStamp }; 2 -> if (v.packageName == on) close(v.timeStamp); 16, 26 -> close(v.timeStamp); 18 -> opened++ } }
+        close(minOf(to, System.currentTimeMillis())); return m to opened }
+    private fun span(ms: Long): String { val n = (ms / 60000).toInt(); return if (n >= 60) "${n / 60} h ${n % 60} min" else if (n > 0 || ms == 0L) "$n min" else "< 1 min" }
+    private fun time(): Leaf { val l = Leaf("Screen Time"); val o = all().associateBy { it.pack }; val at = { back: Int -> java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0); add(java.util.Calendar.DAY_OF_YEAR, -back) }.timeInMillis }
+        val v = (0..6).map { i -> val a = at(6 - i); val b = at(5 - i); if (i == 6) spent(a, b) else past.getOrPut(a) { spent(a, b) } }; val sum = v.map { x -> x.first.filterKeys(o::containsKey).values.sum() }; val most = sum.max().coerceAtLeast(3_600_000); val lang = java.util.Locale.getDefault(); val d = java.util.Date(at(6 - day))
+        val name = { f: String, x: java.util.Date -> java.text.SimpleDateFormat(f, lang).format(x) }
+        l.group { line("days", "day", if (day == 6) "Today" else name(android.text.format.DateFormat.getBestDateTimePattern(lang, "EEEEdMMMM"), d).replaceFirstChar(Char::uppercase), "raw" to (day != 6), "now" to span(sum[day]), "parts" to JSONArray((0..6).map { JSONArray(listOf(sum[it].toDouble() / most, if (it == day) 1 else 0, name("EEE", java.util.Date(at(6 - it))).trimEnd('.'), "")) })) }
+        l.group("Apps") { for ((p, ms) in v[day].first.filterKeys(o::containsKey).toList().sortedByDescending { it.second }.take(20)) app("go", "app $p", o.getValue(p), "now" to span(ms)) }
+        l.group("", "Only this phone knows it: it is not sent to anyone.") { info("Opened", w("{} times", v[day].second)) }; return l }
 
     // ---- the tunnels of other apps, and who is asked where a site is
     private val tunnels by lazy { sh.getSystemService("vpn_management") }

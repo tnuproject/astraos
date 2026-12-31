@@ -1511,3 +1511,5 @@ It connects by itself, and nothing goes to the internet without it.
 Private DNS
 Which site is where is asked encrypted, so that nobody on the way sees what you visit.
 A provider you choose
+Only this phone knows it: it is not sent to anyone.
+Opened

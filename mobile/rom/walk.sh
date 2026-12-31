@@ -103,6 +103,7 @@ sudo -n iptables -P FORWARD ACCEPT && sudo -n sysctl -qw net.ipv4.ip_forward=1; 
 # every app of the system, as it opens
 for x in books browser calculator calendar camera chess clock compass tips contacts calls editor files mail maps music photos preview reminders stickies translate videos voice; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
 go -a android.intent.action.VIEW_DOWNLOADS; sleep 7; n 66a-downloads; out
+go -a android.settings.action.APP_USAGE_SETTINGS; sleep 6; n 66b-time; out
 # a film: with its buttons, alone on the screen, on its side, with what our two strips do there; then upright again
 a shell mkdir -p /sdcard/Movies; for f in film.mp4 film.mkv; do a push "$H/../try/$f" /sdcard/Movies/ >/dev/null; done; sleep 3
 turn() { a shell settings put system accelerometer_rotation 0; a shell settings put system user_rotation "$1"; sleep "${2:-4}"; }

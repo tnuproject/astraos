@@ -153,6 +153,7 @@
                 <action android:name="android.settings.BLUETOOTH_PAIRING_SETTINGS" />
                 <action android:name="android.settings.NETWORK_OPERATOR_SETTINGS" />
                 <action android:name="android.settings.VPN_SETTINGS" />
+                <action android:name="android.settings.action.APP_USAGE_SETTINGS" />
                 <action android:name="android.net.vpn.SETTINGS" />
                 <action android:name="android.settings.DATA_ROAMING_SETTINGS" />
                 <action android:name="android.settings.DATA_USAGE_SETTINGS" />
