@@ -17,7 +17,9 @@ object Engine {
     external fun button(which: Int, down: Boolean)
     external fun key(name: String, words: String)
     /** 1: more is to come, 2: the large window is not needed now, 4: words are being written, 8: it takes the finger only where `spots` says. */
-    external fun frame(seconds: Float): Int
+    external fun frame(seconds: Float, /** how long it had rested before */ rest: Float): Int
+    /** In how many thousandths of a second it wants to be asked again, although nothing moves; 0: not at all. */
+    external fun soon(): Int
     /** What keeps it from resting. */
     external fun why(): String
     /** Draws what `frame` has moved. Before it, `glass` says where the system has to blur what an app shows: eleven numbers for each place. */

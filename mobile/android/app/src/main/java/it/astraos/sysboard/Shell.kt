@@ -139,14 +139,15 @@ class Shell : Application(), Choreographer.FrameCallback {
     fun penInfo(i: android.view.inputmethod.EditorInfo) = Pen.info(i, pen)
 
     /** Draw from now on, until nothing moves any more. Only on the thread of the board. */
-    fun kick() { Doze.now?.let { d -> main.post { d.stir() } }; if (running) return; running = true; last = 0; Choreographer.getInstance().postFrameCallback(this) }
+    fun kick() { Doze.now?.let { d -> main.post { d.stir() } }; if (running) return; running = true; last = 0; board.removeCallbacks(again); Choreographer.getInstance().postFrameCallback(this) }
+    private val again = Runnable { kick() }; private var slept = 0L
     override fun doFrame(t: Long) {
-        val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); runCatching { glass() }.onFailure { Log.w(TAG, "glass: $it") }; Engine.paint(); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
+        val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; val idle = if (last == 0L && slept != 0L) ((t - slept) / 1e9f).coerceIn(0f, 3600f) else 0f; last = t; slept = t; val began = System.nanoTime(); val s = Engine.frame(dt, idle); runCatching { glass() }.onFailure { Log.w(TAG, "glass: $it") }; Engine.paint(); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
         pump()
         if (s and 6 != state and 6) main.post { aside(s and 2 != 0, s and 4 != 0) }; state = s; val only = if (s and 8 != 0) Engine.spots() else null; if (!only.contentEquals(places)) { places = only; main.post { touched(only); upright() } }
         // a notice that has just come needs more of the upper edge
         val b = s ushr 8; if (b != brow && b > 0) { brow = b; main.post { if (topAt.height != b) { topAt.height = b; wm.updateViewLayout(top, topAt); reach() } } }
-        if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else running = false
+        if (s and 1 != 0) Choreographer.getInstance().postFrameCallback(this) else { running = false; val w = Engine.soon(); if (w > 0) board.postDelayed(again, w.toLong()) }
         if (frames >= 300 || !running) { if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "%d frames, %.1f ms each, %.1f at most".format(frames, spent / frames, longest) + if (running) ", still: ${Engine.why()}" else ""); frames = 0; spent = 0f; longest = 0f }
     }
     /** Something small lies over an app (how loud it is, a picture of the screen): the rest of the app takes the finger as before. */
