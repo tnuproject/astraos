@@ -34,7 +34,9 @@ class Keys : InputMethodService() {
     override fun onEvaluateFullscreenMode() = false
     override fun onEvaluateInputViewShown(): Boolean { super.onEvaluateInputViewShown(); return true }
     override fun onCreateInputView(): View { val p = KeyPane(sh); pane = p; val f = android.widget.FrameLayout(this); f.addView(p, android.widget.FrameLayout.LayoutParams(-1, tall())); return f }
-    private fun tall(): Int { val w = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width(); val o = java.util.concurrent.FutureTask { Engine.keysHigh(w) }; sh.board.post(o); return runCatching { o.get(700, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(0).takeIf { it > 0 } ?: (310 * sh.scale).toInt() }
+    // (its own window says how wide it is only after it was laid out: too late for the first time that it is shown)
+    private fun wide() = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.width()
+    private fun tall(): Int { val w = wide(); val o = java.util.concurrent.FutureTask { Engine.keysHigh(w) }; sh.board.post(o); return runCatching { o.get(700, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(0).takeIf { it > 0 } ?: (310 * sh.scale).toInt() }
     /** Its height has changed: another row, or the phone was turned. */
     fun high() { val p = pane ?: return; val t = tall(); if (p.layoutParams.height != t) { p.layoutParams.height = t; p.requestLayout() } }
 
@@ -46,7 +48,7 @@ class Keys : InputMethodService() {
         val enter = when (i.imeOptions and EditorInfo.IME_MASK_ACTION) { EditorInfo.IME_ACTION_GO -> "go"; EditorInfo.IME_ACTION_SEARCH -> "search"; EditorInfo.IME_ACTION_SEND -> "send"; EditorInfo.IME_ACTION_NEXT -> "next"; EditorInfo.IME_ACTION_DONE -> "done"; EditorInfo.IME_ACTION_PREVIOUS -> "before"; else -> "" }
         val caps = when { !text || kind != "" -> 0; f and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0 -> 3; f and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0 -> 2; f and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0 -> 1; else -> 0 }
         some = i.initialSelStart >= 0 && i.initialSelStart != i.initialSelEnd
-        sh.keys("begin", JSONObject().put("w", window.window!!.decorView.width).put("kind", kind).put("enter", enter).put("lines", lines).put("caps", caps).put("guess", !plain && f and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 && kind == "").put("learn", i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0).put("before", before() ?: "").toString()); sh.typing(true)
+        sh.keys("begin", JSONObject().put("w", wide()).put("kind", kind).put("enter", enter).put("lines", lines).put("caps", caps).put("guess", !plain && f and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 && kind == "").put("learn", i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0).put("before", before() ?: "").toString()); sh.typing(true)
         if (!again || i.packageName != whose) { ask(); held = "" }; whose = i.packageName; role = if (secret) "word" else if (kind == "mail" || kind == "" && named(i)) "user" else ""; site = ""; learns = i.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0; offers()
     }
     override fun onFinishInputView(done: Boolean) { super.onFinishInputView(done); ask(); role = ""; sh.keys("end", "null"); sh.mind.hush(); sh.typing(false) }
