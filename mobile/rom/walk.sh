@@ -12,6 +12,10 @@ back() { for i in 1 2 3 4 5; do a shell input keyevent 4; sleep 3; a shell dumps
 power() { d=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_POWER/{print d; exit}'); [ -n "$d" ] || { echo "walk: no power button"; return; }; a shell "sendevent $d 1 116 1; sendevent $d 0 0 0; sleep $1; sendevent $d 1 116 0; sendevent $d 0 0 0"; }
 # both at once, for so long
 both() { d=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_POWER/{print d; exit}'); e=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_VOLUMEDOWN/{print d; exit}'); a shell "sendevent $e 1 114 1; sendevent $e 0 0 0; sendevent $d 1 116 1; sendevent $d 0 0 0; sleep $1; sendevent $d 1 116 0; sendevent $d 0 0 0; sendevent $e 1 114 0; sendevent $e 0 0 0"; }
+# a finger on the sensor beneath the glass: a real touch at its place, the sensor alone is pretended. And whether something opened the phone
+finger() { for i in $(seq "${1:-1}"); do a shell input swipe 360 1163 363 1163 "${2:-700}"; sleep 1; done; }
+known() { a shell setprop vendor.fingerprint.virtual.enrollment_hit "$1"; a shell setprop vendor.face.virtual.enrollment_hit "$2"; }
+opens() { for i in 1 2 3 4 5 6; do sleep 1; a shell dumpsys trust | grep -q "deviceLocked=0" && { echo "$1 opens the phone:$(a shell dumpsys activity activities | grep -m1 -o "KeyguardShowing=[a-z]*")"; return; }; done; echo "walk: $1 does not open the phone"; }
 next() { tap 192 771 0.2; }; skip() { tap 325 75 0.2; }
 # until the page of that name is there and stands still: a phone that is only pretended is slow, and never as slow as the last time
 page() { for i in $(seq 60); do [ "$(a logcat -d -s SysBoard:D | tr -d '\r' | sed -n 's/.*: page //p' | tail -1)" = "$1" ] && { sleep 3; return; }; sleep 0.5; done; echo "walk: no page $1"; }
@@ -22,9 +26,12 @@ a shell settings put secure show_ime_with_hard_keyboard 1; a shell setprop log.t
 # the first meeting, page after page: the button is always at the same place
 sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00a-lang; next; page Region; n 00b-region; next; page Zone; n 00c-zone; next; page Sim; n 00d-sim; next; page Wifi; sleep 6; n 00e-wifi; tap 192 328 9; n 00e-joined; next; page Id; n 00f-id
 tap 192 338; keys; n 00g-keys; a shell input text anna; sleep 2; n 00g-typed; hide; page Id; skip
-page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; digits 280419 434; page Finger; n 00j-finger; skip; page Face; n 00j-face; skip; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
+page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; digits 280419 434; a shell setprop vendor.fingerprint.virtual.next_enrollment 1:200,200,200:true; page Finger; n 00j-finger; finger 4; n 00j-finger-learnt; a logcat -d -s SysBoard | grep -a "finger" | tail -3; next; page Face; n 00j-face; next; sleep 9; n 00j-face-learnt; next; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
 # dark and lit again: now the code is asked for
-a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 317; n 02b-wrong; sleep 1; unlock; n 03-home; a shell dumpsys trust | head -12
+a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 317; n 02b-wrong; sleep 1; unlock
+# the finger, and then the face, open it too
+known 1 0; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3; n 02c-ring; finger; opens "the finger"; n 02d-finger; unlock
+known 0 1; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 1; n 02e-face; opens "the face"; n 02f-face; known 0 0; unlock; n 03-home; a shell dumpsys trust | head -12
 # (Android has to know it too, else it stops every app that is opened)
 a shell dumpsys activity activities | grep -m1 ResumedActivity
 a shell cmd overlay lookup android android:dimen/system_gestures_distance_threshold; drag 300 10 300 600 250; n 04-control; drag 192 820 192 400 150; drag 80 10 80 600 250; n 05-notes; drag 192 820 192 400 150
@@ -42,6 +49,8 @@ if [ "$WALK" = short ]; then
     a shell am start -W -n it.astraos.files/it.astraos.player.Main >/dev/null </dev/null; sleep 4; tap 156 255 3; n 68a-page; { a shell dumpsys window displays | grep -i "exclusion" | tr -d '\r' | head -4; for m in "DOWN 6 800" "MOVE 40 802" "MOVE 120 802" "MOVE 260 802" "MOVE 380 802"; do a shell input motionevent $m </dev/null; done; n 68b-pulled; a shell input motionevent MOVE 600 802; a shell input motionevent UP 640 802; sleep 2; front; } | tee -a "$O/sides.txt"; n 68c-back
     # a picture flies from its place among the others, goes down with the finger, and back there
     a shell mkdir -p /sdcard/DCIM/Camera; for k in $(ls "$O"/*.png | tail -5); do a push "$k" "/sdcard/DCIM/Camera/$(basename "$k")" >/dev/null; done; a shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera >/dev/null; a shell am start -W -n it.astraos.photos/it.astraos.player.Main >/dev/null </dev/null; sleep 5; n 68d-rows; tap 66 262 0; n 68e-flies; sleep 1; n 68f-large; for m in "DOWN 350 750" "MOVE 351 780" "MOVE 353 900" "MOVE 355 1025"; do a shell input motionevent $m </dev/null; done; n 68g-pulled; a shell input motionevent UP 355 1026; sleep 1; n 68h-home
+    # the camera is given back when its app is left, comes again with it, and takes a photo then
+    cam() { a shell am start -W -n it.astraos.camera/it.astraos.player.Main >/dev/null </dev/null; sleep "$1"; }; cam 6; a shell input keyevent 3; sleep 8; cam 6; n 68i-camera; tap 192 724 5; n 68j-photo; a logcat -d -s Lyra | grep -aE "camera .*(rests|ready|opens)|photo:" | cut -c1-120 | tail -8 | tee "$O/camera.txt"; grep -q "photo: kept" "$O/camera.txt" || echo "walk: NO PHOTO AFTER COMING BACK"; a shell input keyevent 3; sleep 1
     # an app that waits for messages ("stays") goes on when nobody looks, and nothing tells of it
     if [ -s "$B/lista.apk" ]; then a install -r -g "$B/lista.apk" >/dev/null; a shell am start -W -n app.dafare/it.astraos.player.Main >/dev/null; sleep 6; n 69-stays; a shell input keyevent 3; sleep 15; { a shell pidof app.dafare; a shell dumpsys activity services app.dafare | grep -E "ServiceRecord|isForeground|foregroundId"; a logcat -d -s Lyra | grep -i stay; } | tr -d '\r' | tee "$O/stays.txt"; grep -q "isForeground=true" "$O/stays.txt" || echo "walk: AN APP THAT STAYS DOES NOT STAY"; drag 80 10 80 600 250; n 69a-notes; fi
     a logcat -d -b crash | grep -aE "FATAL|Process:|Exception|Error|signal|panicked|#0" | head -40 | tee "$O/crash.txt"; return 0

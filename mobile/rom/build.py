@@ -171,7 +171,9 @@ class Rom:
         p.write_text(t)
         # glass over apps (a notice, the loudness) is blurred by the system; whatever the phone says of it comes before this
         q = s.root / "system/product/etc/build.prop"
-        if q.exists(): q.write_text(re.sub(r"(?m)^ro\.config\.(ringtone|notification_sound|alarm_alert)=.*\n", "", q.read_text()) + "\n# astraOS\nro.surface_flinger.supports_background_blur=1\nro.config.ringtone=Astra.ogg\nro.config.notification_sound=Astra.ogg\nro.config.alarm_alert=Alba.ogg\n")
+        if q.exists(): q.write_text(re.sub(r"(?m)^ro\.config\.(ringtone|notification_sound|alarm_alert)=.*\n", "", q.read_text()) + "\n# astraOS\nro.surface_flinger.supports_background_blur=1\nro.config.ringtone=Astra.ogg\nro.config.notification_sound=Astra.ogg\nro.config.alarm_alert=Alba.ogg\n" + ("" if s.arch != "x86_64" else
+            # the pretended phone (720 x 1560) has its sensor for fingers beneath the glass, at the place where the S24 Ultra has it
+            "persist.vendor.fingerprint.virtual.type=udfps\npersist.vendor.fingerprint.virtual.sensor_location=360:1163:73\n"))
         else: print("no build.prop of the product")
         # Android's index of apps would start a computer of its own inside the phone (a virtual machine for what is indexed), and another to
         # translate apps: nothing of ours needs either, and on the pretended phone they took a hundred times the time of every picture

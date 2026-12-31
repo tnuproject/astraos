@@ -53,21 +53,29 @@ class Eye(private val which: String, private val pane: Surface, private val tex:
     /** How the picture has to be turned to stand as it was seen. */
     private fun stands() = if (front) (sits - turned + 360) % 360 else (sits + turned) % 360
 
-    init { begin() }
+    /** Who is not on the screen gives the camera back by itself: Android would take it five seconds later, and what is taken away does not
+     *  come again. Back on the screen it opens anew; so it does when another app had it in between. */
+    private var rests = false; private var lost_ = 0
+    private fun rest() { if (over || rests) return; rests = true; if (rec != null) endFilm(); h.removeCallbacks(watch); h.removeCallbacks(anew); level.disable(); if (to.isNotEmpty()) lost("the app was left"); runCatching { ses?.close() }; ses = null; dev?.close(); dev = null; Log.i("Lyra", "camera $which: rests") }
+    private fun wakes() { if (over || !rests) return; rests = false; lost_ = 0; begin() }
+    private val anew = Runnable { if (!over && !rests && dev == null) begin() }
+    private fun gone(why: Any?) { dev = null; ses = null; if (over || rests) return; Log.w("Lyra", "camera $which: $why"); if (lost_++ < 8) { h.removeCallbacks(anew); h.postDelayed(anew, 300L * lost_) } else wrong(why) }
+    // (after all that it needs: what stands below this line is not there yet when it begins)
+    init { open.add(this); begin() }
     @SuppressLint("MissingPermission")
     private fun begin() {
-        if (level.canDetectOrientation()) level.enable(); val z = look[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]; prop("zooms", JSONArray().put(z?.lower ?: 1f).put(z?.upper ?: 1f)); prop("lamps", look[CameraCharacteristics.FLASH_INFO_AVAILABLE] == true); prop("tints", JSONArray((look[CameraCharacteristics.CONTROL_AVAILABLE_EFFECTS] ?: intArrayOf()).toList()))
+        if (aside) { rests = true; return }; if (level.canDetectOrientation()) level.enable(); val z = look[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]; prop("zooms", JSONArray().put(z?.lower ?: 1f).put(z?.upper ?: 1f)); prop("lamps", look[CameraCharacteristics.FLASH_INFO_AVAILABLE] == true); prop("tints", JSONArray((look[CameraCharacteristics.CONTROL_AVAILABLE_EFFECTS] ?: intArrayOf()).toList()))
         Log.i("Lyra", "camera $which: opens, photo $still, seen $seen, grey $small, film $moves, sits $sits, level ${look[CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL]}")
         try { cm.openCamera(which, object : CameraDevice.StateCallback() {
-            override fun onOpened(d: CameraDevice) { if (over) return d.close(); dev = d; show() }
-            override fun onDisconnected(d: CameraDevice) { d.close(); dev = null; if (!over) wrong("taken by another app") }
-            override fun onError(d: CameraDevice, e: Int) { d.close(); dev = null; if (!over) wrong("camera $e") }
-        }, h) } catch (e: Exception) { wrong(e) }
+            override fun onOpened(d: CameraDevice) { if (over || rests) return d.close(); dev = d; show() }
+            override fun onDisconnected(d: CameraDevice) { d.close(); if (dev == null || dev == d) gone("taken by another app") }
+            override fun onError(d: CameraDevice, e: Int) { d.close(); if (dev == null || dev == d) gone("camera $e") }
+        }, h) } catch (e: Exception) { gone(e) }
     }
     private fun show(on: Surface? = null, then: () -> Unit = {}) {
         val d = dev ?: return; ses = null; h.removeCallbacks(watch); val s = if (on != null) moves else seen; tex.setDefaultBufferSize(s.width, s.height); if (sits % 180 != 0) { glass.w = s.height; glass.h = s.width } else { glass.w = s.width; glass.h = s.height }; prop("dwidth", glass.w); prop("dheight", glass.h)
         val l = listOfNotNull(pane, on ?: photo.surface, if (on == null && plain == 0) grey?.surface else null).map(::OutputConfiguration)
-        try { d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, l, c.mainExecutor, object : CameraCaptureSession.StateCallback() { override fun onConfigured(x: CameraCaptureSession) { if (over || dev == null) return; ses = x; Log.i("Lyra", "camera $which: ready, ${l.size} streams"); had = glass.n; go(); then(); if (on == null) h.postDelayed(watch, 3000) }; override fun onConfigureFailed(x: CameraCaptureSession) { if (dev == null || over) return; if (on == null && less("these streams are refused")) show() else wrong("not in this size") } })) } catch (e: Exception) { if (on == null && dev != null && less(e)) show() else wrong(e) }
+        try { d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, l, c.mainExecutor, object : CameraCaptureSession.StateCallback() { override fun onConfigured(x: CameraCaptureSession) { if (over || dev != d) return; ses = x; Log.i("Lyra", "camera $which: ready, ${l.size} streams"); lost_ = 0; had = glass.n; go(); then(); if (on == null) h.postDelayed(watch, 3000) }; override fun onConfigureFailed(x: CameraCaptureSession) { if (dev == null || over) return; if (on == null && less("these streams are refused")) show() else wrong("not in this size") } })) } catch (e: Exception) { if (on == null && dev != null && less(e)) show() else wrong(e) }
     }
     private fun ask(kind: Int) = dev!!.createCaptureRequest(kind).apply {
         set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO); val af = look[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES] ?: intArrayOf(); val w = if (rec != null) CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO else CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE; if (w in af) set(CaptureRequest.CONTROL_AF_MODE, w)
@@ -103,10 +111,13 @@ class Eye(private val which: String, private val pane: Surface, private val tex:
             if (sound) { r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC); r.setAudioEncodingBitRate(192000); r.setAudioSamplingRate(48000) }; r.setOrientationHint(stands()); r.prepare(); rec = r; show(r.surface) { runCatching { r.start(); prop("filming", true) }.onFailure { wrong(it) } }
         } catch (e: Exception) { r.release(); rec = null; Log.w("Lyra", "film: $e"); prop("filmed", "") }
     }
-    fun endFilm() { val r = rec ?: return; rec = null; val good = runCatching { ses?.stopRepeating(); r.stop() }.isSuccess; r.release(); if (good) MediaScannerConnection.scanFile(c, arrayOf(film), null, null) else File(film).delete(); prop("filmed", if (good) film else ""); if (!over) show() }
-    fun end() { if (over) return; endFilm(); over = true; h.removeCallbacks(watch); level.disable(); runCatching { ses?.close() }; dev?.close(); dev = null; photo.close(); grey?.close() }
+    fun endFilm() { val r = rec ?: return; rec = null; val good = runCatching { ses?.stopRepeating(); r.stop() }.isSuccess; r.release(); if (good) MediaScannerConnection.scanFile(c, arrayOf(film), null, null) else File(film).delete(); prop("filmed", if (good) film else ""); if (!over && !rests) show() }
+    fun end() { if (over) return; open.remove(this); endFilm(); over = true; h.removeCallbacks(anew); h.removeCallbacks(watch); level.disable(); runCatching { ses?.close() }; dev?.close(); dev = null; photo.close(); grey?.close() }
 
     companion object {
+        private val open = ArrayList<Eye>(); private var aside = false
+        /** The app left the screen, or is there again. */
+        fun aside(on: Boolean) { aside = on; for (e in open.toList()) if (on) e.rest() else e.wakes() }
         /** The cameras there are: the first one behind and the first one in front are the ones that show everything the phone can do. */
         fun all(c: Context): JSONArray { val cm = c.getSystemService(CameraManager::class.java); val o = JSONArray(); val had = HashSet<Int>(); for (i in cm.cameraIdList) { val f = cm.getCameraCharacteristics(i)[CameraCharacteristics.LENS_FACING] ?: continue; if (!had.add(f)) continue; o.put(JSONObject().put("path", "camera:$i").put("name", when (f) { CameraMetadata.LENS_FACING_FRONT -> "Front"; CameraMetadata.LENS_FACING_BACK -> "Back"; else -> "Camera" }).put("front", f == CameraMetadata.LENS_FACING_FRONT)) }; return o }
     }

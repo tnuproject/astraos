@@ -102,12 +102,12 @@ open class Main : Activity() {
     private fun back() = if (Web.back()) true else Run.board.post { if (!Engine.back()) runOnUiThread { moveTaskToBack(true) } else Run.does {} }
     @Deprecated("before Android 13") override fun onBackPressed() { back() }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val d = Run.dark(this); bars(); Run.does { Engine.tell("dark", if (d) "yes" else "no") } }
-    override fun onStart() { super.onStart(); Run.seen = this; Screen.lay(); Place.again(this); Run.does { Engine.tell("aside", "no") } }
+    override fun onStart() { super.onStart(); Run.seen = this; Screen.lay(); Place.again(this); Eye.aside(false); Run.does { Engine.tell("aside", "no") } }
     /** (a call that has ended while the phone was locked leaves nothing of the app over the lock) */
     fun over() { setShowWhenLocked(false); setTurnScreenOn(false); if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) moveTaskToBack(true) }
     /** The camera, opened from the lock: it does not stay over it once it was left. */
     private var guest = false
-    override fun onStop() { super.onStop(); if (guest) { guest = false; over(); Run.does { Engine.tell("files", "photo") } }; Place.rest(this); Run.does { Engine.tell("aside", "yes") } }
+    override fun onStop() { super.onStop(); if (guest) { guest = false; over(); Run.does { Engine.tell("files", "photo") } }; Place.rest(this); Eye.aside(true); Run.does { Engine.tell("aside", "yes") } }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (!has) return; val s = getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() ?: ""; Run.does { Engine.tell("clip", s) }; if (writes) keys(true) }
     override fun onDestroy() { super.onDestroy(); Web.left(this); if (Run.seen == this) Run.seen = null }
 

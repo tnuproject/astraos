@@ -120,7 +120,7 @@ class Sys(private val sh: Shell) {
             "watts" to i.getIntExtra("max_charging_current", 0) / 1e6f * i.getIntExtra("max_charging_voltage", 0) / 1e6f, "left" to left(i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)); val p = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0; if (p && !fed) sh.main.postDelayed({ sh.stand.look() }, 2500); fed = p }
         Intent.ACTION_SCREEN_OFF -> { free = false; sh.vault.shut(); sh.tell("sleep", "true") }; Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock(); sh.apps.over(); sh.main.post { sh.stand.look() } }
         // (the finger, or the face: Android opened its lock by itself)
-        Intent.ACTION_USER_PRESENT -> sh.tell("unlock", "null")
+        Intent.ACTION_USER_PRESENT -> { Log.i(Shell.TAG, "Android says: open"); sh.tell("unlock", "null") }
         Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> time()
         Intent.ACTION_USER_UNLOCKED -> { sh.board.post { sh.apps.begin() }; sh.learned() }
         Intent.ACTION_LOCALE_CHANGED -> { time(); sh.say("lang", sh.language()) }
