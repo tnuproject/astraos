@@ -111,13 +111,22 @@ impl Host {
         self.sys.joining = net.clone(); self.shared.lock().unwrap().joining = net.clone(); let (tx, sh, p, demo) = (self.tx.clone(), self.shared.clone(), self.poke.clone(), self.demo);
         self.job(move || {
             let r = if demo { std::thread::sleep(Duration::from_millis(1400)); if pass.as_deref() == Some("no") { Err("password".into()) } else { let mut g = sh.lock().unwrap(); for n in &mut g.nets { n.on = n.name == net; } g.net = net.clone(); Ok(json!(true)) } } else {
-                let mut a = vec!["--wait", "30", "dev", "wifi", "connect", &net]; if let Some(p) = &pass { a.extend(["password", p]); } let o = Command::new("nmcli").args(&a).env("LC_ALL", "C").output(); match o { Ok(o) if o.status.success() => Ok(json!(true)), Ok(o) => Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("").into()), Err(e) => Err(e.to_string()) } };
+                // (a new password does not reach what is kept of the network already: it goes first)
+                if pass.is_some() { forget(&net); } let mut a = vec!["--wait", "30", "dev", "wifi", "connect", &net]; if let Some(p) = &pass { a.extend(["password", p]); } let o = Command::new("nmcli").args(&a).env("LC_ALL", "C").output(); match o { Ok(o) if o.status.success() => Ok(json!(true)), Ok(o) => Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("").into()), Err(e) => Err(e.to_string()) } };
+            // (a wrong password is not kept, or the network would seem to be known)
+            if !demo && pass.is_some() && r.is_err() { forget(&net); }
             sh.lock().unwrap().joining.clear(); let _ = p.send(()); let _ = tx.send((to.0, to.1, r));
         });
     }
     pub fn sync_demo(&mut self) { if self.demo { self.sys = self.shared.lock().unwrap().clone(); } }
 }
 
+/// Everything that is kept of a wireless network. It goes by what the network is called itself: the
+/// name it is kept under may be another ("Aurora 1", when there was one before).
+pub fn forget(net: &str) { for u in of_net(&run("nmcli", &["-t", "-f", "UUID,TYPE", "con", "show"]), net, |u| run("nmcli", &["-e", "no", "-g", "802-11-wireless.ssid", "con", "show", u])) { ok("nmcli", &["con", "delete", &u]); } }
+fn of_net(l: &str, net: &str, ssid: impl Fn(&str) -> String) -> Vec<String> { l.lines().filter_map(|l| l.split_once(':')).filter(|(u, t)| t.contains("wireless") && ssid(u).trim_end_matches('\n') == net).map(|(u, _)| u.to_string()).collect() }
+/// Is it one of the names networks are kept under?
+fn kept(saved: &str, net: &str) -> bool { saved.lines().any(|s| s.replace("\\:", ":").strip_prefix(net).is_some_and(|r| r.is_empty() || r.strip_prefix(' ').is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())))) }
 fn read(p: &str) -> String { std::fs::read_to_string(p).unwrap_or_default().trim().to_string() }
 /// What a person is called (they can change it at any time).
 fn whole(user: &str) -> String { read("/etc/passwd").lines().find(|l| l.starts_with(&format!("{}:", user))).and_then(|l| l.split(':').nth(4)).map(|g| g.split(',').next().unwrap_or("").to_string()).filter(|n| !n.is_empty()).unwrap_or(user.into()) }
@@ -180,7 +189,7 @@ fn look(s: &mut Sys, slow: bool) {
         // (a card that is on a network, or on its way to one, is left alone: some lose it while they look for others)
         let (at, busy) = air_now(&run("nmcli", &["-t", "-f", "TYPE,STATE,CONNECTION", "dev"]));
         { static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None); let mut l = LAST.lock().unwrap(); if s.wifi && !busy && s.joining.is_empty() && l.is_none_or(|l| l.elapsed().as_secs() >= if at.is_some() { if k == 1 { 40 } else { 300 } } else if s.nets.is_empty() || k > 0 { 9 } else { 120 }) { ok("nmcli", &["dev", "wifi", "rescan"]); *l = Some(std::time::Instant::now()); } } let saved = run("nmcli", &["-t", "-f", "NAME", "con", "show"]); let l = run("nmcli", &["-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list", "--rescan", "no"]);
-        let mut v: Vec<Net> = vec![]; for l in l.lines() { let p: Vec<&str> = l.splitn(4, ':').collect(); if p.len() < 4 || p[3].is_empty() { continue; } let n = Net { name: p[3].replace("\\:", ":"), signal: p[1].parse().unwrap_or(0), locked: !p[2].is_empty() && p[2] != "--", saved: saved.lines().any(|s| s == p[3]), on: p[0] == "*" }; match v.iter_mut().find(|o| o.name == n.name) { Some(o) => { o.on |= n.on; o.signal = o.signal.max(n.signal); } None => v.push(n) } } v.sort_by_key(|n| (!n.on, !n.saved, 100 - n.signal.min(100))); match v.iter().find(|n| n.on) { Some(n) => (s.net, s.signal) = (n.name.clone(), n.signal),
+        let mut v: Vec<Net> = vec![]; for l in l.lines() { let p: Vec<&str> = l.splitn(4, ':').collect(); if p.len() < 4 || p[3].is_empty() { continue; } let n = Net { name: p[3].replace("\\:", ":"), signal: p[1].parse().unwrap_or(0), locked: !p[2].is_empty() && p[2] != "--", saved: kept(&saved, &p[3].replace("\\:", ":")), on: p[0] == "*" }; match v.iter_mut().find(|o| o.name == n.name) { Some(o) => { o.on |= n.on; o.signal = o.signal.max(n.signal); } None => v.push(n) } } v.sort_by_key(|n| (!n.on, !n.saved, 100 - n.signal.min(100))); match v.iter().find(|n| n.on) { Some(n) => (s.net, s.signal) = (n.name.clone(), n.signal),
             // (a search that did not hear it just now does not mean that it is gone)
             None => match at { Some(n) => { if s.net.is_empty() { s.net = n; s.signal = 50; } } None => { s.net.clear(); s.signal = 0; } } } s.nets = v; }
     unsafe { let mut f: libc::statvfs = std::mem::zeroed(); if libc::statvfs(c"/".as_ptr(), &mut f) == 0 { let k = f.f_frsize as f64; s.disk = [(f.f_blocks as f64 - f.f_bavail as f64) * k, f.f_blocks as f64 * k]; } }
@@ -212,6 +221,10 @@ pub fn trash(f: &str) -> bool {
 }
 #[cfg(test)]
 mod tests {
+    #[test] fn a_network_by_its_own_name() {
+        let l = "u1:802-11-wireless\nu2:802-3-ethernet\nu3:802-11-wireless\nu4:802-11-wireless\n"; let ssid = |u: &str| match u { "u1" => "Aurora\n", "u3" => "Aurora\n", _ => "Other\n" }.to_string();
+        assert_eq!(super::of_net(l, "Aurora", ssid), ["u1", "u3"]); let k = |n: &str| super::kept("Aurora 1\nCaf\\:e\nAstra Guests\n", n); assert!(k("Aurora") && k("Caf:e") && k("Astra Guests") && !k("Astra") && !k("Aur"));
+    }
     #[test] fn the_card_is_on() { use super::air_now; assert_eq!(air_now("ethernet:unavailable:\nwifi:connected:My\\:Net\nwifi-p2p:disconnected:"), (Some("My:Net".into()), false)); assert_eq!(air_now("wifi:connecting (getting IP configuration):Casa"), (None, true)); assert_eq!(air_now("wifi:disconnected:"), (None, false)); }
     use super::*;
     #[test] fn every_cable_counts() {
