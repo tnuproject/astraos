@@ -16,7 +16,7 @@ update of the system (`crates/rom`) never touches that. A driver holds what we w
 maker's closed files: those stay where they are, on the phone's own `vendor`.
 
 **The apps** are `.apkg` for phones, written in Lyra: those of the computer that make sense on a phone (`apps/`), those that only a
-phone has (`mobile/apps/`: Maps, Books, Podcasts, Translate, Compass, Tips) and the clients of the Market (`mobile/clients`). `apps.py` packs them;
+phone has (`mobile/apps/`: Maps, Books, Podcasts, Translate, Cards, Steps, Magnifier, Compass, Tips) and the clients of the Market (`mobile/clients`). `apps.py` packs them;
 [docs/phone-apps.md](../docs/phone-apps.md) says how to write one. An astraID that is signed in on the phone serves all of them
 ([docs/astraid.md](../docs/astraid.md)).
 
@@ -24,6 +24,11 @@ phone has (`mobile/apps/`: Maps, Books, Podcasts, Translate, Compass, Tips) and 
 not in the image, or are never opened. What another app asks Android for comes from ours: `Door`, `Choose`, `Share`, `Ask…`, `Rings`,
 `Shot`, `Reel`, `Keys` in `android/app`. What is still Android's own and only has our colours: the sheet for the finger, the one for
 passkeys, and printing.
+
+**What the phone does by itself** each has a file of its own in `android/app`: the clock while it rests (`Doze`), the one for the bedside
+at the charger (`Stand`, drawn by the app Clock), Focus every night (`Night`), steps (`Steps`), what helpers may read on the lock
+(`Aid`), passwords (`Vault`). Who may not call is on Android's own list, which calls and SMS both ask; who is not known does not ring
+if the person wants it so (`Sieve` in `android/player`, for the app Phone).
 
 **Root is off** and no app can ask for it. Only `astra root on` turns it on, on a computer with the cable, while the maker's own system
 is running and its root app allows it; it holds from the next start of astraOS until `astra root off`.
