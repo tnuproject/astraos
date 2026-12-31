@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// A large file that stays on the disk: only the parts that are used are in memory.
 fn mapped(p: &std::path::Path) -> Option<&'static [u8]> { let f = std::fs::File::open(p).ok()?; let m = unsafe { memmap2::Mmap::map(&f) }.ok()?; Some(&**Box::leak(Box::new(m))) }
-pub struct Face { font: FontRef<'static>, shaper: harfrust::Font, loc: Location, upem: f32, color: bool, slant: bool }
+pub struct Face { font: FontRef<'static>, shaper: harfrust::Font, loc: Location, upem: f32, color: bool, slant: bool, /// how much is drawn around each letter, as a share of the size: for fonts that have one weight only
+    fat: f32 }
 
 fn face(file: &str, set: &[(&str, f32)], slant: bool) -> Option<Face> { face_at(file, 0, set, slant) }
 fn face_at(file: &str, at: u32, set: &[(&str, f32)], slant: bool) -> Option<Face> {
@@ -24,7 +25,7 @@ fn face_at(file: &str, at: u32, set: &[(&str, f32)], slant: bool) -> Option<Face
     let font = FontRef::from_index(data, at).ok()?; let mut shaper = harfrust::Font::new(data, at)?;
     let loc = if set.is_empty() { Location::default() } else { shaper = shaper.instance_builder().variations(set.iter().copied()).build(); font.axes().location(set.iter().copied()) };
     let upem = font.metrics(Size::unscaled(), &loc).units_per_em as f32;
-    let color = font.color_palettes().get(0).is_some(); Some(Face { font, shaper, loc, upem, color, slant })
+    let color = font.color_palettes().get(0).is_some(); Some(Face { font, shaper, loc, upem, color, slant, fat: 0.0 })
 }
 /// Numbers of faces: family * 16 + weight step. Loaded when first needed.
 const UI: u16 = 0; const MONO: u16 = 1; const SANS: u16 = 2; const EMOJI: u16 = 3; const LARGE: u16 = 4; const ROUND: u16 = 7; const MORE: u16 = 8;
@@ -67,8 +68,10 @@ fn get(n: u16) -> Option<&'static Face> {
         MONO => face("JetBrainsMono.ttf", &[("wght", w.min(800.0))], it), SANS => face("NotoSans.ttf", &[("wght", w)], it), EMOJI => face("NotoColorEmoji.ttf", &[], false),
         k if k >= CLOCK => clock((k - CLOCK) as usize, n & 31),
         k if k >= HAN => more().iter().find(|f| all_signs(f)).and_then(|f| face_at(f, (k - HAN) as u32, &[], it)),
-        k => more().get((k - MORE) as usize).and_then(|f| face(f, &[], it)),
-    }.map(|f| &*Box::leak(Box::new(f)));
+        k => more().get((k - MORE) as usize).and_then(|f| face(f, &[("wght", w)], it)),
+    };
+    // (titles in Japanese, Korean or Chinese are as strong as the others: their font has one weight only)
+    let f = f.map(|mut f| { if (MORE..CLOCK).contains(&fam) && !f.color && !f.font.axes().iter().any(|a| a.tag() == skrifa::Tag::new(b"wght")) { f.fat = match (n & 15) + 1 { 0..=4 => 0.0, 5 => 0.012, 6 => 0.028, 7 => 0.042, _ => 0.056 }; } &*Box::leak(Box::new(f)) });
     m.lock().unwrap().insert(n, f); f
 }
 
@@ -133,7 +136,7 @@ fn pick(c: char, next: Option<char>, main: u16) -> u16 {
     if emoji(c, next) && has(EMOJI << 5, c) { return EMOJI << 5; }
     if c.is_ascii_graphic() || c == ' ' || has(main, c) { return main; }
     if has(SANS << 5 | w, c) { return SANS << 5 | w; }
-    for (i, f) in more().iter().enumerate() { let n = if all_signs(f) { HAN + WAY.load(std::sync::atomic::Ordering::Relaxed) } else { MORE + i as u16 } << 5; if has(n, c) { return n; } }
+    for (i, f) in more().iter().enumerate() { let n = if all_signs(f) { HAN + WAY.load(std::sync::atomic::Ordering::Relaxed) } else { MORE + i as u16 } << 5 | (w & 15); if has(n, c) { return n; } }
     // (arrows and other signs: those who write code have them)
     if has(MONO << 5 | w, c) { return MONO << 5 | w; }
     if has(EMOJI << 5, c) { EMOJI << 5 } else { main }
@@ -305,9 +308,15 @@ fn glyph(face: u16, id: u32, size: f32, sub: (u8, u8)) -> Option<Pic> {
     if let Some(p) = m.lock().unwrap().get(&key) { return Some(p.clone()); }
     let p = if f.color { color_glyph(f, id, size) } else {
         let mut p = Pen(Path::new()); let _ = f.font.outline_glyphs().get(GlyphId::new(id))?.draw(DrawSettings::unhinted(Size::new(size), &f.loc), &mut p);
-        let x = Xf { a: 1.0, b: 0.0, c: if f.slant { 0.2 } else { 0.0 }, d: -1.0, e: sub.0 as f32 / 4.0, f: sub.1 as f32 / 4.0 }; (Arc::new(p.0.map(&x).fill()), None)
+        let x = Xf { a: 1.0, b: 0.0, c: if f.slant { 0.2 } else { 0.0 }, d: -1.0, e: sub.0 as f32 / 4.0, f: sub.1 as f32 / 4.0 }; { let l = p.0.map(&x); let m = l.fill(); (Arc::new(if f.fat > 0.0 { over(m, l.stroke(f.fat * size, 1.0).fill()) } else { m }), None) }
     };
     let mut g = m.lock().unwrap(); if g.len() > 12000 { g.clear(); } g.insert(key, p.clone()); Some(p)
+}
+/// Both together: where either is, there it is.
+fn over(a: Mask, b: Mask) -> Mask {
+    if a.w == 0 || b.w == 0 { return if a.w == 0 { b } else { a }; } let r = a.rect().or(&b.rect()); let (w, h) = (r.x1 - r.x0, r.y1 - r.y0); let mut o = vec![0u8; (w * h) as usize];
+    for m in [&a, &b] { for y in 0..m.h { let from = (y * m.w) as usize; let to = ((m.y - r.y0 + y) * w + m.x - r.x0) as usize; for (d, s) in o[to..to + m.w as usize].iter_mut().zip(&m.a[from..from + m.w as usize]) { *d = (*d).max(*s); } } }
+    Mask { x: r.x0, y: r.y0, w, h, a: o }
 }
 struct Pen(Path);
 impl OutlinePen for Pen {
