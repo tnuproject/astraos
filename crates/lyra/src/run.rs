@@ -66,7 +66,7 @@ impl Host {
     pub fn program(&self, n: &str) -> Option<PathBuf> {
         if n.is_empty() || n.contains(['/', '\\']) || n.starts_with('.') { return None; }
         for k in [format!("bin/{}-{}/{n}", std::env::consts::OS, std::env::consts::ARCH), format!("bin/{n}")] {
-            let p = match &self.files { Some(Files::Dir(d)) => { let p = d.join(&k); if !p.is_file() { continue; } if let Some(l) = lib(n) { return Some(l); } p } Some(f) => {
+            let p = match &self.files { Some(Files::Dir(d)) => { let p = d.join(&k); if !p.is_file() { continue; } if k.starts_with("bin/android-") { if let Some(l) = lib(n) { return Some(l); } } p } Some(f) => {
                 let Some(len) = f.size(&k) else { continue }; let p = self.kept().join(&k);
                 // (as long as it should be: whole; anything else is written anew, beside it and then in one step)
                 if std::fs::metadata(&p).map(|m| m.len()).ok() != Some(len) { let b = f.read(&k)?; std::fs::create_dir_all(p.parent()?).ok()?; let t = p.with_extension(format!("part{}", std::process::id())); std::fs::write(&t, b).ok()?; #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(0o755)); } std::fs::rename(&t, &p).ok()?; } p
