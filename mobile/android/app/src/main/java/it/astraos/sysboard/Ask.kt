@@ -55,6 +55,19 @@ abstract class Ask : Activity() {
         val n = i.loadLabel(packageManager).toString().filter { !it.isISOControl() && Character.getType(it).let { t -> t != Character.FORMAT.toInt() && t != Character.LINE_SEPARATOR.toInt() && t != Character.PARAGRAPH_SEPARATOR.toInt() } }.trim().take(40).ifEmpty { p }; return n to "plate:app.$p" }
 }
 
+/** The files of the phone, all of them: Android leads to a switch in its settings for it. Who it is about is said by its own name. */
+class AskFiles : Ask() {
+    private var pack = ""; private val op = "android:manage_external_storage"; private val ops by lazy { getSystemService(android.app.AppOpsManager::class.java) }
+    private fun uid() = packageManager.getPackageUid(pack, 0)
+    override fun ask(): JSONObject? {
+        pack = intent.data?.schemeSpecificPart ?: return null; val i = packageManager.getPackageInfo(pack, android.content.pm.PackageManager.GET_PERMISSIONS); if (i.requestedPermissions?.contains(android.Manifest.permission.MANAGE_EXTERNAL_STORAGE) != true) return null
+        if (ops.unsafeCheckOpNoThrow(op, uid(), pack) == android.app.AppOpsManager.MODE_ALLOWED) { setResult(RESULT_OK); return null }
+        val (n, f) = app(pack); return sheet(w("“{}” would like to see the files on this phone", n), w("Photos, documents and downloads. Settings, Apps can change this at any time."), f, *allow())
+    }
+    override fun yes(id: String) { Hidden.call(ops, "setMode", op, uid(), pack, android.app.AppOpsManager.MODE_ALLOWED); setResult(RESULT_OK) }
+    override fun no() { setResult(RESULT_CANCELED) }
+}
+
 /** A network that an app knows the word for: one that the camera has read from a code, or an app of a hotel. */
 class AskNets : Ask() {
     private var l = listOf<android.net.wifi.WifiNetworkSuggestion>()

@@ -116,7 +116,9 @@ class Apps(private val sh: Shell) {
     /** Waits until the app is in front and has drawn, then its picture makes room for it. */
     private fun wait(id: String, p: String) { back.post { for (n in 0..80) { val f = front(); if (f?.topActivity?.packageName == p || f?.baseActivity?.packageName == p) { Thread.sleep(160); sh.say("drawn", id); return@post }; Thread.sleep(25) }; sh.tell("came", "\"\""); Log.w(Shell.TAG, "$p did not come") } }
     /** Whatever is in front, whoever opened it. */
-    fun came() { back.post { if (home) return@post; val p = front()?.let(::whose) ?: return@post; if (p == sh.packageName) return@post; val id = idOf(p); if (id == null) { guest(p); return@post }; sh.say("came", id); sh.say("drawn", id) } }
+    fun came(n: Int = 0) { back.post { if (home) return@post; val p = front()?.let(::whose)
+        // (home knows that it is left before the app is there: with many things at once that takes a while)
+        if (p == null || p == sh.packageName) { if (n < 16) back.postDelayed({ came(n + 1) }, 100L + 40 * n); return@post }; val id = idOf(p); if (id == null) { guest(p); return@post }; sh.say("came", id); sh.say("drawn", id) } }
     /** The app in front as it looks now, for the moment in which it is lifted. The card gets it as it is, nothing is copied. */
     /** What an app looks like now. Since Android 17 pictures of apps have a place of their own. */
     private val snaps by lazy { Hidden.cls("android.window.TaskSnapshotManager")?.let { Hidden.static(it.name, "getInstance") } }

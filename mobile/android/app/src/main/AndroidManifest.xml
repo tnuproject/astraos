@@ -217,7 +217,6 @@
                 <action android:name="android.settings.action.MANAGE_OVERLAY_PERMISSION" />
                 <action android:name="android.settings.action.MANAGE_WRITE_SETTINGS" />
                 <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
-                <action android:name="android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION" />
                 <action android:name="android.settings.REQUEST_SCHEDULE_EXACT_ALARM" />
                 <action android:name="android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
                 <action android:name="android.settings.USAGE_ACCESS_SETTINGS" />
@@ -307,6 +306,13 @@
             <intent-filter android:priority="1000">
                 <action android:name="android.settings.WIFI_ADD_NETWORKS" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".AskFiles" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
+            <intent-filter android:priority="1000">
+                <action android:name="android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="package" />
             </intent-filter>
         </activity>
         <activity android:name=".AskScreen" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />

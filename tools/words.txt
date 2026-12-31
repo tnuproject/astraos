@@ -1483,3 +1483,7 @@ Delete this password
 It is gone from this phone, and nobody else has it.
 The address of the site, like example.org.
 With this it is kept.
+“{}” would like to see the files on this phone
+Photos, documents and downloads. Settings, Apps can change this at any time.
+“{}” would like to see the files on this phone
+Photos, documents and downloads. Settings, Apps can change this at any time.

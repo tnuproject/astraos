@@ -35,6 +35,8 @@ class Shell : Application(), Choreographer.FrameCallback {
     companion object {
         var now: Shell? = null
         /** Above the bars and the lock of Android, below its messages about faults. */
+        /** What is kept free at the lower edge for the line. */
+        const val FOOT = 26f
         const val OVER = 2024
         const val TAG = "SysBoard"
     }
@@ -81,11 +83,17 @@ class Shell : Application(), Choreographer.FrameCallback {
     private fun params(wide: Int, high: Int, at: Int, name: String) = WindowManager.LayoutParams(wide, high, OVER, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED, PixelFormat.TRANSLUCENT).apply {
         gravity = at; title = "SysBoard $name"; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; fitInsetsTypes = 0; windowAnimations = 0; preferredRefreshRate = 120f
     }
+    private lateinit var foot: android.view.View; private lateinit var footAt: WindowManager.LayoutParams; private val owner = android.os.Binder()
+    private fun clear(high: Float) { val c = Class.forName("android.view.InsetsFrameProvider"); val k = c.declaredConstructors.first { it.parameterCount == 3 }.apply { isAccessible = true }; val one = k.newInstance(owner, 0, android.view.WindowInsets.Type.navigationBars()); Hidden.call(one, "setInsetsSize", android.graphics.Insets.of(0, 0, 0, (high * scale).roundToInt()))
+        val v = java.lang.reflect.Array.newInstance(c, 1); java.lang.reflect.Array.set(v, 0, one); WindowManager.LayoutParams::class.java.getField("providedInsets").set(footAt, v) }
     private lateinit var bigAt: WindowManager.LayoutParams; private lateinit var topAt: WindowManager.LayoutParams; private lateinit var lowAt: WindowManager.LayoutParams
     private fun windows() {
         // (added in this order, so that the strips lie above the large one and get the first touch)
         bigAt = params(w, h, Gravity.TOP or Gravity.START, "board"); wm.addView(big, bigAt)
         topAt = params(w, (40 * scale).roundToInt(), Gravity.TOP or Gravity.START, "bar"); wm.addView(top, topAt); wm.addCrossWindowBlurEnabledListener { tell("flat", "${!it}") }; lowAt = params(w, (26 * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "line"); wm.addView(low, lowAt)
+        // what stands at the lower edge of an app keeps clear of the line: said by a window of its own, for an app that wants the whole screen
+        // sends it away, and the line has to stay where a finger finds it
+        runCatching { foot = android.view.View(this); footAt = params(w, (FOOT * scale).roundToInt(), Gravity.BOTTOM or Gravity.START, "foot").apply { flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; alpha = 0f }; clear(FOOT); wm.addView(foot, footAt) }.onFailure { Log.w(TAG, "lower edge: $it") }
         // (only a window below Android's own bars hears that an app does without them)
         val ear = android.view.View(this); ear.setOnApplyWindowInsetsListener { _, i -> bared(!i.isVisible(android.view.WindowInsets.Type.statusBars())); i }
         runCatching { wm.addView(ear, params(1, 1, Gravity.TOP or Gravity.START, "ear").apply { type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY; flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; alpha = 0f }) }.onFailure { Log.w(TAG, "bars: $it") }
@@ -97,7 +105,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     val inset get() = if (turned) (h - w) / 2f else 0f
     private fun turn() {
         val r = getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(0)?.rotation ?: 0; val on = r == 1 || r == 3; if (on == turned) return; turned = on; val n = if (on) h else w
-        topAt.width = n; wm.updateViewLayout(top, topAt); lowAt.width = n; wm.updateViewLayout(low, lowAt); tell("turned", "$on"); reach()
+        topAt.width = n; wm.updateViewLayout(top, topAt); lowAt.width = n; wm.updateViewLayout(low, lowAt); runCatching { footAt.width = n; clear(if (on) 21f else FOOT); wm.updateViewLayout(foot, footAt) }; tell("turned", "$on"); reach()
     }
     /** An app fills the whole screen: nothing of ours is seen over it, and only the very edges are ours. */
     private fun bared(on: Boolean) { if (on == bare) return; bare = on; tell("bared", "$on"); reach() }

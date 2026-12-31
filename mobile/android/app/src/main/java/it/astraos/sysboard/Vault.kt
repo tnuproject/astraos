@@ -62,18 +62,18 @@ class Vault(private val sh: Shell) {
     private fun opened() = !sh.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure || SystemClock.elapsedRealtime() - open < 120_000 && open > 0
     fun shut() { open = 0; shown = "" }
     private fun door(l: Leaf): Leaf { l.group("", if (wrong) "That code is not right." else "The passwords are shown once the code of this phone was typed.") { line("word", "open", "Passcode", "v" to 4f) }; return l }
-    fun leaf(): Leaf { val l = Leaf("Passwords"); if (!opened()) return door(l); val v = all().sortedBy { it.name.lowercase() }
+    internal fun leaf(): Leaf { val l = Leaf("Passwords"); if (!opened()) return door(l); val v = all().sortedBy { it.name.lowercase() }
         l.group("", "They are kept on this phone alone, closed with a key that never leaves it. The keyboard offers them where they belong.") { go("keynew", "Add a password", "sym" to "plus.bold", "col" to 0x32c75a); if (v.size > 9) line("text", "seek", "Search", "now" to seek) }
         val s = seek.lowercase(); l.group { for (i in v.filter { s.isEmpty() || s in it.name.lowercase() || s in it.user.lowercase() }) { val face = i.at.firstOrNull { it.startsWith("app:") }?.let { called(it).second }.orEmpty(); if (face.isNotEmpty()) go("keyone ${i.id}", i.name, "raw" to true, "icon" to face, "note" to i.user.ifEmpty { null }) else go("keyone ${i.id}", i.name, "raw" to true, "sym" to "globe.bold", "col" to 0x2f8bf0, "note" to i.user.ifEmpty { null }) } }
         return l }
-    fun one(id: String): Leaf { val i = if (opened()) all().firstOrNull { it.id == id } else null; val l = Leaf(i?.name ?: "Passwords"); if (!opened()) return door(l); i ?: return l
+    internal fun one(id: String): Leaf { val i = if (opened()) all().firstOrNull { it.id == id } else null; val l = Leaf(i?.name ?: "Passwords"); if (!opened()) return door(l); i ?: return l
         val face = i.at.firstOrNull { it.startsWith("app:") }?.let { called(it).second }.orEmpty(); l.group { if (face.isNotEmpty()) line("hero", "", i.name, "raw" to true, "icon" to face) else line("hero", "", i.name, "raw" to true, "sym" to "globe.bold", "col" to 0x2f8bf0) }
         l.group { if (i.user.isNotEmpty()) act("user", "Name", "now" to i.user); act("word", "Password", "now" to if (shown == id) i.word else "••••••••") ; if (shown != id) act("show", "Show it") }
         l.group("", "What is copied is forgotten after a minute.") { if (i.user.isNotEmpty()) act("user", "Copy the name"); act("word", "Copy the password") }
         l.group("Belongs to") { for (a in i.at) info(called(a).first, if (a.startsWith("app:")) "App" else "Site", "raw" to true) }
         l.group { line("ask", "drop", "Delete this password", "red" to true, "now" to "Delete", "note" to "It is gone from this phone, and nobody else has it.") }; return l }
     private var site = ""; private var user = ""
-    fun new(): Leaf { val l = Leaf("Add a password"); if (!opened()) return door(l); l.group("", if (site.isEmpty()) "The address of the site, like example.org." else "") { line("text", "site", "Site", "now" to site) }; if (site.isNotEmpty()) l.group { line("text", "user", "Name", "now" to user) }; if (user.isNotEmpty()) l.group("", "With this it is kept.") { line("word", "word", "Password", "v" to 1f) }; return l }
+    internal fun new(): Leaf { val l = Leaf("Add a password"); if (!opened()) return door(l); l.group("", if (site.isEmpty()) "The address of the site, like example.org." else "") { line("text", "site", "Site", "now" to site) }; if (site.isNotEmpty()) l.group { line("text", "user", "Name", "now" to user) }; if (user.isNotEmpty()) l.group("", "With this it is kept.") { line("word", "word", "Password", "v" to 1f) }; return l }
     fun did(p: String, id: String, x: String) { val a = p.substringAfter(' ', ""); when (id) {
         "open" -> { wrong = !sh.sys.right(x); if (!wrong) open = SystemClock.elapsedRealtime() }
         "seek" -> seek = x.trim()

@@ -81,7 +81,7 @@ a shell input keyevent 24; sleep 0.4; n 63-loud; sleep 3; a shell input keyevent
 drag 300 10 300 600 250; tap 234 757 2; n 63b-ask; tap 192 704 2; n 63c-three; sleep 4; drag 330 400 40 400 120; drag 40 400 330 400 120; n 63d-red; tap 45 22 4; n 63e-kept; a shell content query --uri content://media/external/video/media --projection _display_name:relative_path:duration:_size | tail -2
 f=$(a shell ls "/sdcard/DCIM/Screen?recordings" | tr -d '\r' | tail -1); [ -n "$f" ] && a pull "/sdcard/DCIM/Screen recordings/$f" "$O/screen.mp4" >/dev/null; ls -l "$O/screen.mp4"; out
 # our keyboard under the fingers: five letters, the signs, the faces
-if a shell pm path it.astraos.notes | grep -q package; then go -n it.astraos.notes/it.astraos.player.Main; sleep 8; n 64-notes; tap 348 780 3; keys; n 64a-keys; for k in "154 705" "286 595" "42 650" "323 595"; do tap $k 0.4; done; sleep 1; n 64b-typed; tap 30 760 1.5; n 64c-signs; hide; a shell input keyevent 4; sleep 1; out; fi
+if a shell pm path it.astraos.notes | grep -q package; then go -n it.astraos.notes/it.astraos.player.Main; sleep 8; n 64-notes; tap 344 117 3; keys; n 64a-keys; for k in "154 705" "286 595" "42 650" "323 595"; do tap $k 0.4; done; sleep 1; n 64b-typed; tap 30 760 1.5; n 64c-signs; hide; a shell input keyevent 4; sleep 1; out; fi
 # a page that wants a name and a password: a new one is asked about, and offered the next time
 mkdir -p "$B/door"; cat > "$B/door/index.html" <<'H'
 <!doctype html><meta name=viewport content="width=device-width"><title>Orbita</title><style>body{margin:0;font:22px sans-serif}input,button{display:block;box-sizing:border-box;width:92%;margin:16px 4%;height:130px;font-size:24px;padding:0 20px}</style><form action="in.html"><input name=user placeholder="E-mail"><input name=word type=password placeholder="Password"><button>Entra</button></form>
@@ -94,6 +94,8 @@ door 5; tap 192 276; keys; sleep 1; n 64g-offered; tap 90 526 2; n 64h-put; a lo
 go -a android.settings.CREDENTIAL_PROVIDER; sleep 4; n 64i-keys; tap 192 200; keys; a shell input text 280419; sleep 1; n 64j-code; a shell input keyevent 66; sleep 4; n 64k-list; hide; out
 # the pages of the settings that other apps ask for
 for x in WIFI BLUETOOTH DISPLAY SOUND APPLICATION INPUT_METHOD LOCATION_SOURCE BATTERY_SAVER DATE PRIVACY SYNC; do go -a android.settings.${x}_SETTINGS; sleep 4; n "65-$x"; done; out
+# from here on it reaches the net: until now nothing it did went further than this computer (Docker lets nothing through by itself)
+sudo -n iptables -P FORWARD ACCEPT && sudo -n sysctl -qw net.ipv4.ip_forward=1; sleep 12; a shell 'echo | nc -w 4 1.1.1.1 443 && echo "walk: the net is there"' || { sudo -n iptables -S FORWARD | head -5; ip -br a | head -12; a shell ip route; }
 # every app of the system, as it opens
 for x in books browser calculator calendar camera chess clock compass tips contacts calls editor files mail maps music photos preview reminders stickies translate videos voice; do go -n it.astraos.$x/it.astraos.player.Main; sleep 7; n "66-$x"; out; done
 go -a android.intent.action.VIEW_DOWNLOADS; sleep 7; n 66a-downloads; out
