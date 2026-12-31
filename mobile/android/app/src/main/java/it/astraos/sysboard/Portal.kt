@@ -34,7 +34,8 @@ class Portal : Activity() {
     override fun onCreate(b: Bundle?) { super.onCreate(b); val m = getSystemService(ConnectivityManager::class.java)
         net = intent.getParcelableExtra(ConnectivityManager.EXTRA_NETWORK, Network::class.java); door = intent.getParcelableExtra(ConnectivityManager.EXTRA_CAPTIVE_PORTAL, CaptivePortal::class.java); val n = net; if (n == null || door == null || !m.bindProcessToNetwork(n)) { finish(); return }
         if (!named) { named = true; plain(); WebView.setDataDirectorySuffix("portal") }
-        val k = resources.displayMetrics.widthPixels / 384f; fun d(x: Int) = (x * k).toInt(); val bold = Typeface.create(Typeface.create("poppins", Typeface.NORMAL), 600, false); window.setDecorFitsSystemWindows(false); window.decorView.setBackgroundColor(Color.rgb(16, 15, 19))
+        val k = resources.displayMetrics.widthPixels / 384f; fun d(x: Int) = (x * k).toInt()
+        val bold = Typeface.create(Typeface.create("poppins", Typeface.NORMAL), 600, false); window.setDecorFitsSystemWindows(false); window.decorView.setBackgroundColor(Color.rgb(16, 15, 19))
         val title = TextView(this).apply { text = Rom.word("Sign in to the network"); typeface = bold; textSize = 17f; setTextColor(Color.WHITE); gravity = Gravity.CENTER }
         val shut = TextView(this).apply { text = "\u2715"; textSize = 15f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; background = GradientDrawable().apply { cornerRadius = d(17).toFloat(); setColor(0x26ffffff) }; contentDescription = Rom.word("Close"); setOnClickListener { finish() } }
         val head = FrameLayout(this).apply { addView(title, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = d(60); rightMargin = d(60) }); addView(shut, FrameLayout.LayoutParams(d(34), d(34), Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = d(16) }) }

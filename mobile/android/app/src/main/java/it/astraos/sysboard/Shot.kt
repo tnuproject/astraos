@@ -26,7 +26,7 @@ class Shot : Service() {
         @Volatile private var last: Uri? = null
         fun take(sh: Shell, then: (Uri?) -> Unit = {}) = slow.post { val u = runCatching { shoot(sh) }.onFailure { Log.w(Shell.TAG, "screen: $it") }.getOrNull(); then(u) }
         /** (What is on the screen, dot by dot: four numbers, then the dots.) */
-        private fun look(): Bitmap { val p = ProcessBuilder("/system/bin/screencap").redirectError(ProcessBuilder.Redirect.DEVNULL).start(); val b = p.inputStream.use { it.readBytes() }; p.waitFor(); if (b.size < 16) throw Exception("nothing seen (${p.exitValue()})"); val d = ByteBuffer.wrap(b).order(java.nio.ByteOrder.nativeOrder()); val w = d.getInt(); val h = d.getInt(); d.getInt(); d.position(b.size - w * h * 4)
+        private fun look(): Bitmap { val p = ProcessBuilder("/system/bin/screencap").redirectError(java.io.File("/dev/null")).start(); val b = p.inputStream.use { it.readBytes() }; p.waitFor(); if (b.size < 16) throw Exception("nothing seen (${p.exitValue()})"); val d = ByteBuffer.wrap(b).order(java.nio.ByteOrder.nativeOrder()); val w = d.getInt(); val h = d.getInt(); d.getInt(); d.position(b.size - w * h * 4)
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(d) } }
         private fun shoot(sh: Shell): Uri? {
             val b = look(); last = null; val k = 540f / b.width; sh.main.post { Sounds.play(sh, "shot") }; sh.picture("shot", Bitmap.createScaledBitmap(b, 540, (b.height * k).toInt(), true)); sh.tell("shot", "null")

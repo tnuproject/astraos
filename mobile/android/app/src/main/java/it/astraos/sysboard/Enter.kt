@@ -49,7 +49,8 @@ class Enter(private val sh: Shell) {
         // (only who is looked at may put a question in front of somebody, and after a no not again at once)
         synchronized(turn) { if (!seen(uid)) return no("The app is not in front"); if (open) return no("Something else is being asked"); if (SystemClock.elapsedRealtime() < (later[a.pack] ?: 0)) return no("They have said no"); open = true }
         val (n, f) = runCatching { face(a.pack) }.getOrElse { a.pack to "" }; fun done() = synchronized(turn) { open = false }
-        val w = { s: String, x: Array<String> -> x.fold(Rom.word(s)) { o, v -> o.replaceFirst("{}", v) } }; fun knob(id: String, word: String, strong: Boolean = false) = JSONArray(listOf(id, word, strong)); val o = JSONObject().put("face", f)
+        val w = { s: String, x: Array<String> -> x.fold(Rom.word(s)) { o, v -> o.replaceFirst("{}", v) } }; fun knob(id: String, word: String, strong: Boolean = false) = JSONArray(listOf(id, word, strong))
+        val o = JSONObject().put("face", f)
         if (m == null) o.put("title", w("Sign in to {} with astraID?", arrayOf(n))).put("text", "You are not signed in on this phone yet. You do it once, for every app that asks.").put("knobs", JSONArray(listOf(knob("no", "Not now"), knob("in", "Sign in", true))))
         else o.put("title", w("Sign in to {} with astraID?", arrayOf(n))).put("text", if (mail) w("The app gets your name, {}, and your email address if you like. It never sees your password.", arrayOf(m.optString("name"))) else w("The app gets your name, {}. It never sees your password.", arrayOf(m.optString("name"))))
             .put("knobs", JSONArray(if (mail) listOf(knob("mail", "Continue", true), knob("yes", "Continue without the address"), knob("no", "Not now")) else listOf(knob("no", "Not now"), knob("yes", "Continue", true))))
