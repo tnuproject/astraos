@@ -2938,6 +2938,7 @@ Timer = Timer
 Timer finished = Timer abgelaufen
 Timor-Leste = Timor-Leste
 Tinted = Getönt
+Tips = Tipps
 Title = Titel
 To = An
 To add a fingerprint. = Um einen Fingerabdruck hinzuzufügen.

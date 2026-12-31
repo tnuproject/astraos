@@ -2938,6 +2938,7 @@ Timer = Таймер
 Timer finished = Таймер завершён
 Timor-Leste = Восточный Тимор
 Tinted = Тонированный
+Tips = Советы
 Title = Название
 To = Кому
 To add a fingerprint. = Чтобы добавить отпечаток.

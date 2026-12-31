@@ -2938,6 +2938,7 @@ Timer = Temporizador
 Timer finished = Temporizador terminado
 Timor-Leste = Timor Oriental
 Tinted = Teñidos
+Tips = Consejos
 Title = Título
 To = Para
 To add a fingerprint. = Para añadir una huella.

@@ -2938,6 +2938,7 @@ Timer = 计时器
 Timer finished = 计时器结束
 Timor-Leste = 东帝汶
 Tinted = 着色
+Tips = 使用技巧
 Title = 标题
 To = 收件人
 To add a fingerprint. = 以添加指纹。

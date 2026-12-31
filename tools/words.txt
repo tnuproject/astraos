@@ -1434,3 +1434,4 @@ The screen could not be recorded.
 Stop
 Screen recording
 Capture
+Tips

@@ -2938,6 +2938,7 @@ Timer = 타이머
 Timer finished = 타이머 종료
 Timor-Leste = 동티모르
 Tinted = 색조
+Tips = 팁
 Title = 제목
 To = 받는 사람
 To add a fingerprint. = 지문을 추가하기 위해.

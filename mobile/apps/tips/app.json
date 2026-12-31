@@ -1,0 +1,5 @@
+{
+  "id": "tips", "name": "Tips", "names": { "it": "Suggerimenti", "es": "Consejos", "fr": "Astuces", "de": "Tipps", "pt": "Dicas", "ru": "Советы", "uk": "Поради", "ja": "ヒント", "ko": "팁", "zh": "使用技巧" },
+  "version": "27.1", "author": "astraOS", "about": "What the fingers can do on this phone, shown on a small one.", "icon": "tips", "category": "tools", "device": "phone",
+  "words": ["help", "gestures", "guide", "aiuto", "gesti", "guida", "ayuda", "gestos", "aide", "gestes", "hilfe", "gesten", "ajuda"], "allow": [], "opens": []
+}
