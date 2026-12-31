@@ -169,16 +169,18 @@ component appGrid(p) {
     }.padding(16) }
 }
 
+component folder_(p, l) { column(gap: 0, align: .fill) {
+    row(gap: 6) { search($p.find) { look(p) }.fillWidth(); if p.path == trash { iconButton("trash", tip: "Empty") { emptyTrash() } } else { if not held.paths.empty { iconButton("clipboard-text") { paste(p) } }; iconButton("folder-plus") { newFolder(p) } }; iconButton(view == "list" ? "squares-four" : "list-bullets") { view = view == "list" ? "icons" : "list" } }.padding(left: 16, right: 8, top: 2, bottom: 8)
+    stack { if l.empty { nothing(p.path == trash ? "trash" : p.find.empty ? "folder-open" : "magnifying-glass", p.path == trash ? "The trash is empty" : p.find.empty ? "This folder is empty" : "No Results", "") } else if view == "list" { lines_(p, l) } else { icons(p, l) } }.fill()
+    if picks and not p.sel.empty { foot(p) }
+}.fill() }
+
 window finder app.phone ? t("Files") : p.path == "apps:" ? t("Applications") : p.home() ? t("Home") : p.path == trash ? t("Trash") : p.path == "/" ? "astraOS" : p.path.name(), width: 940, height: 580, minWidth: 620, minHeight: 360, onClose: { places.remove(p); win.close() } { p in
     p.id = win.id
-    let l = shown(p); if app.phone and app.page > 0 { if picks { app.back("Done") { picks = false; p.sel = [] } } else if not p.back.empty { let b = p.back.last; app.back(b == files.path("~") ? "This Phone" : folderName(b)) { back(p) } } }
-    split(title: p.home() ? "This Phone" : p.path == trash ? "Trash" : folderName(p.path)) {
+    let l = shown(p); let name = p.home() ? "This Phone" : p.path == trash ? "Trash" : folderName(p.path); if app.phone and app.page > 0 and picks { app.back("Done") { picks = false; p.sel = [] } }
+    if app.phone { pages({ if p.back.empty { app.go(0) } else { back(p) } }, title: name) { side(p); if app.page > 0 { for b in p.back { gap() }; folder_(p, l) } } } else { split(title: name) {
         side(p)
-        if app.phone { column(gap: 0, align: .fill) {
-            row(gap: 6) { search($p.find) { look(p) }.fillWidth(); if p.path == trash { iconButton("trash", tip: "Empty") { emptyTrash() } } else { if not held.paths.empty { iconButton("clipboard-text") { paste(p) } }; iconButton("folder-plus") { newFolder(p) } }; iconButton(view == "list" ? "squares-four" : "list-bullets") { view = view == "list" ? "icons" : "list" } }.padding(left: 16, right: 8, top: 2, bottom: 8)
-            stack { if l.empty { nothing(p.path == trash ? "trash" : p.find.empty ? "folder-open" : "magnifying-glass", p.path == trash ? "The trash is empty" : p.find.empty ? "This folder is empty" : "No Results", "") } else if view == "list" { lines_(p, l) } else { icons(p, l) } }.fill()
-            if picks and not p.sel.empty { foot(p) }
-        } } else { column(gap: 0, align: .fill) {
+        column(gap: 0, align: .fill) {
             row(gap: 10) {
                 tools { iconButton("caret-left", tip: "Back") { back(p) }.disabled(p.back.empty); iconButton("caret-right", tip: "Forward") { goForth(p) }.disabled(p.ahead.empty) }
                 heading(p.path == "apps:" ? "Applications" : p.home() ? "Home" : p.path == trash ? "Trash" : p.path == "/" ? "astraOS" : folderName(p.path)).lines(1)
@@ -212,8 +214,8 @@ window finder app.phone ? t("Files") : p.path == "apps:" ? t("Applications") : p
         }.key("cmd+c") { hold(p.sel.copy(), false) }.key("cmd+x") { hold(p.sel.copy(), true) }.key("cmd+v") { paste(p) }.key("cmd+a") { p.sel = l.map { it.path } }
          .key("cmd+backspace") { toTrash(p) }.key("delete") { toTrash(p) }.key("enter") { openAll(p) }.key("f2") { rename(p) }.key("space") { p.look = p.look == none and p.sel.count == 1 ? l.find { it.path == p.sel[0] } : none }
          .key("backspace") { up(p) }.key("cmd+up") { up(p) }.key("cmd+down") { openAll(p) }.key("cmd+[") { back(p) }.key("cmd+]") { goForth(p) }.key("cmd+i") { let f = files.info(p.sel[0] ?? p.path); if f != none { open("info", f) } }
-         .key("right") { move(p, 1) }.key("left") { move(p, -1) }.key("down") { move(p, view == "icons" ? floor((win.width - 232) / (size + 48)) : 1) }.key("up") { move(p, view == "icons" ? -floor((win.width - 232) / (size + 48)) : -1) }.key("cmd+w") { win.close() }.key("cmd+f") { win.focus("find") }.key("cmd+shift+n") { newFolder(p) }.key("escape") { p.look = none; p.rename = none } }
-    }
+         .key("right") { move(p, 1) }.key("left") { move(p, -1) }.key("down") { move(p, view == "icons" ? floor((win.width - 232) / (size + 48)) : 1) }.key("up") { move(p, view == "icons" ? -floor((win.width - 232) / (size + 48)) : -1) }.key("cmd+w") { win.close() }.key("cmd+f") { win.focus("find") }.key("cmd+shift+n") { newFolder(p) }.key("escape") { p.look = none; p.rename = none }
+    } }
     if p.look != none { quick(p, p.look) }
 }
 component trail(p) {

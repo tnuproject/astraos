@@ -20,9 +20,9 @@ fn goes(vm: &mut Vm, id: Id, yes: bool) { if yes && kit::phone() { if let Some(a
 pub fn bare(v: &View, deep: u8) -> (bool, bool) { if let Some(k) = v.m.keys.iter().find(|k| k.0 == "bare:" || k.0 == "edges:") { return (true, k.0 == "edges:"); } if deep == 0 { return (false, false); } if matches!(v.kind, Kind::Pile) { return v.kids.iter().rev().filter(|k| !crate::phone::falls(k)).map(|k| bare(k, deep - 1)).find(|b| b.0).unwrap_or_default(); } match v.kids.first() { Some(k) => bare(k, deep - 1), None => (false, false) } }
 /// Pages that lie over each other: the last one is seen, the way back (and the finger from the edge) takes it away.
 fn pages(vm: &mut Vm, a: &mut A) -> Res {
-    let turn = a.take("onBack", 0); let mut k = kids(vm, a); let n = k.len(); let Some(v) = k.pop() else { return Ok(ui::gap().into()) };
+    let turn = a.take("onBack", 0); let name = a.s("title", usize::MAX); let mut k = kids(vm, a); let n = k.len(); let Some(v) = k.pop() else { return Ok(ui::gap().into()) };
     if !kit::phone() { return Ok(ui::pile().fill().add(ui::pile().fill().key(("level", n - 1)).enter(Trans::Fade).exit(Trans::Fade).add(v.fill())).into()); }
-    let back = vm.host.piled(n, turn); Ok(ui::pile().fill().key("split").add(ui::pile().fill().key(("level", n - 1)).enter(if back { Trans::Prev } else { Trans::Next }).bg(Tone::Window).add(v.fill())).into())
+    let name = vm.shown(&V::from(name.clone())).map_or(name, |t| t.text()); let back = vm.host.piled(n, turn, name); Ok(ui::pile().fill().key("split").add(ui::pile().fill().key(("level", n - 1)).enter(if back { Trans::Prev } else { Trans::Next }).bg(Tone::Window).add(v.fill())).into())
 }
 /// Bar, (list,) content. On a phone these are pages: the bar is the first, and what is chosen there comes from the right (`run.rs`: `Win.deep`).
 fn split(vm: &mut Vm, a: &mut A) -> Res {

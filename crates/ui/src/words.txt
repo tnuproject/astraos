@@ -26,7 +26,7 @@ row(gap:, align:) { }	One beside the other
 stack { }	One above the other
 grid(min:, columns:, gap:) { }	As many columns as there is room for
 scroll(across:, end:, to:, onEnd:) { }	More than there is room for; to: goes to the part with this id, onEnd: { x in } hears whether the end is in sight
-pages({ back() }) { }	Pages over each other: the last one is seen, the way back and the finger from the edge call the function that takes it away
+pages({ back() }, title:) { }	Pages over each other: the last one is seen, the way back and the finger from the edge call the function that takes it away
 split { }	Parts beside each other, with a side that can be pulled
 sidebar(width) { }	The side of a window
 header(title) { }	The top of a window
