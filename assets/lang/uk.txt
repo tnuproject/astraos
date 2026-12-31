@@ -1408,6 +1408,7 @@ Made for = Для
 Made for astraOS = Створені для astraOS
 Made with = Зроблено з
 Magnification = Збільшення
+Magnifier = Лупа
 Magnify the screen = Збільшити зображення на екрані
 Mail = Пошта
 Mail address = Адреса пошти

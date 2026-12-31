@@ -1,0 +1,10 @@
+Colours = Colores
+Go on = Seguir
+Grey = Gris
+Hold = Parar
+Light = Luz
+Magnifier = Lupa
+Negative = Negativo
+The magnifier shows what the camera sees. = La lupa muestra lo que ve la cámara.
+The picture stands still = La imagen está quieta
+There is no camera to look with = No hay cámara con la que mirar

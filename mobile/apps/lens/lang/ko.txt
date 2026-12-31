@@ -1,0 +1,10 @@
+Colours = 색상
+Go on = 계속
+Grey = 회색
+Hold = 멈춤
+Light = 조명
+Magnifier = 돋보기
+Negative = 네거티브
+The magnifier shows what the camera sees. = 돋보기는 카메라에 보이는 것을 보여줍니다.
+The picture stands still = 화면이 멈춰 있습니다
+There is no camera to look with = 사용할 카메라가 없습니다

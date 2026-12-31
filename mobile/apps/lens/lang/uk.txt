@@ -1,0 +1,10 @@
+Colours = Кольори
+Go on = Далі
+Grey = Сірий
+Hold = Стоп
+Light = Світло
+Magnifier = Лупа
+Negative = Негатив
+The magnifier shows what the camera sees. = Лупа показує те, що бачить камера.
+The picture stands still = Зображення зупинено
+There is no camera to look with = Немає камери, якою можна дивитися

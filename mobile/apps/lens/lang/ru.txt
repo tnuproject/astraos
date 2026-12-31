@@ -1,0 +1,10 @@
+Colours = Цвета
+Go on = Дальше
+Grey = Серый
+Hold = Стоп
+Light = Свет
+Magnifier = Лупа
+Negative = Негатив
+The magnifier shows what the camera sees. = Лупа показывает то, что видит камера.
+The picture stands still = Изображение остановлено
+There is no camera to look with = Нет камеры, которой можно смотреть

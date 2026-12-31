@@ -1,0 +1,38 @@
+app "Magnifier"
+// The camera as a magnifying glass: how large, with a light, and still if one wants to read in peace. Nothing is kept.
+
+save much = 2.5; save tint_ = 0
+state cam = ""; state still_ = false; state lamp_ = false; state none_ = false; state from_ = 0; state shown_ = 0
+state player = Player(picture: "live:lens")
+
+on start { begin_() }
+on active { if none_ or player.wrong != "" { begin_() } }
+on quit { player.close() }
+func begin_() {
+    let l = try board.ask("cameras") ?? []; let c = l.find({ (it.name ?? "").lower().has("back") }) ?? l.first; none_ = c == none; if none_ { return }
+    cam = c.path; still_ = false; lamp_ = false; player.load(cam); player.set("mute", true); set_(much); sleep(0.7); set_(much); if tint_ > 0 { player.set("tint", tint_) }
+}
+/// As far as this camera can, and never beyond what can still be read.
+func most_() { return max(2, min(12, player.zooms[1])) }
+func set_(z) { much = max(1, min(most_(), z)); player.set("video-zoom", much) }
+func buzz_() { try board.ask("buzz") }
+func hold_() { still_ = not still_; player.set("pause", still_); shown_ = now(); try board.ask("buzz", "strong") }
+func light_() { lamp_ = not lamp_; player.set("lamp", lamp_ ? "stay" : false); buzz_() }
+func turn_() { let l = [0, 1, 2].filter({ it == 0 or it in player.tints }); let i = l.findIndex({ it == tint_ }) ?? 0; tint_ = l[(i + 1) % l.count]; player.set("tint", tint_); buzz_() }
+func said_(z) { return str(round(z, to: 1)) + "×" }
+
+component key_(sym, on, act_, name) { column(gap: 7, align: .center) { stack { symbol(sym, 25).color(on ? #101014 : #ffffff) }.size(62, 62).round(31).background(on ? #ffffff : #ffffff26).press(0.88).onTap(act_); text(t(name), 12.5).weight(600).color(#ffffffd0).lines(1) } }
+
+window main "Magnifier", width: 384, height: 832 { let w = win.width; let z = w - 76; stack {
+    stack { gap() }.fill().background(#000000)
+    if none_ or player.wrong != "" { nothing("camera-slash", t("There is no camera to look with"), t("The magnifier shows what the camera sees.")) }
+    else { image("live:lens").cover().fill().onTap(count: 2) { hold_() }.onDrag { d in if d.start { from_ = much }; set_(from_ - d.dy / 60) } }
+    if still_ { row(gap: 8) { symbol("pause.fill", 15).color(#ffffff); text(t("The picture stands still"), 14).weight(620).color(#ffffff) }.padding(16, 10).round(20).background(#000000a0).at(0.5, 0).offset(0, app.top + 10).enter(.down).exit(.fade) }
+    if not none_ { column(gap: 20, align: .center) {
+        text(said_(much), 30).weight(720).digits().color(#ffffff)
+        row(gap: 14) { symbol("magnifying-glass-minus.bold", 22).color(#ffffffc0).press(0.86).onTap { set_(much - 0.5); buzz_() }
+            stack { stack { gap() }.size(z - 72, 8).round(4).background(#ffffff33); stack { gap() }.size(max(8, (z - 72) * (much - 1) / (most_() - 1)), 8).round(4).background(#ff0084).at(0, 0.5); stack { gap() }.size(28, 28).round(14).background(#ffffff).shadow(8, 2, #00000060).at(0, 0.5).offset((z - 72) * (much - 1) / (most_() - 1) - 14, 0) }.size(z - 72, 44).onDrag { d in set_(1 + max(0, min(1, d.x / (z - 72))) * (most_() - 1)) }
+            symbol("magnifying-glass-plus.bold", 22).color(#ffffffc0).press(0.86).onTap { set_(much + 0.5); buzz_() } }
+        row(gap: 30) { if player.lamps { key_("flashlight.fill", lamp_, { light_() }, "Light") }; key_(still_ ? "play.fill" : "pause.fill", still_, { hold_() }, still_ ? "Go on" : "Hold"); if player.tints.any({ it in [1, 2] }) { key_("circle-half.fill", tint_ > 0, { turn_() }, tint_ == 0 ? "Colours" : tint_ == 1 ? "Grey" : "Negative") } }
+    }.padding(26, 20).round(38).background(#000000a8).at(0.5, 1).offset(0, -(app.bottom + 14)) }
+}.fill().dark().bare(edges: true, dark: true) }

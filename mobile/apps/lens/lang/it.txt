@@ -1,0 +1,10 @@
+Colours = Colori
+Go on = Riprendi
+Grey = Grigio
+Hold = Ferma
+Light = Luce
+Magnifier = Lente
+Negative = Negativo
+The magnifier shows what the camera sees. = La lente mostra ciò che vede la fotocamera.
+The picture stands still = L'immagine è ferma
+There is no camera to look with = Non c'è una fotocamera con cui guardare

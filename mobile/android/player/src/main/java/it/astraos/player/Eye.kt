@@ -50,7 +50,7 @@ class Eye(private val which: String, private val pane: Surface, private val tex:
     init { begin() }
     @SuppressLint("MissingPermission")
     private fun begin() {
-        if (level.canDetectOrientation()) level.enable(); val z = look[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]; prop("zooms", JSONArray().put(z?.lower ?: 1f).put(z?.upper ?: 1f)); prop("lamps", look[CameraCharacteristics.FLASH_INFO_AVAILABLE] == true)
+        if (level.canDetectOrientation()) level.enable(); val z = look[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]; prop("zooms", JSONArray().put(z?.lower ?: 1f).put(z?.upper ?: 1f)); prop("lamps", look[CameraCharacteristics.FLASH_INFO_AVAILABLE] == true); prop("tints", JSONArray((look[CameraCharacteristics.CONTROL_AVAILABLE_EFFECTS] ?: intArrayOf()).toList()))
         try { cm.openCamera(which, object : CameraDevice.StateCallback() {
             override fun onOpened(d: CameraDevice) { if (over) return d.close(); dev = d; show() }
             override fun onDisconnected(d: CameraDevice) { d.close(); dev = null; if (!over) wrong("taken by another app") }
@@ -64,11 +64,19 @@ class Eye(private val which: String, private val pane: Surface, private val tex:
     }
     private fun ask(kind: Int) = dev!!.createCaptureRequest(kind).apply {
         set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO); val af = look[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES] ?: intArrayOf(); val w = if (rec != null) CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO else CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE; if (w in af) set(CaptureRequest.CONTROL_AF_MODE, w)
-        look[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]?.let { set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom.coerceIn(it.lower, it.upper)) }; if (lamp && (rec != null || shining)) set(CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_TORCH)
+        look[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]?.let { set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom.coerceIn(it.lower, it.upper)) }; if (lamp && (rec != null || shining || shines)) set(CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_TORCH)
+        if (tint > 0 && tint in (look[CameraCharacteristics.CONTROL_AVAILABLE_EFFECTS] ?: intArrayOf())) set(CaptureRequest.CONTROL_EFFECT_MODE, tint)
         val steady = look[CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES] ?: intArrayOf(); if (rec != null && CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON in steady) set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON)
     }
     private fun go() { val s = ses ?: return; runCatching { s.setRepeatingRequest(ask(if (rec != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(pane); val r = rec; if (r != null) addTarget(r.surface) else grey?.let { addTarget(it.surface) } }.build(), null, h) }.onFailure { Log.w("Lyra", "camera: $it") } }
-    fun lamp(on: Boolean) { lamp = on; if (rec != null) go() }
+    fun lamp(on: Boolean, always: Boolean = false) { lamp = on; val was = shines; shines = on && always; if (rec != null || was != shines) go() }
+    /** The light stays on, also when nothing is being taken (a magnifying glass). */
+    private var shines = false
+    /** The picture stands still, or goes on. */
+    fun still(on: Boolean) { if (on) runCatching { ses?.stopRepeating() } else go() }
+    /** 1: without colours, 2: turned round, as far as the camera knows how. */
+    private var tint = 0
+    fun tint(n: Int) { tint = n; go() }
     fun zoom(x: Float) { zoom = x; go() }
 
     private var shining = false

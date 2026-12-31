@@ -1,0 +1,10 @@
+Colours = 颜色
+Go on = 继续
+Grey = 灰度
+Hold = 定格
+Light = 灯光
+Magnifier = 放大镜
+Negative = 负片
+The magnifier shows what the camera sees. = 放大镜显示相机看到的画面。
+The picture stands still = 画面已定格
+There is no camera to look with = 没有可用的相机

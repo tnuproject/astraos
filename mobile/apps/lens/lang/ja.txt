@@ -1,0 +1,10 @@
+Colours = カラー
+Go on = 再開
+Grey = グレー
+Hold = 静止
+Light = ライト
+Magnifier = 拡大鏡
+Negative = ネガ
+The magnifier shows what the camera sees. = 拡大鏡はカメラに映るものを表示します。
+The picture stands still = 画像を静止中
+There is no camera to look with = 使えるカメラがありません

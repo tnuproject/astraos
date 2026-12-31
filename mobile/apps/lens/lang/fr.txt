@@ -1,0 +1,10 @@
+Colours = Couleurs
+Go on = Reprendre
+Grey = Gris
+Hold = Figer
+Light = Lumière
+Magnifier = Loupe
+Negative = Négatif
+The magnifier shows what the camera sees. = La loupe montre ce que voit l'appareil photo.
+The picture stands still = L'image est figée
+There is no camera to look with = Il n'y a pas d'appareil photo pour regarder

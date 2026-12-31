@@ -1,0 +1,5 @@
+{
+  "id": "lens", "name": "Magnifier", "names": { "it": "Lente", "es": "Lupa", "fr": "Loupe", "de": "Lupe", "pt": "Lupa", "ru": "Лупа", "uk": "Лупа", "ja": "拡大鏡", "ko": "돋보기", "zh": "放大镜" },
+  "version": "27.1", "author": "astraOS", "about": "Small print made large: the camera as a magnifying glass, with a light and a picture that stands still.", "icon": "lens", "category": "tools", "device": "phone",
+  "words": ["magnifier", "lens", "zoom", "read", "small print", "lente", "ingrandimento", "leggere", "lupa", "accessibility"], "allow": ["camera"]
+}

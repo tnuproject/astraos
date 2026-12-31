@@ -1408,6 +1408,7 @@ Made for = 대상
 Made for astraOS = astraOS용으로 만든 앱
 Made with = 사용한 것
 Magnification = 확대
+Magnifier = 돋보기
 Magnify the screen = 화면 확대
 Mail = 메일
 Mail address = 메일 주소

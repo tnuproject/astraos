@@ -1541,3 +1541,5 @@ You have taken {} steps today, and your goal is reached.
 You have taken {} steps today.
 {} more and your goal is reached.
 This phone counts no steps
+Magnifier
+Magnifier
