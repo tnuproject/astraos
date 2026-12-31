@@ -18,7 +18,22 @@ pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a m
     pub open: Option<(f32, [f32; 2])>, pub rises: bool, /// where the screen of a phone begins, and how wide it is
     pub screen: [f32; 3], /// the rows are on a drum: which place of theirs is in front, and how high one is
     pub drum: Option<[f32; 2]>, /// these are not drawn where they are: they are on their way
-    pub hid: [u32; 2] }
+    pub hid: [u32; 2], /// what is pressed just now (see `Ui::warm`)
+    pub hot: &'a [Hot] }
+
+/// Something under a finger: where it is in the window, how far it is pressed (a little less than nothing while it swings back), and where the finger is.
+#[derive(Clone, Copy, Debug)]
+pub struct Hot { pub id: u32, pub r: Rect, pub k: f32, pub at: [f32; 2] }
+impl Hot {
+    /// How much of it something at this place feels, and which way it is pushed. (Neither what it lies in nor what lies in it, and nothing as wide as a list.)
+    pub fn felt(&self, r: Rect) -> Option<([f32; 2], f32)> {
+        if self.r.w.max(self.r.h) > 260.0 || r.w.max(r.h) > 260.0 || r.has(self.r.cx(), self.r.cy()) || self.r.has(r.cx(), r.cy()) { return None; }
+        let gap = [(r.x - self.r.right()).max(self.r.x - r.right()).max(0.0), (r.y - self.r.bottom()).max(self.r.y - r.bottom()).max(0.0)]; let gap = gap[0].hypot(gap[1]); if gap > 96.0 { return None; }
+        let d = [r.cx() - self.r.cx(), r.cy() - self.r.cy()]; let l = d[0].hypot(d[1]).max(1.0); let q = (-gap / 34.0).exp(); Some(([d[0] / l * q, d[1] / l * q], q))
+    }
+}
+/// Light in glass, from where the finger is: `k` how strong, `z` how far it reaches.
+pub fn glow(c: &mut Rec, b: Rect, rad: [f32; 4], at: [f32; 2], z: f32, k: f32) { if k < 0.004 { return; } let (w, h) = (b.w.max(1.0), b.h.max(1.0)); c.fill4(b, rad, Paint::Radial(((at[0] - b.x) / w, (at[1] - b.y) / h), 1.0, vec![(0.0, white(k)), (0.35, white(k * 0.56)), (0.7, white(k * 0.16)), (1.0, white(0.0))]).scale(z / w, z / h)); }
 
 /// The light of an app on the ground of its page: its own colour, from above, a little from the left.
 pub fn shine(c: &mut Rec, r: Rect, g: Color, dark: bool) { let k = if dark { 0.34 } else { 0.18 }; c.fill(r, 0.0, Paint::Oval((0.30, -0.08), (1.05, 0.86), vec![(0.0, g.with_a(k)), (0.25, g.with_a(k * 0.62)), (0.55, g.with_a(k * 0.22)), (0.8, g.with_a(k * 0.055)), (1.0, g.with_a(0.0))])); }
@@ -46,7 +61,10 @@ impl Node {
         // (a tile of a page that opens: those near the corner first, and beyond its end they go apart)
         if let Some((k, from)) = c.open.filter(|_| self.m.comes || self.m.glass == Some(Glass::Thin)) { let up = if c.rises { -1.0 } else { 1.0 }; let (x, y) = (c.org[0] + r.cx(), c.org[1] + r.cy()); let d = ((x - from[0]) / 420.0).hypot((y - from[1]) / 760.0).min(1.2); let q = (k.min(1.0) * 1.6 - d * 0.6).clamp(0.0, 1.0); let q = 1.0 - (1.0 - q) * (1.0 - q); let far = k - 1.0; if far > 0.0 || q < 1.0 { z *= 0.5 + 0.5 * q + far * 0.12; sh[0] += (from[0] - x) * (1.0 - q) * 0.34; sh[1] -= (1.0 - q) * (70.0 + 110.0 * d) * up; if far > 0.0 { sh[1] += far * 150.0 * d * up; } a *= (q * 2.2).min(1.0); } }
         if a < 0.004 { return; } if self.m.off { a *= 0.42; }
-        let p = if rigid { 0.0 } else { self.press.val() }; let own = matches!(self.kind, Kind::Toggle { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Check { .. }); if let Some(k) = self.m.press { z *= 1.0 + (k - 1.0) * p; } let mut lent = false; if !own && !rigid && !self.gel.still() { let shaped = self.m.bg.is_some() || self.m.glass.is_some() || self.m.line.is_some() || self.hover.val() > 0.01 && self.m.hover.is_some() || matches!(self.kind, Kind::Image { .. }); let l = self.gel.lean(); if shaped { self.pulled = Some(self.gel.0.x); } else { c.gel = Some(self.gel.0.x); lent = true; } sh[0] += l[0] * if shaped { 0.0 } else { 0.4 }; sh[1] += l[1] * if shaped { 0.0 } else { 0.4 }; } else if !own && !rigid && c.gel.is_some() && (matches!(self.kind, Kind::Image { .. }) || self.m.bg.is_some() || self.m.glass.is_some()) { self.pulled = c.gel.take(); }
+        let p = if rigid { 0.0 } else { self.press.val() }; let own = matches!(self.kind, Kind::Toggle { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Check { .. }); if let Some(k) = self.m.press { /* (on a phone a small one is a bubble: it grows under the finger) */ let k = if k < 1.0 && c.t.phone.is_some() && r.w.max(r.h) <= 110.0 && (self.m.bg.is_some() || self.m.glass.is_some()) { 1.0 + (1.0 - k) * 0.75 } else { k }; z *= 1.0 + (k - 1.0) * p; } let mut lent = false;
+        // (what is pressed is a bubble that grows: those beside it are pushed aside, and swing back with it)
+        let mut g = self.gel.0.x; if !c.hot.is_empty() && (!c.t.quiet || c.t.phone.is_some()) && !rigid && self.m.tap != 0 && self.m.press.is_some() && !sysanim::reduce_motion() { let me = r.shift(c.org[0], c.org[1]); for h in c.hot.iter().filter(|h| h.id != self.id) { if let Some((d, _)) = h.felt(me) { g[0] += d[0] * 7.5 * h.k; g[1] += d[1] * 7.5 * h.k; } } }
+        if !own && !rigid && g[0].abs() + g[1].abs() >= 0.03 { let shaped = self.m.bg.is_some() || self.m.glass.is_some() || self.m.line.is_some() || self.hover.val() > 0.01 && self.m.hover.is_some() || matches!(self.kind, Kind::Image { .. }); let l = [g[0] * 0.55, g[1] * 0.55]; if shaped { self.pulled = Some(g); } else { c.gel = Some(g); lent = true; } sh[0] += l[0] * if shaped { 0.0 } else { 0.4 }; sh[1] += l[1] * if shaped { 0.0 } else { 0.4 }; } else if !own && !rigid && c.gel.is_some() && (matches!(self.kind, Kind::Image { .. }) || self.m.bg.is_some() || self.m.glass.is_some()) { self.pulled = c.gel.take(); }
         // (a page that goes down with the finger is round at its upper end then, and what lies behind it gets light again)
         let falls = sh[1] > 0.5 && c.t.phone.is_some() && self.m.keys.iter().any(|k| k.0 == "falls:"); if falls { c.rec.fill(r, 0.0, gfx::black(0.55 * (1.0 - sh[1] / r.h.max(1.0)).clamp(0.0, 1.0))); }
         c.rec.save(); c.rec.shift(r.x + sh[0], r.y + sh[1]); if falls { let k = sh[1].min(40.0); c.rec.clip_round(rect(0.0, 0.0, r.w, r.h), [k, k, 0.0, 0.0]); } if (z - 1.0).abs() > 0.0005 { let (x, y) = match self.m.tail { 0 => (r.w / 2.0, r.h / 2.0), 1 => (0.0, r.h), _ => (r.w, r.h) }; c.rec.zoom(z, x, y); } c.rec.fade(a);
@@ -85,6 +103,12 @@ impl Node {
         if self.m.tail > 0 { let q = match &self.m.bg { Some(Fill::One(_)) => self.bg.as_ref().map(|m| Color(m.x.map(|v| v.clamp(0.0, 1.0)))), Some(Fill::Down(_, z) | Fill::Slant(_, z)) => Some(c.t.col(*z)), Some(Fill::Linear(_, l) | Fill::Radial(_, l) | Fill::Conic(_, l)) => l.last().map(|x| c.t.col(x.1)), None => None };
             if let Some(q) = q { let (x, s, y) = if self.m.tail == 1 { (b.x, -1.0, b.bottom()) } else { (b.right(), 1.0, b.bottom()) }; let mut p = Path::new(); p.go(x - 1.0 * s, y - 17.0).cubic(x - 0.5 * s, y - 8.0, x + 1.5 * s, y - 2.6, x + 7.0 * s, y - 0.4).cubic(x + 0.5 * s, y + 1.2, x - 6.5 * s, y - 0.6, x - 11.5 * s, y - 5.5).close(); c.rec.path(&p, &Xf::ONE, q); } }
         if let Some(h) = self.m.hover { let k = self.hover.val().clamp(0.0, 1.0); if k > 0.004 { let col = c.t.col(h).fade(k + self.press.val().max(0.0) * 0.7); c.rec.fill4(b, rad, col); } }
+        else if self.m.press.is_some() && (!c.t.quiet || c.t.phone.is_some()) && (self.m.bg.is_some() || self.m.glass.is_some()) {
+            // under the finger glass lights up, and its light falls into what is beside it; what is white already gets darker
+            let bright = match &self.m.bg { Some(Fill::One(_)) => self.bg.as_ref().is_some_and(|m| m.x[3] > 0.6 && m.x[0].min(m.x[1]).min(m.x[2]) > 0.72), _ => false }; let k = self.press.val().clamp(0.0, 1.0);
+            if k > 0.01 { let at = c.hot.iter().find(|h| h.id == self.id).map_or([b.cx(), b.cy()], |h| [h.at[0] - c.org[0], h.at[1] - c.org[1]]); if bright { c.rec.fill4(b, rad, black(0.12 * k)); } else { let small = b.w.max(b.h) < 120.0; c.rec.fill4(b, rad, white(if small { 0.17 } else { 0.05 } * k)); glow(c.rec, b, rad, at, if small { b.w.max(b.h) * 0.95 } else { b.w.min(b.h).clamp(90.0, 190.0) }, if small { 0.46 } else { 0.24 } * k); c.rec.ring4(b, rad, 1.2, white(0.34 * k)); } }
+            else if !bright { let me = b.shift(c.org[0], c.org[1]); for h in c.hot.iter().filter(|h| h.id != self.id && h.k > 0.02) { if let Some((_, q)) = h.felt(me) { glow(c.rec, b, rad, [h.r.cx() - c.org[0], h.r.cy() - c.org[1]], h.r.w.max(h.r.h) * 0.5 + 76.0, 0.34 * q.sqrt() * h.k.min(1.0)); } } }
+        }
         else if self.m.press.is_some() && self.m.bg.is_some() { let k = self.press.val().clamp(0.0, 1.0); if k > 0.01 { c.rec.fill4(b, rad, black(0.12 * k)); } }
         if self.m.light { let k = self.hover.val().clamp(0.0, 1.0); if let (true, Some(m)) = (k > 0.01, c.mouse) { let (x, y) = ((m[0] - c.org[0]) / b.w.max(1.0), (m[1] - c.org[1]) / b.h.max(1.0)); let q = 90.0f32.max(b.w.min(b.h) * 0.9) / b.w.max(1.0); let l = if c.t.dark { 0.15 } else { 0.5 } * k; c.rec.fill4(b, rad, Paint::Radial((x, y), 1.0, vec![(0.0, white(l)), (0.5, white(l * 0.35)), (1.0, white(0.0))]).scale(q, q * b.w / b.h.max(1.0))); } }
         let clip = self.m.clip || matches!(self.kind, Kind::Scroll { .. }); if clip { c.rec.save(); c.rec.clip_round(b, rad); }
