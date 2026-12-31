@@ -16,7 +16,7 @@ let signs = ["list-bullets", "shopping-cart", "house", "briefcase", "graduation-
 
 on start { tellBoard() }
 on news(what) { if what == "reminders" { tellBoard() } }
-on open(l) { for f in l { if f != "new" { put(f) } } }
+on open(l) { for f in l { if f == "new" { if where == "done" { where = "today" }; app.go(1); win.focus("new") } else { put(f) } } }
 func dayStart(x) { let d = date(x); return time(d.year, d.month, d.day, 0, 0, 0) }
 func today_() { let end = dayStart(now()) + 86400; return items.filter { it.done == 0 and it.due > 0 and it.due < end } }
 func shown() {

@@ -26,7 +26,8 @@ enum Grab { None, /// not known yet what it is meant for
     List, /// the one that has just come
     Pop, /// taken away while arranging, and the shelf of widgets
     Minus(crate::home::At), Shelf, Power(usize), /// how loud it is, and the picture that was just taken
-    Loud, Shot, Cards(f32), Throw(usize), Unlock, Miria, /// back to the lock, from an app over it
+    Loud, Shot, /// the menu of an icon that is held
+    Quick, Cards(f32), Throw(usize), Unlock, Miria, /// back to the lock, from an app over it
     Part }
 
 /// An app on its way: from its icon to the whole screen and back.
@@ -56,7 +57,7 @@ pub struct Phone {
     rested: f32, hud: Anim, hud_left: f32, /// how loud what is, if it is not music: a number of Android (0 a call, 2 the bell, 4 the alarm), and the share of it
     loud_of: Option<(u32, f32)>, pub shot: crate::shot::Shot, /// it is being switched off, or started again
     bye: Option<(bool, Anim, f32)>,
-    grab: Grab, from: [f32; 2], at: [f32; 2], begun: f32, speed: Speed, back: Anim, back_at: (bool, f32), lift: Motion<2>, edge: f32, held: [Option<f32>; 3], pub now: f32, stale: bool, press: Option<crate::home::At>, room: Gel, /// the widgets that can be laid down
+    grab: Grab, from: [f32; 2], at: [f32; 2], begun: f32, speed: Speed, back: Anim, back_at: (bool, f32), lift: Motion<2>, edge: f32, held: [Option<f32>; 3], pub now: f32, stale: bool, press: Option<crate::home::At>, quick: Option<crate::quick::Quick>, room: Gel, /// the widgets that can be laid down
     shelf: Anim, shelf_at: sysanim::Scroller, charge: Charge, live: crate::live::Live, /// the first meeting, until it is over
     pub setup: Option<Box<Setup>>, /// where the account is kept; signing out was pressed once; PetalDrop is looked at; what the sheet of PetalDrop is about
     pub at_home: Option<crate::me::Place>, sure: bool, looks: bool, drop: String, /// the Market is an app of ours too
@@ -65,7 +66,7 @@ impl Phone {
     pub fn new(w: f32, h: f32, scale: f32, host: Box<dyn Host>) -> Phone {
         let _l = gfx::Letters::round(true); let theme = Theme { dark: true, ..Default::default() }; let mut home = Home::new(w, h, host.apps()); home.settle(); let zero = |s: Spring| Anim::at(0.0).with(s).eps(0.001); let slow = Spring::new(0.44, 0.9); let mut notes = Notes::default(); let old = host.notes(); let mut pop = crate::notes::Pop::default(); pop.see(&old, false, w); notes.set(old, &home.apps);
         Phone { w, h, scale, flat: false, turned: None, bared: false, theme, home, wall: None, faces: HashMap::new(), over: std::array::from_fn(|_| zero(slow)), pans: std::array::from_fn(|_| Pan::new(theme)), words: String::new(), page: "settings".into(), wrote: HashMap::new(), twice: String::new(), set_ui: std::cell::RefCell::new(Pan::new(theme)), turn: Anim::at(0.0).with(Spring::new(0.42, 0.92)).eps(0.001), deep: false, fold: None, front: None, leaving: vec![], recent: vec![], cards: zero(slow), card: zero(Spring::new(0.4, 0.9)), thrown: (0, Anim::at(0.0)), pulled: None, gone: zero(Spring::new(0.2, 1.0)), locked: true, lock: Anim::at(1.0).with(Spring::new(0.5, 0.92)).eps(0.001), pad: zero(slow), pad_ui: Pan::new(theme), reply: None, visit: None, anew: false, sos: None, unhelped: false, typed: String::new(), wrong: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), known: false, awake: Anim::at(1.0).with(Spring::new(0.3, 1.0)), notes, pop, arrive: Anim::at(1.0).with(Spring::new(0.6, 0.8)).eps(0.0008),
-            power: zero(slow), bars: std::array::from_fn(|_| Anim::at(0.0).with(Spring::new(0.4, 0.7))), miria: zero(Spring::new(0.5, 0.76)), miria_ui: Pan::new(theme), asked: String::new(), mind: Default::default(), rested: 0.0, hud: zero(Spring::new(0.36, 0.8)), hud_left: 0.0, loud_of: None, shot: Default::default(), bye: None, grab: Grab::None, from: [0.0; 2], at: [0.0; 2], begun: 0.0, speed: Speed::default(), back: Anim::at(0.0).with(Spring::new(0.36, 0.6)), back_at: (true, 0.0), lift: Motion::new([0.0; 2]).with(Spring::new(0.18, 0.86)), edge: 0.0, held: [None; 3], now: 0.0, stale: true, press: None, room: Gel::default(), shelf: zero(slow), shelf_at: Default::default(), charge: Charge::default(), live: Default::default(), setup: None, at_home: None, sure: false, looks: false, drop: String::new(), shop: crate::shop::Shop::new(theme), host }
+            power: zero(slow), bars: std::array::from_fn(|_| Anim::at(0.0).with(Spring::new(0.4, 0.7))), miria: zero(Spring::new(0.5, 0.76)), miria_ui: Pan::new(theme), asked: String::new(), mind: Default::default(), rested: 0.0, hud: zero(Spring::new(0.36, 0.8)), hud_left: 0.0, loud_of: None, shot: Default::default(), bye: None, grab: Grab::None, from: [0.0; 2], at: [0.0; 2], begun: 0.0, speed: Speed::default(), back: Anim::at(0.0).with(Spring::new(0.36, 0.6)), back_at: (true, 0.0), lift: Motion::new([0.0; 2]).with(Spring::new(0.18, 0.86)), edge: 0.0, held: [None; 3], now: 0.0, stale: true, press: None, quick: None, room: Gel::default(), shelf: zero(slow), shelf_at: Default::default(), charge: Charge::default(), live: Default::default(), setup: None, at_home: None, sure: false, looks: false, drop: String::new(), shop: crate::shop::Shop::new(theme), host }
     }
     fn an(&mut self, o: Over) -> &mut Anim { &mut self.over[o as usize] }
     fn open(&self, o: Over) -> f32 { self.over[o as usize].val() }
@@ -151,7 +152,7 @@ impl Phone {
     pub fn guest(&mut self, id: &str, name: &str) { if self.home.app(id).is_none() { self.home.guests.push(App { id: id.into(), name: name.into(), icon: format!("plate:app.{}", id.trim_start_matches('?')), kind: "android", android: true, system: true }); } self.came(id); }
     /// The same, over the lock.
     pub fn stranger(&mut self, id: &str, name: &str) { if self.locked { self.guest(id, name); self.visited(id); } }
-    pub fn lock(&mut self) { if let Some(was) = self.visit.take() { self.front = was; } self.sos = None; self.locked = true; self.known = false; self.typed.clear(); self.lock.snap(1.0); self.pad.snap(0.0); for a in &mut self.over { a.snap(0.0); } self.cards.snap(0.0); self.power.snap(0.0); self.hush(); self.miria.snap(0.0); self.home.edit = false; self.shelf.snap(0.0); self.grab = Grab::None; self.notes.low = false; self.fresh(); }
+    pub fn lock(&mut self) { if let Some(was) = self.visit.take() { self.front = was; } self.sos = None; self.locked = true; self.known = false; self.typed.clear(); self.lock.snap(1.0); self.pad.snap(0.0); for a in &mut self.over { a.snap(0.0); } self.cards.snap(0.0); self.power.snap(0.0); self.hush(); self.miria.snap(0.0); self.home.edit = false; self.quick = None; self.shelf.snap(0.0); self.grab = Grab::None; self.notes.low = false; self.fresh(); }
     pub fn sleep(&mut self, on: bool) { self.slept(on); self.host.go(if on { "sleep" } else { "wake" }, ""); }
     /// The screen went dark, or came on, without us: what Android says about it is never an order back to it (it may have changed its mind since).
     pub fn slept(&mut self, on: bool) { if on { self.lock(); self.awake.set(0.0); } else { self.awake.set(1.0); } }
@@ -163,10 +164,12 @@ impl Phone {
     pub fn key(&mut self, k: &ui::Key) { let _l = gfx::Letters::round(true); if self.new_here() { if let Some(s) = &mut self.setup { s.key(k, &mut *self.host); } return; } if k.name == "escape" { return self.back(); } if self.miria.goal() > 0.5 { if matches!(k.name.as_str(), "enter" | "return") { return self.does(Msg::Go("miria".into(), "go".into())); } self.miria_ui.ui.key(k); return self.take(); } if self.top() == Some(Over::Reply) && matches!(k.name.as_str(), "enter" | "return") { return self.answered(); } if let Some(o) = self.top() { self.pans[o as usize].ui.key(k); self.take(); } else if self.shop_writes() { if !self.in_shop() && matches!(k.name.as_str(), "enter" | "return") { if self.page == "settings" { if let Some(p) = self.wrote.get(crate::pages::FIND).and_then(|w| crate::pages::found(w).into_iter().next()) { self.set_ui.get_mut().ui.focus = 0; self.page(p[3].trim_start_matches("page:")); } return; } if let Some(id) = self.wrote.keys().find(|k| *k != crate::pages::FIND).cloned() { self.does(Msg::Go("deep".into(), format!("send {id}"))); } return; } self.own_ui().ui.key(k); self.take(); } else if self.pad.goal() > 0.5 { if let Some(d) = k.text.chars().next().filter(char::is_ascii_digit) { self.does(Msg::Digit(d)); } else if k.name == "backspace" { self.does(Msg::Erase); } } }
 
     pub fn launch(&mut self, id: &str) { if id == "market" && !self.in_shop() { if self.recent.iter().any(|r| r == id) { self.shop.anew(); } else { self.shop.open(); } self.stale = true; } if id == "settings" && !(self.mine() && !self.in_shop()) { self.deep = false; self.wrote.remove(crate::pages::FIND); if self.page.starts_with("x>") { self.looks_at(false); } self.page = id.into(); self.set_ui.get_mut().ui.root = None; self.stale = true; } self.start(id); }
-    fn start(&mut self, id: &str) {
+    fn start(&mut self, id: &str) { self.start_only(id); self.opens(id); }
+    /// Its window comes; what opens in it is known already.
+    fn start_only(&mut self, id: &str) {
         let Some(app) = self.home.app(id).cloned() else { return }; let here = self.top().and_then(|o| { let k = ui::key_of(("a", &app.id)); let p = &self.pans[o as usize]; p.ui.rect_of(k).map(|r| rect(r.cx() - 30.0 + p.r.x, r.y + p.r.y, 60.0, 60.0)) });
         let from = here.or_else(|| self.home.of_app(id)).unwrap_or_else(|| rect(self.w / 2.0 - 30.0, self.h / 2.0 - 30.0, 60.0, 60.0)); if let Some(mut w) = self.front.take() { w.shut = true; if w.app.id != app.id { self.leaving.push(w); } }
-        let mut w = match self.leaving.iter().position(|w| w.app.id == id) { Some(i) => self.leaving.remove(i), None => Win { app, r: Motion::new(from.arr()).with(OPEN).eps(0.2), t: Anim::at(0.0).with(OPEN).eps(0.001), shut: false } }; w.shut = false; w.r.spring = OPEN; w.r.go([0.0, 0.0, self.w, self.h]); w.t.set_with(1.0, OPEN); self.front = Some(w); self.recent.retain(|r| r != id); self.recent.push(id.into()); for o in OVERS { self.show(o, false); } self.cards.set(0.0); self.opens(id);
+        let mut w = match self.leaving.iter().position(|w| w.app.id == id) { Some(i) => self.leaving.remove(i), None => Win { app, r: Motion::new(from.arr()).with(OPEN).eps(0.2), t: Anim::at(0.0).with(OPEN).eps(0.001), shut: false } }; w.shut = false; w.r.spring = OPEN; w.r.go([0.0, 0.0, self.w, self.h]); w.t.set_with(1.0, OPEN); self.front = Some(w); self.recent.retain(|r| r != id); self.recent.push(id.into()); for o in OVERS { self.show(o, false); } self.cards.set(0.0);
     }
     /// Back to the home screen; the window goes where its icon is.
     pub fn go_home(&mut self, v: [f32; 2]) { if let Some(mut w) = self.front.take() { w.shut = true; w.r.spring = SHUT; w.t.set_with(0.0, Spring::new(0.4, 0.95)); w.r.v[0] = v[0]; w.r.v[1] = v[1]; w.r.moving = true; let id = w.app.id.clone(); self.leaving.push(w); if id == "settings" && self.page.starts_with("x>") { self.looks_at(false); } self.host.go("home", &id); } for o in OVERS { self.show(o, false); } self.cards.set(0.0); }
@@ -184,7 +187,7 @@ impl Phone {
     /// The home button of the system (or an app that asks for the home screen): away with everything, and to the first page if one is there already.
     pub fn home_now(&mut self) { if self.visit.is_some() { return self.part(); } if self.locked || self.setup.is_some() { return; } let there = self.front.is_none() && self.top().is_none() && self.cards.goal() < 0.5; self.home.edit = false; if there { self.home.at.set(1.0); } self.go_home([0.0; 2]); }
     /// One step back, from a key.
-    pub fn back(&mut self) { if self.power.goal() > 0.5 { self.power.set(0.0); } else if self.new_here() { self.key(&ui::Key::plain("escape")); } else if self.miria.goal() > 0.5 { self.hush(); } else if let Some(o) = self.top() { self.show(o, false); } else if self.cards.goal() > 0.5 { self.front = None; self.cards.set(0.0); } else if self.pad.goal() > 0.5 { self.does(Msg::Cancel); } else if self.home.edit { self.home.edit = false; self.keep(); } else if self.mine() { self.step(); } }
+    pub fn back(&mut self) { if self.power.goal() > 0.5 { self.power.set(0.0); } else if self.new_here() { self.key(&ui::Key::plain("escape")); } else if self.miria.goal() > 0.5 { self.hush(); } else if let Some(o) = self.top() { self.show(o, false); } else if self.cards.goal() > 0.5 { self.front = None; self.cards.set(0.0); } else if self.pad.goal() > 0.5 { self.does(Msg::Cancel); } else if let Some(q) = self.quick.as_mut().filter(|q| q.there()) { q.shut(); } else if self.home.edit { self.home.edit = false; self.keep(); } else if self.mine() { self.step(); } }
     /// The bar under the finger.
     fn louder(&mut self, y: f32) { let r = self.loud(); let v = ((r.bottom() - y) / r.h).clamp(0.0, 1.0); if let Some((n, x)) = &mut self.loud_of { *x = v; let w = format!("{n} {v}"); self.host.go("stream", &w); } else { self.host.sys_mut().volume = v; self.host.set("volume", v as f64); } self.hud_left = 1.6; self.stale = true; }
     /// It was made louder or quieter by something else than the buttons.
@@ -207,10 +210,25 @@ impl Phone {
         if self.locked { if self.visit.is_some() { return; } if self.pad.goal() > 0.5 { self.pad_ui.down(x, y); self.grab = Grab::Pad; } else if let Some(i) = self.notes.hit(x, y, self.w) { self.notes.press(i, true); self.grab = Grab::Note(i); } return; }
         if self.mine() && self.cards.goal() < 0.5 && x > 22.0 && x < self.w - 22.0 { self.own_ui().down(x, y); self.grab = Grab::Own; return; }
         if self.cards.goal() > 0.5 || self.front.is_some() || self.shelf.goal() > 0.5 { return; }
+        if self.quick_down(x, y) { return; }
         if self.home.edit { if self.edit_bar(0).inset(-6.0).has(x, y) || self.edit_bar(1).inset(-6.0).has(x, y) { return; } if let Some(a) = self.home.minus(x, y) { self.grab = Grab::Minus(a); return; } }
         if let Some(a) = self.home.hit(x, y) { self.press = Some(a); if let Some(s) = self.home.spot(a) { s.press.down(); } if self.home.edit { self.lift_up(a); } }
     }
     fn lift_up(&mut self, a: crate::home::At) { let Some(r) = self.home.face(a) else { return }; self.home.edit = true; self.home.held = Some(a); self.lift.jump([r.x, r.y]); self.from = [self.at[0] - r.x, self.at[1] - r.y]; self.grab = Grab::Lift; self.edge = 0.0; self.host.go("tick", "heavy"); if let Some(s) = self.home.spot(a) { s.press.up(); } self.press = None; }
+    /// An app was held: its menu comes, and goes when the finger pulls on.
+    fn hold_app(&mut self, a: crate::home::At) {
+        let Some(crate::home::Thing::App(id)) = self.home.spot(a).map(|s| s.what.clone()) else { return self.lift_up(a) }; let Some(app) = self.home.app(&id).cloned() else { return self.lift_up(a) };
+        self.let_go(); self.quick = Some(crate::quick::Quick::new(a, &app)); self.grab = Grab::Quick; self.host.go("tick", "heavy"); self.host.go("quick", &id);
+    }
+    fn quick_card(&self) -> Option<(Rect, Rect)> { let q = self.quick.as_ref()?; let i = self.home.face(q.at)?; Some((q.card(i, self.w, self.h), i)) }
+    /// A finger while it is there: on a line, or beside it, and then it goes.
+    fn quick_down(&mut self, x: f32, y: f32) -> bool { let Some((r, _)) = self.quick_card() else { return false }; let Some(q) = self.quick.as_mut().filter(|q| q.there()) else { return false }; if r.has(x, y) { q.on = q.hit(r, x, y); } else { q.shut(); } self.grab = Grab::Quick; true }
+    fn quick_done(&mut self) {
+        let Some(q) = &mut self.quick else { return }; let Some(l) = q.on.take().and_then(|i| q.lines.get(i).cloned()) else { return }; let id = q.id.clone(); q.shut(); self.host.go("tick", "light"); let (w, x) = l.go;
+        match w.as_str() { "word" => { self.host.go("word", &x); self.start_only(&id); } "short" => { self.host.go("short", &x); self.start_only(&id); } "page" => { self.launch("settings"); self.page(&x); } "info" => self.host.go("info", &x), "edit" => self.home.edit = true, "gone" => self.host.go("gone", &x), _ => {} }
+    }
+    /// What the app offers by itself has been asked for.
+    pub fn offers(&mut self, id: &str, v: &[(String, String, String)]) { if let Some(q) = &mut self.quick { q.more(id, v); } }
     fn let_go(&mut self) { if let Some(a) = self.press.take() { if let Some(s) = self.home.spot(a) { s.press.up(); s.gel.free(); } } }
     fn moved(&mut self, x: f32, y: f32) {
         let (dx, dy) = (x - self.from[0], y - self.from[1]);
@@ -241,6 +259,7 @@ impl Phone {
             Grab::Bar => { if let Some(w) = &mut self.front { if self.cards.goal() < 0.5 { let up = (-dy).max(0.0); let k = 1.0 - 0.52 * (1.0 - (-up / (self.h * 0.42)).exp()); let (ww, hh) = (self.w * k, self.h * k); let r = rect(self.w / 2.0 - ww / 2.0 + dx * 0.72, (self.h - hh) - up * 0.36, ww, hh); w.r.jump(r.arr()); } } }
             Grab::Back(l) => { let d = if l { dx } else { -dx }; self.back.snap(d.max(0.0)); self.back_at = (l, y); }
             Grab::Lift => { self.lift.go([x - self.from[0], y - self.from[1]]); self.reorder(x, y); }
+            Grab::Quick => { let card = self.quick_card(); if let (Some((r, _)), Some(q)) = (card, &mut self.quick) { if q.there() { let on = q.hit(r, x, y); if on.is_some() || q.on.is_some() { q.on = on; } else if !r.has(self.from[0], self.from[1]) && dx.hypot(dy) > 14.0 { let a = q.at; self.quick = None; self.at = [x, y]; self.lift_up(a); } } } }
             Grab::Loud => self.louder(y), Grab::Shot => self.shot.moved(dx.min(0.0), self.w),
             Grab::Power(i) => { let b = self.power_bar(i); self.bars[i].snap((dx / (b.w - b.h)).clamp(0.0, 1.0)); }
             Grab::Cards(s) => { let n = self.recent.len() as f32 - 1.0; let step = self.w * 0.7 + 18.0; let a = s - dx / step; self.card.snap(if a < 0.0 { tough(a * step, 90.0) / step } else if a > n { n + tough((a - n) * step, 90.0) / step } else { a }); }
@@ -257,7 +276,7 @@ impl Phone {
     fn up(&mut self, x: f32, y: f32) {
         let v = self.speed.get(self.now); let (dx, dy) = (x - self.from[0], y - self.from[1]); let g = std::mem::replace(&mut self.grab, Grab::None);
         match g {
-            Grab::Wait => { let a = self.press; self.let_go(); self.tap(a, x, y); } Grab::Loud => {} Grab::Shot => { let w = self.shot.free(dx, dy, v[0]); if !w.is_empty() { self.host.go("shot", w); } }
+            Grab::Wait => { let a = self.press; self.let_go(); self.tap(a, x, y); } Grab::Loud => {} Grab::Quick => self.quick_done(), Grab::Shot => { let w = self.shot.free(dx, dy, v[0]); if !w.is_empty() { self.host.go("shot", w); } }
             Grab::Page(_) => { let n = self.home.count() as f32 - 1.0; let a = self.home.at.val(); let k = if v[0].abs() > 240.0 { if v[0] < 0.0 { a.floor() + 1.0 } else { a.ceil() - 1.0 } } else { a.round() }; self.home.at.set(k.clamp(0.0, n)); self.home.at.v[0] = -v[0] / self.w; self.home.at.moving = true; if k == 0.0 || k == n { self.home.glide.jump(0.0); } }
             Grab::Minus(a) => if dx.hypot(dy) < 14.0 { self.home.remove(a); self.host.go("tick", "light"); self.keep(); }, Grab::Shelf => if self.shelf_at.at < 1.0 && dy > 90.0 { self.shelf.set(0.0); } else { self.shelf_at.release(-v[1]) },
             Grab::Glide => self.home.glide.release(-v[1]), Grab::List => self.notes.scroll.release(-v[1]),
@@ -368,9 +387,10 @@ impl Phone {
         if self.miria.goal() > 0.5 { let (new, want, heard) = self.mind.tick(); self.stale |= new; if let Some(q) = want { self.host.go("mind", &format!("look {q}")); } if let Some(s) = heard { self.ask(&s); } m |= self.mind.st != crate::miria::St::Idle; } else if self.now - self.rested > 30.0 { self.rested = self.now; std::thread::spawn(crate::miria::tired); }
         // buttons that are held
         if let Some(s) = self.held[Button::Power as usize] { if self.now - s >= 3.0 { self.held[0] = None; if self.awake.goal() > 0.5 { self.hold(self.held[Button::Down as usize].is_some()); } } m = true; }
-        if self.grab == Grab::Wait { m = true; if self.now - self.begun > 0.45 && !self.locked && self.front.is_none() && self.cards.goal() < 0.5 && self.top().is_none() && self.from[1] > EDGE { let p = self.home.now(); if p > 0 && p + 1 < self.home.count() { if let Some(a) = self.press { self.lift_up(a); } else { self.home.edit = true; self.grab = Grab::None; self.host.go("tick", "heavy"); } } } }
+        if self.grab == Grab::Wait { m = true; if self.now - self.begun > 0.45 && !self.locked && self.front.is_none() && self.cards.goal() < 0.5 && self.top().is_none() && self.from[1] > EDGE { let p = self.home.now(); if p > 0 && p + 1 < self.home.count() { if let Some(a) = self.press { self.hold_app(a); } else { self.home.edit = true; self.grab = Grab::None; self.host.go("tick", "heavy"); } } } }
         if let Grab::Note(i) = self.grab { m = true; if self.now - self.begun > 0.45 && self.notes.open() && (self.at[0] - self.from[0]).hypot(self.at[1] - self.from[1]) < 8.0 && self.notes.widen(i) { self.notes.press(i, false); self.grab = Grab::None; self.host.go("tick", "heavy"); } }
         if self.grab == Grab::Lift { m = true; let x = self.at[0]; if x < 16.0 || x > self.w - 16.0 { if self.now - self.edge > 0.7 { self.edge = self.now; let n = self.home.now() as i32 + if x < 16.0 { -1 } else { 1 }; if n == self.home.count() as i32 - 1 && self.home.pages.last().is_some_and(|p| p.len() > 1) { self.home.pages.push(vec![]); self.home.at.set(n as f32); } else if n > 0 && n < self.home.count() as i32 - 1 { self.home.at.set(n as f32); } } } }
+        if let Some(q) = &mut self.quick { m |= q.tick(dt); if q.over() { self.quick = None; } }
         m |= self.shot.tick(dt); if let Some(b) = &mut self.bye { b.1.tick(dt); m = true; /* (it did not go off: then the phone is there again) */ if self.now - b.2 > 45.0 { self.bye = None; } } if self.hud_left > 0.0 && self.grab != Grab::Loud { self.hud_left -= dt; m = true; if self.hud_left <= 0.0 { self.hud.set(0.0); } }
         while let Some(at) = self.shop.due() { self.shop(&format!("get {at}")); }
         if self.stale { self.stale = false; self.build(); }
@@ -409,6 +429,7 @@ impl Phone {
         let hide = (up * 0.75).max(fold * 0.85).max(draw).max(find).max(self.cards.val()).max(ramp(lk, 0.0, 0.6)).clamp(0.0, 1.0); if hide < 0.995 && !bare { c.with(|c| { c.fade((1.0 - hide) * ramp(arrive, 0.0, 0.5)); let z = (1.0 - 0.07 * up - 0.06 * fold.max(draw).max(find)) * (1.24 - 0.24 * arrive); if (z - 1.0).abs() > 0.0005 { c.zoom(z, w / 2.0, h * 0.46); } self.home.draw(c, &s, dark); }); }
         if let Some(a) = self.home.held { let l = self.lift.x; if let Some(r) = self.home.face(a) { c.with(|c| { c.shift(l[0] - r.x, l[1] - r.y); c.zoom(1.1, r.cx(), r.cy()); let off = if a.0 == DOCK { 0.0 } else { (a.0 as f32 + 1.0 - self.home.at.val()) * w }; c.shift(off, 0.0); self.home.one(c, a.0, a.1, &s, dark, f32::NAN); }); } }
         if self.home.edit && up < 0.5 { c.with(|c| { c.fade(1.0 - hide); for (i, n) in ["+".to_string(), t("Done")].iter().enumerate() { let r = self.edit_bar(i); glass(c, r, 16.0, true); if i == 0 { c.symbol("plus.bold", r.mid(16.0, 16.0), white(1.0)); } else { word(c, n, 14.0, 600, Align::Center, rect(r.x, r.cy() - 10.0, r.w, 20.0), white(1.0)); } } }); }
+        if let (Some((r, i)), Some(q)) = (self.quick_card(), &self.quick) { let k = q.much().clamp(0.0, 1.0); veil(c, full, k, 0.3); c.with(|c| { let z = 1.0 + 0.06 * k; c.zoom(z, i.cx(), i.cy()); self.home.one(c, q.at.0, q.at.1, &s, dark, if q.at.0 == crate::home::DOCK { 0.0 } else { (q.at.0 as f32 + 1.0 - self.home.at.val()) * self.w }); }); q.draw(c, r, i); }
         let sh = self.shelf.val(); if sh > 0.004 { let k = sh.clamp(0.0, 1.0); veil(c, full, k, 0.42); let v = self.shelf_spots(); let end = v.iter().map(|x| x.1.bottom()).fold(0.0, f32::max) + self.shelf_at.at; self.shelf_at.bounds(end + 70.0, h); c.with(|c| { c.shift(0.0, (1.0 - sh) * h * 0.5); c.fade(ramp(k, 0.1, 0.7)); word(c, &t("Widgets"), 30.0, 600, Align::Start, rect(22.0, 70.0 - self.shelf_at.at, w - 44.0, 42.0), white(1.0)); for (n, r) in &v { if r.bottom() > -30.0 && r.y < h { crate::home::card(c, n, *r, &s, dark); } } }); }
         for l in &self.leaving { self.window(c, l, l.rect(), &s); }
         let sw = self.cards.val().clamp(0.0, 1.0); if sw > 0.004 { veil(c, full, sw, 0.22); let n = self.recent.len(); for i in 0..n { let id = &self.recent[i]; if self.front.as_ref().is_some_and(|f| f.app.id == *id) { continue; } let Some(a) = self.home.app(id) else { continue }; let r = self.card_rect(i); let r = r.shift(-(1.0 - sw) * w * 0.6, 0.0); if r.right() < -20.0 || r.x > w + 20.0 { continue; } c.with(|c| { c.fade(sw); self.face(c, a, r, 34.0, 1.0); self.name(c, a, r, sw); }); } }
@@ -521,6 +542,19 @@ pub fn spot(what: Thing) -> Spot { Spot::new(what) }
         tap(&mut p, q.cx(), q.bottom() - 30.0); said(&mut p, "act 71 0");
         // on a phone that is shut only a call has buttons
         let mut p = Phone::new(384.0, 832.0, 3.0, Box::new(Demo::telling(vec![crate::host::Note { rings: true, ..note(72, 9.0, &[("Rifiuta", 1), ("Rispondi", 2)]) }, note(70, 0.0, &[("Rispondi", 3)])]))); p.lock(); p.fresh(); run(&mut p, 1.0); assert!(p.notes.cards[1].note.acts.is_empty()); let q = p.notes.rect(0, 384.0); tap(&mut p, q.right() - 60.0, q.bottom() - 30.0); said(&mut p, "act 72 1"); assert!(p.locked && p.pad.goal() < 0.5);
+    }
+    #[test] fn an_icon_that_is_held_offers_what_it_can() {
+        let mut p = Phone::new(384.0, 832.0, 3.0, Box::new(Demo::new())); p.unlock(); run(&mut p, 1.0); let cam = p.home.of_app("camera").unwrap(); let hold = |p: &mut Phone| { let r = p.home.of_app("camera").unwrap(); p.touch(Touch::Down, r.cx(), r.cy()); run(p, 0.7); };
+        // its lines, and one of them opens the app with a word
+        hold(&mut p); assert!(p.quick.as_ref().unwrap().there() && !p.home.edit); p.touch(Touch::Up, cam.cx(), cam.cy()); run(&mut p, 0.5); let (r, _) = p.quick_card().unwrap(); p.host.log(); p.touch(Touch::Down, r.cx(), r.y + 30.0); p.touch(Touch::Up, r.cx(), r.y + 30.0); let l = p.host.log(); assert!(l.iter().any(|s| s == "word camera photo") && !l.iter().any(|s| s == "open camera"), "{l:?}"); run(&mut p, 0.8); assert!(p.quick.is_none() && p.front.as_ref().unwrap().app.id == "camera");
+        // beside it: it goes, and nothing else happens
+        p.go_home([0.0; 2]); run(&mut p, 1.0); hold(&mut p); p.touch(Touch::Up, cam.cx(), cam.cy()); p.host.log(); p.touch(Touch::Down, 20.0, 780.0); p.touch(Touch::Up, 20.0, 780.0); run(&mut p, 0.8); assert!(p.quick.is_none() && p.front.is_none() && !p.home.edit);
+        // the finger goes from the icon to a line and lets go there
+        hold(&mut p); let (r, _) = p.quick_card().unwrap(); p.touch(Touch::Move, r.cx(), r.bottom() - 24.0); p.touch(Touch::Move, r.cx(), r.bottom() - 26.0); p.touch(Touch::Up, r.cx(), r.bottom() - 26.0); assert!(p.home.edit); p.back(); run(&mut p, 0.8);
+        // pulled to where no line is: the icon comes along
+        hold(&mut p); p.touch(Touch::Move, cam.cx(), cam.y - 60.0); assert!(p.quick.is_none() && p.home.held.is_some()); p.touch(Touch::Up, cam.cx(), cam.y - 60.0); run(&mut p, 0.5); p.back();
+        // what an app of others offers comes later
+        p.quick = Some(crate::quick::Quick::new((0, 0), &crate::host::App { id: "x/y".into(), name: "X".into(), icon: "app".into(), kind: "other", android: true, system: false })); let n = p.quick.as_ref().unwrap().lines.len(); p.offers("x/y", &[("Nuova chat".into(), "quick.0".into(), "0".into())]); assert_eq!(p.quick.as_ref().unwrap().lines.len(), n + 1); p.offers("x/y", &[("Zwei".into(), "quick.0".into(), "0".into())]); assert_eq!(p.quick.as_ref().unwrap().lines.len(), n + 1);
     }
     #[test] fn help_is_called_without_the_code() {
         let mut p = phone(); let say = |p: &mut Phone, x: &str| p.does(Msg::Go("sos".into(), x.into())); p.pad.set(1.0); run(&mut p, 0.6); say(&mut p, "open"); for x in ["1", "1", "3", "erase", "2"] { say(&mut p, x); } run(&mut p, 0.3); assert_eq!(p.sos.as_deref(), Some("112")); assert!(p.typed.is_empty() && p.locked);

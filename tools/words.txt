@@ -1449,3 +1449,12 @@ New message
 Hang Up
 Decline
 Answer
+App information
+Edit home screen
+Take a photo
+Record a video
+Timer
+New Note
+New Event
+New Contact
+New Reminder

@@ -14,6 +14,7 @@ pub mod keys;
 pub mod live;
 pub mod me; pub mod mine;
 pub mod miria;
+pub mod quick;
 pub mod real;
 pub mod notes;
 pub mod pages;

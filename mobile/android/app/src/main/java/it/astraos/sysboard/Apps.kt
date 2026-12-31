@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.hardware.HardwareBuffer
@@ -75,6 +77,12 @@ class Apps(private val sh: Shell) {
         "note" -> Notices.now?.open(with.toInt()); "act" -> Notices.now?.act(with); "faces" -> look()
         "web" -> start(Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(with)))); "file" -> start(Intent(Intent.ACTION_VIEW, Uri.parse(with)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         "camera" -> { start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)); over() }; "part" -> { parted = above; act("home", "") }
+        // (an icon is held: what the app offers by itself; words that one of ours opens with; its page; it goes)
+        "quick" -> back.post { offers(with) }
+        "word" -> { val (id, w) = with.split(' ', limit = 2); val c = synchronized(at) { at[id] } ?: return; sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c).putExtra("files", JSONArray(listOf(w)).toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still()); wait(id, c.packageName) }
+        "short" -> { val s = cuts.getOrNull(with.toIntOrNull() ?: return) ?: return; runCatching { sh.getSystemService(LauncherApps::class.java).startShortcut(s, null, still()) }.onFailure { Log.w(Shell.TAG, "short: $it") }; idOf(s.`package`)?.let { wait(it, s.`package`) } }
+        "info" -> synchronized(at) { at[with] }?.let { sh.tell("page", JSONObject.quote("x>apps>app ${it.packageName}")) }
+        "gone" -> synchronized(at) { at[with] }?.let { start(Intent(sh, AskRemove::class.java).setData(Uri.fromParts("package", it.packageName, null))) }
         "settings" -> page(with)
     } }
     /** What Android shows over its lock (who calls, what rings, the camera) is seen over ours as well: looked at for as long as the phone is
@@ -88,6 +96,12 @@ class Apps(private val sh: Shell) {
         if (shut && lit) back.postDelayed(this, 250)
     } }
     fun over() { back.post(watch) }
+    /** What an app offers when its icon is held: at most four, those it has pinned to itself first. */
+    private var cuts: List<ShortcutInfo> = emptyList()
+    private fun offers(id: String) { val p = synchronized(at) { at[id] }?.packageName ?: return; if (names.containsKey(id)) return; val la = sh.getSystemService(LauncherApps::class.java)
+        cuts = runCatching { la.getShortcuts(LauncherApps.ShortcutQuery().setPackage(p).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC), android.os.Process.myUserHandle()) }.onFailure { Log.w(Shell.TAG, "shortcuts: $it") }.getOrNull().orEmpty().filter { it.isEnabled }.sortedWith(compareBy({ !it.isDeclaredInManifest }, { it.rank })).take(4)
+        if (cuts.isEmpty()) return; val v = JSONArray(); for ((k, s) in cuts.withIndex()) { runCatching { la.getShortcutIconDrawable(s, 0)?.let { sh.picture("quick.$k", face(it)) } }; v.put(JSONArray(listOf((s.shortLabel ?: s.longLabel ?: continue).toString(), "quick.$k", "$k"))) }
+        sh.tell("quick", JSONArray().put(id).put(v).toString()) }
     /** The pages of Android's settings that ours lead to. */
     private fun page(p: String) { val i = Intent(when (p) { "wifi" -> Settings.ACTION_WIFI_SETTINGS; "bt" -> Settings.ACTION_BLUETOOTH_SETTINGS; "cell" -> Settings.ACTION_NETWORK_OPERATOR_SETTINGS; "lock" -> Settings.ACTION_SECURITY_SETTINGS; "notes" -> Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS; "sound" -> Settings.ACTION_SOUND_SETTINGS; "focus" -> "android.settings.ZEN_MODE_SETTINGS"; "display" -> Settings.ACTION_DISPLAY_SETTINGS; "wall" -> Intent.ACTION_SET_WALLPAPER; "battery" -> Intent.ACTION_POWER_USAGE_SUMMARY; "apps" -> Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS; "access" -> Settings.ACTION_ACCESSIBILITY_SETTINGS; else -> Settings.ACTION_SETTINGS })
         runCatching { start(i) }.onFailure { start(Intent(Settings.ACTION_SETTINGS)) } }
