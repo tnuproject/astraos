@@ -70,7 +70,7 @@ window "Notes", width: 900, height: 580, minWidth: 640, minHeight: 360 {
             }
             if n == none { nothing("note-blank", "No note is open", "") } else {
                 column(gap: 0, align: .fill) {
-                    row(gap: 8) { small(when(n.time, as: "d MMMM yyyy, HH:mm")); gap(); tools {
+                    row(gap: 8) { small(when(n.time, as: app.phone ? "d MMM, HH:mm" : "d MMMM yyyy, HH:mm")).lines(1); gap(); tools {
                         iconButton("check-square", tip: "A box to tick") { tick(n) }
                         iconButton(n.pin ? "push-pin.fill" : "push-pin", tip: n.pin ? "Unpin" : "Pin") { n.pin = not n.pin; store(n) }
                         iconButton("export", tip: "Save as a file…") { share(n) }
