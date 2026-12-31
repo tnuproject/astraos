@@ -39,7 +39,8 @@ func getFlat(a) {
 /// flatpak, with what it says about how far it is.
 func flat_(args, id) {
     let g = gate(); var step = 0; var steps = 1; var last = ""
-    process.start(["nice", "-n", "15", "ionice", "-c", "3", "flatpak"].addAll(args), onEnd: { c in g.open(c == 0) }) { l in
+    // (behind the programs that are used now, but not only when the disk has nothing else to do: that took for ever)
+    process.start(["nice", "-n", "5", "ionice", "-c", "2", "-n", "7", "flatpak"].addAll(args), onEnd: { c in g.open(c == 0) }) { l in
         let x = l.trim(); if x.empty { return }
         if x.starts("error:") { last = x.after("error:").trim() }
         let w = x.words(); let n = w.find({ it.has("/") and it.before("/").number() != none and it.after("/").replace("…", "").number() != none })
