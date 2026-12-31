@@ -59,6 +59,7 @@ class Apps(private val sh: Shell) {
             a.put(JSONObject().put("id", id).put("name", plain(i.loadLabel(pm).toString())).put("icon", "plate:app.$p").put("kind", part(i.activityInfo.applicationInfo)).put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
         // (the Market is no app of Android: it is a part of SysBoard)
         a.put(JSONObject().put("id", "market").put("name", "Market").put("icon", "market").put("kind", "system").put("system", true).put("ours", true))
+        a.put(JSONObject().put("id", "miria").put("name", "Miria").put("icon", "miria").put("kind", "system").put("system", true).put("ours", true))
         sh.tell("apps", a.toString()); sh.shop.have()
     }
     /** The picture of an app up to its edges: the shape is SysBoard's. */

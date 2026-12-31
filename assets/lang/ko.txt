@@ -1302,6 +1302,7 @@ Left ring finger = 왼손 약지
 Left thumb = 왼손 엄지
 Legacy Apps = Legacy Apps
 Legacy Apps will be downloaded again when the computer is online. = 컴퓨터가 온라인이 되면 Legacy Apps를 다시 다운로드합니다.
+Leisure = 여가
 Length = 길이
 Less = 간략히
 Less motion in apps = 앱 움직임 줄이기

@@ -1302,6 +1302,7 @@ Left ring finger = Лівий безіменний палець
 Left thumb = Лівий великий палець
 Legacy Apps = Legacy Apps
 Legacy Apps will be downloaded again when the computer is online. = Legacy Apps завантажаться знову, коли комп’ютер буде в мережі.
+Leisure = Дозвілля
 Length = Довжина
 Less = Менше
 Less motion in apps = Менше руху в застосунках

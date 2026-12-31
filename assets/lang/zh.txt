@@ -1302,6 +1302,7 @@ Left ring finger = 左手无名指
 Left thumb = 左手拇指
 Legacy Apps = Legacy Apps
 Legacy Apps will be downloaded again when the computer is online. = 电脑联网后会重新下载 Legacy Apps。
+Leisure = 休闲
 Length = 长度
 Less = 收起
 Less motion in apps = 减少 App 动效

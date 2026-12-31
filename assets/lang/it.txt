@@ -1302,6 +1302,7 @@ Left ring finger = Anulare sinistro
 Left thumb = Pollice sinistro
 Legacy Apps = Legacy Apps
 Legacy Apps will be downloaded again when the computer is online. = Le app di Legacy Apps verranno scaricate di nuovo quando il computer sarà online.
+Leisure = Svago
 Length = Lunghezza
 Less = Meno
 Less motion in apps = Meno movimento nelle app

@@ -1302,6 +1302,7 @@ Left ring finger = Linker Ringfinger
 Left thumb = Linker Daumen
 Legacy Apps = Legacy Apps
 Legacy Apps will be downloaded again when the computer is online. = Legacy Apps werden erneut geladen, sobald der Computer online ist.
+Leisure = Freizeit
 Length = Länge
 Less = Weniger
 Less motion in apps = Weniger Bewegung in Apps

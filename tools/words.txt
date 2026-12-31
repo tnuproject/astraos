@@ -1458,3 +1458,5 @@ New Note
 New Event
 New Contact
 New Reminder
+Leisure
+Leisure

@@ -1302,6 +1302,7 @@ Left ring finger = 左手の薬指
 Left thumb = 左手の親指
 Legacy Apps = Legacy Apps
 Legacy Apps will be downloaded again when the computer is online. = Legacy Appsはコンピュータがオンラインになると再ダウンロードされます。
+Leisure = エンタメ
 Length = 長さ
 Less = 少なく表示
 Less motion in apps = アプリの動きを減らす
