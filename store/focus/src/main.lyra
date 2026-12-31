@@ -37,7 +37,7 @@ component clock_(z) {
         column(gap: 2, align: .center) { text(p[0], z * 0.058).weight(600).color(p[1]); text(clockText(ceil(l)), z * 0.23).weight(300).digits(); row(gap: 6) { for i in 0..set.after { stack { gap() }.size(8, 8).round(4).background(i < run.round % set.after or run.phase == "long" ? p[1] : .field) } } }
     }.size(z, z)
 }
-component bars() {
+component week_() {
     let l = week(); let top = max(set.goal, l.map({ it.n }).max())
     row(gap: 8, align: .end) { for x in l { column(gap: 6, align: .center) { gap(); stack { gap() }.width(22).height(max(4, 92 * x.n / top)).round(7).background(x.n == 0 ? .field : x.today ? .accent : app.accent.fade(0.5)).tip(hours(x.n)); text(x.name, 11).color(x.today ? .text : .text3).weight(x.today ? 600 : 400) }.fillWidth() } }.height(122)
 }
@@ -65,7 +65,7 @@ window "Focus", width: 860, height: 620, minWidth: 720, minHeight: 540 {
         }.fillWidth()
         column(gap: 14, align: .fill) {
             gap(20); row { heading("Today"); gap(); iconButton("sliders-horizontal", tip: "How long") { form = true } }
-            today_(); bars(); divider(); field($new, hint: "What are you working on?", onEnter: add)
+            today_(); week_(); divider(); field($new, hint: "What are you working on?", onEnter: add)
             scroll { column(gap: 4, align: .fill) { for x in tasks { row(gap: 10) { check($x.done, round: true); text(x.text).color(x.done ? .text3 : .text).lines(1).fillWidth(); if x.rounds > 0 { badge(str(x.rounds)) } }.padding(10, 8).round(7).background(x.id == doing and not x.done ? app.accent.fade(0.14) : .clear).hover(.hover).onTap { doing = doing == x.id ? "" : x.id }.id(x.id).context { command("Delete", symbol: "trash", red: true) { tasks.remove(x) } } } } }.fill()
             if tasks.some({ it.done }) { button("Clear what is done", style: .plain) { tasks.removeWhere({ it.done }) } }; gap(12)
         }.width(318).padding(left: 18, right: 18).background(.side)
