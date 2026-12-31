@@ -3,7 +3,6 @@ package it.astraos.player
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -43,6 +42,8 @@ object Run : Choreographer.FrameCallback {
     private val thread = HandlerThread("app", Process.THREAD_PRIORITY_DISPLAY); lateinit var board: Handler; private val main = Handler(Looper.getMainLooper())
     /** What the page in front is painted with: "dark", "light", or as the phone is. */
     var ground = ""
+    /** Our letters, for what the engine does not draw. */
+    val letters get() = runCatching { listOf("$SYSTEM/fonts/Inter.ttf", File(Hands.app.noBackupFilesDir, "lyra/astra/fonts/Inter.ttf").path).firstOrNull { File(it).exists() } }.getOrNull()
     /** It has only its own folder. */
     var small = false
     @Volatile var seen: Main? = null; private var begun = false; private var going = false; private var last = 0L; private var state = 0
@@ -109,7 +110,7 @@ open class Main : Activity() {
     /** Whether words are written now; and that the app has come to its end, with what was wrong. */
     fun now(words: Boolean, end: String?) {
         if (words != writes) { writes = words; keys(words) }
-        if (end != null) { val go = { finishAndRemoveTask(); Process.killProcess(Process.myPid()) }; if (end.isEmpty()) go() else AlertDialog.Builder(this).setTitle(applicationInfo.loadLabel(packageManager)).setMessage(end).setPositiveButton(android.R.string.ok) { _, _ -> go() }.setOnCancelListener { go() }.show() }
+        if (end != null) { val go = { finishAndRemoveTask(); Process.killProcess(Process.myPid()) }; if (end.isEmpty()) go() else Sorry.say(this, "${applicationInfo.loadLabel(packageManager)}", end, Run.letters) { go() } }
     }
     private val ASKED = setOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS)
     /** What the app wants of Android. */

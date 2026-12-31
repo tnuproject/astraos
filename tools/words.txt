@@ -1410,3 +1410,6 @@ This app costs money. With your Google account you get here what you have bought
 You do not have this app yet. Buy it at Google Play with your account, then come back here.
 Buy at Google Play
 Looking for {} on the map.
+“{}” has closed
+Copy the error
+Looking for {} on the map.
