@@ -87,8 +87,8 @@ impl Ui {
         if ch { self.place(self.seen); self.autofocus(); if !was.is_empty() { self.flies(was); } }
     }
     fn flies(&mut self, was: Vec<node::Flyer>) {
-        let Some(r) = &self.root else { return }; let mut now = vec![]; r.flyers([0.0; 2], &mut now); let seen = |r: &Rect| r.w > 1.0 && r.cx() > 0.0 && r.cx() < self.w && r.cy() > 0.0 && r.cy() < self.h; let top = |l: &[node::Flyer], a: Act| l.iter().rev().find(|x| x.name == a).copied();
-        let Some((a, b)) = now.iter().filter(|x| seen(&x.r)).find_map(|n| { let b = top(&now, n.name)?; let a = top(&was, n.name)?; (a.id != b.id && seen(&a.r) && seen(&b.r)).then_some((a, b)) }) else { return }; if !self.seen || sysanim::reduce_motion() { return; }
+        let Some(r) = &self.root else { return }; let mut now = vec![]; r.flyers([0.0; 2], &mut now); let seen = |r: &Rect| r.w > 1.0 && r.cx() > 0.0 && r.cx() < self.w && r.cy() > 0.0 && r.cy() < self.h; let top = |l: &[node::Flyer], a: Act| l.iter().rev().find(|x| x.name == a && seen(&x.r)).copied();
+        let Some((a, b)) = now.iter().filter(|x| seen(&x.r)).find_map(|n| { let b = top(&now, n.name)?; let a = top(&was, n.name)?; let far = (a.r.x - b.r.x).abs().max((a.r.y - b.r.y).abs()).max((a.r.w - b.r.w).abs()); (a.id != b.id && far > 1.0).then_some((a, b)) }) else { return }; if !self.seen || sysanim::reduce_motion() { return; }
         let src = match find(r, b.id).map(|n| &n.kind) { Some(Kind::Image { src, .. }) if src.is_empty() => return, Some(Kind::Image { src, .. }) => src.clone(), _ => String::new() };
         let (from, rad) = match self.fly.take() { Some(f) if f.to == a.id => { let k = f.k.val(); now.iter().chain(&was).find(|x| x.id == f.to).map_or((a.r, a.rad), |x| (mix(f.from, x.r, k), f.rad + (x.rad - f.rad) * k)) } _ => (a.r, a.rad) }; let mut k = sysanim::Anim::at(0.0).with(Spring::new(0.36, 0.88)).eps(0.001); k.set(1.0); self.fly = Some(Fly { src, from, rad, to: b.id, old: a.id, k }); self.dirty = true;
         if let Some(n) = self.root.as_mut().and_then(|r| r.find(b.id)) { n.settle(); }
