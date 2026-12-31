@@ -139,7 +139,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     fun penInfo(i: android.view.inputmethod.EditorInfo) = Pen.info(i, pen)
 
     /** Draw from now on, until nothing moves any more. Only on the thread of the board. */
-    fun kick() { if (running) return; running = true; last = 0; Choreographer.getInstance().postFrameCallback(this) }
+    fun kick() { Doze.now?.let { d -> main.post { d.stir() } }; if (running) return; running = true; last = 0; Choreographer.getInstance().postFrameCallback(this) }
     override fun doFrame(t: Long) {
         val dt = if (last == 0L) 1f / 120 else (t - last) / 1e9f; last = t; val began = System.nanoTime(); val s = Engine.frame(dt); runCatching { glass() }.onFailure { Log.w(TAG, "glass: $it") }; Engine.paint(); val took = (System.nanoTime() - began) / 1e6f; frames++; spent += took; longest = maxOf(longest, took)
         pump()

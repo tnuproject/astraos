@@ -60,6 +60,7 @@ class Sys(private val sh: Shell) {
     private fun safe(what: String, f: () -> Unit) { try { f() } catch (e: Throwable) { Log.w(Shell.TAG, "$what: $e") } }
 
     fun begin() = sh.main.post {
+        sh.tell("ambient", "${Doze.wanted(sh)}")
         val f = IntentFilter(); listOf(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT, Intent.ACTION_USER_UNLOCKED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CONFIGURATION_CHANGED, BluetoothAdapter.ACTION_STATE_CHANGED, "android.bluetooth.adapter.action.CONNECTION_STATE_CHANGED", WifiManager.WIFI_STATE_CHANGED_ACTION, WifiManager.RSSI_CHANGED_ACTION, "android.media.VOLUME_CHANGED_ACTION", PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, NfcAdapter.ACTION_ADAPTER_STATE_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).forEach(f::addAction)
         sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = heard(i) }, f, Context.RECEIVER_EXPORTED)?.let(::heard)
         // (Android's own first start is not there: without this it thinks that the phone was never set up, and closes its settings)

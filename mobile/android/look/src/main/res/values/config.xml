@@ -19,6 +19,9 @@
     <integer name="config_defaultNightMode">2</integer>
     <!-- windows come and go with our own springs -->
     <bool name="config_unfoldTransitionEnabled">false</bool>
+    <!-- the screen while the phone rests: ours (Doze.kt), when the person wants it, and never by itself for a notice -->
+    <string name="config_dozeComponent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.Doze</string>
+    <bool name="config_pulseOnNotificationsAvailable">false</bool>
     <string name="config_defaultTrustAgent" translatable="false">it.astraos.sysboard/it.astraos.sysboard.Trust</string>
     <string name="config_defaultListenerAccessPackages" translatable="false">it.astraos.sysboard:it.astraos.beside</string>
     <!-- whoever speaks for the system has its name -->

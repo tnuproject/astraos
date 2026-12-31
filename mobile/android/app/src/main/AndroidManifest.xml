@@ -370,6 +370,7 @@
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/keys" />
         </service>
+        <service android:name=".Doze" android:exported="true" android:permission="android.permission.BIND_DREAM_SERVICE" />
         <service android:name=".Trust" android:exported="true" android:permission="android.permission.BIND_TRUST_AGENT">
             <intent-filter><action android:name="android.service.trust.TrustAgentService" /></intent-filter>
         </service>
