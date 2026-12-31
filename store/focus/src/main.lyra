@@ -51,7 +51,7 @@ window "Focus", width: 860, height: 620, minWidth: 720, minHeight: 540 {
         row { gap(); clock_(z); gap() }.padding(0, 6)
         row(gap: 22) { gap(); iconButton("arrow-counter-clockwise", tip: "From the start") { phase(run.phase) }; main_; iconButton("skip-forward", tip: "The next one") { skip() }; gap() }
         if x != none { small(x.text).lines(1).center() }
-        column(align: .fill) { column(gap: 14, align: .fill) { row { today_().fillWidth(); iconButton("sliders-horizontal", tip: "How long") { form = true } }; bars() }.padding(16, 14).round(18).background(.card) }.padding(16, 0)
+        column(align: .fill) { column(gap: 14, align: .fill) { row { today_().fillWidth(); iconButton("sliders-horizontal", tip: "How long") { form = true } }; week_() }.padding(16, 14).round(18).background(.card) }.padding(16, 0)
         column(gap: 6, align: .fill) { row { field($new, hint: "What are you working on?", bare: true, onEnter: add).fillWidth() }.padding(14, 13).round(14).background(.card)
             for x in tasks { row(gap: 12) { check($x.done, round: true); text(x.text, 15).color(x.done ? .text3 : .text).lines(1).fillWidth(); if x.rounds > 0 { badge(str(x.rounds)) } }.padding(14, 12).round(14).background(x.id == doing and not x.done ? app.accent.fade(0.16) : .card).onTap { doing = doing == x.id ? "" : x.id }.press(0.98).id(x.id).context { command("Delete", symbol: "trash", red: true) { tasks.remove(x) } } }
             if tasks.some({ it.done }) { button("Clear what is done", style: .plain) { tasks.removeWhere({ it.done }) } } }.padding(16, 0)
