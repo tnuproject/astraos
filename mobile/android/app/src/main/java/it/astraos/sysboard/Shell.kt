@@ -58,7 +58,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     lateinit var mind: Mind
     lateinit var shop: Shop
     lateinit var deep: Deep
-    lateinit var watch: Watch
+    lateinit var watch: Watch; lateinit var steps: Steps
     /** The system itself is a build for trying out. */
     val testing get() = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 || Hidden.static("android.os.SystemProperties", "get", "ro.debuggable") == "1"
 
@@ -67,8 +67,8 @@ class Shell : Application(), Choreographer.FrameCallback {
         wm = getSystemService(WindowManager::class.java); val b = wm.maximumWindowMetrics.bounds; w = b.width(); h = b.height()
         // as wide as 384 points, whatever the screen: so everything has the measures it was designed in
         scale = (minOf(w, h) / 384f * 16).roundToInt() / 16f
-        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); vault = Vault(this); mine = Mine(this); enter = Enter(this); google = Google(this); mind = Mind(this); shop = Shop(this); deep = Deep(this); watch = Watch(this)
-        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); watch.begin(); Engine.keys("start", JSONObject().put("conf", Keys.conf(this)).toString()); learned(); kick() }; main.post { deep.hold(); Chord.begin(this) }
+        thread.start(); board = Handler(thread.looper); sys = Sys(this); apps = Apps(this); update = Update(this); packs = Packs(this); first = First(this); vault = Vault(this); mine = Mine(this); enter = Enter(this); google = Google(this); mind = Mind(this); shop = Shop(this); deep = Deep(this); watch = Watch(this); steps = Steps(this)
+        board.post { val at = System.nanoTime(); val name = Engine.begin(unpack(), language(), w, h, scale, store().getString("layout", "") ?: ""); Log.i(TAG, "$name, ready after ${(System.nanoTime() - at) / 1000000} ms"); wall(); apps.begin(); sys.begin(); first.begin(); mine.begin(); mind.begin(); shop.begin(); update.begin(); deep.begin(); watch.begin(); steps.begin(); Engine.keys("start", JSONObject().put("conf", Keys.conf(this)).toString()); learned(); kick() }; main.post { deep.hold(); Chord.begin(this) }
         big = Pane(this, 0); top = Pane(this, 1); low = Pane(this, 2); windows()
     }
     fun store() = createDeviceProtectedStorageContext().getSharedPreferences("board", Context.MODE_PRIVATE)!!
@@ -126,7 +126,7 @@ class Shell : Application(), Choreographer.FrameCallback {
     // ---- the keyboard
     var keyPane: KeyPane? = null
     /** What it has learned is read when the phone was opened once: it is kept with the passcode. */
-    fun learned() { if (getSystemService(android.os.UserManager::class.java).isUserUnlocked) keys("keep", JSONObject.quote(File(filesDir, "keys").path)) }
+    fun learned() { steps.begin(); if (getSystemService(android.os.UserManager::class.java).isUserUnlocked) keys("keep", JSONObject.quote(File(filesDir, "keys").path)) }
     fun keys(what: String, json: String) { board.post { Engine.keys(what, json); kick() } }
     /** (What was written goes to the app at once, not with the next picture.) */
     fun keyed(k: Int, id: Int, x: Float, y: Float) { board.post { Engine.keysTouch(k, id, x, y); if (k != 1) pump(); kick() } }

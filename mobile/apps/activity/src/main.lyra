@@ -1,0 +1,82 @@
+app "Activity"
+// How much one walks. The phone counts the steps by itself; here they are drawn. Nothing of it leaves this phone. How far and how
+// much it burned is worked out from the height and the weight, and that is a rough guess: it says so.
+
+save goal = 8000; save tall = 172; save heavy = 70; save cheered = ""
+state days = none; state there = true; state wrong = false; state off_ = 0; state page = "day"; state month_ = 0; state show_ = 0; state party_ = 0
+
+let A = #ff0084; let B = #ff8a3c
+on start { look_() }
+on active { look_() }
+every 5 { look_() }
+func look_() { let o = try board.ask("steps"); if o == none { if days == none { wrong = true; days = [:] }; return }; wrong = false; there = o.there ?? true; days = o.days ?? [:]
+    // (the day the goal is reached, once)
+    let k = key_(0); if sum_(k) >= goal and cheered != k { cheered = k; party_ += 1; try board.ask("buzz", "strong") } }
+func two_(n) { return n < 10 ? "0" + str(n) : str(n) }
+/// The day that lies so many back, counted from noon: so a night when the clocks change does no harm.
+func at_(n) { let d = date(now()); return time(d.year, d.month, d.day, 12, 0) - n * 86400 }
+func key_(n) { let d = date(at_(n)); return str(d.year) + "-" + two_(d.month) + "-" + two_(d.day) }
+func hours_(k) { return (days ?? [:]).get(k, []) }
+func sum_(k) { let s = 0; for h in hours_(k) { s += h }; return s }
+func far_(n) { return n * tall * 0.00000414 }
+func fire_(n) { return round(n * heavy * 0.0005) }
+func time_(n) { return round(n / 105) }
+/// 12480 → 12 480
+func big_(n) { let s = str(round(n)); let o = ""; while s.count > 3 { o = " " + s.slice(s.count - 3, s.count) + o; s = s.slice(0, s.count - 3) }; return s + o }
+func km_(n) { let f = far_(n); return f >= 10 ? str(round(f)) : str(round(f, to: 1)) }
+func title_(n) { return n == 0 ? t("Today") : n == 1 ? t("Yesterday") : when(at_(n), as: "d MMMM") }
+func step_(n) { let o = off_ + n; if o < 0 or o > 799 { return }; off_ = o; try board.ask("buzz") }
+/// How many days one after the other the goal was reached; today counts once it is.
+func streak_() { let n = 0; let i = sum_(key_(0)) >= goal ? 0 : 1; while i < 800 and sum_(key_(i)) >= goal { n += 1; i += 1 }; return n }
+func best_() { let b = 0; let w = ""; for k in (days ?? [:]).keys() { let s = sum_(k); if s > b { b = s; w = k } }; return [n: b, day: w] }
+func mean_(from_, n) { let s = 0; let c = 0; for i in from_..(from_ + n) { let q = sum_(key_(i)); if q > 0 { s += q; c += 1 } }; return c == 0 ? 0 : s / c }
+func said_(k) { let p = k.split("-"); return p.count < 3 ? "" : when(time(num(p[0]), num(p[1]), num(p[2]), 12, 0), as: "d MMMM") }
+
+component round_(sym, act_, on = true) { stack { symbol(sym, 19) }.size(42, 42).round(21).background(.field).opacity(on ? 1 : 0.35).press(0.88).onTap(act_) }
+/// The ring of a day: once around is the goal, and what is more goes on over it.
+component ring_(z, wide, v) { let c = z / 2; let r = c - wide / 2 - 1; canvas(z, z) { arc(c, c, r, from: 0, to: 0.9999, width: wide, color: #ff008426); if v > 0.004 { arc(c, c, r, from: 0, to: min(v, 0.9999), width: wide, color: A) }; if v > 1 { arc(c, c, r, from: 0, to: min(v - 1, 0.9999), width: wide, color: B) } } }
+component tile_(sym, col, v, unit, name) { column(gap: 3, align: .start) { symbol(sym, 20).color(col); gap(4); row(gap: 4, align: .end) { text(v, 21).weight(720).digits(); text(unit, 12.5).weight(600).color(.text2).lines(1) }; text(name, 13).color(.text2).lines(1) }.padding(12, 13).fillWidth().round(22).background(.field) }
+
+component dayPage(w) { let k = key_(off_); let n = sum_(k); let h = hours_(k); let v = n / goal; column(gap: 14, align: .fill) {
+    row { round_("caret-left.bold", { step_(1) }, off_ < 799); text(title_(off_), 17).weight(680).center().fillWidth(); round_("caret-right.bold", { step_(-1) }, off_ > 0) }
+    stack { ring_(min(w - 104, 264), 25, v); column(gap: 0, align: .center) { symbol("sneaker-move.fill", 25).color(A); text(big_(n), 45).weight(760).digits(); text(v >= 1 ? t("Goal reached") : t("of {}", big_(goal)), 14.5).weight(600).color(v >= 1 ? A : .text2) } }.fillWidth().press(0.98).onTap { page = "goal" }
+    row(gap: 10) { tile_("path.bold", #35c46a, km_(n), "km", t("Distance")); tile_("fire.fill", #ff8a3c, big_(fire_(n)), "kcal", t("Burned")); tile_("timer.bold", #4f8dff, str(time_(n)), "min", t("On your feet")) }
+    column(gap: 10, align: .fill) { text(t("Hour by hour"), 15).weight(680)
+        let z = w - 72; let m = 1; for x in h { m = max(m, x) }; let b = z / 24
+        canvas(z, 92) { for i in 0..24 { let q = h.count > i ? h[i] : 0; let t_ = q == 0 ? 3 : max(5, q / m * 70); rect(i * b + b * 0.16, 72 - t_, b * 0.68, t_, q == 0 ? #8a8a9440 : A, round: min(b * 0.34, t_ / 2)) }
+            for i in [0, 6, 12, 18] { write(str(i), i * b + b * 0.5, 77, 11, color: #8a8a94, align: .center) } }
+    }.padding(16, 14).round(24).background(.field)
+    row(gap: 0) { for i in [6, 5, 4, 3, 2, 1, 0] { let d = i; let s = sum_(key_(d)); column(gap: 6, align: .center) { ring_(34, 5, s / goal); text(dayName(date(at_(d)).weekday).slice(0, 1).upper(), 12).weight(d == off_ ? 760 : 560).color(d == off_ ? A : .text2) }.fillWidth().press(0.9).onTap { off_ = d; try board.ask("buzz") } } }.padding(8, 13).round(24).background(.field)
+} }
+
+component line_(sym, col, name, v, more) { row(gap: 13) { stack { symbol(sym, 19).color(#ffffff) }.size(36, 36).round(11).background(col); column(gap: 1, align: .start) { text(name, 15.5).weight(620).lines(1); if more != "" { text(more, 13).color(.text2).lines(2) } }.fillWidth(); text(v, 17).weight(720).digits() }.padding(15, 11) }
+component longPage(w) { let d = date(now()); let y = d.year; let m = d.month - month_; while m < 1 { m += 12; y -= 1 }; let first = date(time(y, m, 1, 12, 0)).weekday; let c = monthDays(y, m); let lead = first; let today = key_(0); let b = best_(); let s = streak_(); let a7 = mean_(0, 7); let b7 = mean_(7, 7)
+  column(gap: 14, align: .fill) {
+    row { round_("caret-left.bold", { month_ += 1 }, month_ < 25); text(monthName(m).slice(0, 1).upper() + monthName(m).slice(1, 40) + " " + str(y), 17).weight(680).center().fillWidth(); round_("caret-right.bold", { if month_ > 0 { month_ -= 1 } }, month_ > 0) }
+    column(gap: 7, align: .fill) { row(gap: 0) { for i in 0..7 { text(dayName(i).slice(0, 1).upper(), 12).weight(600).color(.text2).center().fillWidth() } }
+        for r in 0..ceil((lead + c) / 7) { let q = r; row(gap: 0) { for i in 0..7 { let n = q * 7 + i - lead + 1; let k = str(y) + "-" + two_(m) + "-" + two_(n); stack { if n >= 1 and n <= c { ring_(37, 4, k > today ? 0 : sum_(k) / goal); text(str(n), 12.5).weight(k == today ? 800 : 560).digits().color(k == today ? A : k > today ? .text2 : .text) } }.height(40).fillWidth() } } }
+    }.padding(9, 14).round(24).background(.field)
+    column(gap: 0, align: .fill) {
+        line_("fire.fill", #ff8a3c, t("Days in a row"), str(s), t("with the goal reached"))
+        line_("trophy.fill", #d9a200, t("Best day"), b.n == 0 ? "–" : big_(b.n), b.n == 0 ? "" : said_(b.day))
+        line_("chart-bar.fill", #4f8dff, t("Average, last 7 days"), a7 == 0 ? "–" : big_(a7), a7 == 0 or b7 == 0 ? "" : a7 >= b7 ? t("{} more than the week before", big_(a7 - b7)) : t("{} fewer than the week before", big_(b7 - a7)))
+    }.round(24).background(.field)
+} }
+
+component set_(name, v, unit, less_, more_) { row(gap: 12) { column(gap: 1, align: .start) { text(name, 14).weight(600).color(.text2); row(gap: 5, align: .end) { text(v, 27).weight(740).digits(); text(unit, 14).weight(600).color(.text2) } }.fillWidth(); round_("minus.bold", less_); round_("plus.bold", more_) }.padding(17, 13).round(24).background(.field) }
+component goalPage(w) { column(gap: 14, align: .fill) { gap(6)
+    stack { ring_(150, 17, min(1, sum_(key_(0)) / goal)); symbol("target.bold", 46).color(A) }.fillWidth()
+    set_(t("Steps a day"), big_(goal), "", { goal = max(1000, goal - 500); try board.ask("buzz") }, { goal = min(50000, goal + 500); try board.ask("buzz") })
+    set_(t("How tall you are"), str(tall), "cm", { tall = max(100, tall - 1); try board.ask("buzz") }, { tall = min(230, tall + 1); try board.ask("buzz") })
+    set_(t("What you weigh"), str(heavy), "kg", { heavy = max(25, heavy - 1); try board.ask("buzz") }, { heavy = min(250, heavy + 1); try board.ask("buzz") })
+    text(t("Distance and calories are worked out from these, so they are a guess and no measurement. Your steps and what you write here stay on this phone."), 13).color(.text2).lines(5).padding(6, 0)
+} }
+
+window main "Activity", width: 384, height: 832 { let w = win.width; if page != "day" { app.back { page = "day" } }
+    stack {
+        if wrong or not there { stack { nothing("sneaker-move", t(wrong ? "Steps are not to be had here" : "This phone counts no steps"), t(wrong ? "Activity asks astraOS for them, and there was no answer." : "It has no sense for them.")) }.fill() }
+        else { scroll { column(gap: 0, align: .fill) { text(t(page == "goal" ? "Goal" : "Activity"), 32).weight(750).padding(4, 4); if page == "day" { dayPage(w) } else if page == "long" { longPage(w) } else { goalPage(w) } }.padding(top: app.top + 6, bottom: app.bottom + 92, left: 18, right: 18) }.fill().id(page).enter(.fade).exit(.fade) }
+        if not wrong and there { row(gap: 2) { for x in [["day", "Day", "sneaker-move"], ["long", "History", "calendar-dots"], ["goal", "Goal", "target"]] { let k = x[0]; let on = page == k; row(gap: 7) { symbol(on ? x[2] + ".fill" : x[2], 18).color(on ? #ffffff : .text); text(t(x[1]), 14).weight(640).color(on ? #ffffff : .text).lines(1) }.padding(12, 11).round(23).background(on ? A : #ffffff00).press(0.94).onTap { page = k; try board.ask("buzz") } } }.padding(5, 5).round(28).glass().at(0.5, 1).offset(0, -(app.bottom + 16)) }
+        if party_ > 0 { party("confetti", party_) }
+    }.fill().bare(edges: true, dark: app.dark)
+}

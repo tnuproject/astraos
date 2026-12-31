@@ -108,6 +108,7 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.MANAGE_USERS" />
     <uses-permission android:name="android.permission.READ_WIFI_CREDENTIAL" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- the parts of the system that may ask whose phone this is: those with our signature -->
     <permission android:name="it.astraos.permission.OURS" android:protectionLevel="signature" />
     <uses-permission android:name="it.astraos.permission.OURS" />
@@ -356,6 +357,7 @@
         </activity>
         <provider android:name=".MineDoor" android:authorities="it.astraos.sysboard.me" android:exported="true" android:permission="it.astraos.permission.OURS" android:directBootAware="true" />
         <!-- astraID services: any app may ask who is signed in; the person says whether it gets to know it -->
+        <provider android:name=".StepsDoor" android:authorities="it.astraos.sysboard.steps" android:exported="true" />
         <provider android:name=".EnterDoor" android:authorities="it.astraos.sysboard.id" android:exported="true" />
         <provider android:name=".MindDoor" android:authorities="it.astraos.sysboard.mind" android:exported="true" />
         <receiver android:name=".Packed" android:exported="false" />
