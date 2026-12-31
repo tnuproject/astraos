@@ -53,6 +53,6 @@ component levelPage(w) { let e = level(); let z = min(w - 40, 330); let c = z / 
 }; gap(26); text(str(round(v)) + "°", 74).weight(300).digits().color(#ffffff); text(e ? "It is level" : flat_ ? "Lay it on the table" : "Hold it against the edge", 15).weight(600).color(#ffffffa0); gap() }.fill() }
 
 window main "Compass", width: 384, height: 832 { let w = win.width; let e = page == "level" and have == true and level(); stack { stack { gap() }.fill().background(e ? GREEN : #0b0b0d).id(e).enter(.fade).exit(.fade)
-    if have == false { stack { nothing("compass", "This phone has no compass", "It has no sense for where it points.") }.fill() } else { stack { if page == "north" { northPage(w) } else { levelPage(w) } }.fill().id(page).enter(.fade).exit(.fade).padding(top: app.top + 10, bottom: app.bottom + 86) }
-    row(gap: 4) { for x in [["north", "Compass", "compass"], ["level", "Level", "ruler"]] { let k = x[0]; let on = page == k; row(gap: 8) { symbol(on ? x[2] + ".fill" : x[2], 19).color(#ffffff); text(t(x[1]), 15).weight(640).color(#ffffff) }.padding(20, 12).round(24).background(on ? #ffffff2e : #ffffff00).press(0.94).onTap { page = k; try board.ask("buzz") } } }.padding(5, 5).round(29).background(#ffffff14).at(0.5, 1).offset(0, -(app.bottom + 20))
+    if have == false { stack { nothing("compass", "This phone has no compass", "It has no sense for where it points.") }.fill() } else { stack { if page == "north" { northPage(w) } else { levelPage(w) } }.fill().id(page).enter(.fade).exit(.fade).padding(top: app.top + 10) }
+    tabBar([["north", "compass", "Compass"], ["level", "ruler", "Level"]], page) { k in page = k; try board.ask("buzz") }
 }.fill().dark().bare(edges: true, dark: true) }

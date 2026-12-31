@@ -84,7 +84,7 @@ impl Phone {
         let Some(p) = self.pages.last().filter(|p| p.view.is_some()) else { return vec![] }; let (id, gen, title, view, level, name) = (p.id, p.gen, p.title.clone(), p.view.clone().unwrap(), p.at.level, p.at.name.clone()); let (over, whole) = (p.at.back.then(|| p.at.over.clone()), p.at.whole); self.gen += 1; self.had.push_back((self.gen, id, gen)); if self.had.len() > 48 { self.had.pop_front(); }
         // (the ground of the page goes on under the clock)
         CLEAR.store(seen_through(&view, 3), std::sync::atomic::Ordering::Relaxed); let dark = said(&view, 3).or_else(|| shade(&view)); GROUND.store(dark.map_or(0, |d| 2 - d as u8), std::sync::atomic::Ordering::Relaxed);
-        let ground = view.m.bg.clone().unwrap_or(Tone::Window.into()); let e = self.edges(); let mut c = ui::column().align(Side::Fill).fill();
+        let ground = view.m.bg.clone().unwrap_or(Tone::Window.into()); let e = self.edges(); let mut view = view; let low = if afloat(&mut view, e[3], whole, 4) || whole { 0.0 } else { e[3] }; let mut c = ui::column().align(Side::Fill).fill();
         if self.bar() {
             let pages = self.pages.len() > 1; let many = pages || level > 0 || over.is_some(); let above = if level > 1 && !name.is_empty() { name.clone() } else { title.clone() }; let above = over.clone().filter(|o| !o.is_empty()).unwrap_or(above); let back = if (level > 0 || over.as_ref().is_some_and(|o| !o.is_empty())) && above.chars().count() < 14 { above } else { tongue::t("Back") }; let mut r = ui::row().gap(4.0).fill_w().h(46.0).pad2(10.0, 0.0).key("bar").add_if(many, || ui::row().gap(5.0).hug().h(40.0).pad4(4.0, 0.0, 12.0, 0.0).press(0.94).tap(BACK).key("back").add(ui::symbol("caret-left.bold", 19.0).col(Tone::Accent)).add(ui::text(back, 16.5).lines(1).col(Tone::Accent))).add(ui::gap());
             let mut l: Vec<ui::Item> = vec![]; for m in &self.menus { let k: Vec<ui::Item> = m.items.iter().map(for_menu).collect(); if k.is_empty() { continue; } if self.menus.len() == 1 { l = k; } else { l.push(ui::Item { title: tongue::t(&m.title), kids: k, ..Default::default() }); } }
@@ -92,7 +92,7 @@ impl Phone {
             let mut b = ui::pile().fill_w().h(46.0); b.m.dark = dark; c = c.add(b.add_if(!many, || ui::row().fill().pad4(18.0, 0.0, 60.0, 0.0).key("name").add(ui::text(&title, 28.0).weight(700).fits().col(Tone::Text))).add(ui::row().fill().pad2(90.0, 0.0).add(ui::gap()).add_if(pages && level == 0 || level == 1 && !name.is_empty(), || ui::text(if level == 1 { &name } else { &title }, 16.5).weight(600).lines(1).col(Tone::Text)).add(ui::gap())).add(r));
         }
         let t = if self.pages.len() > 1 || !self.deeper { if self.deeper { Trans::Right } else { Trans::Left } } else { Trans::Fade }; c = c.add(ui::pile().fill().key(("page", id)).enter(t).add(view));
-        let v = ui::pile().fill().bg(ground).add(ui::pile().fill().pad4(if whole { 0.0 } else { e[0] }, if whole { 0.0 } else { e[1] }, if whole { 0.0 } else { e[2] }, if whole { 0.0 } else { e[3] }).add(c)); vec![ToBoard::Show { win: ONE, view: if self.dress { self.dressed(v) } else { v }, gen: self.gen }]
+        let v = ui::pile().fill().bg(ground).add(ui::pile().fill().pad4(if whole { 0.0 } else { e[0] }, if whole { 0.0 } else { e[1] }, if whole { 0.0 } else { e[2] }, low).add(c)); vec![ToBoard::Show { win: ONE, view: if self.dress { self.dressed(v) } else { v }, gen: self.gen }]
     }
     /// The phone around the screen, and beside it what one does with a phone.
     fn dressed(&self, v: View) -> View {
@@ -143,6 +143,29 @@ impl Phone {
         }
     }
 }
+/// The parts of an app (`tabBar`) float over the page as a bubble of glass, and the page goes on under them, down to the edge of the screen: what
+/// can be scrolled ends above them, what stands still makes room. `low`: so much of the screen lies under the line below (or the keyboard, which
+/// covers the bubble too). `whole`: whether the page reaches down there by itself; if not, what else lies on it keeps away from there.
+fn afloat(v: &mut View, low: f32, whole: bool, deep: u8) -> bool {
+    let is = |v: &View| v.m.keys.iter().any(|k| k.0 == "tabs:");
+    if let Some(i) = v.kids.iter().position(is) {
+        let mut bar = v.kids.remove(i); let room = bar.m.keys.iter().find(|k| k.0 == "tabs:").map_or(0, |k| k.1) as f32; bar.m.keys.retain(|k| k.0 != "tabs:"); let typing = low > 120.0; let by = low + room + if typing { 0.0 } else { 14.0 + ui::kit::TABS };
+        let over = ui::column().fill().align(Side::Center).pad4(0.0, 0.0, 0.0, low + 4.0).key("afloat").add(ui::gap()).add(bar);
+        if matches!(v.kind, ui::Kind::Pile) { for k in v.kids[..i].iter_mut().filter(|k| fills(k)) { under(k, by); } if !typing { v.kids.insert(i, over); } }
+        else { under(v, by); let page = std::mem::replace(v, ui::pile().fill().key("tabbed")); v.kids.push(page.fill()); if !typing { v.kids.push(over); } }
+        return true;
+    }
+    if deep == 0 { return false; } let Some(i) = v.kids.iter_mut().position(|k| afloat(k, low, whole, deep - 1)) else { return false };
+    if !whole && matches!(v.kind, ui::Kind::Pile) { let sheet = View::new(ui::Kind::Gap).key("sheet").m.key; for (n, k) in v.kids.iter_mut().enumerate() { if n != i { if k.m.key == sheet { if let Some(k) = k.kids.last_mut() { k.m.pad[3] += low; } } else if fills(k) { k.m.pad[3] += low; } } } } true
+}
+fn fills(v: &View) -> bool { matches!(v.m.h, Some(ui::Len::Fill(_))) || matches!(v.kind, ui::Kind::Scroll { across: false, .. }) }
+/// So much of the lower edge of this lies under something.
+fn under(v: &mut View, by: f32) {
+    let goes = |v: &View| fills(v) && matches!(v.kind, ui::Kind::Scroll { across: false, .. } | ui::Kind::Pile | ui::Kind::Column { .. }); match v.kind {
+        ui::Kind::Scroll { across: false, .. } => if let Some(k) = v.kids.first_mut() { k.m.pad[3] += by; },
+        ui::Kind::Pile if v.kids.iter().any(goes) => for k in v.kids.iter_mut().filter(|k| fills(k)) { under(k, by); },
+        ui::Kind::Column { .. } if v.kids.last().is_some_and(goes) => under(v.kids.last_mut().unwrap(), by), _ => v.m.pad[3] += by }
+}
 /// What closes the sheet that lies on a page.
 fn sheet(v: &View) -> Option<u32> { let k = View::new(ui::Kind::Gap).key("sheet").m.key; if v.m.key == k { if let Some(e) = v.m.keys.iter().find(|k| k.0 == "escape") { return Some(e.1); } } if !matches!(v.kind, ui::Kind::Pile) { return None; } v.kids.iter().rev().find_map(sheet) }
 /// At this place of a pile that is so large, with its own size.
@@ -159,6 +182,14 @@ mod tests { use super::*; use ui::{Event, Val};
         // a second one lies over it, with a way back; the first one hears nothing meanwhile, and is there again
         p.tell.clear(); assert!(p.out(ToBoard::Open { win: 102, spec: spec("B") }).is_empty()); assert!(p.tell.iter().all(|s| matches!(s, ToApp::Size { h: 704.0, .. }))); let o = p.out(ToBoard::Show { win: 102, view: ui::text("b", 12.0), gen: 1 }); let ToBoard::Show { gen: g2, .. } = o[0] else { panic!() }; assert!(p.out(ToBoard::Show { win: 101, view: ui::text("a2", 12.0), gen: 8 }).is_empty());
         assert_eq!(p.back(ev(BACK, g2)).0, vec![ToApp::Closing { win: 102 }]); assert_eq!(p.out(ToBoard::Close { win: 102 }).len(), 1); assert!(p.back(ev(BACK, g2)).0.is_empty()); assert!(matches!(p.out(ToBoard::Close { win: 101 })[0], ToBoard::Close { win: ONE }));
+    }
+    #[test] fn what_is_seen_goes_on_under_the_glass() {
+        let bar = || ui::kit::tab_bar(&[("house".into(), "Home".into(), true, 1), ("gear".into(), "More".into(), false, 2)], 0.0); let by = 28.0 + 14.0 + 60.0; let list = || ui::scroll(ui::column().add(ui::text("a", 12.0)));
+        // a list ends above it, but is seen under it; the bar itself is taken out of the column
+        let mut v = ui::pile().fill().add(ui::column().fill().add(ui::pile().fill().add(list())).add(bar())).add(ui::kit::sheet(ui::text("s", 12.0), 5)); let was = v.kids[1].kids.last().unwrap().m.pad[3]; assert!(afloat(&mut v, 28.0, false, 4)); let p = &v.kids[0]; assert_eq!(p.kids.len(), 2); assert_eq!(p.kids[0].kids.len(), 1); assert_eq!(p.kids[0].kids[0].kids[0].kids[0].m.pad[3], by); assert_eq!(p.kids[0].m.pad[3], 0.0); assert_eq!(p.kids[1].m.pad[3], 32.0); assert_eq!(v.kids[1].kids.last().unwrap().m.pad[3], was + 28.0);
+        // what stands still makes room, and the keyboard covers the bar
+        let mut v = ui::column().fill().add(ui::column().fill().add(ui::gap()).add(ui::text("a", 12.0))).add(bar()); assert!(afloat(&mut v, 28.0, false, 4)); assert_eq!(v.kids[0].kids[0].m.pad[3], by);
+        let mut v = ui::pile().fill().add(ui::pile().fill().add(ui::text("a", 12.0))).add(bar()); assert!(afloat(&mut v, 300.0, true, 4)); assert_eq!((v.kids.len(), v.kids[0].m.pad[3]), (1, 300.0)); assert!(!afloat(&mut ui::pile().fill().add(list()), 28.0, false, 4));
     }
     #[test] fn a_real_phone_fills_its_screen_and_back_closes() {
         let mut p = Phone::new(false, "Try"); edges([0.0, 40.0, 0.0, 20.0]); p.out(ToBoard::Open { win: 5, spec: spec("A") }); p.out(ToBoard::Show { win: 5, view: ui::text("a", 12.0), gen: 1 }); let (l, d) = p.back(ToApp::Size { win: ONE, w: 400.0, h: 900.0 }); assert_eq!(l, vec![ToApp::Size { win: 5, w: 400.0, h: 840.0 }]); assert_eq!(d.len(), 1);

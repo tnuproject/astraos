@@ -62,6 +62,7 @@ toggle($on)	On and off
 check($on, round:)	A box with a tick
 slider($value, from:, to:, step:)	A value between two others
 segment(["a", "b"], $which)	A few choices beside each other
+tabBar([["home", "house", "Home"], ["find", "magnifying-glass", "Search"]], $page)	The parts of an app on a phone: glass at the lower edge
 picker(["a", "b"], $which)	Many choices in a menu
 field($words, hint:, secret:, onEnter:)	One line to write in
 search($words, hint:, onEnter:)	A field to look for things

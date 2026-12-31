@@ -54,13 +54,13 @@ window main "Phone", width: 400, height: 640, minWidth: 360, minHeight: 540 { le
             else { row(gap: 70) { round_(near.mute == true ? "microphone-slash.fill" : "microphone.fill", near.mute == true ? "Unmute" : "Mute", near.mute == true, #ffffff.fade(0.22), { say("mute", [on: near.mute != true]); look() }); round_("phone-x.fill", "Hang Up", false, #ff3b30, { say("hangup") }) } }
             text(t("Audio plays on {} or its headset.", p == none ? t("the phone") : p.name), 11.5).color(#ffffff.fade(0.6)).center().padding(24, 8); gap(6) }.fill().background(gradient(#4b3a78, #16121f)).enter(.fade) }
     else { column(gap: 0, align: .fill) {
-        if app.phone { if page != "keys" { row { text(page == "people" ? "Contacts" : "Recents", 28).weight(700).lines(1); gap() }.height(46).padding(18, 0).fillWidth() }; if page == "keys" { keypad() } else if page == "people" { persons() } else { recents() }; tabs() } else { row { gap(76); gap(); if p != none { row(gap: 6) { stack { }.size(7, 7).round(4).background(#30c85a); small(p.name).lines(1) }.padding(right: 14) } }.height(52)
+        if app.phone { if page != "keys" { row { text(page == "people" ? "Contacts" : "Recents", 28).weight(700).lines(1); gap() }.height(46).padding(18, 0).fillWidth() }; if page == "keys" { keypad() } else if page == "people" { persons() } else { recents() }; tabBar(parts, $page) } else { row { gap(76); gap(); if p != none { row(gap: 6) { stack { }.size(7, 7).round(4).background(#30c85a); small(p.name).lines(1) }.padding(right: 14) } }.height(52)
         row { segment([recent: "Recents", people: "Contacts", keys: "Keypad"], $page).fillWidth() }.padding(14, 0).padding(bottom: 8)
         if page == "keys" { keypad() } else if page == "people" { persons() } else { recents() } }
     }.fill() }
 }
 /// The three pages of a phone, at hand below.
-component tabs() { row(gap: 0) { for x in [["recent", "clock.fill", "Recents"], ["people", "user-circle.fill", "Contacts"], ["keys", "dots-nine.bold", "Keypad"]] { let on = page == x[0]; column(gap: 4, align: .center) { symbol(x[1], 25).color(on ? .accent : .text3); text(x[2], 11).weight(600).lines(1).color(on ? .accent : .text2) }.padding(0, 8).fillWidth().press(0.92).id(x[0]).onTap { page = x[0] } } }.padding(10, 2).fillWidth() }
+let parts = [["recent", "clock", "Recents"], ["people", "user-circle", "Contacts"], ["keys", "dots-nine.bold", "Keypad"]]
 /// A call, as it fills the screen of the phone it is on.
 component talking(c) { let who = person(c.number ?? ""); let rings = c.state == "ring" and c.out != true; let k = min(1, win.height / 820); let glass_ = #ffffff.fade(0.2)
     column(gap: 8, align: .center) { gap(46 * k); text(rings ? t("Incoming call") : near.held == true ? t("On hold") : c.state == "ring" ? t("Calling…") : (c.since ?? 0) > 0 ? clockText(max(0, minute - c.since / 1000)) : t("On the phone now"), 17).digits().color(#ffffff.fade(0.75)); text(name_(c), 34).weight(600).color(#ffffff).lines(2).center().padding(24, 0); if name_(c) != c.number { text(c.number ?? "", 16).color(#ffffff.fade(0.7)) }

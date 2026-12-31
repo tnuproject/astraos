@@ -19,13 +19,12 @@ every 0.5 { t0 = now(); tick() }
 every 1800 { offsets() }
 
 /// The four parts, at the lower edge of a phone.
-let parts = [["world", "World", "globe-hemisphere-west"], ["alarms", "Alarms", "alarm"], ["stopwatch", "Stopwatch", "timer"], ["timer", "Timer", "hourglass-medium"]]
-component tabs_() { row(gap: 0) { for x in parts { let on = page == x[0]; column(gap: 3, align: .center) { symbol(x[2] + (on ? ".fill" : ""), 25).color(on ? .accent : .text3); text(x[1], 11).weight(on ? 600 : 500).color(on ? .accent : .text3).lines(1) }.fillWidth().padding(0, 7).onTap { page = x[0] }.press(0.9) } }.padding(6, 0) }
-window main app.phone ? t(parts.find({ it[0] == page })[1]) : t("Clock"), width: 700, height: 520, minWidth: 560, minHeight: 420 {
+let parts = [["world", "globe-hemisphere-west", "World"], ["alarms", "alarm", "Alarms"], ["stopwatch", "timer", "Stopwatch"], ["timer", "hourglass-medium", "Timer"]]
+window main app.phone ? t(parts.find({ it[0] == page })[2]) : t("Clock"), width: 700, height: 520, minWidth: 560, minHeight: 420 {
     if bed != none { bedPage() } else { column(gap: 0, align: .fill) {
         if not app.phone { row { gap(); segment([world: "World", alarms: "Alarms", stopwatch: "Stopwatch", timer: "Timer"], $page).width(400); gap() }.height(52) }
         stack { match page { "world" { world() } "alarms" { alarmList() } "stopwatch" { watch() } else { timerPage() } } }.fill()
-        if app.phone { divider(); tabs_() }
+        if app.phone { tabBar(parts, $page) }
     } }
     if picking { sheet(close: { picking = false }, width: 380) {
         heading("Add a City"); search($find).focus()

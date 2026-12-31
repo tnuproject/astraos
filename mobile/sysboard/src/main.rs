@@ -45,14 +45,15 @@ impl Run {
         }
     }
 }
-/// The pictures of the start (bootanimation.zip): the name comes out of the dark, then breathes until the system is there.
+/// The pictures of the start (bootanimation.zip): the name comes out of the dark, then breathes until the system is there. Android stretches
+/// what desc.txt calls the size over the whole screen: that is the screen of a phone, and trim.txt says where in it the small pictures lie.
 fn boot(out: &std::path::Path, r: &mut Renderer) {
-    use gfx::{geom::rect, hex}; let l = gfx::assets::picture("logo_white").expect("logo_white"); let (w, h, s) = (640.0f32, 240.0f32, 430.0f32); let t = s * l.h as f32 / l.w as f32; let img = Image::new(w as i32, h as i32);
+    use gfx::{geom::rect, hex}; let l = gfx::assets::picture("logo_white").expect("logo_white"); const SCREEN: (i32, i32) = (1440, 3120); let s = 520.0f32; let t = s * l.h as f32 / l.w as f32; let even = |x: f32| (x / 2.0).ceil() as i32 * 2; let (iw, ih) = (even(s + 24.0), even(t + 24.0)); let (w, h) = (iw as f32, ih as f32); let img = Image::new(iw, ih);
     for (part, many) in [(0, 36), (1, 84)] { let d = out.join(format!("part{part}")); std::fs::create_dir_all(&d).unwrap(); for i in 0..many {
         let k = i as f32 / many as f32; let (a, z) = if part == 0 { let e = 1.0 - (1.0 - k).powi(3); (e, 0.90 + 0.10 * e) } else { (0.70 + 0.30 * (k * std::f32::consts::TAU).cos(), 1.0) };
-        let mut c = Rec::new(w as i32, h as i32, 1.0); c.fill(rect(0.0, 0.0, w, h), 0.0, hex(0x000000)); let q = rect((w - s * z) / 2.0, (h - t * z) / 2.0, s * z, t * z); c.fade(a.min(1.0)); c.image(&l, None, q, 0.0, None); r.draw(&c.list, &img, &[], true); std::fs::write(d.join(format!("{i:03}.png")), img.png()).unwrap();
-    } }
-    std::fs::write(out.join("desc.txt"), "640 240 60\nc 1 0 part0\nc 0 0 part1\n").unwrap();
+        let mut c = Rec::new(iw, ih, 1.0); c.fill(rect(0.0, 0.0, w, h), 0.0, hex(0x000000)); let q = rect((w - s * z) / 2.0, (h - t * z) / 2.0, s * z, t * z); c.fade(a.min(1.0)); c.image(&l, None, q, 0.0, None); r.draw(&c.list, &img, &[], true); std::fs::write(d.join(format!("{i:03}.png")), img.png()).unwrap();
+    } std::fs::write(d.join("trim.txt"), format!("{iw}x{ih}+{}+{}\n", (SCREEN.0 - iw) / 2, (SCREEN.1 - ih) / 2).repeat(many)).unwrap(); }
+    std::fs::write(out.join("desc.txt"), format!("{} {} 60\nc 1 0 part0\nc 0 0 part1\n", SCREEN.0, SCREEN.1)).unwrap();
 }
 /// astraOS's picture among other systems (mobile/oneos), in the colours of the page of updates.
 fn card(c: &mut Rec, w: f32, h: f32) {

@@ -75,8 +75,8 @@ component goalPage(w) { column(gap: 14, align: .fill) { gap(6)
 window main "Steps", width: 384, height: 832 { let w = win.width; if page != "day" { app.back { page = "day" } }
     stack {
         if wrong or not there { stack { nothing("sneaker-move", t(wrong ? "Steps are not to be had here" : "This phone counts no steps"), t(wrong ? "This app asks astraOS for them, and there was no answer." : "It has no sense for them.")) }.fill() }
-        else { scroll { column(gap: 0, align: .fill) { text(t(page == "goal" ? "Goal" : "Steps"), 32).weight(750).padding(4, 4); if page == "day" { dayPage(w) } else if page == "long" { longPage(w) } else { goalPage(w) } }.padding(top: app.top + 6, bottom: app.bottom + 92, left: 18, right: 18) }.fill().id(page).enter(.fade).exit(.fade) }
-        if not wrong and there { row(gap: 2) { for x in [["day", "Day", "sneaker-move"], ["long", "History", "calendar-dots"], ["goal", "Goal", "target"]] { let k = x[0]; let on = page == k; row(gap: 7) { symbol(on ? x[2] + ".fill" : x[2], 18).color(on ? #ffffff : .text); text(t(x[1]), 14).weight(640).color(on ? #ffffff : .text).lines(1) }.padding(12, 11).round(23).background(on ? A : #ffffff00).press(0.94).onTap { page = k; try board.ask("buzz") } } }.padding(5, 5).round(28).glass().at(0.5, 1).offset(0, -(app.bottom + 16)) }
+        else { scroll { column(gap: 0, align: .fill) { text(t(page == "goal" ? "Goal" : "Steps"), 32).weight(750).padding(4, 4); if page == "day" { dayPage(w) } else if page == "long" { longPage(w) } else { goalPage(w) } }.padding(top: app.top + 6, left: 18, right: 18) }.fill().id(page).enter(.fade).exit(.fade) }
+        if not wrong and there { tabBar([["day", "sneaker-move", "Day"], ["long", "calendar-dots", "History"], ["goal", "target", "Goal"]], page) { k in page = k; try board.ask("buzz") } }
         if party_ > 0 { party("confetti", party_) }
     }.fill().bare(edges: true, dark: app.dark)
 }

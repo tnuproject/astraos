@@ -99,7 +99,6 @@ func tongue_name() { let x = TONGUES.find({ it[0] == tongue_ }); return x == non
 let TONGUES = [["en", "English"], ["it", "Italiano"], ["es", "Español"], ["fr", "Français"], ["de", "Deutsch"], ["pt", "Português"], ["ru", "Русский"], ["ja", "日本語"], ["zh", "中文"], ["la", "Latina"]]
 
 // ---- what is drawn
-component tabs() { row(gap: 0) { for x in [["shelf", "books.fill", "Shelf"], ["find", "magnifying-glass.bold", "Find Books"]] { let on = page == x[0]; column(gap: 4, align: .center) { symbol(x[1], 25).color(on ? .accent : .text3); text(t(x[2]), 11).weight(600).lines(1).color(on ? .accent : .text2) }.padding(0, 8).fillWidth().press(0.92).id(x[0]).onTap { page = x[0]; if page == "find" and found.list.empty { free_() } } } }.padding(10, 2).fillWidth() }
 component pill(s, on, act_) { text(t(s), 13.5).weight(650).lines(1).color(on ? #ffffff : .text).padding(14, 8).round(18).background(on ? .accent : .field).press(0.94).onTap(act_) }
 component shelfPage() { let l = shelf.filter({ of == "" or (of == "done") == (it.done == true) and (of == "done" or it.read > 0) }); let now_ = of == "" ? shelf.find({ it.read > 0 and not it.done }) : none; let w = floor((win.width - 36 - 2 * 16) / 3)
     column(gap: 0, align: .fill) {
@@ -156,6 +155,6 @@ window main "Books", width: 384, height: 832 {
             if open_ == "look" { panel_("Themes and letters", 372 + app.bottom, { lookPanel() }) } else if open_ == "list" { panel_(book.title, win.height - app.top - 60, { listPanel() }) } else if open_ == "find" { panel_("Search", win.height - app.top - 60, { findPanel() }) }
         }.fill().bare(edges: true, clear: true, dark: dim_())
     } else { if page == "find" { app.back { page = "shelf" } }
-        stack { column(gap: 0, align: .fill) { stack { if page == "find" { findPage() } else { shelfPage() } }.fill().id(page).enter(.fade); tabs() }.fill(); if one != none { onePage() }
+        stack { column(gap: 0, align: .fill) { stack { if page == "find" { findPage() } else { shelfPage() } }.fill().id(page).enter(.fade); tabBar([["shelf", "books", "Shelf"], ["find", "magnifying-glass", "Find Books"]], page) { k in page = k; if k == "find" and found.list.empty { free_() } } }.fill(); if one != none { onePage() }
             if remark != none { text(remark.text, 14).weight(600).padding(18, 11).round(21).background(.panel).border(.line, 1).shadow(20, 8, #00000050).at(0.5, 0.86).enter(.pop).exit(.fade) } }.fill().bare() }
 }

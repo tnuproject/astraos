@@ -81,6 +81,18 @@ impl Item {
 }
 pub fn line() -> Item { Item { line: true, ..Default::default() } }
 /// Nothing is here yet: a word about it instead of emptiness.
+/// The parts of an app on a phone, always under the thumb: a bubble of glass that lies over what is seen. Each: its symbol, its name, whether
+/// it is the one in front, what a touch does. Who shows the page lays it down there (`lyra::phone`) and lets the rest go on under it.
+pub const TABS: f32 = 60.0;
+pub fn tab_bar(l: &[(String, String, bool, Act)], room: f32) -> View {
+    let w = if l.len() < 3 { 132.0 * l.len() as f32 } else { 480.0 }; let mut r = row().fill_w().h(TABS).pad2(8.0, 0.0).round(TABS / 2.0).glass(Glass::Panel).border(1.0, Tone::Line).shadow(24.0, 10.0, black(0.25)).key("tabs");
+    for (sym, name, on, act) in l {
+        r = r.add(column().gap(2.0).align(Side::Center).spread(Spread::Center).fill().press(0.88).tap(*act).key(("tab", name)).tip(name.clone())
+            .add(symbol(if *on && !sym.contains('.') { format!("{sym}.fill") } else { sym.clone() }, 22.0).col(if *on { Tone::Accent } else { Tone::Text }))
+            .add(text(name, 10.0).weight(if *on { 700 } else { 600 }).col(if *on { Tone::Text } else { Tone::Text2 }).lines(1).fits()));
+    }
+    r.m.max[0] = w; let mut v = pile().fill_w().h(TABS).pad2(14.0, 0.0).add(r); v.m.keys.push(("tabs:".into(), room.max(0.0) as Act)); v
+}
 pub fn nothing(sym: &str, s: &str, sub: &str) -> View { column().gap(8.0).align(Side::Center).spread(Spread::Center).fill().pad(30.0).add(symbol(sym, by(40.0, 52.0)).col(Tone::Text3)).add(text(s, by(15.0, 19.0)).weight(600).center()).add(text(sub, by(13.0, 15.5)).col(Tone::Text2).center().max_w(320.0)) }
 pub fn badge(s: &str) -> View { pile().pad2(6.0, 1.0).min_w(18.0).round(9.0).bg(Tone::Accent).add(text(s, 11.0).weight(600).col(Tone::OnAccent)) }
 pub fn avatar(src: &str, size: f32) -> View { if src.is_empty() { pile().size(size, size).round(size / 2.0).bg(Fill::Down(hex(0xa3a3ab).into(), hex(0x7b7b84).into())).add(symbol("user.fill", size * 0.55).col(white(1.0))) } else { cover(src).size(size, size).round(size / 2.0) } }
