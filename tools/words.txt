@@ -1514,3 +1514,9 @@ A provider you choose
 Only this phone knows it: it is not sent to anyone.
 Opened
 Podcasts
+Face unlock
+SIM, calls and mobile data
+NFC
+Sensors and location
+Touch and pen
+Vibration
