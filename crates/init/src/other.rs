@@ -163,7 +163,10 @@ pub fn begun() {
     }
 }
 /// The system ends, and nobody has said whether it is good: one more time, and then no more.
-pub fn ended() { let root = Path::new("/"); if let Some(k) = id(root).filter(|_| runs()) { if state(root, &k).0 == Word::Tries { let n = asked(root) + 1; count(root, n); if n < 2 { put(root, &k, Word::Again, ""); } else { put(root, &k, Word::Bad, "quiet"); } } } }
+pub fn ended() { let root = Path::new("/"); if let Some(k) = id(root).filter(|_| runs()) { let w = state(root, &k).0;
+    // (somebody has said before that it is good, and it ends as it should: that is enough, also where no app was opened)
+    if w == Word::Good && wish(root) != "linux" && !waits(root) { count(root, 0); again(root); }
+    if w == Word::Tries { let n = asked(root) + 1; count(root, n); if n < 2 { put(root, &k, Word::Again, ""); } else { put(root, &k, Word::Bad, "quiet"); } } } }
 /// Once all is up. With Linux: what there is, and whether FreeTNU is to be tried. With FreeTNU: whether it stays.
 pub fn watch() -> i32 {
     let root = Path::new("/"); let Some(k) = id(root) else { return 0 }; if Path::new("/run/astra-live").exists() { return 0; }
