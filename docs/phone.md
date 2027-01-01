@@ -37,10 +37,19 @@ say "answer the call" a second time.
 `answer`, `decline`, `hangup`, `mute {on}`, `dial {number}`, `calls {most}`, `ring` and `quiet` (where is
 my phone?), `photos {since, after}`, `photo {id, small}`, `screen {most, fps, sound}`, `sound {}`,
 `touch {k, x, y, x2, y2, ms}` (`tap`, `hold`, `swipe`), `key {k}` (`back`, `home`, `recents`, `notes`, `lock`),
-`type {text}`, `clip {text}`, `far {x}`, `got {x, n}`, `stop {x}`,
+`type {text}`, `clip {text}`, `far {x}`, `got {x, sum}`, `stop {x}`,
 `sms {what, with}` (the messages of the phone's number, in the words of MeChat's engine: `state`, `talk`, `say`, …) and
 `smsfile {id, i}` (a picture out of one: a stream).
 What wants an answer has a number `re`, which the answer carries.
+
+**The pictures of the computer** go the other way, to a phone with astraOS. The
+computer says `pics {}` when it is there and when something is new; the phone asks
+`pics {ask, skip}` and gets `pics {ans, list: [{id, path, time, size, kind}], more}`,
+the newest first. `pic {ask, id}` is answered with `pic {ans, x, size, addrs, port}`,
+a stream as below with the parts exchanged: the computer listens, the phone comes.
+Instead of either, `{ans, why}` says no. `id` is the name that the picture has in the
+account's space (`crates/link/src/photos.rs`), so what came from there is not
+fetched twice.
 
 ## Streams
 

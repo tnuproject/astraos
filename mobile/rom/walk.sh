@@ -28,6 +28,9 @@ page() { for i in $(seq 60); do [ "$(a logcat -d -s SysBoard:D | tr -d '\r' | se
 keys() { for i in $(seq 40); do a shell dumpsys input_method | grep -q 'mInputShown=true' && { sleep 2; return; }; sleep 0.5; done; echo "walk: no keyboard"; }
 # the keyboard goes: once more only if it is still there, for without one the same button leads a page back
 hide() { for i in 1 2 3; do a shell dumpsys input_method | grep -q "mInputShown=true" || return; a shell input keyevent 4; sleep 3; done; }
+# an account that only this phone and the pretended server know (its key: 32 times 7)
+KEY=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc
+mine() { a shell 'd=/data/user_de/0/it.astraos.sysboard/files/me; mkdir -p $d; echo "{\"base\":\"http://localhost:8791\",\"token\":\"t\",\"id\":\"anna\",\"name\":\"Anna\",\"mail\":\"anna@example.com\",\"device\":\"d\",\"key\":\"'"$KEY"'\"}" > $d/astraid.json; f=$(dirname $d); chown -R $(stat -c %u:%g $f) $d; chcon -R "$(ls -Zd $f | cut -d" " -f1)" $d; kill $(pidof it.astraos.sysboard)'; }
 a shell settings put secure show_ime_with_hard_keyboard 1; a shell setprop log.tag.SysBoard DEBUG
 # the first meeting, page after page: the button is always at the same place
 sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00a-lang; next; page Region; n 00b-region; next; page Zone; n 00c-zone; next; page Sim; n 00d-sim; next; page Wifi; sleep 6; n 00e-wifi; tap 192 328 9; n 00e-joined; next; page Id; n 00f-id
@@ -64,6 +67,11 @@ if [ "$WALK" = short ]; then
     cam() { a shell am start -W -n it.astraos.camera/it.astraos.player.Main >/dev/null </dev/null; sleep "$1"; }; cam 6; a shell input keyevent 3; sleep 8; cam 6; n 68i-camera; tap 192 724 5; n 68j-photo; a logcat -d -s Lyra | grep -aE "camera .*(rests|ready|opens)|photo:" | cut -c1-120 | tail -8 | tee "$O/camera.txt"; grep -q "photo: kept" "$O/camera.txt" || echo "walk: NO PHOTO AFTER COMING BACK"; a shell input keyevent 3; sleep 1
     # an app that waits for messages ("stays") goes on when nobody looks, and nothing tells of it
     if [ -s "$B/lista.apk" ]; then a install -r -g "$B/lista.apk" >/dev/null; a shell am start -W -n app.dafare/it.astraos.player.Main >/dev/null; sleep 6; n 69-stays; a shell input keyevent 3; sleep 15; { a shell pidof app.dafare; a shell dumpsys activity services app.dafare | grep -E "ServiceRecord|isForeground|foregroundId"; a logcat -d -s Lyra | grep -i stay; } | tr -d '\r' | tee "$O/stays.txt"; grep -q "isForeground=true" "$O/stays.txt" || echo "walk: AN APP THAT STAYS DOES NOT STAY"; drag 80 10 80 600 250; n 69a-notes; fi
+    # MyAstra: a computer with the same astraID, that nobody has joined with this phone. They find each other, and each gets the pictures of the other
+    if [ -x "$B/pc" ]; then mkdir -p "$B/pc-home/Pictures/Mare" "$B/pc-got"; cp "$H/../../assets/faces/daisy.jpg" "$B/pc-home/Pictures/Mare/onde.jpg"; printf '#!/bin/sh\nexec "%s/cvd/bin/adb" -s 0.0.0.0:6520 "$@"\n' "$B" > "$B/pc-adb"; chmod +x "$B/pc-adb"
+        python3 "$H/../try/market.py" "$B/orbita.apkg" 8791 > "$O/line.txt" 2>&1 & M=$!; a reverse tcp:8791 tcp:8791 >/dev/null; mine; sleep 14; (sleep 22; echo list; echo "photos $B/pc-got"; sleep 24) | ASTRA_PICS="$B/pc-home" ASTRA_ADB="$B/pc-adb" "$B/pc" http://localhost:8791 as "$KEY" Vivobook > "$O/pc.txt" 2>&1
+        a shell find /sdcard/Pictures/Computer -type f | tr -d '\r' | tee -a "$O/pc.txt" | grep -q "Mare/onde.jpg" || echo "walk: THE PICTURE OF THE COMPUTER DID NOT COME TO THE PHONE"; ls "$B/pc-got/Phone" 2>/dev/null | tee -a "$O/pc.txt" | grep -q "\.png" || echo "walk: THE PICTURES OF THE PHONE DID NOT COME TO THE COMPUTER"; grep -q '"can":\[[^]]*"notes"' "$O/pc.txt" || echo "walk: THE COMPUTER GETS NO NOTICES"
+        a shell am start -W -n it.astraos.photos/it.astraos.player.Main >/dev/null </dev/null; sleep 4; n 69b-computer; a logcat -d -s myastra | tail -25 >> "$O/pc.txt"; grep '"ev":"done"' "$O/pc.txt" | cut -c1-500; kill $M; fi
     a logcat -d -s SysBoard | grep -ao "not done yet: [a-z]*" | sort -u | sed "s/^/walk: /"
     a logcat -d -b crash | grep -aE "FATAL|Process:|Exception|Error|signal|panicked|#0" | head -40 | tee "$O/crash.txt"; return 0
 fi
@@ -97,7 +105,7 @@ if [ -s "$B/tiny.gguf" ]; then a push "$B/tiny.gguf" /data/local/tmp/light.gguf 
 # the Market: a small server on this computer in the place of ours, over the cable, and an account that only this phone knows. An app of
 # astraOS is fetched and opened, taken away, and the same package comes in two parts as Google Play has them; what is not what it says does not
 if [ -s "$B/orbita.apkg" ]; then python3 "$H/../try/market.py" "$B/orbita.apkg" 8791 > "$O/market.txt" 2>&1 & M=$!; a reverse tcp:8791 tcp:8791; a shell pm uninstall it.astraos.orbita
-  a shell 'd=/data/user_de/0/it.astraos.sysboard/files/me; mkdir -p $d; echo "{\"base\":\"http://localhost:8791\",\"token\":\"t\",\"id\":\"anna\",\"name\":\"Anna\",\"mail\":\"anna@example.com\",\"device\":\"d\"}" > $d/astraid.json; f=$(dirname $d); chown -R $(stat -c %u:%g $f) $d; chcon -R "$(ls -Zd $f | cut -d" " -f1)" $d; kill $(pidof it.astraos.sysboard)'; sleep 16
+  mine; sleep 16
   a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; drag 192 700 192 200 180 2; unlock; a shell am start -n it.astraos.sysboard/.Goods >/dev/null; sleep 5; n 35-updates; tap 36 76 5; n 36-market; tap 192 300 1; n 36b-card; tap 348 76 2; n 36c-shut
   # whose phone it is, with the picture that the astraID has; and a page that lets people in with it: the system asks, the page gets a code
   a shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; n 36d-who; tap 192 230 3; n 36e-astraid; a shell input keyevent 3; sleep 2

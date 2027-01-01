@@ -52,7 +52,7 @@ object Board {
     fun page(p: String) { one.execute { tell("page", p) } }
     fun out() { one.execute { tell("out") } }
     /** Whose phone it is. */
-    private fun read() { one.execute { val b = tell("me") ?: return@execute; base = b.getString("base")?.trimEnd('/')?.ifEmpty { null } ?: BuildConfig.BASE; pass = b.getString("pass").orEmpty(); name = b.getString("name").orEmpty()
+    private fun read() { one.execute { val b = tell("me") ?: return@execute Hub.later(3000) { read() }; base = b.getString("base")?.trimEnd('/')?.ifEmpty { null } ?: BuildConfig.BASE; pass = b.getString("pass").orEmpty(); name = b.getString("name").orEmpty()
         val v = b.getString("me").orEmpty().let { if (it.isEmpty()) null else runCatching { JSONObject(it) }.getOrNull() }?.takeIf { it.optString("token").isNotEmpty() }
         // (the key for drops between one's own devices is made anew each time: the line says which it is)
         val m = v?.let { runCatching { Me(it.optString("id"), it.optString("name"), it.optString("mail"), it.optString("device"), it.getString("token"), Keys.unb64(it.getString("key")), Pair2.new()) }.getOrNull() }; Hub.ui { Hub.be(m) } } }

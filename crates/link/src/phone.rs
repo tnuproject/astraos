@@ -5,7 +5,7 @@ use crate::{keys::{self, Key}, net::Pen, site::Me};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -28,6 +28,8 @@ pub const CLIP: usize = 200_000;
 pub struct Phones {
     /// one's other computers: what was copied goes there and comes from there
     pcs: Mutex<HashMap<String, String>>,
+    /// whose devices they are; the pictures that are on their way out
+    me: Me, ways: Mutex<HashMap<String, Arc<Way>>>,
     key: Key, tell: Tell, mine: Mutex<String>, pen: Mutex<Option<Pen>>, all: Mutex<HashMap<String, Value>>, waits: Mutex<HashMap<u64, Sender<Value>>>,
     /// phones that were not reached straight a moment ago
     shy: Mutex<HashMap<String, std::time::Instant>>, streams: Mutex<HashMap<String, Sender<Vec<u8>>>>, said: Mutex<HashMap<String, u64>>, icons: Mutex<HashMap<String, String>>, next: AtomicU64, pub door: Mutex<Option<Door>>, /// how far the server's clock is ahead of ours (ms): what devices say to each other has a time, and a computer's clock may be wrong
@@ -38,9 +40,9 @@ pub struct Stream { pub x: String, pub what: Value, pub direct: bool, key: Key, 
     pub bytes: u64 }
 
 impl Phones {
-    pub fn new(me: &Me, tell: Tell) -> Arc<Phones> { Arc::new(Phones { key: keys::derive(&me.key(), "astra phone"), tell, pcs: Default::default(), mine: Default::default(), pen: Default::default(), all: Default::default(), waits: Default::default(), shy: Default::default(), streams: Default::default(), said: Default::default(), icons: Default::default(), next: AtomicU64::new(1), door: Default::default(), ahead: Default::default() }) }
+    pub fn new(me: &Me, tell: Tell) -> Arc<Phones> { Arc::new(Phones { me: me.clone(), ways: Default::default(), key: keys::derive(&me.key(), "astra phone"), tell, pcs: Default::default(), mine: Default::default(), pen: Default::default(), all: Default::default(), waits: Default::default(), shy: Default::default(), streams: Default::default(), said: Default::default(), icons: Default::default(), next: AtomicU64::new(1), door: Default::default(), ahead: Default::default() }) }
     /// The line to the server is there, or gone.
-    pub fn line(&self, pen: Option<Pen>) { let away = pen.is_none(); *self.pen.lock().unwrap() = pen; self.shy.lock().unwrap().clear(); if away { let l: Vec<String> = self.all.lock().unwrap().drain().map(|x| x.0).collect(); self.streams.lock().unwrap().clear(); for i in l { (self.tell)(json!({ "ev": "phone", "do": "away", "from": i })); } } }
+    pub fn line(&self, pen: Option<Pen>) { let away = pen.is_none(); *self.pen.lock().unwrap() = pen; self.shy.lock().unwrap().clear(); if away { let l: Vec<String> = self.all.lock().unwrap().drain().map(|x| x.0).collect(); self.streams.lock().unwrap().clear(); for w in self.ways.lock().unwrap().values() { w.set(|a| a.over = true); } for i in l { (self.tell)(json!({ "ev": "phone", "do": "away", "from": i })); } } }
     /// Who is there: the phones among them are asked how they are.
     pub fn who(self: &Arc<Self>, v: &Value) { if let Some(n) = v["now"].as_i64() { self.ahead.store(n - ms() as i64, SeqCst); } *self.mine.lock().unwrap() = v["me"].as_str().unwrap_or("").into(); *self.pcs.lock().unwrap() = v["all"].as_array().into_iter().flatten().filter(|p| p["kind"] == "computer" && p["id"] != v["me"]).filter_map(|p| Some((p["id"].as_str()?.to_string(), p["name"].as_str().unwrap_or("").to_string()))).collect(); let l: Vec<&Value> = v["all"].as_array().into_iter().flatten().filter(|p| p["kind"] == "phone").collect(); let mut gone = vec![]; let mut new = vec![];
         { let mut a = self.all.lock().unwrap(); a.retain(|k, _| { let y = l.iter().any(|p| p["id"] == k.as_str()); if !y { gone.push(k.clone()); } y }); for p in l { let Some(i) = p["id"].as_str() else { continue }; if !a.contains_key(i) { a.insert(i.into(), json!({ "name": p["name"] })); new.push(i.to_string()); } } }
@@ -54,7 +56,7 @@ impl Phones {
     pub fn copied(&self, text: &str) -> usize { let l: Vec<String> = self.pcs.lock().unwrap().keys().chain(self.all.lock().unwrap().keys()).cloned().collect(); l.iter().filter(|i| self.say(i, "clip", json!({ "text": text }))).count() }
     pub fn icon(&self, pkg: &str) -> Option<String> { self.icons.lock().unwrap().get(pkg).cloned() }
 
-    pub fn say(&self, to: &str, what: &str, mut v: Value) -> bool { let mine = self.mine.lock().unwrap().clone(); v["do"] = json!(what); v["at"] = json!(self.now()); v["n"] = json!(keys::hex(&keys::random::<8>())); let b = keys::close(&self.key, &format!("phone {mine} {to}"), v.to_string().as_bytes()); self.pen.lock().unwrap().as_ref().is_some_and(|p| p.json(&json!({ "to": to, "t": "phone", "v": b }))) }
+    pub fn say(&self, to: &str, what: &str, mut v: Value) -> bool { let mine = self.mine.lock().unwrap().clone(); v["do"] = json!(what); v["at"] = json!(self.now()); if !v["n"].is_u64() { v["n"] = json!(keys::hex(&keys::random::<8>())); } let b = keys::close(&self.key, &format!("phone {mine} {to}"), v.to_string().as_bytes()); self.pen.lock().unwrap().as_ref().is_some_and(|p| p.json(&json!({ "to": to, "t": "phone", "v": b }))) }
     /// A question, and its answer.
     pub fn ask(&self, to: &str, what: &str, mut v: Value, wait: Duration) -> Result<Value, String> { let n = self.next.fetch_add(1, SeqCst); let (tx, rx) = channel(); self.waits.lock().unwrap().insert(n, tx); v["re"] = json!(n); let sent = self.say(to, what, v); let r = if sent { rx.recv_timeout(wait) } else { Err(RecvTimeoutError::Disconnected) }; self.waits.lock().unwrap().remove(&n);
         match r { Ok(v) if v["do"] == "no" => Err(v["why"].as_str().unwrap_or("").into()), Ok(v) => Ok(v), Err(_) => Err(SILENT.into()) } }
@@ -66,6 +68,8 @@ impl Phones {
         if now.abs_diff(v["at"].as_u64().unwrap_or(0)) > 300_000 { eprintln!("astra-link: the clocks of phone and computer are too far apart"); return true; } { let mut s = self.said.lock().unwrap(); s.retain(|_, t| now.saturating_sub(*t) < 600_000); if s.insert(v["n"].as_str().unwrap_or("").into(), now).is_some() { return true; } }
         // (a computer gives what was copied there, and nothing else)
         if let Some(name) = pc { if v["do"] == "clip" { if let Some(t) = v["text"].as_str().filter(|t| !t.is_empty() && t.len() <= CLIP) { (self.tell)(json!({ "ev": "clip", "text": t, "name": name })); } } return true; }
+        // (a picture of ours that it is taking)
+        if let (Some(d), Some(x)) = (v["do"].as_str().filter(|d| ["far", "got", "stop"].contains(d)), v["x"].as_str()) { if let Some(w) = self.ways.lock().unwrap().get(x) { w.set(|a| match d { "far" => a.far = true, "got" => a.sure = a.sure.max(v["sum"].as_u64().unwrap_or(0)), _ => a.over = true }); } return true; }
         if let Some(w) = v["re"].as_u64().and_then(|n| self.waits.lock().unwrap().remove(&n)) { let _ = w.send(v); return true; }
         match v["do"].as_str().unwrap_or("") { "hi" => { let mut h = v.clone(); for k in ["do", "at", "n"] { h.as_object_mut().unwrap().remove(k); } if let Some(x) = self.all.lock().unwrap().get_mut(from) { *x = h; } }
             "icon" => if let (Some(p), Some(i)) = (v["pkg"].as_str(), v["png"].as_str()) { self.icons.lock().unwrap().insert(p.into(), i.into()); },
@@ -113,6 +117,34 @@ impl Phones {
         Err(why)
     }
 }
+
+/// A picture on its way to a phone: it wants it over the server; so much has come; it does not want it any more.
+#[derive(Default)]
+struct Way { at: Mutex<At>, bell: std::sync::Condvar }
+#[derive(Default)]
+struct At { far: bool, sure: u64, over: bool }
+impl Way { fn set(&self, f: impl FnOnce(&mut At)) { f(&mut self.at.lock().unwrap()); self.bell.notify_all(); } }
+/// What a phone has waited for, and for how long we wait for it.
+const COMES: Duration = Duration::from_secs(15);
+impl Phones {
+    pub fn who_is(&self) -> &Me { &self.me }
+    /// The other way round: a phone of ours asked for a picture of this computer (number `ask`). It comes to us and takes
+    /// it, or says that it cannot, and then it goes over the server. Returns when all of it is out.
+    pub fn give(self: &Arc<Self>, to: &str, ask: &Value, f: &Path) -> Result<u64, String> {
+        let e = |e: std::io::Error| e.to_string(); let gone = || "The phone did not take the picture".to_string(); let mut file = std::fs::File::open(f).map_err(e)?; let size = file.metadata().map_err(e)?.len(); let x = keys::hex(&keys::random::<8>()); let key = keys::derive(&self.key, &format!("stream {x}"));
+        let l = TcpListener::bind("[::]:0").or_else(|_| TcpListener::bind("0.0.0.0:0")).map_err(e)?; l.set_nonblocking(true).map_err(e)?; let way = Arc::new(Way::default()); self.ways.lock().unwrap().insert(x.clone(), way.clone());
+        let r = (|| { let head: Vec<u8> = (0..8).map(|i| u8::from_str_radix(&x[i * 2..i * 2 + 2], 16).unwrap()).collect(); let hello = [head.clone(), hmac(&key, b"here")].concat();
+            if !self.say(to, "pic", json!({ "ans": ask, "x": x, "size": size, "addrs": crate::drop::mine().iter().map(|a| a.to_string()).collect::<Vec<_>>(), "port": l.local_addr().map_err(e)?.port() })) { return Err(gone()); }
+            let t = std::time::Instant::now(); let mut tcp: Option<TcpStream> = None; while tcp.is_none() { { let a = way.at.lock().unwrap(); if a.over { return Err(gone()); } if a.far { break; } }
+                match l.accept() { Ok((mut s, _)) => { let _ = s.set_nonblocking(false); let _ = s.set_nodelay(true); let _ = s.set_read_timeout(Some(Duration::from_secs(3))); let _ = s.set_write_timeout(Some(Duration::from_secs(30))); let mut b = [0; 40]; if s.read_exact(&mut b).is_ok() && b.iter().zip(&hello).fold(0, |n, (a, b)| n | (a ^ b)) == 0 { tcp = Some(s); } } Err(_) => { if t.elapsed() > COMES { return Err(gone()); } std::thread::sleep(Duration::from_millis(20)); } } }
+            let (mut n, mut sent, mut all) = (0u64, 0u64, 0u64); let mut b = vec![0; 256 << 10];
+            loop { let mut k = 0; while k < b.len() { let r = file.read(&mut b[k..]).map_err(e)?; if r == 0 { break; } k += r; } let end = k == 0; let mut p = [0; 12]; p[..4].copy_from_slice(&(if end { 9u32 } else { 0 }).to_be_bytes()); p[4..].copy_from_slice(&n.to_be_bytes()); n += 1; all += k as u64; let c = keys::seal_raw(&key, &p, "stream", &b[..k]);
+                if let Some(s) = &mut tcp { s.write_all(&[&(c.len() as u32).to_be_bytes()[..], &c].concat()).map_err(e)?; }
+                else { let mut a = way.at.lock().unwrap(); while !a.over && sent.saturating_sub(a.sure) > 1 << 20 { let (g, late) = way.bell.wait_timeout(a, Duration::from_secs(60)).unwrap(); a = g; if late.timed_out() { return Err(gone()); } } if a.over { return Err(gone()); } drop(a); let Some(pen) = self.pen.lock().unwrap().clone() else { return Err(gone()) }; if !pen.bytes(&[to.as_bytes(), &head, &c].concat()) { return Err(gone()); } sent += c.len() as u64 - 12; }
+                if end { return Ok(all); } } })();
+        self.ways.lock().unwrap().remove(&x); r
+    }
+}
 const SILENT: &str = "The phone is not responding";
 const ROOM: &str = "There is too little room on this computer for the photos of the phone";
 const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 45 });
@@ -139,7 +171,7 @@ impl Stream {
     pub fn next(&mut self) -> Option<Frame> { if self.over { return None; }
         let b = if let Some(t) = &mut self.tcp { let mut n = [0; 4]; t.read_exact(&mut n).ok()?; let n = u32::from_be_bytes(n) as usize; if !(28..=8 << 20).contains(&n) { return None; } let mut b = vec![0; n]; t.read_exact(&mut b).ok()?; b } else { self.far.recv_timeout(Duration::from_secs(20)).ok()? }; if b.len() < 28 { return None; }
         let f = u32::from_be_bytes(b[..4].try_into().unwrap()); if u64::from_be_bytes(b[4..12].try_into().unwrap()) != self.n { return None; } self.n += 1; let m = keys::open_raw(&self.key, "stream", &b)?; self.bytes += m.len() as u64;
-        if self.tcp.is_none() { self.got += b.len() as u64 - 12; if self.got - self.told > 256 << 10 { self.told = self.got; self.home.say(&self.to, "got", json!({ "x": self.x, "n": self.got })); } } if f == 9 { self.over = true; return None; } Some((f, m)) }
+        if self.tcp.is_none() { self.got += b.len() as u64 - 12; if self.got - self.told > 256 << 10 { self.told = self.got; /* (`n` is what makes each word different; phones before 1.7 look there for how much came, too) */ let odd = u16::from_be_bytes(keys::random()) as u64; self.home.say(&self.to, "got", json!({ "x": self.x, "sum": self.got, "n": self.got + odd })); } } if f == 9 { self.over = true; return None; } Some((f, m)) }
     pub fn whole(&self) -> bool { self.over }
     pub fn save(&mut self, to: &Path) -> Result<u64, String> { let mut f = std::io::BufWriter::new(std::fs::File::create(to).map_err(|e| e.to_string())?); let mut n = 0; while let Some((k, b)) = self.next() { if k == 0 { f.write_all(&b).map_err(|e| e.to_string())?; n += b.len() as u64; } } f.flush().map_err(|e| e.to_string())?; if self.over { Ok(n) } else { Err("The connection to the phone was lost".into()) } }
 }

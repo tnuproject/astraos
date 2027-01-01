@@ -24,11 +24,20 @@ pub fn bin(home: &Path, p: &Path) -> std::io::Result<()> { let t = home.join(".l
 fn day(z: i64) -> (i64, i64, i64) { let z = z + 719468; let e = z.div_euclid(146097); let d = z.rem_euclid(146097); let y = (d - d / 1460 + d / 36524 - d / 146096) / 365; let n = d - (365 * y + y / 4 - y / 100); let m = (5 * n + 2) / 153; (y + e * 400 + (m >= 10) as i64, if m < 10 { m + 3 } else { m - 9 }, n - (153 * m + 2) / 5 + 1) }
 
 /// place → (time, size, name)
-type Index = BTreeMap<String, (u64, u64, String)>;
-pub fn sync(me: &Me, at: &Places, st: &mut Kind, tell: &dyn Fn(Value)) -> Result<(usize, usize), String> {
+pub type Index = BTreeMap<String, (u64, u64, String)>;
+/// What is in the folder, each picture by the name of what is in it. Only those that are new or different are read.
+pub fn index(me: &Me, at: &Places) -> (PathBuf, Index) {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(()); let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let dir = at.folder("Pictures"); let _ = std::fs::create_dir_all(&dir); let ix = at.data().join("id/photos.json"); let old: Index = std::fs::read(&ix).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); let mut new = Index::new(); let mut all = vec![]; walk(&dir, 0, &mut |p, m| all.push((p, time(m), m.len()))); all.sort();
     for (p, t, n) in all { if n == 0 || n > 4 << 30 { continue; } let r = p.strip_prefix(&dir).unwrap().to_string_lossy().to_string(); let id = match old.get(&r) { Some(o) if o.0 == t && o.1 == n => o.2.clone(), _ => match sum(&p) { Some(s) => me.name_of(&s), None => continue } }; new.insert(r, (t, n, id)); }
-    let _ = put(&ix, &json!(new)); let mut here = Items::new(); for (r, (t, n, id)) in &new { let v = json!({ "path": r, "name": Path::new(r).file_name().unwrap_or_default().to_string_lossy(), "kind": kind(Path::new(r)), "time": t, "size": n, "blob": id }); here.entry(id.clone()).or_insert(v); }
+    let _ = put(&ix, &json!(new)); (dir, new)
+}
+/// For a phone that wants them: a part of the list, the newest first, and whether there is more.
+pub fn list(l: &Index, from: usize) -> Value { const MANY: usize = 400; let mut seen = HashSet::new(); let mut a: Vec<(&String, &(u64, u64, String))> = l.iter().filter(|x| seen.insert(&x.1.2)).collect(); a.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0))); let more = a.len() > from + MANY; json!({ "list": a.into_iter().skip(from).take(MANY).map(|(p, x)| json!({ "id": x.2, "path": p, "time": x.0, "size": x.1, "kind": kind(Path::new(p)) })).collect::<Vec<_>>(), "more": more }) }
+/// Where the one with this name is.
+pub fn find(dir: &Path, l: &Index, id: &str) -> Option<PathBuf> { l.iter().find(|x| x.1.2 == id).and_then(|x| inside(dir, x.0)) }
+pub fn sync(me: &Me, at: &Places, st: &mut Kind, tell: &dyn Fn(Value)) -> Result<(usize, usize), String> {
+    let (dir, new) = index(me, at); let mut here = Items::new(); for (r, (t, n, id)) in &new { let v = json!({ "path": r, "name": Path::new(r).file_name().unwrap_or_default().to_string_lossy(), "kind": kind(Path::new(r)), "time": t, "size": n, "blob": id }); here.entry(id.clone()).or_insert(v); }
     let (mut down, mut up) = (0, 0); let have: HashSet<String> = if here.keys().any(|i| !st.items.contains_key(i)) { me.call("GET", "/api/blob", None)?.as_array().into_iter().flatten().filter_map(|b| b["id"].as_str().map(Into::into)).collect() } else { Default::default() };
     // up, a few at a time so that others see them come
     let mut out = vec![]; let todo: Vec<&String> = here.iter().filter(|(i, v)| st.items.get(*i).is_none_or(|o| o.1 != mark(v))).map(|x| x.0).collect(); let many = todo.len();
@@ -43,4 +52,12 @@ fn one(me: &Me, at: &Places, dir: &Path, st: &mut Kind, out: Vec<(String, u64, O
         Some(v) => { let Some(to) = inside(dir, v["path"].as_str().unwrap_or("")) else { continue }; if let Some(d) = to.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
             if let Some(m) = mine { if m != to { let _ = std::fs::rename(m, free(to)); } continue; } let part = to.with_file_name(format!(".{id}.part")); { let mut f = std::fs::File::create(&part).map_err(|e| e.to_string())?; if let Err(e) = me.get_file(v["blob"].as_str().unwrap_or(id), &mut f) { let _ = std::fs::remove_file(&part); return Err(e); } if let Some(t) = v["time"].as_u64() { let _ = f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(t)); } } std::fs::rename(&part, free(to)).map_err(|e| e.to_string())?; tell(json!({ "ev": "far", "kind": "photos", "now": c + 1, "of": many })); } } } Ok(()) });
     match r { Ok(r) => Ok((r.0, r.1)), Err(e) => { *st = known; Err(e) } }
+}
+
+#[cfg(test)]
+mod tests { use super::*;
+    #[test] fn what_a_phone_hears_of_the_folder() { let d = std::env::temp_dir().join(format!("astra-pics-{}", std::process::id())); let p = d.join("Pictures"); std::fs::create_dir_all(p.join("Mare")).unwrap(); std::fs::create_dir_all(p.join("Galaxy")).unwrap(); std::fs::write(p.join("Galaxy/.phone"), "").unwrap(); let at = Places { home: d.clone() }; let me = Me { key: keys::b64(&[7; 32]), ..Default::default() };
+        let put = |n: &str, b: &[u8], t: u64| { std::fs::write(p.join(n), b).unwrap(); std::fs::File::options().write(true).open(p.join(n)).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(t)).unwrap(); }; put("a.jpg", b"one", 100); put("Mare/b.mp4", b"two!", 300); put("c.png", b"one", 200); put("Galaxy/x.jpg", b"the phone's own", 400); put("notes.txt", b"no", 400);
+        let (dir, l) = index(&me, &at); let v = list(&l, 0); let a = v["list"].as_array().unwrap(); assert_eq!(a.iter().map(|x| x["path"].as_str().unwrap()).collect::<Vec<_>>(), ["Mare/b.mp4", "a.jpg"]); assert_eq!((v["more"].clone(), a[0]["kind"].clone(), a[0]["size"].clone()), (json!(false), json!("video/mp4"), json!(4)));
+        assert_eq!(find(&dir, &l, a[0]["id"].as_str().unwrap()), Some(p.join("Mare/b.mp4"))); assert_eq!(find(&dir, &l, "nobody"), None); assert!(list(&l, 2)["list"].as_array().unwrap().is_empty()); assert_eq!(index(&me, &at).1, l); std::fs::remove_dir_all(&d).unwrap(); }
 }
