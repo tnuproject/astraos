@@ -23,7 +23,7 @@ jobs:
           [ -n "$CDN_TOKEN" ] || { echo "::notice::there is no secret CDN_TOKEN, so nothing goes to the mirror"; exit 0; }
           V=${TAG#v}; V=${V%-[0-9]*}; mkdir -p "$RUNNER_TEMP/files"; cd "$RUNNER_TEMP/files"; ok=0
           # (the bundles first: they are what computers wait for)
-          for f in "astraOS-$V.tnuup" "astraOS-$V-aarch64.tnuup" "astraOS-$V.astraup" "astraOS-$V-aarch64.astraup" "astraOS-$V.iso" "astraOS-$V-aarch64.iso"; do
+          for f in "astraOS-$V.tnuup" "astraOS-$V-aarch64.tnuup" "astraOS-$V.astraup" "astraOS-$V-aarch64.astraup" "astraOS-$V-freetnu.astraup" "astraOS-$V.iso" "astraOS-$V-aarch64.iso"; do
             gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$f" || { echo "$f is not in the release"; continue; }
             python3 "$GITHUB_WORKSPACE/tools/cdn.py" "$f" || ok=1; rm -f "$f"
           done

@@ -24,6 +24,11 @@ for a in x86_64 aarch64; do
         cargo run -q --release -p release -- make --version "$v" --arch "$a" --channel "$line" --bundle "$d/new/$n.$end" --iso "$there" --notes "docs/releases/$v.txt" --out "$d"
         files="$files $d/$line$tail.manifest $d/$line$tail.manifest.sig"
     done
+    # (the whole system on one base or the other, for those that change: FreeTNU's as a bundle, Debian's is the image)
+    [ "$a" = x86_64 ] || continue; n=$n-freetnu; gh release download "v$t" -D "$d/new" --skip-existing -p "$n.astraup" -p "$n.size"; (cd "$d/new" && grep " $n\." SHA256SUMS | shasum -a 256 -c -)
+    cargo run -q --release -p release -- make --version "$v" --channel freetnu --bundle "$d/new/$n.astraup" --room "$(cat "$d/new/$n.size")" --notes "docs/releases/$v.txt" --out "$d"
+    cargo run -q --release -p release -- make --version "$v" --channel debian --bundle "$there:iso" --notes "docs/releases/$v.txt" --out "$d"
+    for c in freetnu debian; do files="$files $d/$c.manifest $d/$c.manifest.sig"; done
 done
 gh release upload "v$t" --clobber $files
 gh release edit "v$t" --draft=false --latest

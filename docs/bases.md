@@ -1,51 +1,64 @@
 # The two bases
 
-Every astraOS computer starts on **Debian with Linux**. **FreeTNU** is an
+Every astraOS computer starts out on **Debian with Linux**. **FreeTNU** is an
 experiment for those who choose it: in the first setup (the step before the
-last) or at any time in Settings › General › Base System. This page says what
-that means today, and what a complete FreeTNU base would need.
-
-## Today
+last) or at any time in Settings › General › Base System. Whoever chooses it gets
+a whole system of FreeTNU: kernel, drivers, programs, libraries and packages.
 
 | | Debian | FreeTNU |
 |---|---|---|
-| kernel and drivers | Linux, firmware, NVIDIA's own driver | FreeTNU and its drivers (`/System/Library/Astra/freetnu`) |
-| programs, libraries, packages | Debian 13 | the same ones |
-| apps, settings, files | the same | the same |
-| updates | `linux.manifest` | the same bundle, which carries both kernels |
+| kernel and drivers | Linux, NVIDIA's own driver | FreeTNU and its drivers |
+| firmware | Debian's | the same files, out of `linux-firmware` |
+| programs, libraries | Debian 13 | FreeTNU's own, and packages of CachyOS and Arch Linux (`universev2`) |
+| packages | `apt` | `tpkg` |
+| apps, settings, files, networks, accounts | the same | the same |
+| updates (`/etc/astra-update.conf`) | `linux.manifest`: packages | `freetnu.manifest`: a whole new system |
 
-- Nobody gets FreeTNU without having asked for it. The choice is kept in
-  `/var/lib/astra/kernel/want`; an update does not change it.
-- FreeTNU is on trial first: it is started once, compared with what worked with
-  Linux, and somebody has to say that everything looks right. Without that, or
-  when a start gets stuck, Linux starts (`crates/init/src/other.rs`).
-- Saved Wi-Fi networks are not tied to the name of a card, which can differ
-  between the two (`crates/init/src/nets.rs`, at every start).
-- `/etc/os-release` (`PRETTY_NAME`, `VARIANT`, `ASTRA_BASE`) and the system-wide
-  page of fastfetch are written at every start for the base that runs
-  (`crates/init/src/about.rs`). `ID` and `ID_LIKE` do not change: packages are
-  Debian's with both.
+## The change
+
+- **What is fetched.** `astraOS-V-freetnu.astraup` is the system as a compressed
+  tar (`image/freetnu/build.py`, `tools/base.sh`), signed like every update.
+  Debian comes back whole out of `astraOS-V.iso` (`debian.manifest`), where it is
+  not on the disk any more.
+- **How it is laid out.** `astra-update base freetnu` unpacks it into `/.astra-new`
+  while the computer is in use, and gives it what is the person's: accounts,
+  networks, the name of the computer, the language (`crates/init/src/early.rs`).
+- **When it happens.** At the next start, before anything else runs, the two
+  systems change places. Only names change, so it takes no time, and a power cut
+  in the middle is made good at the next start (`crates/init/src/base.rs`).
+- **The trial.** FreeTNU is started once, compared with what worked with Linux,
+  and somebody has to say that everything looks right. Without that, or when a
+  start gets stuck, the next start is Linux, and Debian takes its place again.
+- **The other base** lies switched off in `/.astra-other`, and going back needs no
+  download. Whoever chose "Remove" has it deleted once the new one is known to
+  work; the computer then has only FreeTNU, and the version before an update as
+  the second entry of the boot loader.
+
+By hand: `astra-update base` tells how it stands, `sudo astra-update base freetnu`
+and `sudo astra-update base debian` change it (`--remove`: without the old one).
+
+## Packages
+
+What somebody has added with `apt` is installed again with `tpkg`, and the other
+way round. Many have other names there: `crates/init/src/twins.rs` has the table
+(`python3-pip` is `python-pip`, `fd-find` is `fd`). What has no counterpart is
+named in Settings *before* anything is fetched.
 
 ## Linux drivers on FreeTNU
 
 A module of Linux (`.ko`) belongs to the exact kernel that it was built for and
-calls thousands of functions inside it. FreeTNU cannot load one. What it has are
-ports: drivers of Linux, OpenBSD and FreeBSD compiled for it (graphics, Wi-Fi,
-wired networks). Each further card means porting its driver.
+calls thousands of functions inside it. FreeTNU cannot load one, and the drivers
+that Debian has on a computer are not taken along. What FreeTNU has are ports:
+drivers of Linux, OpenBSD and FreeBSD compiled for it (graphics, Wi-Fi, wired
+networks, Bluetooth), which use the same firmware. Settings says before the change
+whether a part of the computer would be without one. Each further card means
+porting its driver. NVIDIA's own driver works with Debian only.
 
 Running a small Linux beside FreeTNU that drives the cards for it would need a
 hypervisor and tables for the IOMMU in FreeTNU. It has neither.
 
-## A complete FreeTNU base
+## What is not there yet
 
-Not begun. It would replace Debian's files instead of only the kernel:
-
-1. a root file system made of FreeTNU's packages (`universev2`) on which the
-   desktop, the apps and the services of astraOS run as they do on Debian's;
-2. a table from Debian's packages to FreeTNU's, for what people have installed,
-   and a list of what has no counterpart, shown *before* anything is changed;
-3. the move itself. The way from FreeTNU to Debian exists (`crates/move`,
-   `crates/init/src/early.rs`): the new system is laid beside the old one, swapped
-   in at a start, and comes back if it does not get up. The same way, turned round;
-4. the old base, kept switched off or removed, as people choose;
-5. a second bundle for updates, and trials of both ways between the two bases.
+- only for Intel and AMD processors, not for 64-bit ARM;
+- some input methods (Mozc, libpinyin, libchewing) and libcamera have no package
+  for FreeTNU yet.
