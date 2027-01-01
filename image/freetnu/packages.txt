@@ -29,5 +29,5 @@ firefox firefox-i18n-it firefox-i18n-es-es firefox-i18n-fr firefox-i18n-de firef
 
 # programs for Linux: letters, the looks of their windows, containers
 noto-fonts noto-fonts-emoji ttf-dejavu fontconfig adwaita-icon-theme gsettings-desktop-schemas glib2
-flatpak xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils xdg-user-dirs bubblewrap shared-mime-info desktop-file-utils fuse2 fuse3
+flatpak xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils xdg-user-dirs libnotify bubblewrap shared-mime-info desktop-file-utils fuse2 fuse3
 fastfetch

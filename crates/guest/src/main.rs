@@ -173,25 +173,27 @@ fn run(what: &str, args: &[String]) -> Result<i32, String> {
         Kind::AppImage => { let p = std::fs::canonicalize(p).map_err(|e| e.to_string())?; code(apprun(&unpacked(&p)?, Some(&p), args)) } _ => Err("This is not a program that can be opened here.".into()),
     }
 }
-/// The engine of our Browser: that of Firefox, as Debian keeps it up to date.
-const ENGINE: &str = "/usr/lib/firefox-esr/firefox-esr";
+/// The engine of our Browser: that of Firefox, as Debian and FreeTNU keep it up to date.
+const ENGINE: [&str; 2] = ["/usr/lib/firefox-esr/firefox-esr", "/usr/lib/firefox/firefox"];
+/// Where the two bases of astraOS have a program: the first that is there.
+fn first<'a>(l: &[&'a str]) -> Option<&'a str> { l.iter().copied().find(|p| Path::new(p).exists()) }
 fn web(args: &[String]) -> Result<i32, String> {
     // A name of its own (windows, and who is asked to open one more page) and a
     // folder of its own: a Firefox beside it is another program, also while both run.
     let own = [("MOZ_ALLOW_DOWNGRADE", "1"), ("MOZ_APP_REMOTINGNAME", "planet"), ("MOZ_DESKTOP_FILE_NAME", "planet")]; let p = pages(&home()); let _ = std::fs::create_dir_all(&p);
-    if !Path::new(ENGINE).exists() { return Err(Command::new("/System/Core/astra-run").args(["/System/Applications/Browser.apkg", "--window"]).exec().to_string()); }
+    let Some(engine) = first(&ENGINE).filter(|e| *e == ENGINE[0] || !Path::new("/usr/bin/dpkg").exists()) else { return Err(Command::new("/System/Core/astra-run").args(["/System/Applications/Browser.apkg", "--window"]).exec().to_string()); };
     // 1: without what an older version left in its stores; 2: the processor draws; 3: and through X11
-    guard::run("browser", 4, |n| { let mut c = Command::new(ENGINE); c.arg("--profile").arg(&p).args(args).envs(own).env("MOZ_CRASHREPORTER_DISABLE", "1"); if n > 0 { c.arg("--purgecaches"); } if n > 1 { c.env("LIBGL_ALWAYS_SOFTWARE", "1").env("MOZ_X11_EGL", "0"); } if n > 2 { c.env("MOZ_ENABLE_WAYLAND", "0").env("GDK_BACKEND", "x11"); } c })
+    guard::run("browser", 4, |n| { let mut c = Command::new(engine); c.arg("--profile").arg(&p).args(args).envs(own).env("MOZ_CRASHREPORTER_DISABLE", "1"); if n > 0 { c.arg("--purgecaches"); } if n > 1 { c.env("LIBGL_ALWAYS_SOFTWARE", "1").env("MOZ_X11_EGL", "0"); } if n > 2 { c.env("MOZ_ENABLE_WAYLAND", "0").env("GDK_BACKEND", "x11"); } c })
 }
 /// Steam, as Debian brings it: it keeps what somebody had before (its folder ~/.steam
 /// says where that is). Games for Windows run with ProtonTNU until their owner chooses
 /// otherwise; that is written down before Steam reads it, and never while it runs.
 fn steam(args: &[String]) -> Result<i32, String> {
     let h = home(); let own = h.join(".steam/steam"); let had = h.join(".local/share/Steam"); if !own.exists() && had.join("steam.sh").exists() { let _ = std::fs::create_dir_all(h.join(".steam")); let _ = std::fs::remove_file(&own); let _ = std::os::unix::fs::symlink(&had, &own); }
-    let at = std::fs::canonicalize(&own).unwrap_or_else(|_| h.join(".steam/debian-installation")); let runs = std::fs::read_to_string(h.join(".steam/steam.pid")).ok().and_then(|p| std::fs::read_to_string(format!("/proc/{}/comm", p.trim())).ok()).is_some_and(|c| c.to_lowercase().contains("steam"));
+    let program = first(&["/usr/games/steam", "/usr/bin/steam"]).unwrap_or("/usr/games/steam"); let at = std::fs::canonicalize(&own).unwrap_or_else(|_| if program == "/usr/bin/steam" { had.clone() } else { h.join(".steam/debian-installation") }); let runs = std::fs::read_to_string(h.join(".steam/steam.pid")).ok().and_then(|p| std::fs::read_to_string(format!("/proc/{}/comm", p.trim())).ok()).is_some_and(|c| c.to_lowercase().contains("steam"));
     if !runs && Path::new("/usr/share/steam/compatibilitytools.d/protontnu").is_dir() { let _ = Command::new("python3").args(["/System/Library/Astra/linux/proton-default", "protontnu", "1"]).arg(h.join(".local/share/astra/proton")).arg(at.join("config/config.vdf")).stdin(std::process::Stdio::null()).status(); }
     // 1: its pages are not drawn by the card; 2: the program itself is fetched anew (games and settings stay)
-    guard::run("steam", 3, |n| { let mut c = Command::new("/usr/games/steam"); if n > 0 { c.arg("-cef-disable-gpu"); } if n > 1 { c.arg("--reset"); } c.args(args); c })
+    guard::run("steam", 3, |n| { let mut c = Command::new(program); if n > 0 { c.arg("-cef-disable-gpu"); } if n > 1 { c.arg("--reset"); } c.args(args); c })
 }
 /// Where bookmarks, passwords and pages lie: where they always were for those
 /// who have used it before 27.0.10, else in a place that no Firefox looks into.

@@ -54,7 +54,7 @@ impl Apps {
 }
 /// What our own programs are driven by is no program for people: the browser is
 /// Firefox inside, the player has its films from mpv.
-fn engine(p: &Path) -> bool { p.starts_with("/usr/share/applications") && matches!(p.file_stem().and_then(|s| s.to_str()), Some("firefox-esr" | "mpv" | "umpv" | "org.freedesktop.Xwayland" | "xdg-desktop-portal-gtk" | "astra-open") | Some("python3" | "python3.13" | "python3.14")) }
+fn engine(p: &Path) -> bool { let n = p.file_stem().and_then(|s| s.to_str()); if n == Some("firefox") { return p.starts_with("/usr/share/applications") && !Path::new("/usr/bin/dpkg").exists(); } p.starts_with("/usr/share/applications") && matches!(n, Some("firefox-esr" | "mpv" | "umpv" | "lstopo" | "qv4l2" | "qvidcap" | "freetnu-tpkg" | "org.freedesktop.Xwayland" | "xdg-desktop-portal-gtk" | "astra-open") | Some("python3" | "python3.13" | "python3.14")) }
 fn ours(p: &Path, lang: &str, system: bool) -> Option<App> {
     let a = apkg::Apkg::open(p).ok()?; let m = &a.manifest; if m.phone() { return None; } let name = m.names.get(lang).or(m.names.get(lang.split('-').next().unwrap_or(lang))).or(m.names.get("en")).cloned().unwrap_or(m.name.clone());
     Some(App { id: m.id.clone(), name, icon: a.icon_file().map(|f| if system { f } else { format!("shape:{f}") }).unwrap_or_else(|| m.icon.clone()), path: p.into(), cat: apkg::kind(&m.category).into(), words: m.words.join(" "), exec: if system { m.run.clone() } else { String::new() }, hidden: m.hidden, system, developer: m.developer, opens: m.opens.clone(), version: m.version.clone(), ..Default::default() })
