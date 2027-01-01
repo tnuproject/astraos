@@ -40,7 +40,7 @@ component drivers() { if parts == none { spawn { partsAsk() } }; leaf("Drivers",
 state core = none
 func coreAsk() { core = try board.root("kernel", none) ?? [:] }
 every 5 { if page == "kernel" and win.id >= 0 { spawn { coreAsk() } } }
-let PARTS = [graphics: "Graphics", wifi: "Wi-Fi", network: "Network", sound: "Sound", microphone: "Microphone", bluetooth: "Bluetooth", battery: "Battery", camera: "Camera", touch: "Touchscreen", disk: "Disk", usb: "USB", modem: "Mobile data"]
+let PARTS = [graphics: "Graphics", wifi: "Wi-Fi", network: "Network", sound: "Sound", microphone: "Microphone", bluetooth: "Bluetooth", battery: "Battery", camera: "Camera", touch: "Touchpad or touchscreen", disk: "Disk", brightness: "Brightness", usb: "USB", modem: "Mobile data"]
 /// What there is to say of FreeTNU here: a sentence, a sign, a colour.
 func coreSays() {
     let it_ = core.state; let w = (core.why ?? "").split(" ").filter { it != "" }; let s = (core.suits ?? "").split(" "); let rest = s.slice(1, s.count).join(" ")
