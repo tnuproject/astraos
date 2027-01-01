@@ -5,7 +5,7 @@ pub mod apps;
 #[cfg(target_os = "android")]
 pub mod card;
 pub mod charge; pub mod deep;
-pub mod fly;
+pub mod face; pub mod fly;
 pub mod hand;
 pub mod home;
 #[cfg(target_os = "android")]

@@ -149,6 +149,8 @@ void main() {
     }
     else if (k == 4) { a = vK.w == 0.0 ? texelFetch(uMask, ivec2(floor(p) + vM.xy), 0).r : textureLod(uMask, clamp(p * vM.z + vM.xy, vS.xy, vS.xy + vS.zw) / vec2(textureSize(uMask, 0)), 0.0).r; a += a * (1.0 - a) * vM.w; c = ink(p); }
     else {
+        // (writing made of glass: its edges bend what is behind, and draw it in from further inside)
+        if (vP.z > 0.0 && vM.w > 0.0) { vec2 q = p + vP.xy, z = vec2(textureSize(uMask, 0)); float e = vM.w * 0.5; d0 += vM.w * 1.6 * vec2(textureLod(uMask, (q + vec2(e, 0.0)) / z, 0.0).r - textureLod(uMask, (q - vec2(e, 0.0)) / z, 0.0).r, textureLod(uMask, (q + vec2(0.0, e)) / z, 0.0).r - textureLod(uMask, (q - vec2(0.0, e)) / z, 0.0).r); }
         c = textureLod(uPic, (d0 * vM.x - vM.yz) / vec2(textureSize(uPic, 0)), 0.0);
         // an uneven rounding that the eye does not see: smooth light without steps
         c = vec4(floor(c.rgb * 255.0 + bayer(p)) / 255.0, 1.0); a = vK.w * (vP.z > 0.0 ? texelFetch(uMask, ivec2(floor(p) + vP.xy), 0).r : cov(vS, vSq, vSn, p));
@@ -491,7 +493,7 @@ impl Gl {
                     Op::Mask { m, x, y, ink, sign, .. } => { let w = m.rect().shift(*x, *y); let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, Arc::strong_count(m) > 1) else { continue }; self.bind(1, t); self.put(&b, None, q, None, p, [(mx - w.x0) as f32, (my - w.y0) as f32, 0.0, sign_of(ink, *sign)], [4.0, k, row, 0.0]); }
                     Op::Wave { .. } => {} Op::Pour(p) => self.cut(i, p, &b),
                     Op::Keep(s, ink) => { self.flush(); let (p, k, row) = self.ink(ink); self.put(&b, Some(s), q, None, p, NO, [0.0, k, row, 0.0]); self.a.blend_func(0, 0x0302); self.flush(); self.a.blend_func(1, 0x0303); }
-                    Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { continue }; let Some(u) = &g.far else { continue }; let t = u.out.id; let mut off = NO; if cut.is_none() { self.broad(&b, s, q, t, NO, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); continue; } if let Some(m) = cut { let Some((t, mx, my)) = self.mask(m, false) else { continue }; self.bind(1, t); off = [(mx - m.x) as f32, (my - m.y) as f32, 1.0, 0.0]; } self.bind(0, t); self.put(&b, Some(s), q, None, off, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); }
+                    Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { continue }; let Some(u) = &g.far else { continue }; let t = u.out.id; let mut off = NO; let mut lens = 0.0; if cut.is_none() { self.broad(&b, s, q, t, NO, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); continue; } if let Some((m, dx, dy, l)) = cut { let Some((t, mx, my)) = self.mask(m, false) else { continue }; self.bind(1, t); off = [(mx - m.x - dx) as f32, (my - m.y - dy) as f32, 1.0, 0.0]; lens = *l; } self.bind(0, t); self.put(&b, Some(s), q, None, off, [1.0 / g.f as f32, g.x as f32, g.y as f32, lens], [5.0, 0.0, 0.0, *a as f32 / 255.0]); }
                 }
             }
         }

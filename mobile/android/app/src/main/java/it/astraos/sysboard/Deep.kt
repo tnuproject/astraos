@@ -101,7 +101,7 @@ class Deep(private val sh: Shell) {
 
     private fun leaf(p: String): Leaf { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) {
         "wifi" -> wifi(); "net" -> net(raw(x)); "share" -> share(raw(x)); "bt" -> bt(); "dev" -> dev(x); "cell" -> cell(); "kind" -> kinds(); "spot" -> spot()
-        "lock" -> lock(); "aid" -> aid.leaf(); "sound" -> sound(); "tone" -> tone(x); "calls" -> calls(); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "clockface" -> clockface(); "photo" -> photo()
+        "lock" -> lock(); "aid" -> aid.leaf(); "sound" -> sound(); "tone" -> tone(x); "calls" -> calls(); "focus" -> focus(); "display" -> display(); "off" -> off(); "wall" -> wall(); "photo" -> photo()
         "access" -> access(); "colours" -> colours(); "general" -> general(); "about" -> about(); "rights" -> rights(); "right" -> right(x); "clock" -> clock(); "zone" -> zone(); "lang" -> lang(); "region" -> region(); "tools" -> tools(); "keyboard" -> keyboard(); "writes" -> writes(); "keys" -> sh.vault.leaf(); "keyone" -> sh.vault.one(x); "keynew" -> sh.vault.new()
         else -> rest.leaf(p) ?: Leaf()
     } }
@@ -109,7 +109,7 @@ class Deep(private val sh: Shell) {
         "wifi" -> when (id) { "on" -> sh.sys.set("wifi", if (on) 1.0 else 0.0); "join" -> { sh.first.act("join " + JSONObject().put("name", raw(x.removeSuffix(" 1"))).put("word", "")) } }
         "net" -> netDid(raw(arg), id, x, on); "bt" -> btDid(id, x, on); "dev" -> devDid(arg, id, on); "cell" -> cellDid(id, on); "kind" -> kindDid(id); "spot" -> spotDid(id, x, on)
         "lock" -> lockDid(id, x); "sound" -> soundDid(id, x, on); "tone" -> toneDid(arg, id, x); "calls" -> callsDid(id, x, on); "focus" -> focusDid(id, x, on); "display" -> displayDid(id, x, on); "off" -> Settings.System.putInt(r, Settings.System.SCREEN_OFF_TIMEOUT, id.toInt())
-        "wall", "photo" -> wallDid(id, x); "clockface" -> clockDid(id, x); "access" -> accessDid(id, x, on); "colours" -> colourDid(id); "clock" -> clockDid(id, on); "zone" -> if (id == "seek") seekZone = x else sh.first.act("zone $id")
+        "wall", "photo" -> wallDid(id, x); "access" -> accessDid(id, x, on); "colours" -> colourDid(id); "clock" -> clockDid(id, on); "zone" -> if (id == "seek") seekZone = x else sh.first.act("zone $id")
         "lang" -> sh.first.act("lang $id"); "region" -> if (id == "seek") seekLand = x else sh.first.act("region $id"); "about" -> if (id == "name" && x.isNotBlank()) named(x.trim().take(40)); "tools" -> toolDid(id, on); "keyboard" -> keyDid(id, x, on); "writes" -> writeDid(id, on); "aid" -> aid.did(id, x, on); "keys", "keyone", "keynew", "share" -> sh.vault.did(p, id, x)
         else -> rest.did(p, id, x)
     } }
@@ -276,13 +276,6 @@ class Deep(private val sh: Shell) {
     private val shown = HashSet<String>()
     private fun wall(): Leaf { val l = Leaf("Wallpaper"); val on = sh.walls.on(); val d = dark(); val k = if (d) "dark" else "light"; for (n in sh.walls.names) if (shown.add("$n.$k")) safe(n) { sh.walls.draw(n, d, 360, 360 * sh.h / sh.w)?.let { sh.picture("pic.wall.$n.$k", it) } }
         l.group("", "They turn light or dark with the rest of the phone.") { line("pics", "take", "", "pics" to JSONArray(sh.walls.names.map { JSONArray(listOf(it, "pic.wall.$it.$k", it == on)) })) }; l.group { go("photo", "Choose a photo", "sym" to "images-square.fill", "col" to 0x7f63e8); go("clockface", "Lock Screen", "sym" to "clock.fill", "col" to 0x2f8bf0) }; return l }
-    private fun clockface(): Leaf { val l = Leaf("Lock Screen"); val s = sh.sys; val f = s.face(); val h = s.heavy(f); val on = sh.walls.on().orEmpty(); val k = if (dark()) "dark" else "light"; val now = java.util.Calendar.getInstance(); val time = "${now[java.util.Calendar.HOUR_OF_DAY]}:${"%02d".format(java.util.Locale.ROOT, now[java.util.Calendar.MINUTE])}"
-        if (on in sh.walls.names && shown.add("$on.$k")) safe(on) { sh.walls.draw(on, dark(), 360, 360 * sh.h / sh.w)?.let { sh.picture("pic.wall.$on.$k", it) } }
-        l.group { line("clock", "", android.text.format.DateFormat.format(android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEdMMMM"), now).toString().replaceFirstChar { it.uppercase() }, "raw" to true, "note" to time, "now" to f.first, "v" to h.toFloat(), "col" to s.shade(), "icon" to if (on in sh.walls.names) "pic.wall.$on.$k" else "") }
-        l.group { slide("weight", "Font weight", (h - f.second) / (f.third - f.second).toFloat(), "text") }
-        l.group("Colour") { line("inks", "ink", "", "col" to s.shade()) }
-        l.group("Clock") { line("faces", "font", "", "note" to time, "pics" to JSONArray(s.clocks.map { JSONArray(listOf(it.first, "${s.heavy(it)}", it == f)) })) }; return l }
-    private fun clockDid(id: String, x: String) { val s = sh.sys; val f = s.face(); val e = sh.store().edit(); when (id) { "weight" -> e.putInt("clock ${f.first}", Math.round((f.second + x.toFloat() * (f.third - f.second)) / 50f) * 50); "ink" -> e.putInt("clock ink", x.toInt()); "font" -> e.putString("clock", x) }; e.apply(); s.letters() }
     private fun photo(): Leaf { val l = Leaf("Choose a photo"); val u = MediaStore.Images.Media.EXTERNAL_CONTENT_URI; val v = ArrayList<Long>(); r.query(u, arrayOf("_id"), null, null, "date_added DESC")?.use { while (it.moveToNext() && v.size < 60) v += it.getLong(0) }
         for (n in v) if (shown.add("photo.$n")) safe("photo") { sh.picture("pic.photo.$n", r.loadThumbnail(Uri.withAppendedPath(u, "$n"), Size(360, 640), null)) }
         if (v.isEmpty()) l.group { line("hero", "", "No photos yet", "sym" to "images-square.fill", "col" to 0x7f63e8, "note" to "What you take with the camera appears here.") } else l.group { line("pics", "photo", "", "pics" to JSONArray(v.map { JSONArray(listOf("$it", "pic.photo.$it", false)) })) }; return l }

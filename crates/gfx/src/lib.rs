@@ -16,6 +16,7 @@ pub mod render;
 pub mod shape;
 pub mod shelf;
 pub mod symbol;
+pub mod tall;
 pub mod text;
 pub use geom::*;
 pub use image::Image;

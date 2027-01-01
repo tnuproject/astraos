@@ -318,6 +318,14 @@ fn over(a: Mask, b: Mask) -> Mask {
     for m in [&a, &b] { for y in 0..m.h { let from = (y * m.w) as usize; let to = ((m.y - r.y0 + y) * w + m.x - r.x0) as usize; for (d, s) in o[to..to + m.w as usize].iter_mut().zip(&m.a[from..from + m.w as usize]) { *d = (*d).max(*s); } } }
     Mask { x: r.x0, y: r.y0, w, h, a: o }
 }
+/// The outlines of a clock's letters, one behind the other, in dots (the top of the digits is 0), and how high a digit is. True: it is the double dot.
+pub(crate) fn outlines(s: &str, face: u8, weight: u16, px: f32) -> (f32, Vec<(Path, bool)>) {
+    let n = (CLOCK + face.max(1) as u16 - 1) << 5 | ((weight.clamp(100, 900) - 100) as f32 * 31.0 / 800.0).round() as u16; let Some(f) = get(n) else { return (px * 0.7, vec![]) }; let size = Size::new(px); let all = f.font.outline_glyphs(); let map = f.font.charmap(); let wide = f.font.glyph_metrics(size, &f.loc);
+    let one = |ch: char| { let g = map.map(ch)?; let mut p = Pen(Path::new()); let _ = all.get(g)?.draw(DrawSettings::unhinted(size, &f.loc), &mut p); Some((p.0, wide.advance_width(g).unwrap_or(px * 0.5))) };
+    let cap = one('1').map_or(px * 0.7, |p| -p.0.map(&Xf { a: 1.0, b: 0.0, c: 0.0, d: -1.0, e: 0.0, f: 0.0 }).bounds().y); let mut x = 0.0; let mut o = vec![]; for ch in s.chars() { let Some((p, w)) = one(ch) else { continue }; o.push((p.map(&Xf { a: 1.0, b: 0.0, c: 0.0, d: -1.0, e: x, f: cap }), ch == ':')); x += w - px * 0.015; }
+    // (it begins where the first one begins)
+    let left = o.iter().map(|p| p.0.bounds()).filter(|b| b.w > 0.0).fold(f32::MAX, |a, b| a.min(b.x)); if left < f32::MAX { for p in &mut o { p.0 = p.0.map(&Xf { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: -left, f: 0.0 }); } } (cap, o)
+}
 struct Pen(Path);
 impl OutlinePen for Pen {
     fn move_to(&mut self, x: f32, y: f32) { self.0.go(x, y); }

@@ -75,8 +75,8 @@ pub enum Op {
     Text { run: Arc<Run>, x: i32, y: i32, inks: Arc<[u32]>, free: Option<[f32; 3]> },
     /// `sign`: a symbol, as heavy as the letters next to it
     Mask { m: Arc<Mask>, x: i32, y: i32, ink: Ink, free: Option<[f32; 3]>, sign: bool },
-    /// `cut`: only where this covers (writing made of glass)
-    Glass { s: Shape, look: Look, id: u64, a: u32, cut: Option<Arc<Mask>> },
+    /// `cut`: only where this covers (writing made of glass), moved by so much, and how far its edges bend what is seen through them
+    Glass { s: Shape, look: Look, id: u64, a: u32, cut: Option<(Arc<Mask>, i32, i32, f32)> },
     /// What is there already stays as far as the ink is opaque.
     Keep(Shape, Ink),
     /// Two whole pictures, and a ring of water that goes from the one to the other: what was recorded before `from` is seen within it, what
@@ -327,6 +327,14 @@ impl Rec {
         let id = H(18).u(self.glasses).f(look.blur).f(look.sat).f(look.gain).c(look.tint).0;
         let h = H(id).s(&s).u(a as u64).0; self.push(Op::Glass { s, look, id, a, cut: None }, d.out(), h);
     }
+    /// The digits of a clock, their upper left corner at x, y: of glass (`l`), or only of `p`. `rim`: how bright their edges are, 0 to 1.
+    pub fn digits(&mut self, t: &crate::tall::Tall, x: f32, y: f32, l: Option<Look>, p: &Paint, rim: f32) {
+        let k = self.st.s; if self.st.a < 0.003 || t.body.w == 0 || !self.sees(rect(x - 20.0, y - 20.0, t.w + 40.0, t.h + 40.0)) { return; } let d = self.dev(rect(x, y, t.w, t.h)); let same = (k / t.scale - 1.0).abs() < 0.0005 && self.home().is_none(); let z = k / t.scale; let (px, py) = if same { (d.x.round(), d.y.round()) } else { (d.x, d.y) }; let (ix, iy) = (px as i32, py as i32);
+        let put = |s: &mut Rec, m: &Arc<Mask>, n: u64, p: &Paint, more: f32, dy: f32| { let i = s.ink(p, &d); let mut h = H(29); h.u(t.id).u(n).i(&i); let (free, b) = if same && more == 1.0 { (None, m.rect().shift(ix, iy)) } else { let f = [px, py + dy, z * more]; (Some(f), wide(&m.rect(), f)) }; let h = match free { Some(f) => h.f(f[0]).f(f[1]).f(f[2]).0, None => h.u(ix as u64).u(iy as u64).0 }; let (x, y) = if free.is_some() { (0, 0) } else { (ix, iy) }; s.push(Op::Mask { m: m.clone(), x, y, ink: i, free, sign: false }, b, h); };
+        let one = |c: Color| Paint::One(c); if let Some(l) = l { put(self, &t.shade, 0, &one(crate::geom::black(0.26 * rim)), t.part(), 2.5 * k);
+            if same { let at = t.body.rect().shift(ix, iy); let s = Shape::rect(rect(at.x0 as f32, at.y0 as f32, at.w() as f32, at.h() as f32)); let look = Look { blur: (l.blur * k).round(), ..l }; self.glasses += 1; let a = (self.st.a * 255.0 + 0.5) as u32; let id = H(18).u(self.glasses).f(look.blur).f(look.sat).f(look.gain).c(look.tint).0; self.push(Op::Glass { s, look, id, a, cut: Some((t.body.clone(), ix, iy, 9.0 * k)) }, at, H(id).u(t.id).u(ix as u64).u(iy as u64).u(a as u64).0); } else { put(self, &t.body, 1, &one(white(0.2)), 1.0, 0.0); } }
+        put(self, &t.body, 2, p, 1.0, 0.0); if rim > 0.004 { put(self, &t.deep, 3, &one(white(0.5 * rim)), 1.0, 0.0); put(self, &t.lit, 4, &one(white(0.95 * rim)), 1.0, 0.0); }
+    }
     /// Something that is written or drawn in glass: `r` is the place it may take (it stays the
     /// same while the line grows), `rim` the light on its edges, 0 to 1.
     pub fn glass_path(&mut self, p: &Path, r: Rect, l: Look, rim: f32) {
@@ -340,7 +348,7 @@ impl Rec {
         // the edges: light from above, and a little that comes back from below
         let e = (1.25 * k).max(1.0); let edge = |dy: f32| { let mut o = vec![0u8; m.a.len()]; let (n, t) = (dy.abs().floor() as i32, dy.abs().fract()); let s = if dy > 0.0 { -1 } else { 1 }; let g = |x: i32, y: i32| if y < 0 || y >= m.h { 0.0 } else { m.a[(y * m.w + x) as usize] as f32 / 255.0 }; for y in 0..m.h { for x in 0..m.w { let c = m.a[(y * m.w + x) as usize]; if c == 0 { continue; } let b = g(x, y + s * n) * (1.0 - t) + g(x, y + s * (n + 1)) * t; o[(y * m.w + x) as usize] = (c as f32 * (1.0 - b) + 0.5) as u8; } } Mask { a: o, ..m.clone() } }; let (up, low) = (edge(e), edge(-e));
         let d = self.snap(r); let s = Shape::rect(d); let look = Look { blur: (l.blur * k).round(), ..l }; self.glasses += 1; let a = (self.st.a * 255.0 + 0.5) as u32; let id = H(18).u(self.glasses).f(look.blur).f(look.sat).f(look.gain).c(look.tint).0;
-        self.push(Op::Glass { s, look, id, a, cut: Some(Arc::new(m)) }, at, H(id).u(h).u(a as u64).0);
+        self.push(Op::Glass { s, look, id, a, cut: Some((Arc::new(m), 0, 0, 0.0)) }, at, H(id).u(h).u(a as u64).0);
         for (n, (m, c)) in [(up, white(0.85 * rim)), (low, white(0.30 * rim))].into_iter().enumerate() { let i = one(self, c); self.push(Op::Mask { m: Arc::new(m), x: 0, y: 0, ink: i, free: None, sign: false }, at, H(h).u(2 + n as u64).f(self.st.a).0); }
     }
 }

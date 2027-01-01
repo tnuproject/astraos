@@ -58,7 +58,7 @@ fn gauge(c: &mut Rec, r: Rect, k: f32, col: Color, sym: &str, ink: Color) {
 fn colors(k: &Sky) -> (Color, Color) { if !k.known { return (hex(0x44506a), hex(0x6f7f99)); } match (k.code, k.day) { (0..=2, true) => (hex(0x2f8bf0), hex(0x7cc4ff)), (0..=2, false) => (hex(0x141a44), hex(0x4a3f8f)), (95..=99, _) => (hex(0x2a2d44), hex(0x5d5a86)), (_, true) => (hex(0x5a7699), hex(0x9db4c9)), _ => (hex(0x1d2438), hex(0x49546e)) } }
 pub fn sky_word(code: u8) -> String { t(match code { 0 => "Clear sky", 1 => "Mostly clear", 2 => "Partly cloudy", 45 | 48 => "Fog", 51..=57 => "Drizzle", 61..=67 => "Rain", 71..=77 | 85 | 86 => "Snow", 80..=82 => "Showers", 95..=99 => "Thunderstorm", _ => "Cloudy" }) }
 /// The sun is yellow, what hides it is white.
-fn sky_icon(c: &mut Rec, code: u8, day: bool, r: Rect) {
+pub fn sky_icon(c: &mut Rec, code: u8, day: bool, r: Rect) {
     let sun = hex(0xffd84a); let z = r.h; match code { 0 if day => c.symbol("sun.fill", r, sun), 1 | 2 => { let q = rect(r.right() - z * 0.74, r.y, z * 0.74, z * 0.74); c.symbol(if day { "sun.fill" } else { "moon.fill" }, q, if day { sun } else { hex(0xe4e0ff) }); c.symbol("cloud.fill", rect(r.right() - z * 1.15, r.bottom() - z * 0.82, z * 0.82, z * 0.82), white(1.0)); }
         k => c.symbol(match k { 0 => "moon-stars.fill", 45 | 48 => "cloud-fog.fill", 51..=67 | 80..=82 => "cloud-rain.fill", 71..=77 | 85 | 86 => "cloud-snow.fill", 95..=99 => "cloud-lightning.fill", _ => "cloud.fill" }, r, white(1.0)) }
 }

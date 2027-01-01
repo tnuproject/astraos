@@ -191,6 +191,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         what == "shop" -> shop.act(with); what == "deep" -> deep.act(with); what == "pen" -> pen(JSONObject(with)); what == "keys" -> { val a = JSONArray(with); if (a.getString(0) == "ear" && Keys.now == null) mind.dictate(a.getString(1)) else Keys.now?.act(a.getString(0), a.opt(1)) } what == "other" -> sys.leave()
         what == "shot" -> Shot.act(this, with); what == "cast" -> if (Reel.on) Reel.stop() else watch.cast(sys.told("cast")); what == "record" -> Reel.tap(this)
         what == "layout" -> store().edit().putString("layout", with).apply()
+        what == "look" -> { store().edit().putString("look", with).apply(); sys.look() }
         what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
         else -> sys.act(what, with)
     } }

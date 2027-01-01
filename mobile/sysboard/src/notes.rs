@@ -50,6 +50,8 @@ impl Notes {
         let front = self.cards.iter().find(|c| !c.gone).map_or(H, |c| c.h); let h = mix(front, c.h, k); let peek = (self.many().clamp(1, 3) - 1) as f32; let pile = a.bottom() - front - peek * 12.0 + n.min(2.0) * 12.0 + n.min(2.0) * front * 0.035; (rect(SIDE, mix(pile, list, k), w - 2.0 * SIDE, h), mix(1.0 - 0.07 * n.min(3.0), 1.0, k))
     }
     pub fn rect(&self, i: usize, w: f32) -> Rect { self.seat(i, w).0 }
+    /// The upper edge of the first one, if there is any.
+    pub fn top(&self, w: f32) -> Option<f32> { (0..self.cards.len()).filter(|i| !self.cards[*i].gone).map(|i| self.rect(i, w).y).reduce(f32::min) }
     pub fn hit(&self, x: f32, y: f32, w: f32) -> Option<usize> { if !self.area.inset2(0.0, -12.0).has(x, y) { return None; } (0..self.cards.len()).find(|i| !self.cards[*i].gone && self.rect(*i, w).has(x, y)) }
     /// Can they be moved up and down under the finger?
     pub fn glides(&self) -> bool { self.open() && self.scroll.max > 0.5 }

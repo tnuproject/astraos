@@ -296,15 +296,15 @@ fn block(op: &Op, d: &Dst, b: IRect, below: &HashMap<u64, Below>, tmp: &mut Vec<
         }
         Op::Wave { .. } | Op::Pour(_) => {}
         Op::Keep(s, ink) => for y in b.y0..b.y1 { let Some(p) = s.span(y) else { continue }; let (x0, x1) = (b.x0.max(p.a), b.x1.min(p.d)); if x1 <= x0 { continue; } match ink { Ink::One(c) => { tmp.clear(); tmp.resize((x1 - x0) as usize, *c); } Ink::Grad(g) => grad_row(g, y, x0, tmp, (x1 - x0) as usize) } for (v, k) in unsafe { d.row(y, x0, x1) }.iter_mut().zip(tmp.iter()) { *v = mul(*v, k >> 24); } }
-        Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { return }; if g.out.is_empty() { return; } glass(g, s, *a, d, b, tmp, cut.as_deref()) }
+        Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { return }; if g.out.is_empty() { return; } glass(g, s, *a, d, b, tmp, cut.as_ref().map(|c| (&*c.0, c.1, c.2))) }
     }
 }
 
 /// An uneven rounding that the eye does not see: smooth light without steps.
 pub(crate) const BAYER: [[u32; 8]; 8] = [[0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26], [12, 44, 4, 36, 14, 46, 6, 38], [60, 28, 52, 20, 62, 30, 54, 22], [3, 35, 11, 43, 1, 33, 9, 41], [51, 19, 59, 27, 49, 17, 57, 25], [15, 47, 7, 39, 13, 45, 5, 37], [63, 31, 55, 23, 61, 29, 53, 21]];
 
-fn glass(g: &Below, s: &Shape, a: u32, d: &Dst, b: IRect, tmp: &mut Vec<u32>, cut: Option<&crate::path::Mask>) {
-    let b = cut.map_or(b, |m| b.and(&m.rect())); let f = g.f as f32; let mut line: Vec<[u32; 3]> = Vec::new();
+fn glass(g: &Below, s: &Shape, a: u32, d: &Dst, b: IRect, tmp: &mut Vec<u32>, cut: Option<(&crate::path::Mask, i32, i32)>) {
+    let b = cut.map_or(b, |(m, x, y)| b.and(&m.rect().shift(x, y))); let f = g.f as f32; let mut line: Vec<[u32; 3]> = Vec::new();
     for y in b.y0..b.y1 {
         let Some(p) = s.span(y) else { continue }; let (x0, x1) = (b.x0.max(p.a), b.x1.min(p.d)); if x1 <= x0 { continue; }
         let v = ((y as f32 + 0.5) / f - 0.5 - g.y as f32).clamp(0.0, (g.h - 1) as f32); let (r0, fy) = (v as usize, ((v - v.floor()) * 128.0) as u32); let r1 = (r0 + 1).min(g.h - 1);
@@ -320,7 +320,7 @@ fn glass(g: &Below, s: &Shape, a: u32, d: &Dst, b: IRect, tmp: &mut Vec<u32>, cu
             tmp.push(0xff000000 | m(0).min(255) << 16 | m(1).min(255) << 8 | m(2).min(255));
             u += step as u32;
         }
-        let row = unsafe { d.row(y, x0, x1) }; if let Some(m) = cut { let o = ((y - m.y) * m.w + x0 - m.x) as usize; for ((v, t), c) in row.iter_mut().zip(tmp.iter()).zip(&m.a[o..]) { if *c > 0 { *v = lerp(*v, *t, (*c as u32 * a + 127) / 255); } } continue; } let (l, r) = (p.b.clamp(x0, x1), p.c.clamp(x0, x1)); let r = r.max(l);
+        let row = unsafe { d.row(y, x0, x1) }; if let Some((m, mx, my)) = cut { let o = ((y - my - m.y) * m.w + x0 - mx - m.x) as usize; for ((v, t), c) in row.iter_mut().zip(tmp.iter()).zip(&m.a[o..]) { if *c > 0 { *v = lerp(*v, *t, (*c as u32 * a + 127) / 255); } } continue; } let (l, r) = (p.b.clamp(x0, x1), p.c.clamp(x0, x1)); let r = r.max(l);
         for x in (x0..l).chain(r..x1) { let n = (x - x0) as usize; row[n] = lerp(row[n], tmp[n], (p.cov(x) * a as f32 + 0.5) as u32); }
         let (n, e) = ((l - x0) as usize, (r - x0) as usize); let q = (p.cy * a as f32 + 0.5) as u32;
         if q == 255 { row[n..e].copy_from_slice(&tmp[n..e]) } else { mix_row(&mut row[n..e], &tmp[n..e], q) }
