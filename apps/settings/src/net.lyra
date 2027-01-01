@@ -87,7 +87,7 @@ every 6 { if page == "net" and win.id >= 0 and netOf == none { netLook() } }
 component netSheet() {
     let e = netOf; let close = { netOf = none }
     if e.hidden == true { let ok = { if e.name.trim() != "" { e.busy = true; e.wrong = ""; try { board.ask("net", [do: "hidden", name: e.name.trim(), pass: e.pass]); netOf = none; netLook() } catch x { e.busy = false; e.wrong = "Could not connect. Check the name and the password." } } }
-        sheet(close: close, width: 370) { text("Hidden network", 15.5).weight(600).center(); field($e.name, hint: "Network name").focus(); field($e.pass, hint: "Password", secret: true, onEnter: ok); if e.wrong != "" { text(e.wrong, 12.5).color(.red).center() }; row(gap: 8) { button("Cancel", close).fillWidth(); button("Connect", style: .main, action: ok, disabled: e.busy or e.name.trim() == "").fillWidth() } }
+        sheet(close: close, width: 370) { text("Hidden network", 15.5).weight(600).center(); field($e.name, hint: "Network name").focus(); field($e.pass, hint: "Password", secret: true, onEnter: ok); if e.wrong != "" { text(e.wrong, 12.5).color(.red).center() }; row(gap: 8) { button("Cancel", action: close).fillWidth(); button("Connect", style: .main, action: ok, disabled: e.busy or e.name.trim() == "").fillWidth() } }
     } else { let save = { e.busy = true; e.wrong = ""; try { board.ask("net", [do: "set", id: e.id, kind: e.kind, way: e.way, ip: e.ip, mask: e.mask, router: e.router, dns: e.names == "own" ? [e.own] : NAMES.find({ it.id == e.names }).dns, six: e.six, real: e.real]); netOf = none; netLook() } catch x { e.busy = false; e.wrong = str(x) } }
         sheet(close: close, width: 460) { text(e.name, 15.5).weight(600).center()
             column(gap: 0, align: .fill) {
@@ -98,6 +98,6 @@ component netSheet() {
                 if e.kind == "wifi" { setting("Private Wi-Fi address", sub: "Networks do not recognise this computer by its hardware address") { toggle(not e.real) { v in e.real = not v } } }
             }
             if e.wrong != "" { text(e.wrong, 12.5).color(.red).center() }
-            row(gap: 8) { button("Renew the address", disabled: e.busy) { e.busy = true; try board.ask("net", [do: "again", id: e.id]); netOf = none; netLook() }; gap(); button("Cancel", close); button("Save", style: .main, action: save, disabled: e.busy) } }
+            row(gap: 8) { button("Renew the address", disabled: e.busy) { e.busy = true; try board.ask("net", [do: "again", id: e.id]); netOf = none; netLook() }; gap(); button("Cancel", action: close); button("Save", style: .main, action: save, disabled: e.busy) } }
     }
 }

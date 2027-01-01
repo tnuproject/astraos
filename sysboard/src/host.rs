@@ -20,6 +20,10 @@ pub struct Sys {
     pub model: String, pub online: bool,
 }
 pub type Reply = (u64, u32, Result<Value, String>);
+impl Sys {
+    /// What was found out about the computer. That it is to stay awake is said here and nowhere else, so that stays.
+    fn news(&mut self, g: &Sys) -> bool { let n = Sys { awake: self.awake, ..g.clone() }; let ch = n != *self; if ch { *self = n; } ch }
+}
 pub struct Host { pub sys: Sys, shared: Arc<Mutex<Sys>>, back: Receiver<Reply>, pub tx: Sender<Reply>, pub demo: bool, poke: Sender<()>, /// a program shows something: the screen stays on
     pub busy: bool }
 
@@ -81,7 +85,7 @@ impl Host {
     /// Look now, not only in a while.
     pub fn look(&self) { let _ = self.poke.send(()); }
     /// Has anything changed since? And the answers that have come.
-    pub fn poll(&mut self) -> (bool, Vec<Reply>) { let v: Vec<Reply> = self.back.try_iter().collect(); if self.demo { return (false, v); } let g = self.shared.lock().unwrap(); let ch = *g != self.sys; if ch { self.sys = g.clone(); } (ch, v) }
+    pub fn poll(&mut self) -> (bool, Vec<Reply>) { let v: Vec<Reply> = self.back.try_iter().collect(); if self.demo { return (false, v); } let g = self.shared.lock().unwrap(); let ch = self.sys.news(&g); (ch, v) }
     /// Aside, each by itself: with a few hands for all of them the password waited for the weather, for as long as the network did not answer.
     pub fn job(&self, f: impl FnOnce() + Send + 'static) { if let Err(e) = std::thread::Builder::new().name("job".into()).spawn(f) { crate::log(&format!("no thread: {e}")); } }
     /// Change what is shown at once, then do it.
@@ -225,6 +229,9 @@ pub fn trash(f: &str) -> bool {
 }
 #[cfg(test)]
 mod tests {
+    #[test] fn what_keeps_it_awake_stays() {
+        let mut s = Sys { awake: true, ..Default::default() }; let g = Sys { ram: 8.0, ..Default::default() }; assert!(s.news(&g) && s.awake && s.ram == 8.0); assert!(!s.news(&g)); s.awake = false; assert!(!s.news(&g));
+    }
     #[test] fn a_network_by_its_own_name() {
         let l = "u1:802-11-wireless\nu2:802-3-ethernet\nu3:802-11-wireless\nu4:802-11-wireless\n"; let ssid = |u: &str| match u { "u1" => "Aurora\n", "u3" => "Aurora\n", _ => "Other\n" }.to_string();
         assert_eq!(super::of_net(l, "Aurora", ssid), ["u1", "u3"]); let k = |n: &str| super::kept("Aurora 1\nCaf\\:e\nAstra Guests\n", n); assert!(k("Aurora") && k("Caf:e") && k("Astra Guests") && !k("Astra") && !k("Aur"));
