@@ -200,6 +200,8 @@ impl Scroller {
         let way = -1.0 / GLIDE.ln(); let g = (((self.at + v.clamp(-9000.0, 9000.0) * way) / step).round() * step).clamp(0.0, self.max); let d = g - self.at;
         if d.abs() < step * 1.5 || self.over() != 0.0 { self.to(g); self.v = v.clamp(-900.0, 900.0); } else { self.release(d / way); self.goal = None; }
     }
+    /// Let go between two pages: to the next one if it was thrown, else to the nearer one. Never further than one.
+    pub fn leaf(&mut self, v: f32, step: f32) { let p = self.at / step; let n = if v > 220.0 { p.ceil() } else if v < -220.0 { p.floor() } else { p.round() }; self.to((n * step).clamp(0.0, self.max)); self.v = v.clamp(-2400.0, 2400.0); }
     /// Whoever stands between two rows, or is about to, goes to the next one.
     pub fn row(&mut self, step: f32) {
         if self.held || self.goal.is_some() || self.over() != 0.0 || self.moving && self.v.abs() > 90.0 { return; } let g = (((self.at - self.v / GLIDE.ln()) / step).round() * step).clamp(0.0, self.max); if (g - self.at).abs() > 0.05 { let v = self.v; self.to(g); self.v = v; }

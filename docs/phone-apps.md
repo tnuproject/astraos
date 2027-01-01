@@ -27,7 +27,7 @@ apps of the system are the same file on both, with `app.phone ? … : …` where
 ## What a finger does by itself
 
 A `split` page and a window over another go back with the finger, from the left edge or from anywhere that is not pulled sideways
-already, and the page before lies below meanwhile, scrolled to where it was. A `sheet` goes down with the finger. An app says nothing
+already, and the page before lies below meanwhile, scrolled to where it was. Pictures beside each other: `scroll(across: true, pages: WIDTH, onPage: { i in … }) { row(gap: 0) { … } }` stops at every one of them and never goes past one. A `sheet` goes down with the finger. An app says nothing
 for that. These it can ask for:
 
 | | |

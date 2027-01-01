@@ -350,7 +350,7 @@ impl Ui {
     fn springs(&mut self, s: &Sheet, v: f32) { if let Some(r) = &mut self.root { if let Some(n) = r.find(s.body).filter(|n| !n.gone) { n.shift.go_with([0.0; 2], Spring::new(0.42, if s.veil == 0 { 0.9 } else { 0.74 })); n.shift.v[1] = v; } if let Some(n) = r.find(s.veil).filter(|n| !n.gone) { let a = n.m.alpha.unwrap_or(1.0); n.alpha.set(a); } } }
     /// The fingers leave: it glides on.
     pub fn wheel_end(&mut self) { if let Some(mut s) = self.sheet.take() { if s.left.is_none() { self.lets(&mut s); if s.left.is_some() { self.sheet = Some(s); } return; } self.sheet = Some(s); }
-        let now = self.now as f32; if let Some(n) = self.pan.take().and_then(|i| self.root.as_mut().and_then(|r| r.find(i))) { if let Ex::Scroll(s) = &mut n.ex { let v = s.sp.get(now)[0]; s.sp.reset(); match n.m.keys.iter().find(|k| k.0 == "drum:" || k.0 == "steps:") { Some(k) => s.s.land(v, k.1 as f32), None => s.s.release(v) } } } self.dirty = true; }
+        let now = self.now as f32; if let Some(n) = self.pan.take().and_then(|i| self.root.as_mut().and_then(|r| r.find(i))) { if let Ex::Scroll(s) = &mut n.ex { let v = s.sp.get(now)[0]; s.sp.reset(); match n.m.keys.iter().find(|k| k.0 == "drum:" || k.0 == "steps:" || k.0 == "pages:") { Some(k) if k.0 == "pages:" => s.s.leaf(v, k.1 as f32), Some(k) => s.s.land(v, k.1 as f32), None => s.s.release(v) } } } self.dirty = true; }
     /// How far what it shows has been scrolled.
     pub fn scrolled(&self) -> f32 { fn at(n: &Node) -> Option<f32> { if let Ex::Scroll(s) = &n.ex { return Some(s.s.at); } n.kids.iter().filter(|k| !k.gone).find_map(at) } self.root.as_ref().and_then(at).unwrap_or(0.0) }
     pub fn scroll_state(&mut self, id: u32) -> Option<&mut Scroller> { match self.root.as_mut()?.find(id).map(|n| &mut n.ex) { Some(Ex::Scroll(s)) => Some(&mut s.s), _ => None } }
@@ -464,7 +464,7 @@ fn link(root: &Node, id: u32, x: f32, y: f32) -> Option<String> {
 fn shown(n: &mut Node, c: Rect, out: &mut Vec<(Act, Val)>) {
     if n.gone { return; } let r = n.r.shift(n.m.shift[0], n.m.shift[1]); let (x0, y0, x1, y1) = (r.x.max(c.x), r.y.max(c.y), r.right().min(c.right()), r.bottom().min(c.bottom())); let sees = x1 > x0 && y1 > y0;
     if n.m.show != 0 { if sees && !n.inside { out.push((n.m.show, Val::None)); } n.inside = sees; }
-    if let (Some(h), Ex::Scroll(s), Kind::Scroll { tells: a, .. }) = (n.m.keys.iter().find(|k| k.0 == "drum:").map(|k| k.1 as f32), &mut n.ex, &n.kind) { let i = (s.s.at.clamp(0.0, s.s.max) / h).round() as i32; if i != s.line { if s.line >= 0 { feel("select"); out.push((*a, Val::Num(i as f64))); } s.line = i; } }
+    if let (Some((h, drum)), Ex::Scroll(s), Kind::Scroll { tells: a, .. }) = (n.m.keys.iter().find(|k| k.0 == "drum:" || k.0 == "pages:").map(|k| (k.1 as f32, k.0 == "drum:")), &mut n.ex, &n.kind) { let i = (s.s.at.clamp(0.0, s.s.max) / h).round() as i32; if i != s.line { if s.line >= 0 && *a != 0 { if drum { feel("select"); } out.push((*a, Val::Num(i as f64))); } s.line = i; } }
     else if let (Ex::Scroll(s), Kind::Scroll { tells: a @ 1.., .. }) = (&mut n.ex, &n.kind) { let e = s.s.aim() >= s.s.max - 60.0; if e != s.ended { s.ended = e; out.push((*a, Val::Bool(e))); } }
     let o = n.origin(); let c = if n.m.clip || matches!(n.kind, Kind::Scroll { .. }) { rect(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)) } else { c }.shift(-r.x - o[0], -r.y - o[1]);
     for k in n.kids.iter_mut().filter(|k| k.shows) { shown(k, c, out); }
@@ -576,6 +576,12 @@ mod tests {
         // a page from below
         let mut u = Ui::new(384.0, 800.0, Theme { phone: Some(gfx::hex(0)), ..Theme::default() }); let v = |on: bool| pile().fill().add(row().h(50.0).fill_w()).add_if(on, || pile().fill().key("p").falls(5).add(row().h(50.0).fill_w().tap(3))); u.set(v(false)); u.set(v(true)); run(&mut u, 1.0); let y = |u: &Ui| u.root.as_ref().unwrap().kids[1].shift.x[1];
         for _ in 0..10 { u.wheel(190.0, 400.0, 0.0, -5.0, false); u.tick(1.0 / 60.0); } assert_eq!(y(&u), 50.0); for _ in 0..10 { u.tick(1.0 / 60.0); } u.wheel_end(); assert!(u.out.is_empty()); run(&mut u, 1.0); assert!(y(&u).abs() < 0.5); for _ in 0..10 { u.wheel(190.0, 400.0, 0.0, -30.0, false); u.tick(1.0 / 60.0); } u.wheel_end(); assert!(matches!(&u.out[0], Out::Event(e) if e.act == 5));
+    }
+    /// Pictures beside each other: a push goes to the next one and no further, a small one comes back, and who made them hears which one it is.
+    #[test] fn pages_go_one_by_one() {
+        let run = |u: &mut Ui, s: f32| for _ in 0..(s * 120.0) as i32 { u.tick(1.0 / 120.0); }; let mut u = Ui::new(300.0, 400.0, Theme::default()); let mut s = scroll_x(row().gap(0.0).kids((0..4).map(|i| pile().size(300.0, 200.0).key(i as u32)).collect::<Vec<_>>())).w(300.0).h(200.0).pages(300.0); if let Kind::Scroll { tells, .. } = &mut s.kind { *tells = 9; } u.set(pile().fill().add(s.at(0.0, 0.0))); run(&mut u, 0.3); u.out.clear();
+        let push = |u: &mut Ui, d: f32, n: i32| { for _ in 0..n { u.wheel(150.0, 100.0, d, 0.0, false); run(u, 0.01); } u.wheel_end(); run(u, 1.5); }; let heard = |u: &mut Ui| std::mem::take(&mut u.out).into_iter().filter_map(|o| if let Out::Event(Event { act: 9, val: Val::Num(n) }) = o { Some(n as i32) } else { None }).collect::<Vec<_>>();
+        push(&mut u, 14.0, 8); assert!((u.scrolled() - 300.0).abs() < 1.0, "{}", u.scrolled()); assert_eq!(heard(&mut u), [1]); push(&mut u, 1.0, 20); assert!((u.scrolled() - 300.0).abs() < 1.0, "{}", u.scrolled()); assert_eq!(heard(&mut u), [0i32; 0]); push(&mut u, -14.0, 8); assert!(u.scrolled().abs() < 1.0); assert_eq!(heard(&mut u), [0]);
     }
     /// A drum stands still on a row, tells of those that pass, and goes where the app says, but not back while it is turned.
     #[test] fn a_drum_stops_on_a_row() {

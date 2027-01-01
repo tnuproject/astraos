@@ -185,6 +185,8 @@ impl View {
     /// A field for a mail address, whatever stands in it before something is written: the keyboard keeps small letters and offers no words.
     pub fn mail(mut self) -> View { self.m.keys.push(("mail:".into(), 0)); self }
     /// What is scrolled comes to rest on one of the parts, which are so wide (or high) with the gap between them.
+    /// Something that scrolls stops at every page of this size, and never goes past one; who made it hears which one is to be seen.
+    pub fn pages(mut self, n: f32) -> View { self.m.keys.push(("pages:".into(), n.round().max(1.0) as Act)); self }
     pub fn steps(mut self, n: f32) -> View { self.m.keys.push(("steps:".into(), n.round() as Act)); self }
     /// A picture that is the same one as another of this name: when that one goes, or this one lies over it, it flies here from there.
     pub fn flies(mut self, name: &str) -> View { let k = key_of(name); self.m.keys.push(("flies:".into(), (k ^ k >> 32) as Act)); self }
