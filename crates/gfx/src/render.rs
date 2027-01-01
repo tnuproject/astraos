@@ -163,6 +163,7 @@ fn blur_turn(a: &[u32], o: &mut [u32], w: usize, h: usize, bx: [usize; 3]) {
 
 /// Does this item hide everything below it in `r`?
 pub(crate) fn hides(i: &Item, r: &IRect) -> bool {
+    if i.bend.is_some() { return false; }
     if i.round.is_some() || !i.b.holds(r) { return false; }
     match &i.op {
         Op::Fill(s, Ink::One(c)) => c >> 24 == 255 && s.solid().holds(r),

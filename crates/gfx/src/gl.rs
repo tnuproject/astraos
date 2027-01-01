@@ -71,7 +71,8 @@ impl Page {
 struct Prog { id: u32, u: [i32; 6] }
 pub struct Gl { a: Api, round: u32, many: Prog, wide: Prog, down: Prog, blur: Prog, light: Prog, vao: u32, bare: u32, buf: u32, pics: HashMap<u64, Tex>, fixed: Page, brief: Page, big: Vec<(usize, Tex, Arc<Mask>)>, lut: Tex, rows: HashMap<u64, i32>, v: Vec<f32>, on: [u32; 2], size: (i32, i32), most: i32, frame: u32, /// where the dots of what is drawn on now lie, and whether that is the small one
     at: [f32; 4], little: bool, /// the card works in tiles (a phone): see `tiled`
-    tiles: bool, low: Option<Tex>, spare: Vec<Tex>, /// calls for the last picture
+    tiles: bool, /// what is drawn now lies on this bent sheet
+    bent: Option<Arc<Bend>>, low: Option<Tex>, spare: Vec<Tex>, /// calls for the last picture
     pub calls: u32 }
 thread_local! { static GL: RefCell<Option<Box<Gl>>> = const { RefCell::new(None) }; }
 
@@ -92,11 +93,15 @@ void main() {
 const FRAG: &str = r#"
 flat in highp vec4 vS, vSq, vSn, vC, vCq, vCn, vI, vIq, vIn, vP, vM, vK;
 uniform sampler2D uPic, uMask, uLut; uniform highp vec4 uAt;
+// a bent sheet: from the dot on the screen to that of the sheet (three rows), and whether there is one
+uniform highp vec2 uBend[6];
 out vec4 o;
+// how many dots of the screen there are to one of the sheet
+float gZ = 1.0;
 float cov(vec4 r, vec4 q4, vec4 n4, vec2 p) {
-    float l = p.x - r.x, e = r.x + r.z - p.x, t = p.y - r.y, b = r.y + r.w - p.y;
+    float l = (p.x - r.x) * gZ, e = (r.x + r.z - p.x) * gZ, t = (p.y - r.y) * gZ, b = (r.y + r.w - p.y) * gZ;
     float cy = clamp(min(t + 0.5, 1.0) + min(b + 0.5, 1.0) - 1.0, 0.0, 1.0); float k = min(min(l + 0.5, e + 0.5), cy); float h = min(l, e), v = min(t, b);
-    vec2 c = t < b ? (l < e ? vec2(q4.x, n4.x) : vec2(q4.y, n4.y)) : (l < e ? vec2(q4.w, n4.w) : vec2(q4.z, n4.z)); float q = c.x, n = c.y;
+    vec2 c = t < b ? (l < e ? vec2(q4.x, n4.x) : vec2(q4.y, n4.y)) : (l < e ? vec2(q4.w, n4.w) : vec2(q4.z, n4.z)); float q = c.x * gZ, n = c.y;
     if (h < q && v < q) {
         float u = (q - h) / q, w = (q - v) / q, d;
         if (n < 2.001) d = q - q * sqrt(u * u + w * w);
@@ -125,7 +130,11 @@ float bayer(vec2 p) {
     return (float(m) + 0.5) / 64.0;
 }
 void main() {
-    vec2 p = gl_FragCoord.xy * uAt.xy + uAt.zw; int k = int(vK.x); vec4 c; float a = 1.0;
+    vec2 d0 = gl_FragCoord.xy * uAt.xy + uAt.zw, p = d0; int k = int(vK.x); vec4 c; float a = 1.0;
+    if (uBend[5].x > 0.5) {
+        vec3 s = vec3(d0, 1.0); float w = dot(vec3(uBend[3], uBend[4].x), s); p = vec2(dot(vec3(uBend[0], uBend[1].x), s), dot(vec3(uBend[1].y, uBend[2]), s)) / max(w, 1e-4);
+        gZ = 2.0 / max(length(dFdx(p)) + length(dFdy(p)), 0.02) * uAt.x; if (w < 1e-3) { o = vec4(0.0); return; }
+    }
     if (k == 0) { c = ink(p); a = cov(vS, vSq, vSn, p); }
     else if (k == 1) { a = cov(vS, vSq, vSn, p); if (vI.z > 0.0 && vI.w > 0.0) a = max(a - cov(vI, vIq, vIn, p), 0.0); c = ink(p); }
     else if (k == 2) { c = vP; a = shade(p, vS, vM.y, vM.x); if (vI.z > 0.0) a *= 1.0 - cov(vI, vIq, vIn, p); }
@@ -138,7 +147,7 @@ void main() {
     }
     else if (k == 4) { a = vK.w == 0.0 ? texelFetch(uMask, ivec2(floor(p) + vM.xy), 0).r : textureLod(uMask, clamp(p * vM.z + vM.xy, vS.xy, vS.xy + vS.zw) / vec2(textureSize(uMask, 0)), 0.0).r; a += a * (1.0 - a) * vM.w; c = ink(p); }
     else {
-        c = textureLod(uPic, (p * vM.x - vM.yz) / vec2(textureSize(uPic, 0)), 0.0);
+        c = textureLod(uPic, (d0 * vM.x - vM.yz) / vec2(textureSize(uPic, 0)), 0.0);
         // an uneven rounding that the eye does not see: smooth light without steps
         c = vec4(floor(c.rgb * 255.0 + bayer(p)) / 255.0, 1.0); a = vK.w * (vP.z > 0.0 ? texelFetch(uMask, ivec2(floor(p) + vP.xy), 0).r : cov(vS, vSq, vSn, p));
     }
@@ -225,12 +234,12 @@ pub fn on() -> bool { GL.with(|g| g.try_borrow().map_or(true, |g| g.is_some())) 
 pub fn start(load: &dyn Fn(&CStr) -> *const c_void, es: bool) -> Result<String, String> {
     let a = Api::load(load)?; let name = |n: u32| { let p = a.get_str(n); if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p as _) }.to_string_lossy().into_owned() } }; let card = format!("{}, {}", name(0x1F01), name(0x1F02));
     let head = if es { "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\n" } else { "#version 410 core\n" }; let round = ROUND.fetch_add(1, Relaxed) + 1;
-    let many = a.program(head, VERT, FRAG, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"uMask", c"uLut", c"uAt", c""])?; let wide = a.program(head, VERT, WIDE, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"", c"uLut", c"uAt", c""])?; let down = a.program(head, FLAT, DOWN, &[], [c"uK", c"uPic", c"", c"", c"", c""])?; let blur = a.program(head, FLAT, BLUR, &[], [c"uDir", c"uPic", c"uTap", c"uN", c"uLook", c"uTint"])?; let light = a.program(head, FLAT, LIGHT, &[], [c"uK", c"uPic", c"uLook", c"", c"", c""])?;
+    let many = a.program(head, VERT, FRAG, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"uMask", c"uLut", c"uAt", c"uBend"])?; let wide = a.program(head, VERT, WIDE, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"", c"uLut", c"uAt", c""])?; let down = a.program(head, FLAT, DOWN, &[], [c"uK", c"uPic", c"", c"", c"", c""])?; let blur = a.program(head, FLAT, BLUR, &[], [c"uDir", c"uPic", c"uTap", c"uN", c"uLook", c"uTint"])?; let light = a.program(head, FLAT, LIGHT, &[], [c"uK", c"uPic", c"uLook", c"", c"", c""])?;
     for (i, u) in [1, 2, 3].into_iter().enumerate() { a.use_prog(many.id); a.uni_i(many.u[u], i as i32); if u != 2 { a.use_prog(wide.id); a.uni_i(wide.u[u], i as i32); } }
     let (mut vao, mut bare, mut buf) = (0, 0, 0); a.gen_vaos(1, &mut vao); a.gen_vaos(1, &mut bare); a.gen_bufs(1, &mut buf); a.bind_vao(vao); a.bind_buf(ARR, buf); for i in 0..10 { a.attr_on(i); a.attr_ptr(i, 4, 0x1406, 0, 160, (i as usize * 16) as _); a.attr_div(i, 1); }
     a.pixel_store(0x0CF5, 1); a.pixel_store(0x0D05, 1); a.disable(0x0BD0); a.disable(0x0B71); a.disable(0x0B44); a.blend_func(1, 0x0303);
     let mut most = 0; a.get_int(0x0D33, &mut most); let page = |z: i32, a: &Api| Page { t: a.tex(z, z, 1, false), x: 0, y: 0, row: 0, at: HashMap::new(), a: vec![0; (z * z) as usize], new: irect(0, 0, z, z) }; let (fixed, brief) = (page(2048, &a), page(1024, &a)); let lut = a.tex(256, 256, 3, false); let e = a.error(); if e != 0 { return Err(format!("error {e:#x}")); }
-    let g = Gl { a, round, many, wide, at: [1.0, 1.0, 0.0, 0.0], little: false, tiles: false, low: None, spare: vec![], down, blur, light, vao, bare, buf, pics: HashMap::new(), fixed, brief, big: vec![], lut, rows: HashMap::new(), v: Vec::with_capacity(40 * 512), on: [0; 2], size: (0, 0), most: most.max(2048), frame: 0, calls: 0 };
+    let g = Gl { a, round, many, wide, at: [1.0, 1.0, 0.0, 0.0], little: false, tiles: false, bent: None, low: None, spare: vec![], down, blur, light, vao, bare, buf, pics: HashMap::new(), fixed, brief, big: vec![], lut, rows: HashMap::new(), v: Vec::with_capacity(40 * 512), on: [0; 2], size: (0, 0), most: most.max(2048), frame: 0, calls: 0 };
     GL.with(|c| *c.borrow_mut() = Some(Box::new(g))); Ok(card)
 }
 /// Give the card back. Pictures that lived there are lost and have to be drawn anew.
@@ -396,7 +405,7 @@ impl Gl {
     /// Something that may be large: its inside goes the short way, its edges the long one.
     #[allow(clippy::too_many_arguments)]
     fn broad(&mut self, b: &IRect, s: &Shape, q: Option<&Shape>, t: u32, p: [f32; 4], m: [f32; 4], k: [f32; 4]) {
-        let mut i = s.solid().and(b); if let Some(q) = q { i = i.and(&q.solid()); } let edges = if self.little || i.is_empty() || i.area() < 50_000 { [*b, IRect::default(), IRect::default(), IRect::default()] } else {
+        let mut i = s.solid().and(b); if let Some(q) = q { i = i.and(&q.solid()); } let edges = if self.little || self.bent.is_some() || i.is_empty() || i.area() < 50_000 { [*b, IRect::default(), IRect::default(), IRect::default()] } else {
             self.flush(); self.on[0] = t; self.put(&i, None, None, None, p, m, k); let solid = match k[0] as i32 { 3 => k[1] == 2.0 && k[3] > 0.998, 5 => k[3] > 0.998, _ => k[1] == 0.0 && p[3] > 0.998 }; self.flush_as(true, solid); [irect(b.x0, b.y0, b.x1, i.y0), irect(b.x0, i.y1, b.x1, b.y1), irect(b.x0, i.y0, i.x0, i.y1), irect(i.x1, i.y0, b.x1, i.y1)] };
         for e in edges { if !e.is_empty() { if t != 0 { self.bind(0, t); } self.put(&e, Some(s), q, None, p, m, k); } }
     }
@@ -405,37 +414,39 @@ impl Gl {
             let start = items.iter().rposition(|i| crate::render::hides(i, r)).unwrap_or(0);
             for i in &items[start..] {
                 let b = i.b.and(r); if b.is_empty() { continue; } let q = i.round.as_deref(); const NO: [f32; 4] = [0.0; 4];
+                if self.bent.as_ref().map(Arc::as_ptr) != i.bend.as_ref().map(Arc::as_ptr) { self.flush(); self.bent = i.bend.clone(); } let bent = i.bend.as_deref(); let seen = |b: IRect| bent.map_or(b, |e| e.out(&b)); let hole = |h: IRect| if bent.is_some() { IRect::default() } else { h };
                 match &i.op {
                     Op::Fill(s, ink) => { let (p, k, row) = self.ink(ink); let k4 = [0.0, k, row, 0.0]; if k > 2.5 { self.put(&b, Some(s), q, None, p, NO, k4); } else { self.broad(&b, s, q, 0, p, NO, k4); } }
-                    Op::Ring(s, n, ink) => { let (p, k, row) = self.ink(ink); for b in around(&b, n.solid()) { self.put(&b, Some(s), q, Some(n), p, NO, [1.0, k, row, 0.0]); } }
-                    Op::Shadow { s, sg, c, cut, .. } => { let hole = cut.as_ref().map_or(IRect::default(), |c| c.solid()); for b in around(&b, hole) { self.put(&b, Some(s), q, cut.as_ref(), four(*c), [*sg, s.rad[0], 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]); } }
+                    Op::Ring(s, n, ink) => { let (p, k, row) = self.ink(ink); for b in around(&b, hole(n.solid())) { self.put(&b, Some(s), q, Some(n), p, NO, [1.0, k, row, 0.0]); } }
+                    Op::Shadow { s, sg, c, cut, .. } => { let hole = cut.as_ref().map_or(IRect::default(), |c| c.solid()); for b in around(&b, if bent.is_some() { IRect::default() } else { hole }) { self.put(&b, Some(s), q, cut.as_ref(), four(*c), [*sg, s.rad[0], 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]); } }
                     Op::Pic { i: pic, s, m, k, a, tint, whole } => { let Some((t, lod)) = self.pic(pic, if *whole { 1.0 } else { *k }) else { continue }; let kind = if tint.is_some() { 1.0 } else if pic.opaque { 2.0 } else { 0.0 }; let k4 = [3.0, kind, lod, *a as f32 / 255.0]; if tint.is_some() || lod < 0.0 || m[0] > 1.001 { self.bind(0, t); self.put(&b, Some(s), q, None, tint.map_or(NO, four), *m, k4); } else { self.broad(&b, s, q, t, NO, *m, k4); } }
                     Op::Text { run, x, y, inks, free } => for g in &run.glyphs {
                         if let Some(f) = free {
-                            let w = g.m.rect().shift(g.x, g.y); let to = rect(f[0] + w.x0 as f32 * f[2], f[1] + w.y0 as f32 * f[2], w.w() as f32 * f[2], w.h() as f32 * f[2]); let b = to.out().grow(1).and(&b); if b.is_empty() { continue; } let z = 1.0 / f[2];
+                            let w = g.m.rect().shift(g.x, g.y); let to = rect(f[0] + w.x0 as f32 * f[2], f[1] + w.y0 as f32 * f[2], w.w() as f32 * f[2], w.h() as f32 * f[2]); let b = seen(to.out().grow(1)).and(&b); if b.is_empty() { continue; } let z = 1.0 / f[2];
                             match &g.pic {
                                 Some(i) => { let Some((t, _)) = self.pic(i, 1.0) else { continue }; self.bind(0, t); let s = Shape::rect(to); let a = inks.first().map_or(255, |c| c >> 24) as f32 / 255.0; self.put(&b, Some(&s), q, None, NO, [z, -to.x * z, z, -to.y * z], [3.0, 0.0, 0.0, a]); }
                                 None => { let Some((t, mx, my)) = self.mask(&g.m, true) else { continue }; self.bind(1, t); let c = *inks.get(g.ink as usize).or(inks.first()).unwrap_or(&0); self.put(&b, Some(&own(&g.m, mx, my)), q, None, four(c), [mx as f32 - to.x * z, my as f32 - to.y * z, z, more(c)], [4.0, 0.0, 0.0, 1.0]); }
                             } continue;
                         }
-                        let w = g.m.rect().shift(x + g.x, y + g.y); let b = w.and(&b); if b.is_empty() { continue; }
+                        let w = g.m.rect().shift(x + g.x, y + g.y); let b = seen(w).and(&b); if b.is_empty() { continue; }
                         match &g.pic {
                             Some(i) => { let Some((t, _)) = self.pic(i, 1.0) else { continue }; self.bind(0, t); let s = Shape::rect(rect(w.x0 as f32, w.y0 as f32, w.w() as f32, w.h() as f32)); let a = inks.first().map_or(255, |c| c >> 24) as f32 / 255.0; self.put(&b, Some(&s), q, None, NO, [1.0, -w.x0 as f32, 1.0, -w.y0 as f32], [3.0, 0.0, 0.0, a]); }
                             None => { let Some((t, mx, my)) = self.mask(&g.m, true) else { continue }; self.bind(1, t); let c = *inks.get(g.ink as usize).or(inks.first()).unwrap_or(&0); self.put(&b, None, q, None, four(c), [(mx - w.x0) as f32, (my - w.y0) as f32, 0.0, more(c)], [4.0, 0.0, 0.0, 0.0]); }
                         }
                     },
-                    Op::Mask { m, ink, free: Some(f), sign, .. } => { let r = m.rect(); let z = 1.0 / f[2]; let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, true) else { continue }; self.bind(1, t); self.put(&b, Some(&own(m, mx, my)), q, None, p, [mx as f32 - (f[0] + r.x0 as f32 * f[2]) * z, my as f32 - (f[1] + r.y0 as f32 * f[2]) * z, z, sign_of(ink, *sign)], [4.0, k, row, 1.0]); }
+                    Op::Mask { m, ink, free: Some(f), sign, .. } => { let r = m.rect(); let z = 1.0 / f[2]; let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, Arc::strong_count(m) > 1) else { continue }; self.bind(1, t); self.put(&b, Some(&own(m, mx, my)), q, None, p, [mx as f32 - (f[0] + r.x0 as f32 * f[2]) * z, my as f32 - (f[1] + r.y0 as f32 * f[2]) * z, z, sign_of(ink, *sign)], [4.0, k, row, 1.0]); }
                     Op::Mask { m, x, y, ink, sign, .. } => { let w = m.rect().shift(*x, *y); let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, Arc::strong_count(m) > 1) else { continue }; self.bind(1, t); self.put(&b, None, q, None, p, [(mx - w.x0) as f32, (my - w.y0) as f32, 0.0, sign_of(ink, *sign)], [4.0, k, row, 0.0]); }
                     Op::Keep(s, ink) => { self.flush(); let (p, k, row) = self.ink(ink); self.put(&b, Some(s), q, None, p, NO, [0.0, k, row, 0.0]); self.a.blend_func(0, 0x0302); self.flush(); self.a.blend_func(1, 0x0303); }
                     Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { continue }; let Some(u) = &g.far else { continue }; let t = u.out.id; let mut off = NO; if cut.is_none() { self.broad(&b, s, q, t, NO, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); continue; } if let Some(m) = cut { let Some((t, mx, my)) = self.mask(m, false) else { continue }; self.bind(1, t); off = [(mx - m.x) as f32, (my - m.y) as f32, 1.0, 0.0]; } self.bind(0, t); self.put(&b, Some(s), q, None, off, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); }
                 }
             }
         }
+        if self.bent.is_some() { self.flush(); self.bent = None; }
     }
     fn flush(&mut self) { self.flush_as(false, false) }
     /// `wide`: by the short program; `solid`: nothing below shines through.
     fn flush_as(&mut self, wide: bool, solid: bool) {
-        if self.v.is_empty() { return; } self.fixed.send(&self.a); self.brief.send(&self.a); let a = &self.a; let k = if wide { &self.wide } else { &self.many }; a.use_prog(k.id); a.uni_2f(k.u[0], self.size.0 as f32, self.size.1 as f32); a.uni_4f(k.u[4], self.at[0], self.at[1], self.at[2], self.at[3]); for (u, t) in [(0, self.on[0]), (1, self.on[1]), (2, self.lut.id)] { a.active(0x84C0 + u); a.bind_tex(TEX, if t == 0 { self.lut.id } else { t }); }
+        if self.v.is_empty() { return; } self.fixed.send(&self.a); self.brief.send(&self.a); let a = &self.a; let k = if wide { &self.wide } else { &self.many }; a.use_prog(k.id); a.uni_2f(k.u[0], self.size.0 as f32, self.size.1 as f32); a.uni_4f(k.u[4], self.at[0], self.at[1], self.at[2], self.at[3]); if !wide { let m = self.bent.as_ref().map_or([0.0; 9], |e| e.back); let mut v = [0.0; 12]; v[..9].copy_from_slice(&m); v[10] = self.bent.is_some() as u8 as f32; a.uni_2fv(k.u[5], 6, v.as_ptr()); } for (u, t) in [(0, self.on[0]), (1, self.on[1]), (2, self.lut.id)] { a.active(0x84C0 + u); a.bind_tex(TEX, if t == 0 { self.lut.id } else { t }); }
         a.bind_vao(self.vao); a.bind_buf(ARR, self.buf); a.buf_data(ARR, (self.v.len() * 4) as isize, self.v.as_ptr() as _, 0x88E0); if solid { a.disable(BLEND); } else { a.enable(BLEND); } a.draw_many(5, 0, 4, (self.v.len() / 40) as i32); self.v.clear(); self.on = [0; 2]; self.calls += 1;
     }
     /// A card that works in tiles keeps a few of them in quick memory of its own and has to carry the whole picture out and in again
@@ -502,5 +513,16 @@ mod tests { use super::*;
         let hot = Image::from(8, 1, vec![0xffc0c0c0; 8]); let d = go(&hot, Light::Down(203.0)); assert!(near(d.px()[0], [252; 3], 5), "{:x}", d.px()[0]); assert_eq!(go(&hot, Light::Same).px()[3], 0xffc0c0c0);
         // the pointer over it: only where it is
         let hand = Image::from(2, 1, vec![0xffffffff, 0]); let o = go(&hot, Light::Same); assert!(light(&o, &hand, rect(3.0, 0.0, 2.0, 1.0), &all(8, 1), Light::Up(203.0), true)); let p = o.px(); assert!(near(p[3], [148; 3], 1) && p[2] == 0xffc0c0c0 && p[4] == 0xffc0c0c0 && p[7] == 0xffc0c0c0, "{:x?}", p); stop();
+    }
+    /// A bent sheet: what was straight on it lies between its corners, with what is cut off at its edges, and around it is nothing.
+    #[test] fn bends() {
+        let Ok(_) = try_here() else { return }; let d = hollow(200, 200, false).unwrap(); let mut r = crate::Renderer::fast(); let mut c = Rec::fast(200, 200, 1.0); c.fluid = true; let all = rect(50.0, 50.0, 100.0, 100.0);
+        let pic = Image::from(2, 2, vec![0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffffff]);
+        c.with(|c| { c.bend(all, [[20.0, 20.0], [180.0, 20.0], [130.0, 180.0], [70.0, 180.0]]); c.clip_round(all, [20.0; 4]); c.image(&pic, None, all, 0.0, None); c.fill(rect(0.0, 0.0, 60.0, 60.0), 0.0, white(1.0)); }); c.fill(rect(0.0, 190.0, 10.0, 10.0), 0.0, white(1.0));
+        r.draw(&c.list, &d, &[], true); done(true); assert_eq!(fault(), None); let p = d.px(); let at = |x: usize, y: usize| p[y * 200 + x];
+        // (the upper edge is long, the lower one short; the round corners are cut off)
+        assert_eq!([at(45, 30) >> 24, at(155, 30) >> 24, at(100, 178) >> 24], [255; 3]); assert_eq!([at(21, 21), at(179, 21), at(30, 170), at(170, 170), at(10, 100)], [0; 5]); let (a, b) = (at(60, 50), at(140, 50)); assert!(a >> 16 & 255 > 150 && a & 255 < 130, "{a:x}"); assert!(b >> 8 & 255 > 150, "{b:x}"); assert_eq!(at(5, 195), 0xffffffff);
+        // folded over there is no sheet, and it is drawn flat
+        let mut c = Rec::fast(200, 200, 1.0); c.with(|c| { c.bend(all, [[20.0, 20.0], [180.0, 20.0], [60.0, 90.0], [170.0, 90.0]]); c.fill(all, 0.0, white(1.0)); }); assert!(c.list.items[0].bend.is_none()); drop(d); stop();
     }
 }

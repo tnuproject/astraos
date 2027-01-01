@@ -80,15 +80,42 @@ pub enum Op {
     /// What is there already stays as far as the ink is opaque.
     Keep(Shape, Ink),
 }
+/// A flat sheet and how it is seen: any four corners, as if it were held at a slant. Straight lines stay straight.
+#[derive(Clone, Debug)]
+pub struct Bend { /// from the sheet (as a share of it) to the screen
+    there: [f32; 9], /// from a dot on the screen to the sheet
+    pub back: [f32; 9], r: Rect, /// how far things may reach beyond it (a shadow)
+    pub sheet: IRect, /// what of the screen may be drawn on
+    seen: IRect }
+impl Bend {
+    pub fn new(r: Rect, q: [[f32; 2]; 4], seen: IRect) -> Option<Bend> {
+        if r.w < 2.0 || r.h < 2.0 { return None; } let [a, b, c, d] = q;
+        // (a sheet that is folded over, or turned around, is none)
+        let turn = |a: [f32; 2], b: [f32; 2], c: [f32; 2]| (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if [turn(a, b, c), turn(b, c, d), turn(c, d, a), turn(d, a, b)].iter().any(|t| !t.is_finite() || *t < 1.0) { return None; }
+        let far = [(a, [r.x, r.y]), (b, [r.right(), r.y]), (c, [r.right(), r.bottom()]), (d, [r.x, r.bottom()])].iter().map(|(p, q)| (p[0] - q[0]).abs().max((p[1] - q[1]).abs())).fold(0.0, f32::max); if far < 0.05 { return None; }
+        let (x1, x2, x3) = (b[0] - c[0], d[0] - c[0], a[0] - b[0] + c[0] - d[0]); let (y1, y2, y3) = (b[1] - c[1], d[1] - c[1], a[1] - b[1] + c[1] - d[1]); let det = x1 * y2 - x2 * y1; if det.abs() < 1e-3 { return None; }
+        let (g, h) = ((x3 * y2 - x2 * y3) / det, (x1 * y3 - x3 * y1) / det); let m = [b[0] - a[0] + g * b[0], d[0] - a[0] + h * d[0], a[0], b[1] - a[1] + g * b[1], d[1] - a[1] + h * d[1], a[1], g, h, 1.0];
+        let n = [m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4], m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5], m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]];
+        // (from there to the dots of the sheet; in its middle the last number is 1)
+        let o = [(a[0] + b[0] + c[0] + d[0]) / 4.0, (a[1] + b[1] + c[1] + d[1]) / 4.0]; let w = n[6] * o[0] + n[7] * o[1] + n[8]; if w.abs() < 1e-9 { return None; } let mut k = [0.0; 9];
+        for i in 0..3 { k[i] = (n[i] * r.w + n[6 + i] * r.x) / w; k[3 + i] = (n[3 + i] * r.h + n[6 + i] * r.y) / w; k[6 + i] = n[6 + i] / w; }
+        Some(Bend { there: m, back: k, r, sheet: r.out().grow(400), seen })
+    }
+    /// Where a point of the sheet is seen; none if it is behind the eye.
+    pub fn at(&self, x: f32, y: f32) -> Option<[f32; 2]> { let (u, v) = ((x - self.r.x) / self.r.w, (y - self.r.y) / self.r.h); let m = &self.there; let w = m[6] * u + m[7] * v + m[8]; (w > 0.08).then(|| [(m[0] * u + m[1] * v + m[2]) / w, (m[3] * u + m[4] * v + m[5]) / w]) }
+    /// The dots on the screen that this part of it may touch.
+    pub fn out(&self, b: &IRect) -> IRect { let p = [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)].map(|(x, y)| self.at(x as f32, y as f32)); let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]); for p in p { let Some(p) = p else { return self.seen }; for i in 0..2 { lo[i] = lo[i].min(p[i]); hi[i] = hi[i].max(p[i]); } } rect(lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]).out().grow(1).and(&self.seen) }
+}
 #[derive(Clone)]
-pub struct Item { pub op: Op, pub clip: IRect, pub round: Option<Arc<Shape>>, pub b: IRect, pub h: u64 }
+pub struct Item { pub op: Op, pub clip: IRect, pub round: Option<Arc<Shape>>, pub b: IRect, pub h: u64, /// everything about it is meant for a flat sheet, and the sheet is seen bent (`b` is where it is then)
+    pub bend: Option<Arc<Bend>> }
 #[derive(Default, Clone)]
 pub struct List { pub items: Vec<Item> }
 impl List {
     /// The picture that is all there is to see on a screen of this size, dot for dot: a game or a film that has the whole
     /// of it, with nothing above. The card can show such a one from where the program drew it.
     pub fn sole(&self, w: i32, h: i32) -> Option<&Arc<Image>> {
-        let all = IRect { x0: 0, y0: 0, x1: w, y1: h }; let l = self.items.iter().rev().find(|i| !i.b.and(&all).is_empty())?; if l.round.is_some() || l.b.and(&all) != all { return None; }
+        let all = IRect { x0: 0, y0: 0, x1: w, y1: h }; let l = self.items.iter().rev().find(|i| !i.b.and(&all).is_empty())?; if l.round.is_some() || l.bend.is_some() || l.b.and(&all) != all { return None; }
         match &l.op { Op::Pic { i, s, m, a: 255, tint: None, whole: true, .. } if i.opaque && (i.w, i.h) == (w, h) && m[1].abs() < 0.5 && m[3].abs() < 0.5 && s.solid().holds(&all) => Some(i), _ => None }
     }
 }
@@ -105,7 +132,7 @@ impl H {
 
 /// Where and how the next things are drawn.
 #[derive(Clone)]
-struct State { s: f32, x: f32, y: f32, clip: IRect, round: Option<Arc<Shape>>, a: f32 }
+struct State { s: f32, x: f32, y: f32, clip: IRect, round: Option<Arc<Shape>>, a: f32, bend: Option<Arc<Bend>> }
 
 /// Records a list. Everything is given in points; a screen with a fine grid
 /// has more pixels for each.
@@ -114,12 +141,12 @@ pub struct Rec { pub list: List, st: State, stack: Vec<State>, pub scale: f32, g
 
 impl Rec {
     pub fn new(w: i32, h: i32, scale: f32) -> Rec {
-        Rec { list: List::default(), st: State { s: scale, x: 0.0, y: 0.0, clip: irect(0, 0, w, h), round: None, a: 1.0 }, stack: vec![], scale, glasses: 0, fluid: false, card: false }
+        Rec { list: List::default(), st: State { s: scale, x: 0.0, y: 0.0, clip: irect(0, 0, w, h), round: None, a: 1.0, bend: None }, stack: vec![], scale, glasses: 0, fluid: false, card: false }
     }
     /// For a `Renderer::fast`: what moves or grows is drawn once and then only moved.
     pub fn fast(w: i32, h: i32, scale: f32) -> Rec { Rec { card: crate::gl::on(), ..Rec::new(w, h, scale) } }
     /// The size letters are drawn in while things grow and shrink.
-    fn home(&self) -> Option<f32> { if !self.card || !self.fluid || self.st.s <= 0.0 { return None; } let z = self.st.s / self.scale; if (z - 1.0).abs() < 0.0008 { return None; } Some(self.scale * if (0.7..1.3).contains(&z) { 1.0 } else { 2f32.powf((z.log2() * 2.0).round() / 2.0) }) }
+    fn home(&self) -> Option<f32> { if !self.card || !self.fluid || self.st.s <= 0.0 { return None; } let z = self.st.s / self.scale; if (z - 1.0).abs() < 0.0008 && self.st.bend.is_none() { return None; } Some(self.scale * if (0.7..1.3).contains(&z) { 1.0 } else { 2f32.powf((z.log2() * 2.0).round() / 2.0) }) }
     pub fn save(&mut self) { self.stack.push(self.st.clone()); }
     pub fn restore(&mut self) { if let Some(s) = self.stack.pop() { self.st = s; } }
     pub fn with(&mut self, f: impl FnOnce(&mut Rec)) { self.save(); let n = self.stack.len(); f(self); self.stack.truncate(n); self.restore(); }
@@ -147,14 +174,22 @@ impl Rec {
     pub fn clip(&mut self, r: Rect) { let d = self.snap(r); self.st.clip = self.st.clip.and(&irect(d.x.round() as i32, d.y.round() as i32, d.right().round() as i32, d.bottom().round() as i32)); }
     pub fn clip_round(&mut self, r: Rect, rad: [f32; 4]) { self.clip(r); if rad.iter().any(|q| *q > 0.0) { let k = self.st.s; self.st.round = Some(Arc::new(Shape::corners(self.snap_round(r, true), rad.map(|q| q * k)))); } }
     pub fn clipped(&self) -> IRect { self.st.clip }
+    /// What follows is drawn on a sheet that covers `r`, and the sheet is bent until its corners (upper left, upper right, lower
+    /// right, lower left) lie at `q`. Only the graphics card can do that; the processor leaves it flat.
+    pub fn bend(&mut self, r: Rect, q: [[f32; 2]; 4]) {
+        if !self.card || self.st.bend.is_some() { return; } let d = self.dev(r); let s = &self.st; let q = q.map(|p| [s.x + p[0] * s.s, s.y + p[1] * s.s]); let Some(e) = Bend::new(d, q, s.clip) else { return };
+        self.st.clip = e.sheet; self.st.round = None; self.st.bend = Some(Arc::new(e));
+    }
     /// Can anything of this be seen?
     pub fn sees(&self, r: Rect) -> bool { self.st.a > 0.002 && self.dev(r).out().meets(&self.st.clip) }
 
     fn push(&mut self, op: Op, b: IRect, h: u64) {
-        let clip = self.st.clip; let b = b.and(&clip); if b.is_empty() { return; }
-        let round = self.st.round.clone().filter(|r| !r.solid().holds(&b));
-        let mut k = H(h); k.u(b.x0 as u64).u(b.y0 as u64).u(b.x1 as u64).u(b.y1 as u64); if let Some(r) = &round { k.s(r); }
-        self.list.items.push(Item { op, clip, round, b, h: k.0 });
+        let clip = self.st.clip; let b = b.and(&clip); if b.is_empty() { return; } let bend = self.st.bend.clone();
+        // (on a bent sheet a straight edge is no row of dots any more: it cuts like a round one)
+        let round = self.st.round.clone().or_else(|| bend.as_ref().filter(|e| clip != e.sheet).map(|_| Arc::new(Shape::rect(rect(clip.x0 as f32, clip.y0 as f32, clip.w() as f32, clip.h() as f32))))).filter(|r| !r.solid().holds(&b));
+        let b = match &bend { Some(e) => e.out(&b), None => b }; if b.is_empty() { return; }
+        let mut k = H(h); k.u(b.x0 as u64).u(b.y0 as u64).u(b.x1 as u64).u(b.y1 as u64); if let Some(r) = &round { k.s(r); } if let Some(e) = &bend { for v in e.back { k.f(v); } }
+        self.list.items.push(Item { op, clip, round, b, h: k.0, bend });
     }
     fn ink(&self, p: &Paint, r: &Rect) -> Ink {
         let a = self.st.a;
@@ -232,7 +267,7 @@ impl Rec {
         let s = &self.st; let m = Xf::new(s.s, s.x, s.y).then(m); let p = p.map(&m); let b = p.bounds(); if !b.out().meets(&s.clip) { return; }
         let i = self.ink(&c, &b); let mask = p.fill_in(Some(s.clip.grow(1))); if mask.w == 0 { return; }
         let mut h = H(16); h.i(&i); for g in &p.0 { use crate::path::Seg::*; match *g { M(x, y) => h.u(1).f(x).f(y), L(x, y) => h.u(2).f(x).f(y), Q(a, b, x, y) => h.u(3).f(a).f(b).f(x).f(y), C(a, b, c, d, x, y) => h.u(4).f(a).f(b).f(c).f(d).f(x).f(y), Z => h.u(5) }; } let h = h.0;
-        let r = mask.rect(); self.push(Op::Mask { m: Arc::new(mask), x: 0, y: 0, ink: i, free: None, sign: false }, r, h);
+        let r = mask.rect(); let free = self.st.bend.is_some().then_some([0.0, 0.0, 1.0]); self.push(Op::Mask { m: Arc::new(mask), x: 0, y: 0, ink: i, free, sign: false }, r, h);
     }
     pub fn stroke(&mut self, p: &Path, w: f32, c: impl Into<Paint>) { self.path(&p.stroke(w, 1.0), &Xf::ONE, c) }
     /// A symbol, centred in `r`.
