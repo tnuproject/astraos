@@ -5,7 +5,7 @@ The values that a driver has for Android (NAME/LAYER/overlay/TARGET/res) become 
 OUT/NAME/LAYER/overlay/TARGET.apk; all the rest is copied. BASE is what mobile/rom/get.sh fetched (its keys are used, which
 everybody has); android.jar comes from ANDROID_HOME.
 """
-import os, pathlib, shutil, subprocess, sys, json, concurrent.futures as cf
+import os, pathlib, re, shutil, subprocess, sys, json, concurrent.futures as cf
 H = pathlib.Path(__file__).resolve().parent
 def run(*a):
     r = subprocess.run([str(x) for x in a], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -23,7 +23,7 @@ def main(base, out):
     # what may be replaced in these stands under a name, and without it Android takes nothing of ours
     names = {"com.android.wifi.resources": "WifiCustomization", "com.android.connectivity.resources": "ServiceConnectivityResourcesConfig", "com.android.networkstack.tethering": "TetheringConfig"}
     def one(x):
-        r, n, layer, t, pri = x; w = out / n / layer / "overlay" / t; w.mkdir(parents=True, exist_ok=True); m = w / "AndroidManifest.xml"; pkg = f"it.astraos.driver.{n}.{layer}.{t}".lower().replace("-", "_").replace(".3", ".x3")
+        r, n, layer, t, pri = x; w = out / n / layer / "overlay" / t; w.mkdir(parents=True, exist_ok=True); m = w / "AndroidManifest.xml"; pkg = f"it.astraos.driver.{n}.{layer}.{t}".lower().replace("-", "_"); pkg = re.sub(r"\.(?=\d)", ".x", pkg)  # a part of such a name begins with a letter
         named = f' android:targetName="{names[t]}"' if t in names else ""
         m.write_text(f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{pkg}"><application android:hasCode="false" /><overlay android:targetPackage="{t}"{named} android:isStatic="true" android:priority="{pri}" /></manifest>')
         run(bt / "aapt2", "compile", "--dir", r, "-o", w / "r.zip"); run(bt / "aapt2", "link", "-I", jar, "--manifest", m, "--min-sdk-version", 36, "--target-sdk-version", 36, "--no-resource-deduping", "-o", w / "u.apk", w / "r.zip")
