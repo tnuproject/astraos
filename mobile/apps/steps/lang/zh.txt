@@ -1,5 +1,5 @@
 Steps = 步数
-This app asks astraOS for them, and there was no answer. = 已向 astraOS 请求，但没有得到回应。
+astraOS counts them, and it gave no answer. = 已向 astraOS 请求，但没有得到回应。
 Average, last 7 days = 平均（最近7天）
 Best day = 最佳的一天
 Burned = 消耗
@@ -15,7 +15,7 @@ How tall you are = 身高
 It has no sense for them. = 它没有所需的传感器。
 On your feet = 步行时间
 Steps a day = 每日步数
-Steps are not to be had here = 此处无法获取步数
+Steps are not available = 此处无法获取步数
 This phone counts no steps = 这部手机不能计步
 Today = 今天
 What you weigh = 体重

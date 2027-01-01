@@ -1,5 +1,5 @@
 Steps = Шаги
-This app asks astraOS for them, and there was no answer. = Приложение запрашивает их у astraOS, но ответа не было.
+astraOS counts them, and it gave no answer. = Приложение запрашивает их у astraOS, но ответа не было.
 Average, last 7 days = Среднее за 7 дней
 Best day = Лучший день
 Burned = Сожжено
@@ -15,7 +15,7 @@ How tall you are = Ваш рост
 It has no sense for them. = У него нет нужного датчика.
 On your feet = На ногах
 Steps a day = Шагов в день
-Steps are not to be had here = Шаги здесь недоступны
+Steps are not available = Шаги здесь недоступны
 This phone counts no steps = Этот телефон не считает шаги
 Today = Сегодня
 What you weigh = Ваш вес

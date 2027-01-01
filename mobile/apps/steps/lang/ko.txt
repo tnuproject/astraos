@@ -1,5 +1,5 @@
 Steps = 걸음
-This app asks astraOS for them, and there was no answer. = astraOS에 요청했지만 응답이 없었습니다.
+astraOS counts them, and it gave no answer. = astraOS에 요청했지만 응답이 없었습니다.
 Average, last 7 days = 평균(지난 7일)
 Best day = 최고의 날
 Burned = 소모
@@ -15,7 +15,7 @@ How tall you are = 키
 It has no sense for them. = 필요한 센서가 없습니다.
 On your feet = 걸은 시간
 Steps a day = 하루 걸음 수
-Steps are not to be had here = 여기서는 걸음 수를 볼 수 없습니다
+Steps are not available = 여기서는 걸음 수를 볼 수 없습니다
 This phone counts no steps = 이 휴대전화는 걸음 수를 세지 않습니다
 Today = 오늘
 What you weigh = 몸무게

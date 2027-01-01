@@ -74,7 +74,7 @@ component goalPage(w) { column(gap: 14, align: .fill) { gap(6)
 
 window main "Steps", width: 384, height: 832 { let w = win.width; if page != "day" { app.back { page = "day" } }
     stack {
-        if wrong or not there { stack { nothing("sneaker-move", t(wrong ? "Steps are not to be had here" : "This phone counts no steps"), t(wrong ? "This app asks astraOS for them, and there was no answer." : "It has no sense for them.")) }.fill() }
+        if wrong or not there { stack { nothing("sneaker-move", t(wrong ? "Steps are not available" : "This phone counts no steps"), t(wrong ? "astraOS counts them, and it gave no answer." : "It has no sense for them.")) }.fill() }
         else { scroll { column(gap: 0, align: .fill) { text(t(page == "goal" ? "Goal" : "Steps"), 32).weight(750).padding(4, 4); if page == "day" { dayPage(w) } else if page == "long" { longPage(w) } else { goalPage(w) } }.padding(top: app.top + 6, left: 18, right: 18) }.fill().id(page).enter(.fade).exit(.fade) }
         if not wrong and there { tabBar([["day", "sneaker-move", "Day"], ["long", "calendar-dots", "History"], ["goal", "target", "Goal"]], page) { k in page = k; try board.ask("buzz") } }
         if party_ > 0 { party("confetti", party_) }

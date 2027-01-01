@@ -1,5 +1,5 @@
 Steps = Schritte
-This app asks astraOS for them, and there was no answer. = Diese App fragt astraOS danach und bekam keine Antwort.
+astraOS counts them, and it gave no answer. = Diese App fragt astraOS danach und bekam keine Antwort.
 Average, last 7 days = Schnitt, letzte 7 Tage
 Best day = Bester Tag
 Burned = Verbrannt
@@ -15,7 +15,7 @@ How tall you are = Deine Größe
 It has no sense for them. = Ihm fehlt der Sensor dafür.
 On your feet = Unterwegs
 Steps a day = Schritte am Tag
-Steps are not to be had here = Schritte gibt es hier nicht
+Steps are not available = Schritte gibt es hier nicht
 This phone counts no steps = Dieses Telefon zählt keine Schritte
 Today = Heute
 What you weigh = Dein Gewicht

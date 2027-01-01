@@ -1,5 +1,5 @@
 Steps = 歩数
-This app asks astraOS for them, and there was no answer. = astraOSに問い合わせましたが、応答がありませんでした。
+astraOS counts them, and it gave no answer. = astraOSに問い合わせましたが、応答がありませんでした。
 Average, last 7 days = 平均（過去7日）
 Best day = 最高の日
 Burned = 消費
@@ -15,7 +15,7 @@ How tall you are = 身長
 It has no sense for them. = 必要なセンサーがありません。
 On your feet = 歩いた時間
 Steps a day = 1日の歩数
-Steps are not to be had here = ここでは歩数を取得できません
+Steps are not available = ここでは歩数を取得できません
 This phone counts no steps = この電話は歩数を計測できません
 Today = 今日
 What you weigh = 体重

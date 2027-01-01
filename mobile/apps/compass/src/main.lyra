@@ -53,6 +53,6 @@ component levelPage(w) { let e = level(); let z = min(w - 40, 330); let c = z / 
 }; gap(26); text(str(round(v)) + "°", 74).weight(300).digits().color(#ffffff); text(e ? "It is level" : flat_ ? "Lay it on the table" : "Hold it against the edge", 15).weight(600).color(#ffffffa0); gap() }.fill() }
 
 window main "Compass", width: 384, height: 832 { let w = win.width; let e = page == "level" and have == true and level(); stack { stack { gap() }.fill().background(e ? GREEN : #0b0b0d).id(e).enter(.fade).exit(.fade)
-    if have == false { stack { nothing("compass", "This phone has no compass", "It has no sense for where it points.") }.fill() } else { stack { if page == "north" { northPage(w) } else { levelPage(w) } }.fill().id(page).enter(.fade).exit(.fade).padding(top: app.top + 10) }
+    if have == false { stack { nothing("compass", "This phone has no compass", "There is no sensor for the direction.") }.fill() } else { stack { if page == "north" { northPage(w) } else { levelPage(w) } }.fill().id(page).enter(.fade).exit(.fade).padding(top: app.top + 10) }
     tabBar([["north", "compass", "Compass"], ["level", "ruler", "Level"]], page) { k in page = k; try board.ask("buzz") }
 }.fill().dark().bare(edges: true, dark: true) }
