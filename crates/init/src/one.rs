@@ -262,7 +262,7 @@ fn becomes() {
     if text("/proc/cmdline").split_whitespace().any(|a| a == "astra=before") && r.join(".astra-old/usr").exists() && w().is_ok() { let _ = std::fs::write(r.join(".astra-old/back"), ""); }
     if ground::base::only(r) && r.join(".astra-old/usr").exists() && w().is_ok() && ground::base::stuck(r) { say("the new version does not get up: the one before comes back"); let _ = std::fs::write(r.join(".astra-old/back"), ""); }
     if !ground::base::due(r, ground::base::FREETNU) { return; } if let Err(e) = w() { return say(&format!("the disk cannot be written: {e}")); }
-    match ground::base::turn(r) { Ok(()) => say("the system is that of FreeTNU"), Err(e) => return say(&format!("the base: {e}")) } use std::os::unix::process::CommandExt; say(&format!("the new first program does not start: {}", Command::new("/System/Core/astra-init").arg0("/sbin/init").exec()));
+    let asks = ground::base::asks(r); match ground::base::turn(r) { Ok(()) => { if asks { ground::other::anew(r); } say("the system is that of FreeTNU") } Err(e) => return say(&format!("the base: {e}")) } use std::os::unix::process::CommandExt; say(&format!("the new first program does not start: {}", Command::new("/System/Core/astra-init").arg0("/sbin/init").exec()));
 }
 pub fn run_as_one() {
     let all = unsafe { let mut s: libc::sigset_t = std::mem::zeroed(); libc::sigfillset(&mut s); for n in [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT] { libc::sigdelset(&mut s, n); } libc::sigprocmask(libc::SIG_SETMASK, &s, std::ptr::null_mut()); libc::reboot(libc::RB_DISABLE_CAD); s };

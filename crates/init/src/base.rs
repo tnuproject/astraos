@@ -45,6 +45,9 @@ pub fn due(r: &Path, kernel: &str) -> bool {
     if of(r) == Some(kernel) { return kernel == FREETNU && (next(r) == Some(FREETNU) || returns(r)); }
     if next(r) == Some(kernel) { return true; } of(&kept(r)) == Some(kernel) && (kernel == DEBIAN || full(r).is_some() && other::wish(r) == FREETNU)
 }
+/// The system of FreeTNU is about to come for the first time, or Debian is to be deleted for it: somebody has to
+/// say that all is well, also where FreeTNU's kernel was good already.
+pub fn asks(r: &Path) -> bool { of(r) == Some(DEBIAN) && (next(r) == Some(FREETNU) || full(r).as_deref() == Some("remove")) }
 /// The system that lies at the top and the one that waits change places.
 pub fn turn(r: &Path) -> Res<()> {
     let (new, nx) = (r.join(".astra-new"), r.join(".astra-next"));
@@ -94,9 +97,11 @@ mod tests {
     #[test] fn there_and_back() {
         let r = std::env::temp_dir().join(format!("astra-base-{}", std::process::id())); let _ = fs::remove_dir_all(&r); fs::create_dir_all(r.join("home/ada")).unwrap(); sys(&r, DEBIAN, "ada:x:1000:1000::/home/ada:/bin/bash\n"); fs::write(r.join("etc/hostname"), "desk\n").unwrap(); fs::write(r.join("var/lib/astra/mine"), "1").unwrap(); fs::create_dir_all(r.join("var/lib/astra/kernel")).unwrap(); fs::write(r.join("var/lib/astra/kernel/want"), "freetnu\n").unwrap();
         assert_eq!((of(&r), due(&r, DEBIAN), due(&r, FREETNU)), (Some(DEBIAN), false, false)); sys(&r.join(".astra-new"), FREETNU, ""); ready(&r).unwrap(); assert_eq!((next(&r), due(&r, DEBIAN), due(&r, FREETNU)), (Some(FREETNU), false, true));
-        turn(&r).unwrap(); assert_eq!((of(&r), of(&kept(&r)), next(&r)), (Some(FREETNU), Some(DEBIAN), None)); assert_eq!((text(r.join("usr/is")), text(r.join("etc/hostname")), text(r.join("var/lib/astra/mine"))), ("freetnu".into(), "desk".into(), "1".into())); assert!(text(r.join("etc/passwd")).contains("ada:") && r.join("home/ada").exists() && !due(&r, FREETNU) && due(&r, DEBIAN));
+        assert!(asks(&r)); turn(&r).unwrap(); assert!(!asks(&r)); assert_eq!((of(&r), of(&kept(&r)), next(&r)), (Some(FREETNU), Some(DEBIAN), None)); assert_eq!((text(r.join("usr/is")), text(r.join("etc/hostname")), text(r.join("var/lib/astra/mine"))), ("freetnu".into(), "desk".into(), "1".into())); assert!(text(r.join("etc/passwd")).contains("ada:") && r.join("home/ada").exists() && !due(&r, FREETNU) && due(&r, DEBIAN));
         // (somebody new comes while it is FreeTNU, and ada goes: so it is on Debian too, and then again on FreeTNU)
         fs::write(r.join("etc/passwd"), "root:x:0:0::/root:/bin/bash\nbob:x:1001:1001::/home/bob:/bin/bash\n").unwrap(); set_full(&r, Some("keep")).unwrap(); turn(&r).unwrap(); assert_eq!((of(&r), of(&kept(&r))), (Some(DEBIAN), Some(FREETNU))); let p = text(r.join("etc/passwd")); assert!(p.contains("bob:") && !p.contains("ada:"), "{p}"); assert!(r.join("var/lib/dpkg").exists() && text(r.join("usr/is")) == "debian" && r.join("var/lib/astra/mine").exists());
+        // (it lay here and was good: nothing to ask, unless Debian is to go for good this time)
+        assert!(!asks(&r)); set_full(&r, Some("remove")).unwrap(); assert!(asks(&r)); set_full(&r, Some("keep")).unwrap();
         assert!(due(&r, FREETNU) && !due(&r, DEBIAN)); fs::write(r.join("var/lib/astra/kernel/want"), "linux\n").unwrap(); assert!(!due(&r, FREETNU)); forget(&r); assert_eq!(of(&kept(&r)), None); let _ = fs::remove_dir_all(&r);
     }
     #[test] fn a_new_version_and_back() {

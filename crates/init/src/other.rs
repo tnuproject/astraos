@@ -171,6 +171,8 @@ pub fn begun() {
         _ => {}
     }
 }
+/// The kernel was good, and has just got another system around it: that is on trial like the first.
+pub fn anew(root: &Path) { if let Some(k) = id(root).filter(|k| state(root, k).0 == Word::Good) { put(root, &k, Word::Tries, ""); count(root, 0); } }
 /// The system ends, and nobody has said whether it is good: one more time, and then no more.
 pub fn ended() { let root = Path::new("/"); if let Some(k) = id(root).filter(|_| runs()) { let w = state(root, &k).0;
     // (somebody has just said that all is well, and switches off before that was written down)
