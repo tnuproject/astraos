@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 type Say = Arc<dyn Fn(Value) + Send + Sync>;
 pub struct Lines { say: Say, places: Places, base: String, name: String, own: Mutex<Option<(Arc<Petal>, Arc<Phones>)>>, around: Mutex<Option<Arc<Petal>>>, turn: AtomicU64, room: Mutex<String>, last: Mutex<Value>, busy: AtomicBool, later: AtomicBool, /// PetalDrop is switched off: nothing comes in, from one's own devices either
-    shut: AtomicBool, film: AtomicU64, tune: AtomicU64, touch: AtomicU64, hush: AtomicBool, taken: Mutex<Option<Instant>> }
+    shut: AtomicBool, film: AtomicU64, tune: AtomicU64, touch: AtomicU64, hush: AtomicBool, taken: Mutex<Option<Instant>>, /// the folder of pictures, as the phone was told of it
+    index: Mutex<(PathBuf, crate::photos::Index)> }
 fn enc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 /// Says every 25 seconds that we are there, until the line has ended.
 fn beat(pen: Pen, on: impl Fn() -> bool + Send + 'static) { std::thread::spawn(move || loop { std::thread::sleep(Duration::from_secs(25)); if !on() { pen.close(); break; } if !pen.ping() { break; } }); }
@@ -18,10 +19,12 @@ fn beat(pen: Pen, on: impl Fn() -> bool + Send + 'static) { std::thread::spawn(m
 fn way_in(p: &std::path::Path, on: impl Fn() -> bool) -> Option<std::fs::File> { use std::os::unix::fs::OpenOptionsExt; use std::os::fd::AsRawFd; let t = Instant::now(); loop { match std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(p) { Ok(f) => { unsafe { libc::fcntl(f.as_raw_fd(), libc::F_SETFL, 0); } return Some(f); } Err(_) if on() && t.elapsed() < Duration::from_secs(20) => std::thread::sleep(Duration::from_millis(20)), Err(_) => return None } } }
 
 impl Lines {
-    pub fn new(base: String, name: String, say: Say) -> Arc<Lines> { Arc::new(Lines { say, places: Places::here(), base, name, own: Default::default(), around: Default::default(), turn: Default::default(), room: Default::default(), last: Default::default(), busy: Default::default(), later: Default::default(), shut: Default::default(), film: Default::default(), tune: Default::default(), touch: Default::default(), hush: Default::default(), taken: Default::default() }) }
+    pub fn new(base: String, name: String, say: Say) -> Arc<Lines> { Arc::new(Lines { say, places: Places::here(), base, name, own: Default::default(), around: Default::default(), turn: Default::default(), room: Default::default(), last: Default::default(), busy: Default::default(), later: Default::default(), shut: Default::default(), film: Default::default(), tune: Default::default(), touch: Default::default(), hush: Default::default(), taken: Default::default(), index: Default::default() }) }
     fn cache(&self) -> PathBuf { self.places.home.join(".cache/astra/phone") }
     fn state(&self) -> PathBuf { self.places.data().join("phone.json") }
     pub fn keep(&self) -> Value { std::fs::read(self.state()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({ "photos": true })) }
+    /// Something is new in the folder of pictures: the phones hear it, and take what they want.
+    pub fn pics(&self, to: Option<&str>) { if self.keep()["give"] == false { return; } let Some((_, f)) = self.own.lock().unwrap().clone() else { return }; for p in f.list().as_array().into_iter().flatten().filter_map(|p| p["id"].as_str()).filter(|p| to.is_none_or(|t| t == *p)) { f.say(p, "pics", json!({})); } }
 
     // ---- one's own devices
     /// For an account that has come in: what its line is opened with.
@@ -54,6 +57,10 @@ impl Lines {
         match v["do"].as_str().unwrap_or("") {
             "icon" => { let pkg: String = v["pkg"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c)).take(200).collect(); let Some(b) = v["png"].as_str().and_then(|s| { use base64::Engine; base64::engine::general_purpose::STANDARD.decode(s.replace(['\n', '\r'], "")).ok() }) else { return }; if pkg.is_empty() || !b.starts_with(b"\x89PNG") || b.len() > 2 << 20 { return; } let d = self.cache(); let p = d.join(format!("{pkg}.png")); if std::fs::read(&p).ok().as_deref() != Some(&b) { let _ = std::fs::create_dir_all(&d); let _ = std::fs::write(&p, b); } v.as_object_mut().unwrap().remove("png"); v["path"] = json!(p); }
             "hi" => { let me = self.clone(); let from = v["from"].as_str().unwrap_or("").to_string(); let name = v["name"].as_str().unwrap_or("").to_string(); if v["can"].as_array().is_some_and(|c| c.iter().any(|x| x == "photos")) { std::thread::spawn(move || me.photos(&from, &name, false)); } }
+            // it is there: it may want the pictures of this computer
+            "there" => { let (me, to) = (self.clone(), v["from"].as_str().unwrap_or("").to_string()); std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(4)); me.pics(Some(&to)); }); }
+            "pics" | "pic" => { let (me, one) = (self.clone(), v["do"] == "pic"); std::thread::spawn(move || { let Some((_, f)) = me.own.lock().unwrap().clone() else { return }; let to = v["from"].as_str().unwrap_or(""); let no = |why: &str| { f.say(to, if one { "pic" } else { "pics" }, json!({ "ans": v["ask"], "why": why })); }; if me.keep()["give"] == false { return no("off"); } let (dir, l) = { let mut k = me.index.lock().unwrap(); if !one || k.0.as_os_str().is_empty() { *k = crate::photos::index(f.who_is(), &me.places); } k.clone() };
+                if !one { let mut a = crate::photos::list(&l, v["skip"].as_u64().unwrap_or(0) as usize); a["ans"] = v["ask"].clone(); f.say(to, "pics", a); } else if let Some(p) = crate::photos::find(&dir, &l, v["id"].as_str().unwrap_or("")).filter(|p| p.is_file()) { if let Err(e) = f.give(to, &v["ask"], &p) { eprintln!("astra-link: a picture for the phone: {e}"); } } else { no("gone"); } }); return; }
             // (a face or a picture in a notice)
             "note" | "call" => for k in ["pic", "face"] { if let Some(b) = v[k].as_str().filter(|s| !s.is_empty()).and_then(|s| { use base64::Engine; base64::engine::general_purpose::STANDARD.decode(s.replace(['\n', '\r'], "")).ok() }) { if b.len() > 4 << 20 { v[k] = json!(""); continue; } let d = self.cache(); let p = d.join(format!("face-{}", &keys::hex(&{ use sha2::Digest; sha2::Sha256::digest(&b) })[..20])); if !p.exists() { let _ = std::fs::create_dir_all(&d); let _ = std::fs::write(&p, b); } v[k] = json!(p); } },
             _ => {}
@@ -112,6 +119,7 @@ impl Lines {
             "phone.screen" => self.screen(w), "phone.sound" => self.sound(w), "phone.hand" => self.hand(w), "phone.hush" => { self.hush.store(w["on"] == true, SeqCst); Ok(json!(true)) }
             // who called, the newest first
             "phone.calls" => { let f = phone()?; let to = f.first().ok_or("The phone is not available")?; f.ask(&to, "calls", json!({ "most": 200 }), Duration::from_secs(20)) }
+            "phone.give" => { let mut k = self.keep(); if let Some(on) = w["on"].as_bool() { k["give"] = json!(on); crate::sync::put(&self.state(), &k).map_err(|e| e.to_string())?; } self.pics(None); Ok(k) }
             "phone.photos" => { let mut k = self.keep(); if let Some(on) = w["on"].as_bool() { k["photos"] = json!(on); crate::sync::put(&self.state(), &k).map_err(|e| e.to_string())?; } if let Ok(f) = phone() { if let Some(p) = f.list().as_array().and_then(|l| l.first().cloned()) { let me = self.clone(); std::thread::spawn(move || me.photos(p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or("Phone"), true)); } } Ok(k) }
             _ => Err(format!("unknown: {what}")),
         }

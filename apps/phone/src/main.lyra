@@ -75,6 +75,7 @@ window main "MyAstra", width: 760, height: 600, minWidth: 620, minHeight: 500 { 
             }
             group("On this computer") {
                 setting("Phone photos", sub: not ("photos" in (p.can ?? [])) ? "Allow access to photos in MyAstra on your phone first" : (near.taking?.error ?? "") != "" ? near.taking.error.t() : "New photos are saved to Pictures automatically") { if near.taking?.on == true { ring(none, 17) }; toggle(keep.photos == true) { v in let k = try board.ask("id", [do: "phone.photos", with: [on: v]]) ?? none; if k != none { keep = k } } }
+                setting("Photos on the phone", sub: "Pictures on this computer also appear in Photos on a phone with astraOS") { toggle(keep.give != false) { v in let k = try board.ask("id", [do: "phone.give", with: [on: v]]) ?? none; if k != none { keep = k } } }
                 setting("Contacts", sub: "contacts" in (p.can ?? []) ? "Same as your astraID" : "Allow access to contacts in MyAstra on your phone first") { button("Open") { board.launch("contacts") } }
             }
             group("Control from the phone") {
