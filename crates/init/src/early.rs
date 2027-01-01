@@ -12,6 +12,8 @@ type Res<T> = Result<T, String>;
 fn bad<T: std::fmt::Display>(what: &str) -> impl Fn(T) -> String + '_ { move |e| format!("{what}: {e}") }
 const RO: libc::c_ulong = libc::MS_RDONLY as _;
 /// The stick, and the system as it lies on it: nothing of what happened since the start is in there.
+/// The stick from which astraOS is put on a disk does not give everything that is on it.
+pub const UNREAD: &str = "The USB drive could not be read completely. Write the image to it again, or use another drive or USB port";
 pub const STICK: &str = "/run/astra/medium"; pub const ROOT: &str = "/run/astra/root";
 /// The system as one file, on the stick and in an update.
 const FILE: &str = "astra/root.sqfs";
@@ -136,7 +138,7 @@ pub fn moves(root: &str) -> i32 {
 /// A tree of its own first: until it is whole nothing of the old system is touched.
 /// `from` is the new system, `r` where the old one is; it comes to lie in /.astra-new.
 pub fn lay(from: &Path, r: &Path, tell: &mut dyn FnMut(f64)) -> Res<()> {
-    let new = r.join(".astra-new"); gone(&new); let all = tree::size(from).max(1); let mut last = 0; let mut step = |n: u64| { let p = (n * 200 / all).min(200); if p != last { last = p; tell(p as f64 / 200.0); } }; tree::Copy::new(&mut step, &|_: &Path| false).all(from, &new).map_err(bad("The disk could not be written"))?; settle(r, &new)
+    let new = r.join(".astra-new"); gone(&new); let all = tree::size(from).max(1); let mut last = 0; let mut step = |n: u64| { let p = (n * 200 / all).min(200); if p != last { last = p; tell(p as f64 / 200.0); } }; tree::Copy::new(&mut step, &|_: &Path| false).all(from, &new).map_err(|e| { let read = e.to_string().starts_with(&*from.to_string_lossy()); bad(if read { UNREAD } else { "The disk could not be written" })(e) })?; settle(r, &new)
 }
 /// The system of Debian out of the image of a disc, for a computer on which there is only FreeTNU. It comes to lie in /.astra-new.
 pub fn disc(file: &Path, r: &Path, tell: &mut dyn FnMut(f64)) -> Res<()> {

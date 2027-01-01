@@ -164,12 +164,33 @@ def freetnu():
             if m.issym(): link(m.linkname, to)
             elif m.isfile(): write(to, t.extractfile(m).read(), 0o755 if m.name == "tnu-btd" else 0o644)
 
-def chooser(to):
-    """what asks for the system where there are several (startup/startup.c)"""
-    if not shutil.which("zig"): sys.exit("zig is missing: it builds startup/startup.c")
-    subprocess.run(["zig", "cc", "-target", ARCH + "-uefi", "-O2", "-ffreestanding", "-fno-stack-protector", "-fshort-wchar", *(["-mno-red-zone"] if PC else []), "-nostdlib", "-Wall", "-Wextra", "-Wl,-e,EfiMain", "-o", to, ROOT + "/startup/startup.c"], check=True)
+def chooser(to, of="startup.c", *more):
+    """a program for the firmware out of the folder startup: what asks for the system where there are several (startup.c)"""
+    if not shutil.which("zig"): sys.exit(f"zig is missing: it builds startup/{of}")
+    subprocess.run(["zig", "cc", "-target", ARCH + "-uefi", "-O2", "-ffreestanding", "-fno-stack-protector", "-fshort-wchar", *(["-mno-red-zone"] if PC else []), "-nostdlib", "-Wall", "-Wextra", "-Wl,-e,EfiMain", *more, "-o", to, f"{ROOT}/startup/{of}"], check=True)
     for x in glob.glob(os.path.splitext(to)[0] + ".*"):
         if x != to: os.remove(x)
+
+def fat(files, like):
+    """A small volume (FAT12, 3 MB) for the firmware to start from, with `files` in EFI/BOOT. `like`: that of the
+    boot loader, whose first sector says how it is laid out."""
+    head = open(like, "rb").read(512); num = lambda at, n: int.from_bytes(head[at:at + n], "little")
+    size, per, first, copies, names, sectors, long = (num(a, n) for a, n in [(11, 2), (13, 1), (14, 2), (16, 1), (17, 2), (19, 2), (22, 2)])
+    if size != 512 or head[54:59] != b"FAT12": sys.exit(like + " is laid out in another way than expected")
+    data = first + copies * long + names * 32 // 512; many = (sectors - data) // per; table = [0xff0, 0xfff]; body = b""
+    def add(b):
+        nonlocal body; n = max(1, -(-len(b) // (per * 512))); at = len(table)
+        if at + n > many + 2: sys.exit("what the firmware starts is too large")
+        table.extend([*range(at + 1, at + n), 0xfff]); body += b.ljust(n * per * 512, b"\0"); return at
+    entry = lambda name, at, n=None: name.encode().ljust(11) + bytes([0x10 if n is None else 0x20]) + bytes(12) + (0x21).to_bytes(2, "little") + at.to_bytes(2, "little") + (n or 0).to_bytes(4, "little")
+    short = lambda f: f.split(".")[0].ljust(8) + f.split(".")[1]
+    # (a folder names itself and the one above: they come first, so their places are known)
+    efi, boot = 2, 3; add(entry(".", efi) + entry("..", 0) + entry("BOOT", boot)); here = add(b""); inside = entry(".", boot) + entry("..", efi)
+    for f, b in files.items(): inside += entry(short(f), add(b), len(b))
+    body = body[:per * 512] + inside.ljust(per * 512, b"\0") + body[per * 1024:]; assert here == boot and len(inside) <= per * 512
+    packed = bytearray(long * 512)
+    for i, v in enumerate(table): at = i * 3 // 2; two = (int.from_bytes(packed[at:at + 2], "little") | (v << 4 if i & 1 else v)); packed[at:at + 2] = two.to_bytes(2, "little")
+    return (head.ljust(first * 512, b"\0") + bytes(packed) * copies + entry("EFI", efi).ljust(names * 32, b"\0") + body).ljust(sectors * 512, b"\0")
 
 def art():
     d = os.path.join(OUT, "art")
@@ -208,8 +229,10 @@ def iso(more):
     for f, to in [("vmlinuz", "boot/astra/vmlinuz"), ("initrd.img", "boot/astra/initrd.img"), ("root.sqfs", "astra/root.sqfs")]: os.link(f"{OUT}/{f}", f"{r}/{to}")
     shutil.copyfile(art() + "/start.png", r + "/boot/limine/start.png"); open(r + "/boot/limine/limine.conf", "w").write(limine(f"boot=astra astra.live {OPTIONS} {more}"))
     for f in ["limine-bios.sys", "limine-bios-cd.bin"] if PC else []: shutil.copy(f"{LIMINE}/{f}", r + "/boot/limine/")
-    shutil.copy(LIMINE + "/limine-uefi-cd.bin", r + "/boot/limine/")
     for f in ["BOOTX64.EFI", "BOOTIA32.EFI"] if PC else [EFI]: shutil.copy(f"{LIMINE}/{f}", r + "/EFI/BOOT/")
+    # (on a PC or a Mac our own program finds the drive, and has the boot loader in it: startup/find.c)
+    if PC: chooser(f"{r}/EFI/BOOT/{EFI}", "find.c", f'-DLOADER="{LIMINE}/{EFI}"'); open(r + "/boot/limine/limine-uefi-cd.bin", "wb").write(fat({f: open(f"{r}/EFI/BOOT/{f}", "rb").read() for f in ["BOOTX64.EFI", "BOOTIA32.EFI"]}, LIMINE + "/limine-uefi-cd.bin"))
+    else: shutil.copy(LIMINE + "/limine-uefi-cd.bin", r + "/boot/limine/")
     out = os.path.join(OUT, f"astraOS-{VERSION}{SUFFIX}.iso")
     subprocess.run(["xorriso", "-as", "mkisofs", "-R", "-r", "-J", "-V", "ASTRAOS", *(["-b", "boot/limine/limine-bios-cd.bin", "-no-emul-boot", "-boot-load-size", "4", "-boot-info-table", "-hfsplus", "-apm-block-size", "2048"] if PC else []),
                     "--efi-boot", "boot/limine/limine-uefi-cd.bin", "-efi-boot-part", "--efi-boot-image", "--protective-msdos-label", r, "-o", out], check=True, stderr=subprocess.DEVNULL)
