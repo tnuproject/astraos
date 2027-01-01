@@ -172,6 +172,8 @@ pub fn begun() {
 }
 /// The system ends, and nobody has said whether it is good: one more time, and then no more.
 pub fn ended() { let root = Path::new("/"); if let Some(k) = id(root).filter(|_| runs()) { let w = state(root, &k).0;
+    // (somebody has just said that all is well, and switches off before that was written down)
+    let w = if w == Word::Tries && Path::new(KEPT).exists() { put(root, &k, Word::Good, ""); Word::Good } else { w };
     // (somebody has said before that it is good, and it ends as it should: that is enough, also where no app was opened)
     if w == Word::Good && chosen(root) && !waits(root) { count(root, 0); again(root); }
     if w == Word::Tries { let n = asked(root) + 1; count(root, n); if n < 2 { put(root, &k, Word::Again, ""); } else { put(root, &k, Word::Bad, "quiet"); } } } }
