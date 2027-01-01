@@ -1,0 +1,4 @@
+Settings › General › Base System can now change the whole system to FreeTNU, and back: kernel, drivers, programs and packages. It is experimental, and Debian with Linux stays the base of every computer that does not choose it.
+Debian is kept switched off, so going back needs no download, or is removed if you want the space. Accounts, files, apps, networks and settings are the same with both.
+What you have added is installed again under the name that it has there. Settings tells you before the change what has no counterpart, and what of your computer FreeTNU has no driver for.
+Updates follow the base you have chosen. A new version on FreeTNU that does not start is undone by itself.

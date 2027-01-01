@@ -11,5 +11,8 @@ if [ ! -s "$d/$ISO" ]; then
     mkdir -p "$d"; for f in SHA256SUMS "$ISO"; do curl -fsSL --retry 5 -o "$d/$f.new" "https://github.com/tnuproject/freetnu/releases/download/$T/$f"; mv "$d/$f.new" "$d/$f"; done
     (cd "$d" && grep " $ISO\$" SHA256SUMS | (sha256sum -c - 2>/dev/null || { grep " $ISO\$" SHA256SUMS | shasum -a 256 -c -; })) || { rm -f "$d/$ISO"; echo "FreeTNU is not what it should be"; exit 1; }
 fi
-[ -d "$d/src" ] || git clone -q --depth 1 -b "$T" https://github.com/tnuproject/freetnu "$d/src"
+g() { git -c advice.detachedHead=false clone -q --depth 1 "$@"; }
+[ -d "$d/src" ] || g -b "$T" https://github.com/tnuproject/freetnu "$d/src"
+# (the list of its packages, and their keys)
+[ -d "$d/src/universev2/dists" ] || { rm -rf "$d/src/universev2"; g --filter=blob:none --sparse https://github.com/tnuproject/universev2 "$d/src/universev2"; git -C "$d/src/universev2" sparse-checkout set dists keys; }
 rm -rf build/base; FREETNU="$PWD/$d/src" FREETNU_VERSION=$V FREETNU_ISO="$PWD/$d/$ISO" python3 image/freetnu/build.py build/image/deb build/base; rm -rf build/base/root
