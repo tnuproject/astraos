@@ -24,7 +24,7 @@ fn order(v: &str) -> Vec<u64> { v.split(|c: char| !c.is_ascii_digit()).filter(|n
 fn newest(names: &[String]) -> Option<String> { names.iter().filter_map(|n| n.strip_prefix("vmlinuz-")).filter(|v| names.contains(&format!("initrd.img-{v}"))).max_by_key(|v| order(v)).map(String::from) }
 /// The settings of the boot loader. `old`: the kernel of before is there too; `other`: FreeTNU is there, and whether it is the one that starts by itself.
 pub fn config(look: &str, root: &str, more: &str, old: bool, other: Option<bool>) -> String {
-    let t = look.replace("@ROOT@", root).replace("@MORE@", more.trim()); let Some(first) = other else { return with_old(&t, old) }; let l = with_old(&t, old); let t = t.trim_end(); let rest = l.trim_end().strip_prefix(t).unwrap_or(""); let c = format!("{t}\n{}{rest}\n", crate::other::entry(root, more)); if first { c.replacen("timeout: 0", "timeout: 0\ndefault_entry: 2", 1) } else { c }
+    let t = look.replace("@ROOT@", root).replace("@MORE@", more.trim()); let Some(first) = other else { return with_old(&t, old) }; let l = with_old(&t, old); let t = t.trim_end(); let rest = l.trim_end().strip_prefix(t).unwrap_or(""); let c = format!("{t}\n{}{rest}\n", crate::other::entry(root, more)); if first { crate::other::shown(&c) } else { c }
 }
 fn with_old(t: &str, old: bool) -> String {
     let t = t.to_string(); if !old { return t; } let Some(i) = t.find("\n/") else { return t }; let e = &t[i..]; let e = e.replacen("\n/astraOS", "\n/astraOS (previous kernel)", 1).replace("/boot/astra/", "/boot/astra/old/"); format!("{}\n{e}", t.trim_end())
@@ -55,7 +55,7 @@ mod tests {
     #[test] fn both_kernels_can_be_started() { let c = config("timeout: 0\n\n/astraOS\n    path: boot():/boot/astra/vmlinuz\n    cmdline: root=PARTUUID=@ROOT@ quiet @MORE@\n", "ab", "x=1", true, None); assert!(c.contains("/astraOS\n    path: boot():/boot/astra/vmlinuz\n    cmdline: root=PARTUUID=ab quiet x=1\n")); assert!(c.contains("/astraOS (previous kernel)\n    path: boot():/boot/astra/old/vmlinuz\n")); assert!(c.starts_with("timeout: 0\n")); }
     #[test] fn freetnu_beside_linux() {
         let l = "timeout: 0\n\n/astraOS\n    path: boot():/boot/astra/vmlinuz\n    cmdline: root=PARTUUID=@ROOT@ quiet @MORE@\n"; let c = config(l, "ab", "x=1", true, Some(false)); let at = |w: &str| c.find(w).unwrap(); assert!(at("\n/astraOS\n") < at("\n/astraOS on FreeTNU\n") && at("\n/astraOS on FreeTNU\n") < at("\n/astraOS (previous kernel)\n")); assert!(c.contains("path: boot():/boot/astra/freetnu\n") && c.contains("root=PARTUUID=ab init=/sbin/init net=down quiet splash vt=off panic=30 x=1\n") && !c.contains("default_entry"));
-        assert!(config(l, "ab", "", false, Some(true)).starts_with("timeout: 0\ndefault_entry: 2\n")); assert_eq!(c.matches("\n/").count(), 3);
+        assert!(config(l, "ab", "", false, Some(true)).starts_with("timeout: 5\ndefault_entry: 2\n")); assert_eq!(c.matches("\n/").count(), 3);
     }
     #[test] fn where_it_starts_from() { assert_eq!(parts("# x\nPARTUUID=aa / ext4 defaults 0 1\nPARTUUID=bb /boot/efi vfat noauto 0 2\n"), (Some("PARTUUID=aa".into()), Some("PARTUUID=bb".into()))); }
 }

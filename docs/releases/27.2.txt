@@ -1,5 +1,5 @@
 astraOS has its own kernel again: FreeTNU 1.0. It lies beside Linux, and your files, apps and settings stay as they are. Where it knows every part of the computer it is tried once; it stays only if all works that worked with Linux. If it gets stuck, turn the computer off and on again: Linux then starts by itself. You choose in Settings › General › Kernel.
-Computers with graphics by AMD or NVIDIA, with less than 6 GB of memory or with disks that FreeTNU cannot write to go on with Linux.
+Computers with graphics by AMD or NVIDIA, without UEFI, with less than 6 GB of memory or with disks that FreeTNU cannot write to go on with Linux, unless you choose otherwise.
 Laptops with two graphics cards: the desktop goes to the card that the built-in screen belongs to. On some of them it stayed black after the logo.
 astraOS speaks Polish.
 Settings: a page for your location, what each model of Miria needs, and Network and Bluetooth that no longer slow everything down. A Wi-Fi network can be forgotten, and a wrong password is not kept.

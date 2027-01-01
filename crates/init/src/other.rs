@@ -51,7 +51,7 @@ pub fn runs() -> bool { text("/proc/sys/kernel/osrelease").ends_with("-freetnu")
 fn wish(root: &Path) -> String { text(root.join(KEEPS).join("want")) }
 
 /// What the boot loader starts by itself, as long as nobody chooses: FreeTNU only where it cannot be told each time.
-pub fn first(root: &Path) -> bool { let Some(k) = id(root) else { return false }; !tellable() && !waits(root) && wish(root) != "linux" && state(root, &k).0 == Word::Good }
+pub fn first(root: &Path) -> bool { let Some(k) = id(root) else { return false }; !tellable() && !waits(root) && wish(root) == "freetnu" && state(root, &k).0 == Word::Good }
 /// Something is to be done by the small first system, which belongs to Linux.
 fn waits(root: &Path) -> bool { root.join(".astra-old/back").exists() || root.join(".astra-next").exists() }
 /// The next start shows the choice: this computer's firmware cannot be told to start something once.
@@ -123,7 +123,9 @@ pub fn suits(root: &Path) -> Result<(), (&'static str, String)> {
     if let Some(f) = files(&fs::read_to_string(root.join("etc/fstab")).unwrap_or_default()) { return Err(("files", f)); }
     if let Some(d) = crate::mounts().iter().find(|m| m.0.starts_with("/dev/mapper/") || m.0.starts_with("/dev/dm-") || m.0.starts_with("/dev/md")) { return Err(("files", d.1.clone())); }
     for (p, w) in [("var/lib/waydroid/images", "Waydroid"), ("var/lib/lxc", "LXC")] { if fs::read_dir(root.join(p)).is_ok_and(|mut d| d.next().is_some()) { return Err(("module", w.into())); } }
-    match lacks(&parts(), &fs::read_to_string(root.join(HOME).join("devices")).unwrap_or_default()) { Some(l) => Err(l), None => Ok(()) }
+    if let Some(l) = lacks(&parts(), &fs::read_to_string(root.join(HOME).join("devices")).unwrap_or_default()) { return Err(l); }
+    // (a loader that cannot be told to start something once starts FreeTNU again after it got stuck: only for who wants that)
+    if !tellable() { return Err(("loader", String::new())); } Ok(())
 }
 
 // ------------------------------------------------------------------ what works
