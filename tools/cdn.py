@@ -3,6 +3,8 @@
 
     tools/cdn.py FILE...            every file under its own name; what is there already is left alone
     tools/cdn.py --there FILE...    only look
+    tools/cdn.py --away VERSION...  the files of old versions: says which; with CDN_SURE=yes it takes them away.
+                                    Never those of the version in Cargo.toml, nor of a newer one
 
 Computers ask GitHub what is new and believe only what is signed. The bundle itself they
 take from the mirror when it has one of the right length, and go on from GitHub when the
@@ -99,12 +101,33 @@ def put(path):
         time.sleep(WAIT)
     else: print(f"{name}: sent, but it does not appear"); return False
     ok = same(path, name); print(f"{name}: {'is there' if ok else 'is there, but it is not the same file: delete it on the server'}"); return ok
+KINDS = [".tnuup", "-aarch64.tnuup", ".astraup", "-aarch64.astraup", "-freetnu.astraup", ".iso", "-aarch64.iso"]
+def away(versions):
+    """Old versions, by their exact names: nothing else of the account is looked at."""
+    num = lambda v: [int(x) for x in (v.split(".") + ["0", "0"])[:3]]; now = os.environ.get("CDN_NOW") or re.search(r'(?m)^version = "([0-9.]+)"', open(ROOT + "/Cargo.toml").read())[1]
+    for v in versions:
+        if not re.fullmatch(r"[0-9]+(\.[0-9]+){1,2}", v): sys.exit(f"{v} is not a version")
+        if num(v) >= num(now): sys.exit(f"{v} is not older than {now}: nothing was taken away")
+    sure = os.environ.get("CDN_SURE") == "yes"; key = token() if sure else ""; left = 0; n = 0
+    for v in versions:
+        for name in (f"astraOS-{v}{k}" for k in KINDS):
+            size = patient(name)
+            if size is None: continue
+            left += size; n += 1
+            if not sure: print(f"{name}: {size / 1e6:.0f} MB"); continue
+            k, j = api("GET", f"/api/user/files/{urllib.parse.quote(name)}", key)
+            if k != 200 or not isinstance(j, dict) or j.get("name") != name or not j.get("id"): print(f"{name}: the server does not say which one it is ({k})"); return False
+            k, _ = api("DELETE", f"/api/user/files/{urllib.parse.quote(j['id'])}", key)
+            if k != 200: print(f"{name}: it is still there ({k})"); return False
+            print(f"{name}: gone")
+    print(f"{n} files, {left / 1e9:.1f} GB {'taken away' if sure else 'could go'}"); return True
 def main():
     a = sys.argv[1:]
     if not a or a[0] in ("-h", "--help"): print(__doc__); return
     if a[0] == "--there":
         for p in a[1:]: print(f"{os.path.basename(p)}: {there(os.path.basename(p))}")
         return
+    if a[0] == "--away": sys.exit(not away(a[1:]))
     ok = True
     for p in a:
         try: ok = put(p) and ok

@@ -61,8 +61,8 @@ def serve(z, trip):
             self.say(200, json.dumps({"partialToken": w}).encode())
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=s.serve_forever, daemon=True).start(); return s
 
-def go(z, files, trip=()):
-    s = serve(z, list(trip)); e = {**os.environ, "CDN_RAW": f"http://127.0.0.1:{s.server_port}/raw", "CDN_TOKEN": KEY, "CDN_PART": "1000", "CDN_WAIT": "0.1"}
+def go(z, files, trip=(), **more):
+    s = serve(z, list(trip)); e = {**os.environ, "CDN_RAW": f"http://127.0.0.1:{s.server_port}/raw", "CDN_TOKEN": KEY, "CDN_PART": "1000", "CDN_WAIT": "0.1", "CDN_NOW": "9.9.9", **more}
     r = subprocess.run([sys.executable, HERE + "/cdn.py", *files], env=e, capture_output=True, text=True, timeout=60); s.shutdown(); assert KEY not in r.stdout + r.stderr; assert "Traceback" not in r.stderr, r.stderr; return r.returncode, r.stdout
 
 with tempfile.TemporaryDirectory() as d:
@@ -73,4 +73,11 @@ with tempfile.TemporaryDirectory() as d:
     z = Zipline(); z.rows[n] = {"id": "old", "status": "PENDING"}; c, o = go(z, [f]); assert c == 0 and z.gone == [n] and z.data[n] == b and z.falls == 0, o  # what an earlier try left
     g = d + "/notes.txt"; open(g, "w").write("x"); z = Zipline(); z.rows["notes.txt"] = {"id": "old", "status": "PENDING"}; c, o = go(z, [g]); assert c == 1 and not z.gone, o  # not ours
     z = Zipline(); z.rows[n] = {"id": "o", "status": "COMPLETE"}; z.data[n] = b"other"; c, o = go(z, [f]); assert c == 1 and z.data[n] == b"other" and not z.gone, o  # another file with the name
-print("cdn: 6 of 6")
+    def full():
+        z = Zipline()
+        for i, x in enumerate(["astraOS-9.8.iso", "astraOS-9.8-aarch64.iso", "astraOS-9.8.1.iso", "astraOS-9.9.9.iso", "photo.jpg"]): z.rows[x] = {"id": f"i{i}", "status": "COMPLETE"}; z.data[x] = b"x" * 9
+        return z
+    z = full(); c, o = go(z, ["--away", "9.8"]); assert c == 0 and not z.gone and "2 files" in o, o  # only says
+    z = full(); c, o = go(z, ["--away", "9.8"], CDN_SURE="yes"); assert c == 0 and sorted(z.gone) == ["astraOS-9.8-aarch64.iso", "astraOS-9.8.iso"] and len(z.rows) == 3, o
+    for w in ("9.9.9", "10.0", "9.8*", ""): z = full(); c, o = go(z, ["--away", "9.8", w], CDN_SURE="yes"); assert c != 0 and not z.gone, (w, o)  # neither the newest nor what is no version
+print("cdn: 9 of 9")

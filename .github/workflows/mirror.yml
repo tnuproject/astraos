@@ -4,7 +4,11 @@
 name: mirror
 on:
   release: { types: [published] }
-  workflow_dispatch: { inputs: { version: { description: "for example 27.0.4", required: true } } }
+  workflow_dispatch:
+    inputs:
+      version: { description: "for example 27.0.4; empty: only what stands below", required: false }
+      away: { description: "old versions whose files go from the mirror, with a space between", required: false }
+      sure: { description: "yes: they really go; else it is only said which", required: false }
 permissions: { contents: read }
 concurrency: { group: mirror, cancel-in-progress: false }
 jobs:
@@ -15,8 +19,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       CDN_TOKEN: ${{ secrets.CDN_TOKEN }}
       TAG: ${{ github.event.release.tag_name || format('v{0}', inputs.version) }}
+      AWAY: ${{ inputs.away }}
+      CDN_SURE: ${{ inputs.sure }}
     steps:
       - uses: actions/checkout@v5
+      - name: Old versions make room
+        if: inputs.away != ''
+        run: python3 tools/cdn.py --away $AWAY
       - name: The files of the version, one at a time
         run: |
           case "$TAG" in v[0-9]*) ;; *) echo "$TAG is not a version of the system"; exit 0;; esac
