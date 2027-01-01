@@ -63,11 +63,13 @@ pub fn sky_icon(c: &mut Rec, code: u8, day: bool, r: Rect) {
         k => c.symbol(match k { 0 => "moon-stars.fill", 45 | 48 => "cloud-fog.fill", 51..=67 | 80..=82 => "cloud-rain.fill", 71..=77 | 85 | 86 => "cloud-snow.fill", 95..=99 => "cloud-lightning.fill", _ => "cloud.fill" }, r, white(1.0)) }
 }
 fn ground(c: &mut Rec, r: Rect, k: &Sky) { let (a, b) = colors(k); c.fill(r, RAD, Paint::down(a, b)); title(c, &if k.city.is_empty() { t("Weather") } else { k.city.clone() }, r.w - 60.0, white(1.0)); hero(c, &if k.known { format!("{}°", k.temp) } else { "–".into() }, "", white(1.0), white(1.0)); sky_icon(c, k.code, k.day, rect(r.w - 36.5, 11.0, 24.0, 24.0)); }
+/// Nothing to show: because nobody has said where, or because it did not come.
+fn lacks(k: &Sky) -> String { t(if k.none { "Add a city" } else { "Not available yet" }) }
 fn weather(c: &mut Rec, r: Rect, k: &Sky) {
-    ground(c, r, k); let w = r.w - 25.0; let low = white(0.78); if k.known { word(c, &sky_word(k.code), 14.5, 400, Align::Start, rect(PAD, r.h - 50.0, w, 19.0), low); word(c, &format!("{}° / {}°", k.lo, k.hi), 14.5, 400, Align::Start, rect(PAD, r.h - 31.0, w, 19.0), low); } else { word(c, &t("Not available yet"), 14.5, 400, Align::Start, rect(PAD, r.h - 31.0, w, 19.0), low); }
+    ground(c, r, k); let w = r.w - 25.0; let low = white(0.78); if k.known { word(c, &sky_word(k.code), 14.5, 400, Align::Start, rect(PAD, r.h - 50.0, w, 19.0), low); word(c, &format!("{}° / {}°", k.lo, k.hi), 14.5, 400, Align::Start, rect(PAD, r.h - 31.0, w, 19.0), low); } else { word(c, &lacks(k), 14.5, 400, Align::Start, rect(PAD, r.h - 31.0, w, 19.0), low); }
 }
 fn hours(c: &mut Rec, r: Rect, k: &Sky) {
-    ground(c, r, k); let w = r.w - 25.0; let low = white(0.78); word(c, &if k.known { sky_word(k.code) } else { t("Not available yet") }, 14.5, 400, Align::End, rect(PAD, 40.0, w, 19.0), low); if k.known { word(c, &format!("{}° / {}°", k.lo, k.hi), 14.5, 400, Align::End, rect(PAD, 59.0, w, 19.0), low); }
+    ground(c, r, k); let w = r.w - 25.0; let low = white(0.78); word(c, &if k.known { sky_word(k.code) } else { lacks(k) }, 14.5, 400, Align::End, rect(PAD, 40.0, w, 19.0), low); if k.known { word(c, &format!("{}° / {}°", k.lo, k.hi), 14.5, 400, Align::End, rect(PAD, 59.0, w, 19.0), low); }
     let n = k.hours.len().min(6); let cw = w / 6.0; for (i, (h, d, q, day)) in k.hours.iter().take(n).enumerate() { let x = PAD + i as f32 * cw; word(c, &format!("{h:02}"), 12.0, 400, Align::Center, rect(x, r.h - 69.0, cw, 16.0), low); sky_icon(c, *q, *day, rect(x + cw / 2.0 - 9.5, r.h - 50.0, 19.0, 19.0)); word(c, &format!("{d}°"), 13.5, 500, Align::Center, rect(x, r.h - 29.0, cw, 18.0), white(1.0)); }
 }
 

@@ -51,6 +51,8 @@ class Shop(private val sh: Shell) {
         "get" -> { val o = JSONObject(w); val at = o.getString("at"); stops -= at; one.execute { get(o, at) } }
         "stop" -> { stops += w; job(w, 0f, "") }
         "drop" -> one.execute { drop(w) }
+        // {app, stars, text}: what somebody thinks of it goes out under their name
+        "rate" -> few.execute { val o = JSONObject(w); val r = runCatching { (sh.mine.asks("POST", "/api/market/rate", o) as? JSONObject)?.optString("wrong").orEmpty() }.getOrElse { "The Market cannot be reached. Check the connection." }; say("rated", JSONArray().put(o.optString("app")).put(r)) }
     } }
     private fun say(what: String, v: Any) = sh.tell("shop", JSONArray().put(what).put(v).toString())
     private fun job(at: String, far: Float, state: String) = say("job", JSONArray().put(at).put(far.toDouble()).put(state))
@@ -63,7 +65,9 @@ class Shop(private val sh: Shell) {
     private fun load(u: String, most: Int): ByteArray { val c = open(u); try { if (c.responseCode != 200) throw IOException("answer ${c.responseCode}"); val b = c.inputStream.use { it.readNBytes(most + 1) }; if (b.size > most) throw IOException("too much"); return b } finally { c.disconnect() } }
     /** The phone of the walk (mobile/try/market.py) has no internet: there the pretended server speaks for Google, too. */
     private val pretended get() = sh.testing && sh.mine.base().startsWith("http://localhost:")
-    private fun text(p: String): Any = if (p.startsWith("/play/") && !pretended) play.answer(p) else org.json.JSONTokener(String(bytes(p, 4 shl 20), Charsets.UTF_8)).nextValue()
+    /** The page of an app of ours is asked for by name, when there is one: then it says what one has written there oneself. */
+    private fun text(p: String): Any = if (p.startsWith("/play/") && !pretended) play.answer(p) else if (p.startsWith("/api/market/app/") && !pretended && sh.mine.signed()) sh.mine.asks("GET", p).let { if (it is JSONObject && it.has("id")) it else plain(p) } else plain(p)
+    private fun plain(p: String): Any = org.json.JSONTokener(String(bytes(p, 4 shl 20), Charsets.UTF_8)).nextValue()
     /** As large as it is shown, no larger. */
     private fun picture(name: String): Bitmap { val most = if (name.startsWith("shopbig:") || name.startsWith("shopart:")) 900 else 192; val u = name.substringAfter(':'); val b = if (u.startsWith(GPIC)) load(if ('=' in u.substringAfterLast('/')) u else "$u=s$most", 16 shl 20) else bytes(u, 16 shl 20)
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(b))) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val z = maxOf(i.size.width, i.size.height); if (z > most) d.setTargetSize(maxOf(1, i.size.width * most / z), maxOf(1, i.size.height * most / z)) } }
@@ -76,11 +80,18 @@ class Shop(private val sh: Shell) {
     fun have() { few.execute { runCatching {
         val pm = sh.packageManager; val o = JSONObject(); val mine = HashSet<String>()
         for ((k, v) in sh.store().all) { if (!k.startsWith("pack ") || v !is String) continue; val p = v.split("\n").getOrNull(1) ?: continue; val i = info(p) ?: continue; mine += p; o.put("ours:${k.substring(5)}", JSONObject().put("version", i.versionName ?: "").put("home", sh.apps.idOf(p) ?: "")) }
+        // those that came with the system are here, too. Newer ones come from here only when the same hand has signed them, and nobody takes them away
+        for (i in pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))) { val id = i.packageName.removePrefix("it.astraos."); if (i.packageName in mine || id == i.packageName || '.' in id || id in BOARD || (i.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM == 0) continue
+            mine += i.packageName; o.put("ours:$id", JSONObject().put("version", i.versionName ?: "").put("home", sh.apps.idOf(i.packageName) ?: "").put("fixed", true).put("kept", !ours(i.packageName))) }
         for (i in pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))) { if (i.packageName in mine || (i.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0) continue; val from = runCatching { pm.getInstallSourceInfo(i.packageName).installingPackageName }.getOrNull()
+            // (an app of ours that nobody wrote down, because it was here before SysBoard was: `app.NAME`, and a player in it)
+            if (i.packageName.startsWith("app.") && '.' !in i.packageName.substring(4) && runCatching { pm.getPackageInfo(i.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong())).activities.orEmpty().any { it.name.startsWith("it.astraos.player.") } }.getOrDefault(false)) { o.put("ours:${i.packageName.substring(4)}", JSONObject().put("version", i.versionName ?: "").put("home", sh.apps.idOf(i.packageName) ?: "")); continue }
             o.put("${sh.store().getString("from ${i.packageName}", null) ?: "droid"}:${i.packageName}", JSONObject().put("version", i.versionName ?: "").put("code", if (from == sh.packageName) i.longVersionCode else Long.MAX_VALUE / 4).put("home", sh.apps.idOf(i.packageName) ?: "")) }
         say("have", o); last = o
     }.onFailure { Log.w(Shell.TAG, "market: $it") } } }
     @Volatile private var last = JSONObject()
+    /** Signed by whoever signs what is in the Market: then one from there takes its place. A trial system is signed by nobody in particular. */
+    private fun ours(p: String) = sh.packageManager.hasSigningCertificate(p, MAKER.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), PackageManager.CERT_INPUT_SHA256)
 
     // ---- fetching
     private fun get(o: JSONObject, at: String) {
@@ -118,7 +129,7 @@ class Shop(private val sh: Shell) {
     private fun lay(apks: List<File>, id: String, code: Long, at: String, key: String, kind: String, library: Boolean = false) {
         val pm = sh.packageManager; val i = apks.firstNotNullOfOrNull { f -> pm.getPackageArchiveInfo(f.path, PackageManager.PackageInfoFlags.of(0)) } ?: throw Wrong("This app is damaged."); val p = i.packageName
         if (key.isEmpty() && (p != id || i.longVersionCode != code)) throw Wrong("The download could not be verified. Try again.")
-        if (p == sh.packageName || (info(p)?.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0) throw Wrong("This app uses the name of a system app and will not be opened.")
+        if (p == sh.packageName || (info(p)?.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 && !(key.isNotEmpty() && p == "it.astraos.$id" && id !in BOARD && ours(p))) throw Wrong("This app uses the name of a system app and will not be opened.")
         if (key.isNotEmpty()) made(id)?.let { if (it[0] != key && info(it.getOrElse(1) { "" }) != null) throw Wrong("An app with this name from another developer is already installed. Remove it first.") }
         val pi = pm.packageInstaller; val n = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setAppPackageName(p); setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED); setInstallReason(PackageManager.INSTALL_REASON_USER); setInstallerPackageName(sh.packageName); setSize(apks.sumOf { it.length() }) })
         val r = wait(n) { to -> pi.openSession(n).use { s -> apks.forEachIndexed { k, apk -> s.openWrite("app$k", 0, apk.length()).use { w -> apk.inputStream().use { it.copyTo(w) }; s.fsync(w) } }; s.commit(to) } }
@@ -133,12 +144,16 @@ class Shop(private val sh: Shell) {
     // ---- newer ones
     /** Twice a day, without a sound: how many apps have something newer. Nothing is fetched for it. */
     private fun news() {
-        if (!sh.mine.signed()) return; fun list(k: String, f: (JSONObject) -> String) = last.keys().asSequence().filter { it.startsWith("$k:") }.joinToString(",") { "${it.substring(k.length + 1)}:${f(last.getJSONObject(it))}" }
+        if (!sh.mine.signed()) return; fun list(k: String, f: (JSONObject) -> String) = last.keys().asSequence().filter { it.startsWith("$k:") && !last.getJSONObject(it).optBoolean("kept") }.joinToString(",") { "${it.substring(k.length + 1)}:${f(last.getJSONObject(it))}" }
         var n = 0; for ((p, h) in listOf("/api/market/updates" to list("ours") { it.optString("version") }, "/api/droid/updates" to list("droid") { it.optString("code") }, "/play/updates" to list("play") { it.optString("code") })) { if (h.isEmpty()) continue; n += (runCatching { text("$p?on=phone&cpu=${if (android.os.Build.SUPPORTED_ABIS[0].startsWith("x86")) "x86_64" else "arm64-v8a"}&have=${Uri.encode(h)}") as? JSONArray }.getOrNull() ?: continue).length() }
         val m = sh.getSystemService(NotificationManager::class.java); if (n == 0) { told = 0; m.cancel(2); return }; if (n == told) return; told = n; m.createNotificationChannel(NotificationChannel("apps", "Market", NotificationManager.IMPORTANCE_LOW))
         m.notify(2, Notification.Builder(sh, "apps").setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Market").setContentText(Rom.word("{} apps can be updated").replace("{}", n.toString())).setContentIntent(PendingIntent.getActivity(sh, 2, Intent(sh, Goods::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)).setAutoCancel(true).build())
     }
 }
+/** SysBoard and what belongs to it: no apps, and never from here. */
+private val BOARD = setOf("sysboard", "beside", "choose", "player")
+/** The signature of astraOS for apps, as `apksigner verify --print-certs` says it. */
+private const val MAKER = "8786b0df8175a0176629c47f8390ad5784624698c883505a366a35e63011612b"
 private const val GPIC = "https://play-lh.googleusercontent.com/"
 /** What Android says when an app was put there or taken away. */
 class Shopped : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { Shell.now?.shop?.answers?.get(i.getIntExtra("n", 0))?.offer(i.getIntExtra(PackageInstaller.EXTRA_STATUS, -1) to i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()) } }

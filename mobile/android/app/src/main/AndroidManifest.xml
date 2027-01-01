@@ -377,6 +377,7 @@
         <provider android:name=".MineDoor" android:authorities="it.astraos.sysboard.me" android:exported="true" android:permission="it.astraos.permission.OURS" android:directBootAware="true" />
         <!-- astraID services: any app may ask who is signed in; the person says whether it gets to know it -->
         <provider android:name=".StepsDoor" android:authorities="it.astraos.sysboard.steps" android:exported="true" />
+        <provider android:name=".SkyDoor" android:authorities="it.astraos.sysboard.sky" android:exported="true" />
         <provider android:name=".EnterDoor" android:authorities="it.astraos.sysboard.id" android:exported="true" />
         <provider android:name=".MindDoor" android:authorities="it.astraos.sysboard.mind" android:exported="true" />
         <receiver android:name=".Packed" android:exported="false" />

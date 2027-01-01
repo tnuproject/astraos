@@ -75,6 +75,8 @@ object Hands {
         "place" -> Place.now(app)
         "where" -> Place.where(app, w as? JSONObject)
         "steps" -> app.contentResolver.call(android.net.Uri.parse("content://it.astraos.sysboard.steps"), if (w is Number) "goal" else "days", (w as? Number)?.toInt()?.toString(), null)?.getString("days")?.let { JSONObject(it) } ?: throw Exception("This is only on astraOS")
+        // the city whose weather stands on the home screen
+        "sky" -> { app.contentResolver.call(android.net.Uri.parse("content://it.astraos.sysboard.sky"), "city", (w as? JSONObject)?.toString().orEmpty(), null); true }
         "sense" -> Sense.look(app, w as? JSONObject)
         // a code in a picture: which one, a blank, what it says
         "reads" -> Engine.reads(w as String)

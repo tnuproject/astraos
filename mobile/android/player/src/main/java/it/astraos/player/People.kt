@@ -98,7 +98,14 @@ object Days {
 object Place {
     /** Where the phone was last, only roughly: [north, east], or nothing. */
     @SuppressLint("MissingPermission")
-    fun now(c: Context): JSONArray? { may(c, Manifest.permission.ACCESS_COARSE_LOCATION); val m = c.getSystemService(LocationManager::class.java); val l: Location = m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return null; fun r(v: Double): Double { return Math.round(v * 20) / 20.0 }; return JSONArray().put(r(l.latitude)).put(r(l.longitude)) }
+    fun now(c: Context): JSONArray? { may(c, Manifest.permission.ACCESS_COARSE_LOCATION); val m = c.getSystemService(LocationManager::class.java); val l: Location = m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: fresh(c, m) ?: return null; fun r(v: Double): Double { return Math.round(v * 20) / 20.0 }; return JSONArray().put(r(l.latitude)).put(r(l.longitude)) }
+
+    /** A new phone was nowhere yet: it looks once, for a few seconds. Never on the thread that draws. */
+    @SuppressLint("MissingPermission")
+    private fun fresh(c: Context, m: LocationManager): Location? {
+        if (!m.isLocationEnabled) return null; val p = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).filter { runCatching { m.isProviderEnabled(it) }.getOrDefault(false) }; if (p.isEmpty()) return null
+        val q = java.util.concurrent.ArrayBlockingQueue<Location>(p.size); val stop = android.os.CancellationSignal(); for (x in p) runCatching { m.getCurrentLocation(x, stop, { it.run() }) { l: Location? -> if (l != null) q.offer(l) } }; return q.poll(12, java.util.concurrent.TimeUnit.SECONDS).also { stop.cancel() }
+    }
 
     /** Exactly, and as the phone moves: only for an app that shows the way ("where"). {on: true} begins, and "news" says "where" whenever it has changed. */
     @Volatile private var at: Location? = null; private var hears: android.location.LocationListener? = null; private var wish: JSONObject? = null

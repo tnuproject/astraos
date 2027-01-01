@@ -314,6 +314,13 @@ impl Rec {
         let i = self.ink(&c, &d); let h = H(17).u(m.2).u(x as u64).u(y as u64).i(&i).0; let b = m.1.rect().shift(x, y);
         self.push(Op::Mask { m: m.1.clone(), x, y, ink: i, free: None, sign: true }, b, h);
     }
+    /// A plate with a word, and a symbol behind it, cut out: the number in the battery.
+    pub fn hollow(&mut self, word: &str, sign: &str, size: f32, r: Rect, rad: f32, c: impl Into<Paint>) {
+        let c = c.into(); if c.is_clear() || !self.sees(r) { return; } let d = self.dev(r); let z = self.home().map_or(1.0, |h| self.st.s / h); let k = self.st.s / z; let (w, h) = ((r.w * k).round() as i32, (r.h * k).round() as i32); if w < 1 || h < 1 { return; }
+        let (m, n) = crate::symbol::hollow(word, sign, size * k, w, h, rad * k); let i = self.ink(&c, &d);
+        if self.home().is_some() { let f = [d.x, d.y, z]; let h = H(37).u(n).f(f[0]).f(f[1]).f(z).i(&i).0; let b = wide(&m.rect(), f); self.push(Op::Mask { m, x: 0, y: 0, ink: i, free: Some(f), sign: true }, b, h); }
+        else { let (x, y) = (d.x.round() as i32, d.y.round() as i32); let h = H(37).u(n).u(x as u64).u(y as u64).i(&i).0; let b = m.rect().shift(x, y); self.push(Op::Mask { m, x, y, ink: i, free: None, sign: true }, b, h); }
+    }
     /// What was drawn so far fades away towards the upper edge of `r` (`k` = 1: completely).
     pub fn soft_top(&mut self, r: Rect, k: f32) {
         if !self.sees(r) || k < 0.004 { return; } let d = self.snap(r); let keep = self.st.a; self.st.a = 1.0; let i = self.ink(&Paint::Linear((0.0, 0.0), (0.0, 1.0), (0..=8).map(|n| { let t = n as f32 / 8.0; (t, white(1.0 - k * (1.0 - t * t * (3.0 - 2.0 * t)))) }).collect()), &d); self.st.a = keep;

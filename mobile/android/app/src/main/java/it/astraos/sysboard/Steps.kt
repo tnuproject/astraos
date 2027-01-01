@@ -64,3 +64,17 @@ class StepsDoor : ContentProvider() {
     override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
     override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
 }
+
+/** Where the weather app says which city the widget shows. */
+class SkyDoor : ContentProvider() {
+    override fun onCreate() = true
+    override fun call(what: String, with: String?, more: Bundle?): Bundle? {
+        val sh = Shell.now ?: return null; val uid = Binder.getCallingUid(); val pass = Binder.clearCallingIdentity()
+        try { val a = runCatching { sh.packageManager.getApplicationInfo("it.astraos.weather", 0) }.getOrNull(); if (a == null || a.uid != uid || a.flags and ApplicationInfo.FLAG_SYSTEM == 0 || (with?.length ?: 0) > 500) return null; sh.sys.sky(runCatching { JSONObject(with.orEmpty()) }.getOrNull()) } finally { Binder.restoreCallingIdentity(pass) }; return null
+    }
+    override fun query(u: Uri, a: Array<String>?, s: String?, b: Array<String>?, o: String?) = null
+    override fun getType(u: Uri): String? = null
+    override fun insert(u: Uri, v: ContentValues?): Uri? = null
+    override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
+}

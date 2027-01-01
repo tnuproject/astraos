@@ -12,6 +12,7 @@ import com.aurora.gplayapi.engine.OkHttpEngine
 import com.aurora.gplayapi.model.App
 import com.aurora.gplayapi.model.AppFile
 import com.aurora.gplayapi.model.Restriction
+import com.aurora.gplayapi.model.Review
 import com.aurora.gplayapi.session.DefaultPlaySessions
 import com.aurora.gplayapi.web.WebPlayClient
 import kotlinx.coroutines.async
@@ -46,7 +47,7 @@ class Play(private val sh: Shell) {
     /** With the account, if there is one; when Google does not know it any more, it is signed in once more first. */
     private suspend fun <T> asked(f: suspend () -> T): T { sh.google.ready(engine, phone, locale()); return try { f() } catch (e: PlayException.Unauthorized) { if (sh.google.mail.isEmpty()) throw e; sh.google.ready(engine, phone, locale(), true); f() } }
 
-    /** "/play/home", "/play/cat/ID", "/play/find?q=", "/play/app/ID", "/play/updates?have=a:1,b:2". */
+    /** "/play/home", "/play/cat/ID", "/play/find?q=", "/play/app/ID", "/play/said/ID", "/play/updates?have=a:1,b:2". */
     fun answer(path: String): Any {
         val u = Uri.parse(path); val l = u.pathSegments; u.getQueryParameter("lang")?.let { tongue = it }; val with = l.getOrElse(2) { "" }
         return try { runBlocking { asked { when (l.getOrNull(1)) {
@@ -54,6 +55,7 @@ class Play(private val sh: Shell) {
             "cat" -> JSONObject().put("apps", list(mixed(KINDS[with] ?: emptyList())))
             "find" -> JSONObject().put("apps", list(web.search.results(u.getQueryParameter("q").orEmpty()).clusters.flatMap { it.apps }))
             "app" -> page(client.apps.details(named(with)))
+            "said" -> said(named(with))
             "updates" -> newer(u.getQueryParameter("have").orEmpty())
             else -> throw IOException("no such page")
         } } } } catch (e: PlayException.NotFound) { throw IOException("not there", e) } catch (e: PlayException) { throw IOException("Google Play: ${e.javaClass.simpleName} ${e.message?.take(120)}", e) }
@@ -70,6 +72,8 @@ class Play(private val sh: Shell) {
         for (l in old.keys.chunked(40)) for (a in client.apps.details(l)) if (a.versionCode > (old[a.packageName] ?: Long.MAX_VALUE) && no(a).isEmpty()) o.put(page(a)); return o
     }
 
+    /** What people have written of it. */
+    private suspend fun said(id: String): JSONArray { val o = JSONArray(); for (r in client.reviews.reviews(id, Review.Filter.ALL, 20).reviews) { val w = listOf(r.title.trim(), r.comment.trim()).filter { it.isNotEmpty() }.joinToString("\n"); if (w.isEmpty() || r.rating !in 1..5) continue; o.put(JSONObject().put("name", r.userName).put("stars", r.rating).put("text", w.take(1500)).put("time", r.timeStamp / 1000).put("answer", r.replyText.trim().take(1500))) }; return o }
     private fun plain(s: String) = if (s.isEmpty()) "" else Html.fromHtml(s, Html.FROM_HTML_MODE_COMPACT).toString().trim()
     private fun list(l: List<App>): JSONArray { val o = JSONArray(); l.asSequence().filter { it.packageName.isNotEmpty() && it.displayName.isNotEmpty() }.distinctBy { it.packageName }.take(60).forEach { o.put(short(it)) }; return o }
     private fun short(a: App) = JSONObject().put("id", a.packageName).put("name", a.displayName).put("by", a.developerName).put("about", plain(a.shortDescription)).put("icon", a.iconArtwork.url).put("version", a.versionName).put("price", if (a.isFree) "" else a.price.ifEmpty { "–" })
@@ -79,7 +83,7 @@ class Play(private val sh: Shell) {
         a.restriction != Restriction.AVAILABLE || a.versionCode <= 0 -> "gone"; else -> "" }
     private fun page(a: App): JSONObject {
         val no = no(a); val but = JSONArray(); if (a.dependencies.dependentPackages.any { it == "com.google.android.gms" }) but.put("GMS"); if (a.containsAds) but.put("Ads"); if (a.inAppPurchases.isNotEmpty()) but.put("Buys")
-        return short(a).put("code", a.versionCode).put("size", a.size).put("file", if (no.isEmpty()) "play" else "").put("sum", "play").put("no", no).put("long", a.description).put("notes", a.changes).put("stars", a.rating.average.toDouble()).put("rated", if (a.rating.average > 0f) 1 else 0).put("many", a.downloadString)
+        return short(a).put("code", a.versionCode).put("size", a.size).put("file", if (no.isEmpty()) "play" else "").put("sum", "play").put("no", no).put("long", a.description).put("notes", a.changes).put("stars", a.rating.average.toDouble()).put("rated", if (a.rating.average > 0f) 1 else 0).put("many_rated", a.rating.abbreviatedLabel).put("each", a.rating.run { JSONArray(listOf(oneStar, twoStar, threeStar, fourStar, fiveStar)) }).put("many", a.downloadString)
             .put("shots", JSONArray(a.screenshots.map { it.url }.filter { it.isNotEmpty() }.take(10))).put("may", JSONArray(a.permissions)).put("but", but).put("site", a.developerWebsite)
     }
 

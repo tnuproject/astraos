@@ -11,10 +11,22 @@ state find = ""
 state found = []
 state looking = false
 
-on start { let c = try board.ask("conf") ?? none; if c != none and c.city != none { let h = [name: c.city, sub: "", lat: c.place[0], lon: c.place[1], here: true]; if cities.empty { cities = [h] } else if cities[0].here { cities[0] = h } }; look() }
+// The first time a phone asks for a city at once: where it is it may tell, but it does not have to.
+on start { if cities.empty and app.phone { adding = true; return }; look(); if cities.empty or cities[0].here { here_() } }
 on active { look() }
 every 900 { look() }
 
+state asks = false          // the phone looks where it is
+state lost = false          // and it does not know
+func here_() {
+    let c = try board.ask("conf") ?? none; if c == none or c.city == none { return false }
+    let h = [name: c.city, sub: "", lat: c.place[0], lon: c.place[1], here: true]
+    if cities.empty { cities = [h] } else if cities[0].here { cities[0] = h } else { cities.insert(h, 0); at = 0 }
+    first(); look(); return true
+}
+func place() { if asks { return }; asks = true; lost = false; if here_() { adding = false; at = 0 } else { lost = true }; asks = false }
+// The widget on the home screen of a phone shows the first city.
+func first() { if app.phone { let c = cities[0] ?? none; spawn { try board.ask("sky", c == none or c.here ? none : [name: c.name, lat: c.lat, lon: c.lon]) } } }
 func key(c) { return "\(c.lat.round(to: 2)),\(c.lon.round(to: 2))" }
 func look() { for c in cities { spawn { let s = skies[key(c)]; if s == none or now() - s.got > 600 { fetch(c) } } } }
 func fetch(c) {
@@ -27,7 +39,7 @@ func fetch(c) {
         days: d.time.map({ t, k in [t: t, code: d.weather_code[k], hi: d.temperature_2m_max[k], lo: d.temperature_2m_min[k], up: d.sunrise[k].slice(11, 16), down: d.sunset[k].slice(11, 16), uv: d.uv_index_max[k] ?? 0, wet: d.precipitation_sum[k] ?? 0, rain: d.precipitation_probability_max[k] ?? 0] })]
 }
 func search_() { let q = find.trim(); if q.count < 2 { found = []; return }; looking = true; sleep(0.3); if q != find.trim() { return }; let r = try http.json("https://geocoding-api.open-meteo.com/v1/search?name=\(q.url())&count=8&language=\(app.lang)") ?? [:]; if q == find.trim() { found = (r.results ?? []).map { x in [name: x.name, sub: [x.admin1, x.country].filter({ it != none }).join(", "), lat: x.latitude, lon: x.longitude, here: false] }; looking = false } }
-func add(c) { let i = cities.findIndex { key(it) == key(c) }; if i == none { cities.add(c); at = cities.count - 1; look() } else { at = i }; adding = false; find = ""; found = [] }
+func add(c) { let i = cities.findIndex { key(it) == key(c) }; if i == none { cities.add(c); at = cities.count - 1; first(); look() } else { at = i }; adding = false; find = ""; found = [] }
 
 func hour_(h) { return when(time(2026, 1, 5, h.number(), 0, 0), as: "HH:mm").replace(":00 ", " ").replace(":00", "") }
 func deg(t) { return str((units.f ? t * 1.8 + 32 : t).round()) + "°" }
@@ -48,15 +60,19 @@ window "Weather", width: 940, height: 640, minWidth: 700, minHeight: 480 {
                 row(gap: 8) {
                     column(gap: 1) { text(x.name, app.phone ? 19 : 15).weight(600).color(#ffffff).lines(1); text(x.here ? t("Here") : k == none or k.bad ? x.sub : k.time, 11.5).color(#ffffffcc).lines(1); gap(6); text(k == none or k.bad ? "–" : t(word(k.code)), 11.5).color(#ffffffdd).lines(1) }.fillWidth()
                     column(gap: 0, align: .end) { text(k == none or k.bad ? "–" : deg(k.temp), 27).weight(400).color(#ffffff); if k != none and not k.bad { text(deg(k.days[0].lo) + " / " + deg(k.days[0].hi), 11).color(#ffffffcc) } }
-                }.padding(app.phone ? 17 : 13, app.phone ? 14 : 10).round(app.phone ? 20 : 10).background(gradient(l[0], l[1])).border(on and not app.phone ? #ffffffb0 : #ffffff18, on and not app.phone ? 2 : 1).onTap { at = i }.opens().press(0.96).id(key(x)).enter(.grow).exit(.left).drag(str(i)).onDrop { from in cities.move(from.number(), i); at = i }
-                .context { command("Remove", symbol: "trash", red: true, disabled: cities.count < 2) { cities.removeAt(i); at = min(at, cities.count - 1) } }
+                }.padding(app.phone ? 17 : 13, app.phone ? 14 : 10).round(app.phone ? 20 : 10).background(gradient(l[0], l[1])).border(on and not app.phone ? #ffffffb0 : #ffffff18, on and not app.phone ? 2 : 1).onTap { at = i }.opens().press(0.96).id(key(x)).enter(.grow).exit(.left).drag(str(i)).onDrop { from in cities.move(from.number(), i); at = i; first() }
+                .context { command("Remove", symbol: "trash", red: true, disabled: cities.count < 2) { cities.removeAt(i); at = min(at, cities.count - 1); first() } }
             }
             sideItem("Add a city", stays: true, symbol: "plus") { adding = true }
         }
-        if s == none { column { ring(none, 34) }.center().fill() } else if s.bad { nothing("cloud-slash", "The weather cannot be reached", "Check your internet connection.") } else { sky(c, s).id(key(c)).enter(.fade).exit(.fade) }
+        if c == none { column(gap: 18) { nothing("map-pin", "No city yet", "Choose where you want to see the weather.").hug(); button("Add a city", style: .main) { adding = true } }.center().fill() } else if s == none { column { ring(none, 34) }.center().fill() } else if s.bad { nothing("cloud-slash", "The weather cannot be reached", "Check your internet connection.") } else { sky(c, s).id(key(c)).enter(.fade).exit(.fade) }
     }
     if adding { sheet(close: { adding = false }, width: 400) {
         search($find, hint: "City", onChange: { search_() }).focus()
+        if app.phone and not cities.any({ it.here }) { column(gap: 4, align: .fill) {
+            row(gap: 10) { symbol("navigation-arrow.fill", 19).color(.accent); label("Where you are").fillWidth(); if asks { ring(none, 18) } }.padding(10, 9).round(8).hover().onTap { place() }
+            if lost { small("Your location is not known. Look for your city.").padding(left: 10, right: 10) }
+        } }
         column(gap: 2, align: .fill) { if looking and found.empty { row { gap(); ring(none, 22); gap() }.height(90) } else if found.empty { nothing("map-pin", find.count < 2 ? "Enter a city" : "No Results", "").height(150) }
             for x in found { row(gap: 10) { symbol("map-pin.fill", 19).color(.text2); column(gap: 0) { label(x.name); small(x.sub).lines(1) }.fillWidth() }.padding(10, 7).round(8).hover().onTap { add(x) } } }
     } }
