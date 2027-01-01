@@ -20,8 +20,8 @@ pub enum Said { App(ToBoard), /// an answer to one of its questions
 pub struct Stage { pub frames: Vec<Frame>, pub menus: Vec<Menu>, pub theme: Theme, pub name: String, pub icon: String, pub want: Vec<Want>, to: Sender<ToApp>, tell: Box<dyn Fn(Said) + Send + Sync>, pub clip: Box<dyn FnMut() -> String>, /// 1 cmd, 2 shift, 4 alt
     pub mods: u8, front: u32, pub bar: bool }
 
-/// An app for phones may have a colour of its own.
-fn tint(path: &std::path::Path) -> Option<gfx::Color> { let m: apkg::Manifest = serde_json::from_slice(&std::fs::read(path.join("app.json")).ok()?).ok()?; let s = m.tint.strip_prefix('#').filter(|s| m.phone() && s.len() == 6)?; u32::from_str_radix(s, 16).ok().map(gfx::hex) }
+/// An app for phones may have a colour of its own. (Read by hand: the player of the phone is built without the crate of the packages.)
+fn tint(path: &std::path::Path) -> Option<gfx::Color> { let m: serde_json::Value = serde_json::from_slice(&std::fs::read(path.join("app.json")).ok()?).ok()?; let s = m["tint"].as_str()?.strip_prefix('#').filter(|s| m["device"] == "phone" && s.len() == 6)?; u32::from_str_radix(s, 16).ok().map(gfx::hex) }
 
 impl Stage {
     /// Starts the app; what it says comes through `tell`.
