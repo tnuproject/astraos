@@ -36,7 +36,8 @@ pub struct Id { pub at: P, name: String, mail: String, word: String, again: Stri
 pub struct Setup { /// what is behind is bright
     pub pale: bool, pub pan: Pan, at: usize, forth: bool, t: f32, here: f32, leave: Anim, card: Anim, shake: Anim, pub done: bool, find: String, lang: String, region: String, /// the country that was chosen when the page came: it stands first
     near: String, /// the network whose password is written
-    net: String, word: String, typed: String, first: String, short: bool, wrong: String, /// there is a code since this page
+    /// which network was asked for last
+    pub tried: String, net: String, word: String, typed: String, first: String, short: bool, wrong: String, /// there is a code since this page
     coded: bool, place: bool, pub id: Id, act: Act, /// so many times the server was not there
     lost: u32, pub door: Door, pub stale: bool, fresh: bool, began: bool, from: [f32; 2], side: bool, /// only to sign in, some time after the first start: it comes over what is there, and goes back to it
     only: bool, /// from the settings: "code" (another one), "nocode" (none any more), "finger", or about the PIN of the SIM card; and how long the code is that there is
@@ -68,7 +69,7 @@ fn easy(c: &str) -> bool { let b = c.as_bytes(); let step = |d: i32| b.windows(2
 impl Setup {
     pub fn new(theme: Theme, lang: &str) -> Setup {
         let z = |s: Spring| Anim::at(0.0).with(s).eps(0.001); let region = crate::places::for_lang(lang).0.to_string();
-        Setup { pale: false, pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false, only: false, after: String::new(), long: 6, rest: 0.0, far: Anim::at(0.0).with(Spring::new(0.55, 0.9)).eps(0.002) }
+        Setup { pale: false, pan: Pan::new(Theme { dark: true, ..theme }), at: 0, forth: true, t: 0.0, here: 0.0, leave: z(Spring::new(0.7, 0.95)), card: z(Spring::new(0.6, 0.95)), shake: Anim::at(0.0).with(Spring::new(0.22, 0.22)).eps(0.05), done: false, find: String::new(), lang: lang.into(), region, near: String::new(), tried: String::new(), net: String::new(), word: String::new(), typed: String::new(), first: String::new(), short: false, wrong: String::new(), coded: false, place: true, id: Id::default(), act: Act::Not, lost: 0, door: Door::default(), stale: true, fresh: true, began: false, from: [0.0; 2], side: false, only: false, after: String::new(), long: 6, rest: 0.0, far: Anim::at(0.0).with(Spring::new(0.55, 0.9)).eps(0.002) }
     }
     /// Later, from the settings: the astraID and the activation, and nothing else.
     pub fn again(theme: Theme, lang: &str) -> Setup { let mut s = Setup::new(theme, lang); s.only = true; s.at = ORDER.iter().position(|x| *x == St::Id).unwrap_or(0); s.card.snap(1.0); s.leave.snap(1.0); s.leave.set(0.0); s }
@@ -137,8 +138,8 @@ impl Setup {
             S::Back => { if self.page() == St::Code && !self.first.is_empty() { self.first.clear(); self.typed.clear(); self.wrong.clear(); return; } if self.page() == St::Id && !matches!(self.id.at, P::In | P::Here | P::Words) { return self.id.go(P::In); } if self.page() == St::Id && self.id.at == P::Words || self.page() == St::Done { return; } self.turn(false, h); }
             S::Lang(l) => { tongue::set(&l); self.region = crate::places::for_lang(&l).0.into(); h.go("first", &format!("lang {l}")); self.lang = l; } S::Region(r) => { h.go("first", &format!("region {r}")); self.region = r; }
             S::Zone(z) => { for x in &mut h.sys_mut().zones { x.on = x.id == z; } h.go("first", &format!("zone {z}")); } S::Find(s) => self.find = s,
-            S::Net(n) => { self.word.clear(); let net = h.sys().nets.iter().find(|x| x.name == n).cloned(); let Some(net) = net else { return }; if net.on { return; } if net.locked && !net.known { self.net = if self.net == n { String::new() } else { n }; } else { self.net.clear(); join(h, &n, ""); } }
-            S::Word(s) => self.word = s, S::Join => { if self.word.chars().count() >= 8 { self.pan.ui.focus = 0; let n = self.net.clone(); join(h, &n, &self.word); } }
+            S::Net(n) => { self.word.clear(); let net = h.sys().nets.iter().find(|x| x.name == n).cloned(); let Some(net) = net else { return }; /* (the one it is joined to: then there is nothing left to do here) */ if net.on { return if h.sys().online { self.turn(true, h) }; } h.sys_mut().join_wrong.clear(); if net.locked && !net.known { self.net = n; feel("light"); } else { self.net.clear(); self.tried = n.clone(); join(h, &n, ""); } }
+            S::Word(s) => self.word = s, S::Join => { if self.word.chars().count() >= 8 { self.pan.ui.focus = 0; let n = if self.net.is_empty() { self.tried.clone() } else { self.net.clone() }; self.tried = n.clone(); join(h, &n, &self.word); } }
             S::Short(b) => { self.short = b; self.typed.clear(); self.first.clear(); } S::Again => match self.page() { St::Finger => learn(St::Finger, h), St::Face => look(h), _ => self.activate() }, S::Place => self.place = !self.place,
             S::Id(i) => match i { I::Go(p) => { self.id.go(p); self.pan.ui.focus = 0; } I::Name(s) => self.id.name = s, I::Mail(s) => self.id.mail = s, I::Word(s) => self.id.word = s, I::Again(s) => self.id.again = s, I::Code(s) => self.id.code = s, I::Way(s) => self.id.way = s, I::Other => { self.door.ask(json!({ "do": "leave" })); self.act = Act::Not; self.id.me = Value::Null; self.id.go(P::In); } },
         }
@@ -152,7 +153,7 @@ impl Setup {
     }
     pub fn key(&mut self, k: &Key, h: &mut dyn Host) {
         if k.name == "escape" { return self.does(Msg::Setup(S::Back), h); } if matches!(self.page(), St::Code | St::Old | St::Sim) { if let Some(d) = k.text.chars().next().filter(char::is_ascii_digit) { self.digit(Some(d), h); } else if k.name == "backspace" { self.digit(None, h); } return; }
-        if k.name == "enter" && self.pan.ui.focus != 0 { if !self.net.is_empty() { return self.does(Msg::Setup(S::Join), h); } if self.page() == St::Id { if self.ok(h.sys()) { return self.does(Msg::Setup(S::Next), h); } self.pan.ui.key(&Key::plain("tab")); } else { self.pan.ui.focus = 0; } self.stale = true; return; }
+        if k.name == "enter" && self.pan.ui.focus != 0 { if self.page() == St::Wifi { return self.does(Msg::Setup(S::Join), h); } if self.page() == St::Id { if self.ok(h.sys()) { return self.does(Msg::Setup(S::Next), h); } self.pan.ui.key(&Key::plain("tab")); } else { self.pan.ui.focus = 0; } self.stale = true; return; }
         self.pan.ui.key(k); self.take(h);
     }
     fn take(&mut self, h: &mut dyn Host) { for m in self.pan.take() { self.does(m, h); } }
@@ -162,7 +163,7 @@ impl Setup {
     pub fn cancel(&mut self) { self.side = false; self.pan.cancel(); }
     pub fn tick(&mut self, dt: f32, w: f32, h: f32, host: &mut dyn Host) -> bool {
         if self.after.starts_with("sim") && !self.done { if self.wants(host.sys()).is_empty() { self.rest += dt; if self.rest > 1.5 { self.turn(true, host); } } else { self.rest = 0.0; } }
-        self.t += dt; let was = self.here; self.here += dt; if was <= ALONE && self.here > ALONE { self.stale = true; } self.hear(host); if matches!(self.page(), St::Finger | St::Face) { let e = &host.sys().enroll; self.far.set(if e.0 == "done" { 1.0 } else { e.1.clamp(0.0, 1.0) }); if self.far.tick(dt) || self.page() == St::Face && e.0 == "goes" { self.stale = true; } } if self.page() == St::Wifi && host.sys().online { self.net.clear(); }
+        self.t += dt; let was = self.here; self.here += dt; if was <= ALONE && self.here > ALONE { self.stale = true; } self.hear(host); if matches!(self.page(), St::Finger | St::Face) { let e = &host.sys().enroll; self.far.set(if e.0 == "done" { 1.0 } else { e.1.clamp(0.0, 1.0) }); if self.far.tick(dt) || self.page() == St::Face && e.0 == "goes" { self.stale = true; } } /* (joined: the form goes. Being online is not enough, that may be the SIM) */ if self.page() == St::Wifi && !self.net.is_empty() && host.sys().nets.iter().any(|n| n.on && n.name == self.net) { self.net.clear(); self.stale = true; }
         if std::mem::take(&mut self.stale) { let s = host.sys().clone(); let r = rect(0.0, 0.0, w, h - s.keys); let f = std::mem::take(&mut self.fresh); let mut a = Acts::default(); let v = self.view(&s, w, r.h, &mut a); self.pan.view(r, f, |o| { *o = a; v }); }
         self.leave.tick(dt) | self.card.tick(dt) | self.shake.tick(dt) | self.pan.ui.tick(dt) | matches!(self.page(), St::Hello | St::Done | St::Wifi | St::Finger | St::Face) | (self.id.busy != 0) | matches!(self.act, Act::Asks(_))
     }
@@ -181,7 +182,7 @@ impl Setup {
         let plate = |v: Vec<View>| { let n = v.len(); let mut c = column().gap(0.0).align(Side::Fill).fill_w(); for (i, r) in v.into_iter().enumerate() { c = c.add(r); if i + 1 < n { c = c.add(pile().fill_w().h(1.0).pad4(18.0, 0.0, 0.0, 0.0).add(pile().fill_w().h(1.0).bg(white(0.09)))); } } column().align(Side::Fill).fill_w().add(c).round(26.0).bg(white(0.1)).border(1.0, white(0.08)).clip() };
         let list = |v: Vec<View>| scroll(column().align(Side::Fill).fill_w().pad4(0.0, 2.0, 0.0, 16.0).add(plate(v))).fill();
         let pick = |id: &str, on: bool, left: Option<View>, name: &str, sub: String, act: u32| row().gap(13.0).fill_w().min_h(54.0).pad4(18.0, 6.0, 16.0, 6.0).press(0.985).light().tap(act).key(("pick", id)).kids(left).add(column().gap(1.0).fill_w().align(Side::Fill).add(text(name, 16.5).weight(500).lines(1).col(white(1.0))).add_if(!sub.is_empty(), || text(sub, 13.0).lines(1).col(white(0.6)))).kids(on.then(|| symbol("check.bold", 17.0).col(accent.lighter(0.25)).trans(Trans::Zoom).key("on")));
-        let input = |v: &str, hint: &str, hide: bool, act: u32, focus: bool| { let mut f = field(v, t(hint), act).fill_w(); if let Kind::Field { secret, bare, size, .. } = &mut f.kind { *secret = hide; *bare = true; *size = 16.5; } if focus { f = f.focus(); } if hint == "Mail address" { f = f.mail(); } row().fill_w().h(54.0).pad4(18.0, 0.0, 14.0, 0.0).round(18.0).bg(white(0.12)).border(1.0, white(0.1)).key(("in", hint)).add(f) };
+        let input = |v: &str, hint: &str, hide: bool, act: u32, focus: bool| { let mut f = field(v, t(hint), act).fill_w(); if let Kind::Field { secret, bare, size, .. } = &mut f.kind { *secret = hide; *bare = true; *size = 16.5; } if focus { f = f.focus(); } if hint == "Mail address" { f = f.mail(); } row().fill_w().h(54.0).pad4(18.0, 0.0, if hide { 3.0 } else { 14.0 }, 0.0).round(18.0).bg(white(0.12)).border(1.0, white(0.1)).key(("in", hint)).add(f) };
         let find = |a: &mut Acts, hint: &str| input(&self.find, hint, false, a.text(|x| Msg::Setup(S::Find(x))), false); let hit = |x: &str| self.find.trim().is_empty() || x.to_lowercase().contains(&self.find.trim().to_lowercase()); let mid = |v: View| column().gap(12.0).align(Side::Center).spread(Spread::Center).fill().add(v);
         let mut next = t("Continue"); let mut skip: Option<String> = None; let mut show = true; let spot = s.spot(w, s.keys + h); let say_of = |e: &(String, f32)| (e.0.clone(), e.1 > 0.0);
         let (icon, title, sub, body): (&str, String, String, View) = match st {
@@ -198,7 +199,8 @@ impl Setup {
                 ("cell-signal-full.fill", if mine && self.after != "sim" { t("SIM PIN") } else { t("Mobile network") }, sub, v)
             }
             St::Wifi => { let mut v = vec![]; for n in &s.nets { let busy = s.joining == n.name; let sign = symbol(match n.bars { 3.. => "wifi-high.bold", 2 => "wifi-medium.bold", _ => "wifi-low.bold" }, 21.0).col(white(0.9)); let state = if n.on { t("Connected") } else if busy { t("Connecting…") } else { String::new() }; let mut r = pick(&n.name, n.on, Some(sign), &n.name, state, set(a, S::Net(n.name.clone()))); if busy { r = r.add(ring(None, 20.0).col(white(0.8))); } else if n.locked && !n.on { r = r.add(symbol("lock-simple.fill", 15.0).col(white(0.5))); } v.push(r);
-                if self.net == n.name && !busy { let bad = !s.join_wrong.is_empty(); let on = self.word.chars().count() >= 8; v.push(column().gap(10.0).align(Side::Fill).fill_w().pad4(14.0, 10.0, 14.0, 14.0).key("word").trans(Trans::Grow).add(input(&self.word, "Password", true, a.text(|x| Msg::Setup(S::Word(x))), true)).add_if(bad, || text(t(&s.join_wrong), 13.5).col(Tone::Alarm)).add(pill(t("Connect"), on, set(a, S::Join)).h(46.0).key("join"))); } }
+                let bad = !s.join_wrong.is_empty() && self.tried == n.name && !n.on; if bad && !n.locked && !busy { v.push(text(t("Could not connect. Try again, or move closer to the router."), 13.5).col(Tone::Alarm).pad4(18.0, 0.0, 18.0, 10.0).key("bad")); }
+                if (self.net == n.name || bad && n.locked) && !busy { let on = self.word.chars().count() >= 8; v.push(column().gap(10.0).align(Side::Fill).fill_w().pad4(14.0, 10.0, 14.0, 14.0).key("word").trans(Trans::Grow).add(input(&self.word, "Password", true, a.text(|x| Msg::Setup(S::Word(x))), true)).add_if(bad, || text(t(&s.join_wrong), 13.5).col(Tone::Alarm)).add(pill(t("Connect"), on, set(a, S::Join)).h(46.0).key("join"))); } }
                 if v.is_empty() { v.push(row().gap(13.0).fill_w().h(56.0).pad4(18.0, 0.0, 16.0, 0.0).key("looks").add(ring(None, 20.0).col(white(0.8))).add(text(t("Looking for networks…"), 16.0).col(white(0.7)))); } if self.alone(s) { skip = Some(t("Do it later")); show = false; } ("wifi-high.bold", t("Choose a Wi-Fi network"), if s.online && s.nets.iter().all(|n| !n.on) { t("Your phone is already connected.") } else { t("Your phone needs the internet to be set up.") }, list(v)) }
             St::Id => { let i = &self.id; let mut c = column().gap(11.0).align(Side::Fill).fill_w(); let f = |a: &mut Acts, v: &str, hint: &str, hide: bool, g: fn(String) -> Msg| input(v, hint, hide, a.text(g), false); if !i.said.is_empty() { c = c.add(small(i.said.clone()).key("said")); } let mut hint = String::new();
                 let long = || t("One account for your contacts, notes, photos and settings on all your devices. Everything is encrypted before it leaves this phone: only you can read it."); let (icon, title, sub) = match i.at {
@@ -255,4 +257,17 @@ fn join(h: &mut dyn Host, name: &str, word: &str) { let s = h.sys_mut(); s.joini
 fn terms() -> View {
     let site = home::site(); let mut c = column().gap(9.0).align(Side::Fill).fill_w().pad(20.0); let all = match tongue::which().as_str() { "it" => include_str!("../../../assets/legal/terms.it.txt"), "es" | "es-419" => include_str!("../../../assets/legal/terms.es.txt"), "fr" => include_str!("../../../assets/legal/terms.fr.txt"), "de" => include_str!("../../../assets/legal/terms.de.txt"), "pt" => include_str!("../../../assets/legal/terms.pt.txt"), _ => include_str!("../../../assets/legal/terms.txt") };
     for l in all.lines().filter(|l| !l.trim().is_empty() && !l.starts_with("# ")) { let l = l.replace("{site}", &site); c = c.add(match l.strip_prefix("## ") { Some(x) => text(x.to_string(), 16.0).weight(700).col(white(1.0)).fill_w().pad4(0.0, 8.0, 0.0, 0.0), None => text(l, 14.0).lead(1.5).col(white(0.85)).fill_w() }); } c
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// A phone that is online through its SIM can choose a Wi-Fi network all the same: the form for the password stays until that network is joined.
+    #[test] fn a_network_is_chosen_although_it_is_online() {
+        let mut h = crate::host::Demo::new(); h.sys_mut().online = true; let mut s = Setup::new(Theme::default(), "it"); s.card.snap(1.0); s.at = ORDER.iter().position(|x| *x == St::Wifi).unwrap(); s.does(Msg::Setup(S::Net("Casa".into())), &mut h);
+        for _ in 0..30 { s.tick(0.016, 384.0, 832.0, &mut h); } assert_eq!(s.net, "Casa"); s.does(Msg::Setup(S::Word("casamia12".into())), &mut h); s.does(Msg::Setup(S::Join), &mut h); assert_eq!(h.sys().joining, "Casa");
+        // refused: that is said, and one can try again
+        { let y = h.sys_mut(); y.joining.clear(); y.join_wrong = "Incorrect password.".into(); } s.tick(0.016, 384.0, 832.0, &mut h); assert_eq!((s.net.as_str(), s.tried.as_str()), ("Casa", "Casa"));
+        // joined: the form goes, and a tap on that network leads on
+        for n in &mut h.sys_mut().nets { n.on = n.name == "Casa"; } s.tick(0.016, 384.0, 832.0, &mut h); assert!(s.net.is_empty()); s.does(Msg::Setup(S::Net("Casa".into())), &mut h); assert_ne!(s.page(), St::Wifi);
+    }
 }

@@ -340,6 +340,8 @@ impl Keys {
     }
 
     // ---- how it looks
+    /// It comes up, or goes.
+    pub fn rising(&self) -> bool { self.rise.moving }
     /// How much of it is there as it comes up.
     pub fn there(&self) -> f32 { self.rise.val().clamp(0.0, 1.0) }
     fn ink(&self) -> Color { if self.dark { white(0.96) } else { hex(0x101014) } }

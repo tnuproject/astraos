@@ -4,6 +4,8 @@ use std::sync::Arc;
 use sysanim::{Motion, Spring};
 
 pub struct Edit {
+    /// a password that is shown for now
+    pub seen: bool,
     pub s: String, pub at: usize, pub from: usize, undo: Vec<(String, usize)>, redo: Vec<(String, usize)>, typing: bool,
     pub lines: Vec<L>, pub lang: String, pub many: bool, pub scroll: Motion<2>, pub caret: Motion<3>, pub blink: f32, pub goal: Option<f32>,
     /// what was told to the app: an answer that is older than what was typed since is not taken for a change
@@ -44,7 +46,7 @@ fn word_prev(s: &str, mut i: usize) -> usize { while let Some(c) = s[..i].chars(
 impl Hint { fn see(&mut self) { if self.sel < self.top { self.top = self.sel; } if self.sel >= self.top + HINTS { self.top = self.sel + 1 - HINTS; } } }
 impl Edit {
     pub fn new(s: &str, many: bool, lang: &str) -> Edit {
-        Edit { s: s.into(), at: s.len() * (!many) as usize, from: s.len() * (!many) as usize, undo: vec![], redo: vec![], typing: false, lines: vec![], lang: lang.into(), many, scroll: Motion::new([0.0; 2]).with(Spring::new(0.2, 1.0)).eps(0.1), caret: Motion::new([0.0; 3]).with(Spring::new(0.13, 0.9)).eps(0.1), blink: 0.0, goal: None, told: vec![], changed: false, quiet: 0.0, sent: false, st: Style::new(14.0, 400), width: 0.0, height: 0.0, go: 0, hint: None, near: vec![] }
+        Edit { seen: false, s: s.into(), at: s.len() * (!many) as usize, from: s.len() * (!many) as usize, undo: vec![], redo: vec![], typing: false, lines: vec![], lang: lang.into(), many, scroll: Motion::new([0.0; 2]).with(Spring::new(0.2, 1.0)).eps(0.1), caret: Motion::new([0.0; 3]).with(Spring::new(0.13, 0.9)).eps(0.1), blink: 0.0, goal: None, told: vec![], changed: false, quiet: 0.0, sent: false, st: Style::new(14.0, 400), width: 0.0, height: 0.0, go: 0, hint: None, near: vec![] }
     }
     /// The app says what the text is.
     pub fn set(&mut self, s: &str) { if s == self.s { self.told.clear(); return; } if self.told.iter().any(|t| t == s) { return; } self.told.clear(); self.s = s.into(); let n = if self.many { self.at.min(s.len()) } else { s.len() }; let n = self.fix(n); self.at = n; self.from = n; self.undo.clear(); self.redo.clear(); self.lines.clear(); }

@@ -98,7 +98,7 @@ class First(private val sh: Shell) {
     @Suppress("DEPRECATION") private fun join(name: String, word: String) {
         val w = wifi!!; wants = name; joined(name, ""); val r = w.scanResults.firstOrNull { it.wifiSsid?.toString()?.trim('"') == name }; val had = w.configuredNetworks.orEmpty().firstOrNull { it.SSID == "\"$name\"" }
         val c = if (word.isEmpty() && had != null) had else WifiConfiguration().apply { SSID = "\"$name\""; val s = r?.capabilities.orEmpty(); if (word.isEmpty()) setSecurityParams(if ("OWE" in s) WifiConfiguration.SECURITY_TYPE_OWE else WifiConfiguration.SECURITY_TYPE_OPEN) else { setSecurityParams(if ("SAE" in s && "PSK" !in s) WifiConfiguration.SECURITY_TYPE_SAE else WifiConfiguration.SECURITY_TYPE_PSK); preSharedKey = "\"$word\"" } }
-        val id = if (c.networkId >= 0) c.networkId else w.addNetwork(c); before = id; if (id < 0 || !w.enableNetwork(id, true)) { wants = ""; joined("", "Could not connect. Check the password."); return }
+        val id = if (c.networkId >= 0) c.networkId else w.addNetwork(c); before = id; val goes = id >= 0 && w.enableNetwork(id, true); Log.i(Shell.TAG, "wifi: joins, ${r?.capabilities ?: "not seen"}, ${if (had != null) "kept" else "new"}, number $id, ${if (goes) "goes" else "refused"}"); if (!goes) { wants = ""; joined("", "Could not connect. Check the password."); return }
         w.reconnect(); sh.main.postDelayed({ if (wants == name) { nets(); if (wants == name) { wants = ""; forget(); joined("", "Could not connect. Check the password.") } } }, 25_000); for (t in 1..12) sh.main.postDelayed({ if (wants == name) nets() }, t * 2000L)
     }
     /** (a network that never let the phone in is not kept, or it would be tried again and again with the wrong word) */

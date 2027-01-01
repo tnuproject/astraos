@@ -46,6 +46,10 @@ impl Pen { /// for Kotlin
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Grab { None, Term(u32), Tap(u32, [f32; 2]), Slide(u32), Segment(u32), Edit(u32, u8), Bar(u32, f32), Pull(u32, [f32; 2]) }
 
+/// So much of the end of a password is the eye that shows it.
+pub(crate) const EYE: f32 = 42.0;
+/// On a phone: there is something in it to be shown, and room for the eye.
+pub(crate) fn eyed(e: &Ex, w: f32) -> bool { feel::hand() && w > 130.0 && matches!(e, Ex::Edit(e) if !e.s.is_empty()) }
 pub struct Ui { /// written in the letters of the desktop itself (`gfx::Letters`)
     /// what is pressed, or swings back from it, and where the finger is
     warm: Vec<(u32, [f32; 2])>, pub round: bool, rest: f32, met: u32, known: Vec<u64>, pub root: Option<Node>, pub w: f32, pub h: f32, pub theme: Theme, pub out: Vec<Out>, ids: u32, hover: Vec<u32>, grab: Grab, pub focus: u32, /// on a phone: the keyboard was sent away, so no field takes the focus by itself until one is touched
@@ -127,7 +131,7 @@ impl Ui {
     /// Nobody writes any more, until a field is touched again.
     pub fn unfocus(&mut self) { if self.focus != 0 { self.blur(); self.focus = 0; self.dirty = true; } self.hushed = true; }
     /// A page that moves under the finger sends the keyboard away; not the one that writes line after line into a small field, which scrolls by itself.
-    fn hushes(&mut self, id: u32) { let f = self.focus; if f == 0 || !kit::phone() { return; } let Some(r) = &self.root else { return }; let stays = find(r, f).is_none_or(|n| !matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. }) || id == f && !matches!(n.kind, Kind::Editor { grow: 0, .. })); if !stays { self.unfocus(); } }
+    fn hushes(&mut self, id: u32) { let f = self.focus; if f == 0 || !feel::hand() { return; } let Some(r) = &self.root else { return }; let stays = find(r, f).is_none_or(|n| !matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. }) || id == f && !matches!(n.kind, Kind::Editor { grow: 0, .. })); if !stays { self.unfocus(); } }
     pub fn focus_key(&mut self, key: u64) { fn f(n: &Node, k: u64) -> Option<u32> { if n.m.key == k && !n.gone { return Some(writes(n).unwrap_or(n.id)); } n.kids.iter().find_map(|c| f(c, k)) } if let Some(i) = self.root.as_ref().and_then(|r| f(r, key)) { self.hushed = false; self.focus = i; self.reveal(i); self.dirty = true; } }
 
     /// Let time pass. true: it has to be drawn.
@@ -208,6 +212,7 @@ impl Ui {
                 Kind::Slider { .. } => { n.press.down(); self.grab = Grab::Slide(id); self.slide(id, x, y, true); break; }
                 Kind::Segment { .. } => { n.press.down(); self.grab = Grab::Segment(id); self.seg(id, x, y); break; }
                 Kind::Editor { .. } if matches!(&n.ex, Ex::Edit(e) if e.hint.as_ref().is_some_and(|h| h.r.has(x, y))) => { focus = id; if let Ex::Edit(e) = &mut n.ex { if let Some(h) = &mut e.hint { let i = h.top + ((y - h.r.y - 5.0) / edit::HINT_H).max(0.0) as usize; if i < h.list.len() && i < h.top + edit::HINTS { h.sel = i; e.take_hint(); } } } self.place(true); break; }
+                Kind::Field { secret: true, .. } if x > w.right() - n.m.pad[2] - EYE && eyed(&n.ex, w.w - n.m.pad[0] - n.m.pad[2]) => { if let Ex::Edit(e) = &mut n.ex { e.seen = !e.seen; } feel("light"); focus = self.focus; break; }
                 Kind::Field { .. } | Kind::Editor { .. } => { focus = id; self.grab = Grab::Edit(id, clicks); self.select(id, x, y, if shift { clicks } else { clicks | 128 }); break; }
                 Kind::Term { .. } => { focus = id; self.grab = Grab::Term(id); self.pick(id, 'd', x, y); break; }
                 Kind::Scroll { across, bar: true, .. } if !*across && x > w.right() - 13.0 => if let Ex::Scroll(s) = &mut n.ex { if s.s.max > 1.0 { let page = w.h; let l = (page * page / (page + s.s.max)).max(28.0); let at = s.s.at / s.s.max * (page - l); let q = y - w.y; let off = if q >= at && q <= at + l { q - at } else { l / 2.0 }; n.press.set(1.0); self.grab = Grab::Bar(id, off); self.moved(x, y); break; } },
@@ -514,11 +519,16 @@ mod tests {
     use super::*;
     /// The tabs of Terminal: the window is moved by them, and a press without a pull chooses one.
     /// A message goes to the right with the finger and comes back; only from so far on it is answered, and nothing else there hears of it.
+    #[test] fn a_password_can_be_seen() {
+        crate::kit::for_phones(true); let v = || { let mut f = field("geheim12", "Password", 3).fill_w().h(50.0).focus().key("word"); if let Kind::Field { secret, .. } = &mut f.kind { *secret = true; } column().fill().add(f) }; let mut u = Ui::new(384.0, 500.0, Theme { phone: Some(gfx::hex(0)), ..Theme::default() });
+        fn seen(n: &Node) -> bool { matches!(&n.ex, Ex::Edit(e) if e.seen) || n.kids.iter().any(seen) } u.set(v()); u.tick(0.016); assert!(u.writes()); u.down(365.0, 25.0, 0, false); u.up(365.0, 25.0); assert!(u.writes() && seen(u.root.as_ref().unwrap())); u.set(v()); assert!(seen(u.root.as_ref().unwrap()));
+        assert_eq!(u.pen().unwrap().kind, "secret"); u.down(365.0, 25.0, 0, false); u.up(365.0, 25.0); assert!(!seen(u.root.as_ref().unwrap())); u.down(100.0, 25.0, 0, false); u.up(100.0, 25.0); assert!(!seen(u.root.as_ref().unwrap()));
+    }
     /// A page that moves under the finger sends the keyboard away, and a field that wants the focus by itself gets it back only when it is touched.
     #[test] fn a_page_that_moves_ends_the_writing() {
         crate::kit::for_phones(true); let v = || { let mut l = column().fill_w().add(field("", "Name", 3).fill_w().h(44.0).focus().key("name")); for i in 0..40 { l = l.add(text(format!("{i}"), 15.0).h(40.0)); } pile().fill().add(scroll(l).fill()) }; let mut u = Ui::new(384.0, 500.0, Theme { phone: Some(gfx::hex(0)), ..Theme::default() });
         u.set(v()); u.tick(0.016); assert!(u.writes()); assert!(u.wheel(190.0, 300.0, 4.0, 2.0, false) || u.writes()); u.wheel_end(); u.wheel(190.0, 300.0, 0.0, 12.0, false); u.wheel_end(); assert!(!u.writes()); u.set(v()); u.tick(0.016); assert!(!u.writes(), "it comes back by itself");
-        u.wheel(190.0, 300.0, 0.0, -60.0, false); u.wheel_end(); for _ in 0..90 { u.tick(0.016); } u.down(60.0, 20.0, 1, false); u.up(60.0, 20.0); assert!(u.writes()); u.set(v()); assert!(u.writes()); u.unfocus(); assert!(!u.writes());
+        u.wheel(190.0, 300.0, 0.0, -60.0, false); u.wheel_end(); for _ in 0..90 { u.tick(0.016); } u.down(60.0, 20.0, 0, false); u.up(60.0, 20.0); assert!(u.writes()); u.set(v()); assert!(u.writes()); u.unfocus(); assert!(!u.writes());
     }
     #[test] fn a_message_is_answered() { fn run(u: &mut Ui, s: f32) { for _ in 0..(s * 120.0) as usize { u.tick(1.0 / 120.0); } } crate::kit::for_phones(true); let _ = crate::feel::felt();
         let mut u = Ui::new(384.0, 800.0, Theme { phone: Some(gfx::hex(0)), ..Theme::default() }); u.set(pile().fill().add(row().h(50.0).fill_w().tap(7).swipes(9))); run(&mut u, 1.0); u.out.clear();

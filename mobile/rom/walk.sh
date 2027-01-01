@@ -49,6 +49,8 @@ a shell am start -a android.settings.SETTINGS >/dev/null; sleep 14; n 11-setting
 # one app goes home while the next one is opened already, twice: the last one is there, and nobody waited for those before it
 a shell "input tap $(p 148) $(p 396); sleep 0.5; input swipe $(p 192) $(p 826) $(p 192) $(p 560) 80; input tap $(p 234) $(p 396); sleep 0.3; input swipe $(p 192) $(p 826) $(p 192) $(p 560) 80; input tap $(p 234) $(p 495)"; sleep 8; n 13b-together
 a shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q "astraos.calculator" || echo "walk: of three apps in a row the last one is not in front"; a logcat -d -s SysBoard | grep -a "did not come" | tail -3 | sed 's/^/walk: /'; a shell input keyevent 3; sleep 3
+# power and the lower volume button at once: that is a picture of the screen, and it lies among the photos a moment later
+a logcat -c; a shell input keycombination -t 500 25 26; sleep 2; n 13c-shot; sleep 5; { a shell ls -l /sdcard/Pictures/Screenshots; a logcat -d | grep -iE "screenshot|SysBoard: (screen|picture)|KeyGesture|screencap|GlobalScreenshot" | cut -c1-220 | tail -30; } | tr -d '\r' | tee "$O/shot.txt"; grep -q "\.png" "$O/shot.txt" || echo "walk: NO PICTURE OF THE SCREEN"
 # WALK=short: does it start, can one get in, and does every app of the system open? The rest only when the whole way is asked for
 if [ "$WALK" = short ]; then
     a shell pm list packages it.astraos | tr -d '\r' | sed 's/package://' | sort > "$O/apps.txt"; for p in $(grep -v "sysboard\|look\|asks\|choose" "$O/apps.txt"); do a shell am start -W -n "$p/it.astraos.player.Main" 2>/dev/null </dev/null | grep -q "Status: ok" || { echo "walk: $p has no face"; continue; }; sleep 3; n "66-${p##*.}"; done; a shell input keyevent 3; sleep 2; n 68-home
