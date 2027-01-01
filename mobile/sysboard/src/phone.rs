@@ -688,6 +688,8 @@ impl Phone {
                 return; }
             // (there is none yet: the empty ground it will stand on)
             c.fill(r, rad, crate::pages::ground(self.theme.dark)); });
+        // (apps are black, and lie on each other among those of late: a fine edge tells them apart)
+        if rad > 1.0 { let (i, d) = (0.5f32.min(r.w * 0.01), self.theme.dark); c.with(|c| { c.fade(k * ramp(rad, 1.0, 12.0)); c.ring(rect(r.x + i, r.y + i, r.w - 2.0 * i, r.h - 2.0 * i), rad - i, 1.0, if d { white(0.15) } else { black(0.07) }); }); }
     }
     fn name(&self, c: &mut Rec, a: &App, r: Rect, k: f32) { if k < 0.01 { return; } c.with(|c| { c.fade(k); let k = 1.0; let q = rect(r.x + 14.0, r.y - 40.0, 28.0, 28.0); icon(c, &a.icon, &a.name, q); word(c, &a.name, 14.5, 600, Align::Start, rect(q.right() + 9.0, q.y + 4.0, r.w - 60.0, 20.0), white(k)); }); }
     fn clock(&self, c: &mut Rec, s: &Sys, y: f32, z: f32, pale: bool) { word(c, &crate::home::cap(&s.date), 17.0, 600, Align::Center, rect(0.0, y, self.w, 22.0), ink(pale, 0.92)); let (l, k, col) = (&s.look.font, &s.look.heavy, &s.look.ink); let n = format!("{}:{:02}", s.time[0], s.time[1]);

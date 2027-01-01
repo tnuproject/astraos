@@ -73,21 +73,23 @@ class Apps(private val sh: Shell) {
     fun idOf(p: String): String? = synchronized(at) { at.entries.firstOrNull { it.value.packageName == p }?.key }
     private fun still() = ActivityOptions.makeCustomAnimation(sh, 0, 0).toBundle()
 
-    fun act(what: String, with: String) { when (what) {
-        "open" -> { val c = synchronized(at) { at[with] } ?: return; sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), still()); wait(with, c.packageName) }
+    /** Whether it was something for the apps. */
+    fun act(what: String, with: String): Boolean { when (what) {
+        "open" -> { val c = synchronized(at) { at[with] } ?: return true; sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), still()); wait(with, c.packageName) }
         "home" -> { look(); sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(sh.packageName).putExtra(Home.OURS, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still()) }
-        "close" -> { val p = (if (with.startsWith("?")) with.drop(1) else synchronized(at) { at[with] }?.packageName) ?: return; tasks().filter { it.baseActivity?.packageName == p }.forEach { Hidden.call(atm, "removeTask", it.taskId) } }
+        "close" -> { val p = (if (with.startsWith("?")) with.drop(1) else synchronized(at) { at[with] }?.packageName) ?: return true; tasks().filter { it.baseActivity?.packageName == p }.forEach { Hidden.call(atm, "removeTask", it.taskId) } }
         "note" -> Notices.now?.open(with.toInt()); "act" -> Notices.now?.act(with); "faces" -> look()
         "web" -> start(Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(with)))); "file" -> start(Intent(Intent.ACTION_VIEW, Uri.parse(with)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         "camera" -> { start(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE)); over() }; "part" -> { parted = above; act("home", "") }
         // (an icon is held: what the app offers by itself; words that one of ours opens with; its page; it goes)
         "quick" -> back.post { offers(with) }
-        "word" -> { val (id, w) = with.split(' ', limit = 2); val c = synchronized(at) { at[id] } ?: return; sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c).putExtra("files", JSONArray(listOf(w)).toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still()); wait(id, c.packageName) }
-        "short" -> { val s = cuts.getOrNull(with.toIntOrNull() ?: return) ?: return; runCatching { sh.getSystemService(LauncherApps::class.java).startShortcut(s, null, still()) }.onFailure { Log.w(Shell.TAG, "short: $it") }; idOf(s.`package`)?.let { wait(it, s.`package`) } }
+        "word" -> { val (id, w) = with.split(' ', limit = 2); val c = synchronized(at) { at[id] } ?: return true; sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c).putExtra("files", JSONArray(listOf(w)).toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still()); wait(id, c.packageName) }
+        "short" -> { val s = cuts.getOrNull(with.toIntOrNull() ?: return true) ?: return true; runCatching { sh.getSystemService(LauncherApps::class.java).startShortcut(s, null, still()) }.onFailure { Log.w(Shell.TAG, "short: $it") }; idOf(s.`package`)?.let { wait(it, s.`package`) } }
         "info" -> synchronized(at) { at[with] }?.let { sh.tell("page", JSONObject.quote("x>apps>app ${it.packageName}")) }
         "gone" -> synchronized(at) { at[with] }?.let { start(Intent(sh, AskRemove::class.java).setData(Uri.fromParts("package", it.packageName, null))) }
         "settings" -> page(with)
-    } }
+        else -> return false
+    }; return true }
     /** What Android shows over its lock (who calls, what rings, the camera) is seen over ours as well: looked at for as long as the phone is
      *  shut and lit. `parted`: the one that was pushed away, until it is really gone. */
     @Volatile private var above = ""; @Volatile private var parted = ""

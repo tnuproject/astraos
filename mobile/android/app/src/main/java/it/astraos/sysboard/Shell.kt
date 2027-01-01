@@ -193,8 +193,7 @@ class Shell : Application(), Choreographer.FrameCallback {
         what == "shot" -> Shot.act(this, with); what == "cast" -> if (Reel.on) Reel.stop() else watch.cast(sys.told("cast")); what == "record" -> Reel.tap(this)
         what == "layout" -> store().edit().putString("layout", with).apply()
         what == "look" -> { store().edit().putString("look", with).apply(); sys.dress() }
-        what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
-        else -> sys.act(what, with)
+        else -> if (!apps.act(what, with)) sys.act(what, with)
     } }
 }
 

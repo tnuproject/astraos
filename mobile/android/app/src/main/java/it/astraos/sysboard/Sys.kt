@@ -114,7 +114,7 @@ class Sys(private val sh: Shell) {
         Intent.ACTION_BATTERY_CHANGED -> { low(i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1), i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0); say("battery" to i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1).toFloat(), "charging" to (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0), "heat" to i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 250) / 10f,
             // (the strength of the charger comes in millionths of ampere and volt)
             "watts" to i.getIntExtra("max_charging_current", 0) / 1e6f * i.getIntExtra("max_charging_voltage", 0) / 1e6f, "left" to left(i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)); val p = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0; if (p && !fed) sh.main.postDelayed({ sh.stand.look() }, 2500); fed = p }
-        Intent.ACTION_SCREEN_OFF -> { free = false; sh.vault.shut(); sh.tell("sleep", "true") }; Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock(); sh.apps.over(); sh.main.post { sh.stand.look() } }
+        Intent.ACTION_SCREEN_OFF -> dark(); Intent.ACTION_SCREEN_ON -> { sh.tell("sleep", "false"); time(); lock(); sh.apps.over(); sh.main.post { sh.stand.look() } }
         // (the finger, or the face: Android opened its lock by itself)
         Intent.ACTION_USER_PRESENT -> { Log.i(Shell.TAG, "Android says: open"); sh.tell("unlock", "null") }
         Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> time()
@@ -192,13 +192,22 @@ class Sys(private val sh: Shell) {
     /** The code was right: Android has to know that the phone is open, else it stops every app at once. The trust comes first, since it
      *  counts only if it is there when the right code is told; then it is waited for, for the keyguard goes away only after it. */
     private fun trusted() { val k = get(KeyguardManager::class.java)!!; for (n in 0..2) { Trust.now?.let { t -> sh.main.post { t.yes() } }; Thread.sleep(40L + 80 * n); Hidden.call(locks, "reportSuccessfulPasswordAttempt", 0); for (i in 0..15) { if (!k.isDeviceLocked) return; Thread.sleep(20) } }; Log.w(Shell.TAG, "the code is right, and Android keeps the phone locked") }
-    private fun open() { Hidden.call(Hidden.static("android.view.WindowManagerGlobal", "getWindowManagerService"), "dismissKeyguard", null, null) }
+    private fun guard(what: String, vararg with: Any?) = Hidden.call(Hidden.static("android.view.WindowManagerGlobal", "getWindowManagerService"), what, *with)
+    private fun open() { guard("dismissKeyguard", null, null) }
+    /** The screen is dark: our lock lies over everything, and that of Android has to be there as well, without the trust that the code gave it.
+     *  Else the phone is open below ours, and Android looks for no finger and no face when somebody comes back. */
+    private fun dark() { free = false; sh.vault.shut(); val k = get(KeyguardManager::class.java)!!; val code = k.isDeviceSecure
+        // (somebody's finger was faster than this news: the phone is lit and open again)
+        if (code && power.isInteractive && !k.isKeyguardLocked) return
+        Trust.now?.no(); sh.tell("sleep", "true"); if (code && !k.isKeyguardLocked) safe("lock") { guard("lockNow", null) } }
 
     /** Android's own lock can come back while the phone is open: when the part of Android that draws it has begun anew. It goes at
      *  once; if it does not, ours comes in front of it. */
     @Volatile private var free = false; private var watched = false
     private fun watch() { if (watched) return; watched = true; val k = get(KeyguardManager::class.java)!!; runCatching { k.addKeyguardLockedStateListener(java.util.concurrent.Executors.newSingleThreadExecutor()) { on ->
-        if (on && free) { for (n in 0..4) { Thread.sleep(250); if (!free || !k.isKeyguardLocked) return@addKeyguardLockedStateListener; safe("keyguard") { if (k.isDeviceLocked) trusted(); open() } }; Thread.sleep(400); if (free && k.isKeyguardLocked) { Log.w(Shell.TAG, "Android's lock stays: ours"); free = false; sh.tell("sleep", "true"); sh.tell("sleep", "false") } } } }.onFailure { Log.w(Shell.TAG, "keyguard: $it") } }
+        // (it comes when the phone goes to sleep, too, and before one hears of that: then it has to stay)
+        val sleeps = { if (!power.isInteractive) { free = false; Trust.now?.no() }; !free }
+        if (on && !sleeps()) { for (n in 0..4) { Thread.sleep(250); if (sleeps() || !k.isKeyguardLocked) return@addKeyguardLockedStateListener; safe("keyguard") { if (k.isDeviceLocked) trusted(); open() } }; Thread.sleep(400); if (!sleeps() && k.isKeyguardLocked) { Log.w(Shell.TAG, "Android's lock stays: ours"); free = false; sh.tell("sleep", "true"); sh.tell("sleep", "false") } } } }.onFailure { Log.w(Shell.TAG, "keyguard: $it") } }
 
     private fun find(words: String) { if (get(UserManager::class.java)?.isUserUnlocked != true) return; Thread { safe("find") {
         val a = JSONArray(); val u = android.provider.MediaStore.Files.getContentUri("external"); val q = "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -220,5 +229,6 @@ class Trust : android.service.trust.TrustAgentService() {
     override fun onDestroy() { now = null; super.onDestroy() }
     /** (the real one wants a callback of its own kind as the last argument: it is found by name) */
     fun yes() { Hidden.call(this, "grantTrust", "SysBoard", 10_000L, 0, null) ?: Unit }
-    override fun onDeviceLocked() { runCatching { revokeTrust() } }
+    fun no() { runCatching { revokeTrust() } }
+    override fun onDeviceLocked() { no() }
 }

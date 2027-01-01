@@ -17,6 +17,8 @@ both() { d=$(a shell getevent -pl | tr -d '\r' | awk '/^add device/{d=$4} /KEY_P
 # a finger on the sensor beneath the glass: a real touch at its place, the sensor alone is pretended. And whether something opened the phone
 finger() { for i in $(seq "${1:-1}"); do a shell input swipe 360 1163 363 1163 "${2:-700}"; sleep 1; done; }
 known() { a shell setprop vendor.fingerprint.virtual.enrollment_hit "$1"; a shell setprop vendor.face.virtual.enrollment_hit "$2"; }
+# (dark and lit again, Android has to be locked as well: else it looks for no finger and no face)
+shut() { a shell dumpsys trust | grep -q "deviceLocked=1" || echo "walk: Android is open below our lock ($1)"; }
 opens() { for i in 1 2 3 4 5 6; do sleep 1; a shell dumpsys trust | grep -q "deviceLocked=0" && { echo "$1 opens the phone:$(a shell dumpsys activity activities | grep -m1 -o "KeyguardShowing=[a-z]*")"; return; }; done; echo "walk: $1 does not open the phone"; }
 next() { tap 192 771 0.2; }; skip() { tap 325 75 0.2; }
 # on with it if that was learnt (the button is only there then), else without it: what comes after is still to be seen
@@ -32,9 +34,9 @@ sleep 14; a shell input keyevent 224; sleep 4; n 00-hello; next; page Lang; n 00
 tap 192 338; keys; n 00g-keys; a shell input text anna; sleep 2; n 00g-typed; hide; page Id; skip
 page Code; n 00h-code; digits 280419 434; sleep 3; n 00i-again; a shell setprop vendor.fingerprint.virtual.next_enrollment 1:200,200,200:true; digits 280419 434; page Finger; n 00j-finger; finger 4; n 00j-finger-learnt; a logcat -d -s SysBoard | grep -a "finger" | tail -3; learnt "the finger" "finger true at [^]]*]"; a shell setprop vendor.face.virtual.next_enrollment 1:500,500,500:true; page Face; n 00j-face; next; sleep 9; n 00j-face-learnt; learnt "the face" "face true"; page Place; n 00k-place; next; page Terms; n 00l-terms; next; page Moves; n 00m-moves; next; page Done; n 00n-done; next; sleep 6; n 01-first
 # dark and lit again: now the code is asked for
-a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 $PAD; n 02b-wrong; sleep 1; unlock
+a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-lock; shut "code"; drag 192 700 192 200 180 2; n 02a-pad; digits 111111 $PAD; n 02b-wrong; sleep 1; unlock
 # the finger, and then the face, open it too
-known 1 0; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3; n 02c-ring; finger; opens "the finger"; n 02d-finger; unlock
+known 1 0; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3; n 02c-ring; shut "finger"; finger; opens "the finger"; n 02d-finger; unlock
 known 0 1; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 1; n 02e-face; opens "the face"; n 02f-face; known 0 0; unlock; n 03-home; a shell dumpsys trust | head -12
 # (Android has to know it too, else it stops every app that is opened)
 a shell dumpsys activity activities | grep -m1 ResumedActivity
@@ -42,7 +44,7 @@ a shell cmd overlay lookup android android:dimen/system_gestures_distance_thresh
 drag 192 300 192 650 200; n 06-search; a shell input text set; sleep 2; n 07-found; a shell input keyevent 4; sleep 2; a shell input keyevent 4; sleep 2
 drag 330 400 40 400 120; n 08-page2; drag 330 400 40 400 120; n 09-gallery; drag 40 400 330 400 120; drag 40 400 330 400 120; drag 40 400 330 400 120; n 10-left; drag 330 400 40 400 120
 # an icon that is held: its menu, and a word that opens the app with
-drag 161 296 161 296 900; sleep 1; n 10b-quick; tap 190 387 7; n 10c-camera; a shell input keyevent 3; sleep 2; drag 326 495 326 495 900; sleep 1; n 10d-quick; tap 20 640 1; n 10e-away
+drag 161 296 161 296 900; sleep 1; n 10b-quick; tap 190 387 7; n 10c-camera; a shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q "astraos.camera" || echo "walk: the menu of an icon did not open the camera"; a shell input keyevent 3; sleep 2; drag 326 495 326 495 900; sleep 1; n 10d-quick; tap 20 640 1; n 10e-away
 a shell am start -a android.settings.SETTINGS >/dev/null; sleep 14; n 11-settings; a shell dumpsys activity activities | grep -m1 ResumedActivity; drag 192 826 192 500 700; n 12-switcher; a shell input keyevent 3; sleep 2; n 13-home
 # WALK=short: does it start, can one get in, and does every app of the system open? The rest only when the whole way is asked for
 if [ "$WALK" = short ]; then
@@ -57,6 +59,7 @@ if [ "$WALK" = short ]; then
     cam() { a shell am start -W -n it.astraos.camera/it.astraos.player.Main >/dev/null </dev/null; sleep "$1"; }; cam 6; a shell input keyevent 3; sleep 8; cam 6; n 68i-camera; tap 192 724 5; n 68j-photo; a logcat -d -s Lyra | grep -aE "camera .*(rests|ready|opens)|photo:" | cut -c1-120 | tail -8 | tee "$O/camera.txt"; grep -q "photo: kept" "$O/camera.txt" || echo "walk: NO PHOTO AFTER COMING BACK"; a shell input keyevent 3; sleep 1
     # an app that waits for messages ("stays") goes on when nobody looks, and nothing tells of it
     if [ -s "$B/lista.apk" ]; then a install -r -g "$B/lista.apk" >/dev/null; a shell am start -W -n app.dafare/it.astraos.player.Main >/dev/null; sleep 6; n 69-stays; a shell input keyevent 3; sleep 15; { a shell pidof app.dafare; a shell dumpsys activity services app.dafare | grep -E "ServiceRecord|isForeground|foregroundId"; a logcat -d -s Lyra | grep -i stay; } | tr -d '\r' | tee "$O/stays.txt"; grep -q "isForeground=true" "$O/stays.txt" || echo "walk: AN APP THAT STAYS DOES NOT STAY"; drag 80 10 80 600 250; n 69a-notes; fi
+    a logcat -d -s SysBoard | grep -ao "not done yet: [a-z]*" | sort -u | sed "s/^/walk: /"
     a logcat -d -b crash | grep -aE "FATAL|Process:|Exception|Error|signal|panicked|#0" | head -40 | tee "$O/crash.txt"; return 0
 fi
 a shell cmd battery unplug >/dev/null; sleep 2; a shell cmd battery set ac 1 >/dev/null; sleep 1; n 14-charge; sleep 1; n 15-charge
