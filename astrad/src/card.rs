@@ -25,7 +25,7 @@ pub fn look() -> Value { if Path::new(BASIC).exists() && given_up(STATE.as_ref()
 const GIVEN_UP: &str = "driver";
 fn given_up(d: &Path, k: &str) -> bool { !k.is_empty() && ["bad", "trying", "again"].iter().any(|f| text(&d.join(f)) == k) }
 /// Somebody has done something that nobody does without seeing the screen: an account was made, a password was right.
-pub fn seen() { let _ = said(STATE.as_ref(), true); }
+pub fn seen() { let _ = said(STATE.as_ref(), true); let _ = std::fs::create_dir_all("/run/astra"); let _ = std::fs::write(ground::other::SEEN, ""); }
 /// Try it at the next start, or no more. What was remembered of an earlier try is forgotten.
 pub fn want(on: bool) -> Result<Value, String> {
     let d = Path::new(STATE); std::fs::create_dir_all(d).map_err(|e| e.to_string())?; for f in ["bad", "trying", "again", "tries", "good"] { let _ = std::fs::remove_file(d.join(f)); } if !on { std::fs::write(d.join("bad"), kernel() + "\n").map_err(|e| e.to_string())?; } sync(); log(&format!("graphics: the driver {}", if on { "is tried at the next start" } else { "stays off" })); Ok(look())

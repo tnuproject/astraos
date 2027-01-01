@@ -52,7 +52,7 @@ fn places() {
 fn number() { let t = text("/etc/machine-id"); if t.len() == 32 { return; } let mut b = [0u8; 16]; if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).is_ok() { b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128; let _ = std::fs::write("/etc/machine-id", b.iter().map(|x| format!("{x:02x}")).collect::<String>() + "\n"); } }
 /// Memory that is not needed at the moment is packed, instead of a slow disk.
 fn swap() {
-    run(&["modprobe", "zram", "num_devices=1"], 10); let ram = text("/proc/meminfo").lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().split(' ').next()?.parse::<u64>().ok()).unwrap_or(0) * 1024; if ram == 0 || !Path::new("/sys/block/zram0").exists() { return; }
+    if ground::other::runs() { return; } run(&["modprobe", "zram", "num_devices=1"], 10); let ram = text("/proc/meminfo").lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().split(' ').next()?.parse::<u64>().ok()).unwrap_or(0) * 1024; if ram == 0 || !Path::new("/sys/block/zram0").exists() { return; }
     write("/sys/block/zram0/comp_algorithm", "zstd"); if write("/sys/block/zram0/disksize", &(ram / if ram < 9 << 30 { 1 } else { 2 }).min(8 << 30).to_string()) && run(&["mkswap", "/dev/zram0"], 10) { run(&["swapon", "-p", "100", "/dev/zram0"], 10); }
 }
 /// Whether the drivers of the graphics card may be used: one after whose first
@@ -70,6 +70,7 @@ fn preparing() {
     let _ = std::fs::create_dir_all("/var/log/astra"); number(); if text("/etc/adjtime").lines().nth(2) == Some("LOCAL") { run(&["hwclock", "--systz"], 5); } if let Ok(b) = std::fs::read("/var/lib/astra/seed") { let _ = std::fs::write("/dev/urandom", b); } seed(); splash::tell("36");
     // the numbers of the log are the kernel's again: what is written there from here on is ours to read
     if !live && ground::told("astra.graphics").as_deref() != Some("basic") { let k = text("/proc/sys/kernel/osrelease"); if !graphics(Path::new("/var/lib/gfx"), &k) { say("graphics: nobody has seen a picture with the driver of the card; this start goes without it"); cards_off(); } } else if ground::told("astra.graphics").as_deref() == Some("basic") { cards_off(); }
+    if !live { ground::other::begun(); } if ground::other::runs() { its_drivers(); }
     nodes(&text(format!("/lib/modules/{}/modules.devname", text("/proc/sys/kernel/osrelease").trim())), Path::new("/dev"));
     let _ = std::fs::create_dir_all("/run/udev"); run(&["/usr/lib/systemd/systemd-udevd", "--daemon"], 20); run(&["udevadm", "trigger", "--type=subsystems", "--action=add"], 20); run(&["udevadm", "trigger", "--type=devices", "--action=add"], 20); splash::tell("42");
     for d in ["/usr/lib/modules-load.d", "/etc/modules-load.d"] { for f in std::fs::read_dir(d).into_iter().flatten().flatten() { modules(&text(f.path())); } } modules(&text("/etc/modules")); calls();
@@ -83,6 +84,15 @@ fn hosts(t: &str, name: &str) -> Option<String> {
 #[cfg(test)] #[test] fn the_own_name() {
     assert_eq!(hosts("127.0.0.1\tlocalhost freetnu\n::1\tlocalhost\n", "ada-astra").unwrap(), "127.0.0.1\tlocalhost\n127.0.1.1\tada-astra\n::1\tlocalhost\n");
     assert_eq!(hosts("# mine\n127.0.0.1 localhost\n127.0.1.1 astra\n192.168.1.4 nas\n", "desk").unwrap(), "# mine\n127.0.0.1 localhost\n127.0.1.1\tdesk\n192.168.1.4 nas\n"); assert_eq!(hosts("127.0.1.1 desk\n", "desk"), None);
+}
+/// With FreeTNU the drivers of batteries, lids, graphics and wireless cards are told to begin: each time with a mark
+/// on the disk before, so that one that stops the computer does so once. (rootfs/etc/bootd/scripts of FreeTNU.)
+fn its_drivers() {
+    let k = text("/proc/sys/kernel/osrelease"); let d = Path::new("/var/lib/astra/kernel"); let _ = std::fs::create_dir_all(d); let basic = Path::new("/run/astra-graphics-basic").exists();
+    for (n, to, what) in [("acpi", "/sys/firmware/acpi/aml", "1\n"), ("graphics", "/proc/sys/kernel/kmod_load", "@gfx\n"), ("wireless", "/proc/sys/kernel/kmod_load", "@wlan\n")] {
+        if n == "graphics" && basic || !Path::new(to).exists() { continue; } let m = d.join(format!("starts-{n}")); if text(&m) == k { say(&format!("{n}: the start before this one stopped here; the driver stays off")); if n == "graphics" { let _ = std::fs::write("/run/astra-graphics-basic", ""); } continue; }
+        if std::fs::write(&m, format!("{k}\n")).is_err() { continue; } unsafe { libc::sync(); } write(to, what); let _ = std::fs::remove_file(&m); unsafe { libc::sync(); }
+    }
 }
 fn cards_off() { let _ = std::fs::create_dir_all("/run/modprobe.d"); let _ = std::fs::write("/run/modprobe.d/astra-graphics.conf", CARDS.split(' ').map(|m| format!("blacklist {m}\ninstall {m} /bin/false\n")).collect::<String>()); let _ = std::fs::write("/run/astra-graphics-basic", ""); }
 /// Files in /dev for drivers that are not loaded yet: who opens one gets its driver from the kernel. Bluetooth mice
@@ -181,7 +191,7 @@ fn end(how: End) {
     let t: Vec<_> = l.into_iter().filter(|n| n != "dbus" && unit::find(n).is_some_and(|u| !u.end.is_empty() || !u.ours)).map(|n| std::thread::spawn(move || stop(&n))).collect(); let b = Instant::now(); while t.iter().any(|t| !t.is_finished()) && b.elapsed().as_secs() < 10 { sleep(20); }
     let others = || std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok()).filter(|p| *p > 1 && std::fs::read(format!("/proc/{p}/cmdline")).is_ok_and(|b| !b.is_empty())).count(); unsafe { libc::kill(-1, libc::SIGTERM); libc::kill(-1, libc::SIGCONT); } let b = Instant::now(); while others() > 0 && b.elapsed().as_millis() < 5000 { sleep(25); }
     last_picture(PICTURE); unsafe { libc::kill(-1, libc::SIGKILL); } let b = Instant::now(); while others() > 0 && b.elapsed().as_millis() < 1500 { sleep(20); }
-    if !Path::new("/run/astra-live").exists() { seed(); } run(&["hwclock", "--systohc"], 4); unsafe { libc::sync(); } for l in text("/proc/swaps").lines().skip(1) { if let Some(d) = l.split_whitespace().next() { let d = c(d); unsafe { libc::swapoff(d.as_ptr()); } } }
+    if !Path::new("/run/astra-live").exists() { seed(); ground::other::ended(); } run(&["hwclock", "--systohc"], 4); unsafe { libc::sync(); } for l in text("/proc/swaps").lines().skip(1) { if let Some(d) = l.split_whitespace().next() { let d = c(d); unsafe { libc::swapoff(d.as_ptr()); } } }
     for lazy in [false, true] { for m in mounts().iter().rev() { if ["/", "/proc", "/sys", "/dev", "/run"].contains(&m.1.as_str()) || ["/proc/", "/sys/", "/dev/"].iter().any(|p| m.1.starts_with(p)) { continue; } umount(&m.1, lazy); } } for _ in 0..20 { if mount("", "/", "", libc::MS_REMOUNT | libc::MS_RDONLY, "").is_ok() { break; } sleep(50); } unsafe { libc::sync(); }
     unsafe { libc::reboot(match how { End::Off => libc::RB_POWER_OFF, End::Again => libc::RB_AUTOBOOT, End::Halt => libc::RB_HALT_SYSTEM }); } say("the computer does not turn itself off");
 }

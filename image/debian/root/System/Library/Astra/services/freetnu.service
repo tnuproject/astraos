@@ -1,0 +1,6 @@
+[Service]
+Description=Which kernel this computer starts with
+If=/System/Library/Astra/freetnu/kernel
+Late=45
+Exec=/System/Core/astra-init other watch
+Restart=no

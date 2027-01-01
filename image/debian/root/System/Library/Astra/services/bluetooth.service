@@ -1,5 +1,5 @@
 [Service]
 Description=Bluetooth
 After=dbus
-Exec=/usr/libexec/bluetooth/bluetoothd
+Exec=/System/Core/astra-init bluetooth
 Restart=on-failure
