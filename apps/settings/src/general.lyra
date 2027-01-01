@@ -48,7 +48,9 @@ func coreSays() {
     if it_ == "good" { return [t("FreeTNU works on this computer."), "check-circle.fill", hue.green] }
     if it_ == "asked" and core.why == "menu" { return [t("FreeTNU is tried with the next start. If it gets stuck, turn the computer off and on again and choose astraOS in the list that is shown first."), "hourglass.fill", hue.blue] }
     if it_ == "asked" { return [t("FreeTNU is tried with the next start. If it gets stuck, turn the computer off and on again: Linux then starts."), "hourglass.fill", hue.blue] }
-    if it_ == "tries" { return [t("FreeTNU is being tried. It stays if everything works that worked with Linux."), "hourglass.fill", hue.blue] }
+    if it_ == "tries" { return [t("FreeTNU is being tried. It stays if nothing is missing and you say that everything looks right."), "hourglass.fill", hue.blue] }
+    if it_ == "bad" and core.why == "asked" { return [t("You went back to Linux."), "check-circle.fill", hue.grey] }
+    if it_ == "bad" and core.why == "quiet" { return [t("Nobody said that everything looks right with FreeTNU, so Linux starts."), "minus-circle.fill", .text3] }
     if it_ == "bad" and (core.why == "start" or core.why == "stop") { return [t("FreeTNU did not finish starting, so Linux starts."), "warning-circle.fill", hue.orange] }
     if it_ == "bad" { return [t("With FreeTNU this was missing: {}. So Linux starts.", w.map({ t(PARTS[it] ?? it) }).join(", ")), "warning-circle.fill", hue.orange] }
     if s[0] == "graphics" { return [t("FreeTNU's driver for this graphics card has not been tried on a real one yet, so Linux starts."), "minus-circle.fill", .text3] }
@@ -60,6 +62,7 @@ func coreSays() {
     return [t("FreeTNU is tried with one of the next starts."), "hourglass.fill", hue.blue] }
 func corePick(v) { if v == core.want { return }; if v == "freetnu" and core.state != "good" and not confirm("Start with FreeTNU?", (core.suits ?? "").split(" ")[0] == "loader" ? "If the screen stays dark, turn the computer off and on again and choose astraOS in the list that is shown first: that is Linux." : "It is tried once. If the screen stays dark, turn the computer off and on again: Linux then starts.", yes: "Try It") { coreAsk(); return }
     admin("kernel.want", [to: v], "To choose the kernel."); coreAsk() }
+func coreAnswer(v) { try { board.root("kernel." + v, none); if v == "back" { power("restart") } } catch e { alert("Something went wrong", e) }; coreAsk() }
 component kernel() { if core == none { spawn { coreAsk() } }; leaf("Kernel", "general") {
     intro("The kernel runs the parts of the computer. astraOS has two: FreeTNU, its own, and Linux. Apps, settings and files are the same with both.")
     if core?.version != none { let says = coreSays()
@@ -68,6 +71,7 @@ component kernel() { if core == none { spawn { coreAsk() } }; leaf("Kernel", "ge
             setting("Running now", symbol: "cpu.fill", color: hue.grey) { small(core.runs == "freetnu" ? "FreeTNU" : "Linux") }
         }
         group { setting(says[0]) { symbol(says[1], 17).color(says[2]) } }
+        if core.asks == "yes" { group { setting("Does everything look right?", symbol: "question.bold", color: hue.blue, sub: "Keep it if picture, sound and apps are as before.") { button("Back to Linux") { spawn { coreAnswer("back") } }; button("Keep") { spawn { coreAnswer("keep") } } } } }
         if core.state == "asked" and core.runs == "linux" { group { setting("Restart the computer to try FreeTNU", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
     }
 } }

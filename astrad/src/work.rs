@@ -72,6 +72,8 @@ pub fn work(what: &str, w: &Value, p: &Peer, say: &mut dyn FnMut(Value)) -> Out 
         // which of the two kernels starts (crates/init/src/other.rs)
         "kernel" => Ok(ground::other::tell().lines().filter_map(|l| l.split_once(' ')).map(|(k, v)| (k.to_string(), Value::from(v.trim()))).collect::<serde_json::Map<_, _>>().into()),
         "kernel.want" => { let u = sure(p, w)?; let to = s("to"); if !matches!(to.as_str(), "auto" | "linux" | "freetnu") { return Err("?".into()); } log(&format!("{u}: kernel: {to}")); run("/System/Core/astra-init", &["other", &to], say) }
+        // (FreeTNU runs on trial, and somebody has looked)
+        "kernel.keep" | "kernel.back" => { log(what); run("/System/Core/astra-init", &["other", &what[7..]], say) }
         // programs of the system, for people who develop
         "pkg" => { sure(p, w)?; let op = s("op"); let n = s("name"); if !people::load().developer { return Err("Turn on the developer options first".into()); } if !matches!(op.as_str(), "install" | "remove" | "update") || n.starts_with('-') || n.contains(char::is_whitespace) { return Err("what?".into()); } let _one = PACKS.lock().unwrap_or_else(|e| e.into_inner()); log(&format!("pkg: {op} {n}")); match op.as_str() { "update" => crate::apt::update()?, "install" => crate::apt::install(&[&n], say)?, _ => crate::apt::remove(&[&n], say)? } Ok(Value::Null) }
         "update.look" => look(), "update.state" => { let mut v = crate::update::state(); v["ready"] = std::path::Path::new(FRESH).exists().into(); Ok(v) } "update.hold" => crate::update::hold(w["on"] == true), "update.all" => crate::update::versions(),
