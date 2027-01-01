@@ -37,6 +37,9 @@ a whole system of FreeTNU: kernel, drivers, programs, libraries and packages.
 By hand: `astra-update base` tells how it stands, `sudo astra-update base freetnu`
 and `sudo astra-update base debian` change it (`--remove`: without the old one).
 
+Reinstalling from the stick always brings Debian: what is yours stays, a system
+that lay switched off is removed, and the choice of the base begins anew.
+
 ## Packages
 
 What somebody has added with `apt` is installed again with `tpkg`, and the other
