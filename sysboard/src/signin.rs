@@ -115,6 +115,12 @@ mod tests {
         say(&mut b, vec![I::Code("123456".into())]); b.setup_do(S::Next); until(&mut b, "in", |b| at(b) == "Active"); assert!(!b.setup.as_ref().unwrap().quiet()); until(&mut b, "activated", |b| b.setup.as_ref().unwrap().active()); b.setup_do(S::Next); assert_eq!(at(&b), "Drivers");
         b.setup_do(S::Back); assert_eq!(at(&b), "Active"); b.setup_do(S::Back); assert!(at(&b) == "Id" && b.setup.as_ref().unwrap().id.at == P::Here); say(&mut b, vec![I::Other]); let i = &b.setup.as_ref().unwrap().id; assert!(i.me.is_null() && i.at == P::In);
     }
+    /// The step before the last asks for the base: Debian if nobody says otherwise. Where there is only one it is left out.
+    #[test] fn the_base() {
+        let to = |b: &mut Board| { go(b, "Id"); b.setup_do(S::Skip); go(b, "Terms"); b.setup_do(S::Agree(true)); b.setup_do(S::Next); assert_eq!(at(b), "User"); for m in [S::Name("Anna Rossi".into()), S::Word("una parola".into()), S::Again("una parola".into())] { b.setup_do(m); } go(b, "Look"); };
+        let mut b = board(); to(&mut b); until(&mut b, "what is known of the bases", |b| b.setup.as_ref().unwrap().core.is_some()); go(&mut b, "Base"); assert!(!b.setup.as_ref().unwrap().free()); b.setup_do(S::Base(true)); b.setup_do(S::Back); assert_eq!(at(&b), "Miria"); b.setup_do(S::Next); assert_eq!(at(&b), "Base"); assert!(b.setup.as_ref().unwrap().free()); b.setup_do(S::Next); assert_eq!(at(&b), "Making");
+        let mut b = board(); to(&mut b); go(&mut b, "Miria"); b.core_says(serde_json::json!({ "runs": "linux" })); b.setup_do(S::Skip); assert_eq!(at(&b), "Making"); assert!(!b.setup.as_ref().unwrap().free());
+    }
     /// A new account shows its words before anything else.
     #[test] fn with_a_new_one() {
         let mut b = board(); go(&mut b, "Id"); say(&mut b, vec![I::Go(P::New), I::Name("Bea Verdi".into()), I::Mail("bea@prova.test".into()), I::Word("corta".into()), I::Again("corta".into())]); assert!(!b.setup.as_ref().unwrap().id.ok()); say(&mut b, vec![I::Word("una parola".into())]); assert!(!b.setup.as_ref().unwrap().id.ok()); say(&mut b, vec![I::Again("una parola".into())]);

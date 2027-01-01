@@ -45,6 +45,7 @@ impl Setup {
     /// The account on this computer is called like that of the person who came in, if nobody has said otherwise.
     pub fn named(&mut self) { if self.name.trim().is_empty() { if let Some(n) = self.id.me["name"].as_str() { self.name = n.into(); if !self.own_user { self.user = handle_of(n); } } } }
     #[cfg(test)] pub fn whereabouts(&self) -> String { format!("{:?}", ORDER[self.at]) }
+    #[cfg(test)] pub fn free(&self) -> bool { self.free }
     #[cfg(test)] pub fn quiet(&self) -> bool { self.act == Act::Not }
     #[cfg(test)] pub fn active(&self) -> bool { self.act == Act::Yes }
     #[cfg(test)] pub fn called(&self) -> (&str, &str) { (&self.name, &self.user) }
