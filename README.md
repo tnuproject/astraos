@@ -17,7 +17,7 @@
 
 astraOS is a Linux distribution based on [Debian](https://www.debian.org) 13, with the newest kernel and graphics drivers from its backports. The desktop, the apps, the language they are written in, the init and the start of the computer are our own, written from scratch in Rust and Lyra. Programs for Linux and Windows run beside them.
 
-Up to 27.0.9 astraOS ran on the [FreeTNU](https://github.com/tnuproject/freetnu) kernel. The update to 27.1 makes such a computer one on Linux and keeps its people, files, apps and settings.
+Up to 27.0.9 astraOS ran on the [FreeTNU](https://github.com/tnuproject/freetnu) kernel. The update to 27.1 makes such a computer one on Linux and keeps its people, files, apps and settings. Since 27.2 FreeTNU 1.0 lies beside Linux on computers with Intel and AMD processors: where it knows every part, it is tried for one start and stays only if you say that everything looks right; otherwise Linux starts again. The choice is in Settings › General › Kernel.
 
 ## What is in it
 
@@ -99,7 +99,7 @@ Ideas, faults and translations are welcome in the [issues](https://github.com/tn
 
 What we wrote ourselves is free software under the [GNU General Public License, version 3 or later](LICENSE): you may use, study, change and share it, and whoever gets a changed version from you gets its source code under the same terms.
 
-The kernel is Linux (GPL-2.0), and the programs of Debian have their own licences: `/usr/share/doc/NAME/copyright` on every computer. We ship them as Debian builds them; their sources are at [sources.debian.org](https://sources.debian.org) and [snapshot.debian.org](https://snapshot.debian.org), and we send them to whoever asks for them in the [issues](https://github.com/tnuproject/astraos/issues).
+The kernel is Linux (GPL-2.0), beside it lies FreeTNU (BSD-2-Clause), and the programs of Debian have their own licences: `/usr/share/doc/NAME/copyright` on every computer. We ship them as Debian builds them; their sources are at [sources.debian.org](https://sources.debian.org) and [snapshot.debian.org](https://snapshot.debian.org), and we send them to whoever asks for them in the [issues](https://github.com/tnuproject/astraos/issues).
 
 The name astraOS and its logo are not covered by the licence. A changed version needs a name and a logo of its own.
 
