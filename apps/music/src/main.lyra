@@ -36,7 +36,7 @@ func tell() { let s = here(); if s != none { app.live(kind: "music", title: s.ti
 every 5 { if not player.paused { tell() } }
 func heart(p) { if p in hearts { hearts.remove(p) } else { hearts.add(p) } }
 
-component cover(src, w, r = 10) { stack { if src != "" { photo(src).fill() } else { stack { gap() }.fill().background(app.phone ? gradient(#4a4a52, #2a2a30) : .press); symbol("music-notes", w * 0.4).color(app.phone ? #ffffff90 : .text3) } }.size(w, w).round(r).clip() }
+component cover(src, w, r = 10) { stack { if src != "" { photo(src).fill() } else { stack { gap() }.fill().background(app.phone ? #3a3a3e : .press); symbol("music-notes", w * 0.4).color(app.phone ? #ffffff90 : .text3) } }.size(w, w).round(r).clip() }
 component song(s, i, l) { let on = here()?.path == s.path
     row(gap: 12) {
         stack { cover(s.cover, 38, 8); if on { stack { if player.paused { symbol("pause.fill", 15).color(#ffffff) } else { waves(#ffffff).size(20, 16) } }.size(38, 38).round(7).background(#00000088) } }.size(38, 38)

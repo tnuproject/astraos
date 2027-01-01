@@ -212,17 +212,19 @@ fn put(v: View, (x, y): (f32, f32), (w, h): (f32, f32), (pw, ph): (f32, f32)) ->
 fn for_menu(i: &ui::Item) -> ui::Item { let mut i = i.clone(); if i.act != 0 { i.act |= MENU; } i.title = tongue::t(&i.title); i.kids = i.kids.iter().map(for_menu).collect(); i }
 
 #[cfg(test)]
-mod tests { use super::*; use ui::{Event, Val};
+mod tests {
+    /// What a finger may do (`TURNS`) is one thing for the whole program: these tests take turns with it.
+    fn one_by_one() -> std::sync::MutexGuard<'static, ()> { static L: std::sync::Mutex<()> = std::sync::Mutex::new(()); L.lock().unwrap_or_else(|e| e.into_inner()) } use super::*; use ui::{Event, Val};
     fn spec(t: &str) -> Spec { Spec { title: t.into(), w: 700.0, h: 400.0, ..Default::default() } }
     fn ev(act: u32, gen: u32) -> ToApp { ToApp::Event { win: ONE, ev: Event { act, val: Val::None }, gen, mods: 0 } }
-    #[test] fn windows_are_pages() {
+    #[test] fn windows_are_pages() { let _one = one_by_one();
         let mut p = Phone::new(true, "Try"); let o = p.out(ToBoard::Open { win: 101, spec: spec("A") }); assert!(matches!(&o[0], ToBoard::Open { win: ONE, spec } if spec.bare && spec.fixed && spec.title == "Try")); assert!(matches!(p.tell[0], ToApp::Size { win: 101, w: 384.0, h: 750.0 }));
         let o = p.out(ToBoard::Show { win: 101, view: ui::text("a", 12.0), gen: 7 }); let ToBoard::Show { win: ONE, gen: g1, .. } = o[0] else { panic!() }; assert_eq!(p.back(ev(3, g1)).0, vec![ToApp::Event { win: 101, ev: Event { act: 3, val: Val::None }, gen: 7, mods: 0 }]);
         // a second one lies over it, with a way back; the first one hears nothing meanwhile, and is there again
         p.tell.clear(); assert!(p.out(ToBoard::Open { win: 102, spec: spec("B") }).is_empty()); assert!(p.tell.iter().all(|s| matches!(s, ToApp::Size { h: 698.0, .. }))); let o = p.out(ToBoard::Show { win: 102, view: ui::text("b", 12.0), gen: 1 }); let ToBoard::Show { gen: g2, .. } = o[0] else { panic!() }; assert!(p.out(ToBoard::Show { win: 101, view: ui::text("a2", 12.0), gen: 8 }).is_empty());
         assert_eq!(p.back(ev(BACK, g2)).0, vec![ToApp::Closing { win: 102 }]); assert_eq!(p.out(ToBoard::Close { win: 102 }).len(), 1); assert!(p.back(ev(BACK, g2)).0.is_empty()); assert!(matches!(p.out(ToBoard::Close { win: 101 })[0], ToBoard::Close { win: ONE }));
     }
-    #[test] fn the_page_before_lies_below_while_a_finger_pulls() {
+    #[test] fn the_page_before_lies_below_while_a_finger_pulls() { let _one = one_by_one();
         let has = |v: &View, k: &str| { fn f<'a>(v: &'a View, k: &str) -> Option<&'a View> { if v.m.keys.iter().any(|m| m.0 == k) { return Some(v); } v.kids.iter().find_map(|v| f(v, k)) } f(v, k).map(|v| v.m.key) }; let key = |k: (&str, u32)| ui::gap().key(k).m.key; let one = |o: Vec<ToBoard>| { let ToBoard::Show { view, .. } = o.into_iter().next().unwrap() else { panic!() }; view }; let peek = |b| ToApp::Event { win: ONE, ev: Event { act: PEEK, val: Val::Bool(b) }, gen: 1, mods: 0 };
         let level = |n: u32| ui::pile().fill().add(ui::pile().fill().key("split").add(ui::pile().fill().key(("level", n)).enter(Trans::Prev).add(ui::text(n.to_string(), 12.0)))); let mut p = Phone::new(false, "Try"); p.out(ToBoard::Open { win: 5, spec: spec("A") }); let v = one(p.out(ToBoard::Show { win: 5, view: level(0), gen: 1 })); assert_eq!(has(&v, "turn:"), None);
         p.pages[0].at = Stand { level: 1, levels: 2, ..Default::default() }; let v = one(p.out(ToBoard::Show { win: 5, view: level(1), gen: 2 })); assert_eq!((has(&v, "turn:"), has(&v, "below:")), (Some(key(("level", 1))), None)); assert!(turns()); let v = one(p.back(peek(true)).1); assert_eq!(has(&v, "below:"), Some(key(("level", 0)))); let v = one(p.back(peek(false)).1); assert_eq!(has(&v, "below:"), None); p.back(peek(true));
@@ -232,7 +234,7 @@ mod tests { use super::*; use ui::{Event, Val};
         // with a sheet over it, or where the app has a way back of its own, it is not pulled
         p.pages[0].at = Stand { level: 1, levels: 2, ..Default::default() }; let mut l = level(1); l = l.add(ui::kit::sheet(ui::text("s", 12.0), 5)); let v = one(p.out(ToBoard::Show { win: 5, view: l, gen: 4 })); assert_eq!(has(&v, "turn:"), None);
     }
-    #[test] fn what_is_seen_goes_on_under_the_glass() {
+    #[test] fn what_is_seen_goes_on_under_the_glass() { let _one = one_by_one();
         let bar = || ui::kit::tab_bar(&[("house".into(), "Home".into(), true, 1), ("gear".into(), "More".into(), false, 2)], 0.0); let by = 28.0 + 14.0 + 60.0; let list = || ui::scroll(ui::column().add(ui::text("a", 12.0)));
         // a list ends above it, but is seen under it; the bar itself is taken out of the column
         let mut v = ui::pile().fill().add(ui::column().fill().add(ui::pile().fill().add(list())).add(bar())).add(ui::kit::sheet(ui::text("s", 12.0), 5)); let was = v.kids[1].kids.last().unwrap().m.pad[3]; assert!(afloat(&mut v, 28.0, false, 4)); let p = &v.kids[0]; assert_eq!(p.kids.len(), 2); assert_eq!(p.kids[0].kids.len(), 1); assert_eq!(p.kids[0].kids[0].kids[0].kids[0].m.pad[3], by); assert_eq!(p.kids[0].m.pad[3], 0.0); assert_eq!(p.kids[1].m.pad[3], 32.0); assert_eq!(v.kids[1].kids.last().unwrap().m.pad[3], was + 28.0);
@@ -240,7 +242,7 @@ mod tests { use super::*; use ui::{Event, Val};
         let mut v = ui::column().fill().add(ui::column().fill().add(ui::gap()).add(ui::text("a", 12.0))).add(bar()); assert!(afloat(&mut v, 28.0, false, 4)); assert_eq!(v.kids[0].kids[0].m.pad[3], by);
         let mut v = ui::pile().fill().add(ui::pile().fill().add(ui::text("a", 12.0))).add(bar()); assert!(afloat(&mut v, 300.0, true, 4)); assert_eq!((v.kids.len(), v.kids[0].m.pad[3]), (1, 300.0)); assert!(!afloat(&mut ui::pile().fill().add(list()), 28.0, false, 4));
     }
-    #[test] fn a_real_phone_fills_its_screen_and_back_closes() {
+    #[test] fn a_real_phone_fills_its_screen_and_back_closes() { let _one = one_by_one();
         let mut p = Phone::new(false, "Try"); edges([0.0, 40.0, 0.0, 20.0]); p.out(ToBoard::Open { win: 5, spec: spec("A") }); p.out(ToBoard::Show { win: 5, view: ui::text("a", 12.0), gen: 1 }); let (l, d) = p.back(ToApp::Size { win: ONE, w: 400.0, h: 900.0 }); assert_eq!(l, vec![ToApp::Size { win: 5, w: 400.0, h: 840.0 }]); assert_eq!(d.len(), 1);
         // the clock and the line below may be heard of a moment later than the size
         edges([0.0, 50.0, 0.0, 20.0]); let (l, d) = p.back(ToApp::Size { win: ONE, w: 400.0, h: 900.0 }); assert_eq!(l, vec![ToApp::Size { win: 5, w: 400.0, h: 830.0 }]); assert_eq!(d.len(), 1); assert!(p.back(ToApp::Size { win: ONE, w: 400.0, h: 900.0 }).0.is_empty()); edges([0.0, 40.0, 0.0, 20.0]);

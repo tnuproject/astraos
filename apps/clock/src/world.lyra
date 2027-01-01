@@ -21,7 +21,7 @@ component dial(d, size, seconds = true) {
     let day = d.hour >= 7 and d.hour < 19; let ink = day ? #1c1c22 : #ffffff
     let hand = { turn, long, wide, c in let a = turn * 2 * pi - pi / 2; line([[50 - cos(a) * 7, 50 - sin(a) * 7], [50 + cos(a) * long, 50 + sin(a) * long]], wide, c) }
     canvas(100, 100) {
-        circle(50, 50, 49, day ? gradient(#ffffff, #e9e9f2) : gradient(#34343e, #17171d))
+        circle(50, 50, 49, app.phone ? (day ? #ffffff : #2c2c2e) : day ? gradient(#ffffff, #e9e9f2) : gradient(#34343e, #17171d))
         for i in 0..60 { if i % 5 == 0 { let a = i / 30 * pi; line([[50 + cos(a) * 42, 50 + sin(a) * 42], [50 + cos(a) * 45.5, 50 + sin(a) * 45.5]], i % 15 == 0 ? 2.4 : 1.3, ink.fade(i % 15 == 0 ? 0.9 : 0.4)) } }
         hand((d.hour % 12 + d.minute / 60) / 12, 22, 4.4, ink)
         hand((d.minute + d.second / 60) / 60, 34, 3.2, ink)

@@ -67,7 +67,7 @@ let GLAD = [balloons: ["happy birthday", "buon compleanno", "tanti auguri", "fel
 func glad(s) { let v = s.lower(); for k, l in GLAD { if l.some({ w in v.has(w) }) { return k } }; return "" }
 
 /// The round picture of a person.
-component face(id, w) { let p = pic_(id); if p != "" { photo(p).size(w, w).round(w / 2) } else { let n = people[id] == none and id != mine_() ? "" : initials(real_(id)); let k = tint(id); stack { if n != "" { text(n, w * 0.38).weight(600).color(#ffffff) } else { symbol("user.fill", w * 0.5).color(#ffffff) } }.size(w, w).round(w / 2).background(gradient(k.fade(0.72), k)) } }
+component face(id, w) { let p = pic_(id); if p != "" { photo(p).size(w, w).round(w / 2) } else { let n = people[id] == none and id != mine_() ? "" : initials(real_(id)); let k = tint(id); stack { if n != "" { text(n, w * 0.38).weight(600).color(#ffffff) } else { symbol("user.fill", w * 0.5).color(#ffffff) } }.size(w, w).round(w / 2).background(app.phone ? k : gradient(k.fade(0.72), k)) } }
 /// And that of a conversation: a group without one shows those who are in it.
 component chatFace(c, w) {
     if not c.group { face(other(c), w) }
