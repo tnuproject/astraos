@@ -79,7 +79,13 @@ pub enum Op {
     Glass { s: Shape, look: Look, id: u64, a: u32, cut: Option<Arc<Mask>> },
     /// What is there already stays as far as the ink is opaque.
     Keep(Shape, Ink),
+    /// Two whole pictures, and a ring of water that goes from the one to the other: what was recorded before `from` is seen within it, what
+    /// came after that around it (only a card that works in tiles can do that, see `Rec::half`).
+    Wave { from: usize, w: Wave },
 }
+/// The ring: from where it comes, how far it is, how broad it is, how far it pushes what is seen through it, how much light it catches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wave { pub x: f32, pub y: f32, pub r: f32, pub w: f32, pub push: f32, pub light: f32 }
 /// A flat sheet and how it is seen: any four corners, as if it were held at a slant. Straight lines stay straight.
 #[derive(Clone, Debug)]
 pub struct Bend { /// from the sheet (as a share of it) to the screen
@@ -179,6 +185,13 @@ impl Rec {
     pub fn bend(&mut self, r: Rect, q: [[f32; 2]; 4]) {
         if !self.card || self.st.bend.is_some() { return; } let d = self.dev(r); let s = &self.st; let q = q.map(|p| [s.x + p[0] * s.s, s.y + p[1] * s.s]); let Some(e) = Bend::new(d, q, s.clip) else { return };
         self.st.clip = e.sheet; self.st.round = None; self.st.bend = Some(Arc::new(e));
+    }
+    /// From here on another picture of the whole screen is drawn, which `wave` lays around this one. None: that cannot be done here.
+    pub fn half(&self) -> Option<usize> { (self.card && crate::gl::tiled() && self.stack.is_empty()).then_some(self.list.items.len()) }
+    /// The two pictures become one.
+    pub fn wave(&mut self, from: usize, w: Wave) {
+        let s = &self.st; let w = Wave { x: s.x + w.x * s.s, y: s.y + w.y * s.s, r: w.r * s.s, w: (w.w * s.s).max(1.0), push: w.push * s.s, light: w.light }; let b = s.clip; let mut h = H(0x77); h.u(from as u64); for v in [w.x, w.y, w.r, w.w, w.push, w.light] { h.f(v); }
+        self.push(Op::Wave { from, w }, b, h.0);
     }
     /// Can anything of this be seen?
     pub fn sees(&self, r: Rect) -> bool { self.st.a > 0.002 && self.dev(r).out().meets(&self.st.clip) }

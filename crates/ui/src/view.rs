@@ -151,6 +151,8 @@ impl View {
     pub fn clip(mut self) -> View { self.m.clip = true; self }
     pub fn hover(mut self, c: impl Into<Col>) -> View { self.m.hover = Some(c.into()); self }
     pub fn press(mut self, k: f32) -> View { self.m.press = Some(k); self }
+    /// Felt as soon as it is touched, and not only when it is let go: keys (`feel::KINDS`).
+    pub fn feels(mut self, k: &str) -> View { let i = crate::feel::KINDS.iter().position(|x| *x == crate::feel::named(k)).unwrap_or(0); self.m.keys.push(("feels:".into(), i as Act)); self }
     pub fn light(mut self) -> View { self.m.light = true; self }
     pub fn tap(mut self, a: Act) -> View { self.m.tap = a; self }
     pub fn twice(mut self, a: Act) -> View { self.m.twice = a; self }

@@ -84,11 +84,11 @@ impl Setup {
     fn number(&mut self, h: &mut dyn Host) {
         let k = self.wants(h.sys()); if h.sys().sim_said == "asks" || self.typed.len() < if k == "puk" { 8 } else { 4 } { return; } let x = std::mem::take(&mut self.typed); self.wrong.clear(); self.stale = true;
         let say = match (k, self.after.as_str()) { ("pin", "simnew") | ("puk", _) => { self.first = x; h.sys_mut().sim_said.clear(); return; } ("pin", a) => format!("{} {x}", match a { "simon" => "on", "simoff" => "off", _ => "pin" }), ("new", _) => { self.word = x; return; }
-            _ if x != self.word => { self.word.clear(); self.shake.kick(900.0); h.go("tick", "error"); self.wrong = t("The PINs are not the same. Try again."); return; } (_, a) => format!("{} {} {x}", if a == "simnew" { "new" } else { "puk" }, self.first) };
+            _ if x != self.word => { self.word.clear(); self.shake.kick(900.0); ui::feel("error"); self.wrong = t("The PINs are not the same. Try again."); return; } (_, a) => format!("{} {} {x}", if a == "simnew" { "new" } else { "puk" }, self.first) };
         self.first.clear(); self.word.clear(); h.sys_mut().sim_said = "asks".into(); h.go("first", &format!("sim {say}"));
     }
     /// Whether that was the code. false: it was not asked for here.
-    pub fn answer(&mut self, right: bool, h: &mut dyn Host) -> bool { if self.done || self.page() != St::Old { return false; } self.stale = true; if right { self.wrong.clear(); self.guarded(h); } else { self.shake.kick(900.0); h.go("tick", "error"); self.wrong = t("Incorrect passcode. Try again."); } true }
+    pub fn answer(&mut self, right: bool, h: &mut dyn Host) -> bool { if self.done || self.page() != St::Old { return false; } self.stale = true; if right { self.wrong.clear(); self.guarded(h); } else { self.shake.kick(900.0); ui::feel("error"); self.wrong = t("Incorrect passcode. Try again."); } true }
     fn guarded(&mut self, h: &mut dyn Host) {
         let to = match (self.page(), self.after.as_str()) { (St::Old, "code") => St::Code, (St::Old | St::Code, "finger") => St::Finger, (St::Old | St::Code, "face") => St::Face, (St::Old, "nocode") => { h.go("first", "nocode"); St::Done } _ => St::Done };
         if to == St::Done { h.go("first", "over"); h.go("sound", "start"); return self.end(); } learn(to, h); self.at = ORDER.iter().position(|x| *x == to).unwrap_or(0); self.forth = true; self.typed.clear(); self.first.clear(); self.wrong.clear(); self.stale = true;
@@ -109,20 +109,20 @@ impl Setup {
     /// No network is there, and it has been tried for a while.
     fn alone(&self, s: &Sys) -> bool { !s.online && s.joining.is_empty() && self.net.is_empty() && self.here > ALONE }
     fn turn(&mut self, forth: bool, h: &mut dyn Host) {
-        if self.after.starts_with("sim") { h.go("first", "over"); if forth { h.go("tick", "heavy"); } self.stale = true; return self.end(); }
+        if self.after.starts_with("sim") { h.go("first", "over"); if forth { ui::feel("heavy"); } self.stale = true; return self.end(); }
         if !self.after.is_empty() { if forth { return self.guarded(h); } h.go("first", "still"); h.go("first", "over"); self.stale = true; return self.end(); }
         if self.only && (!forth || self.page() == St::Active || !self.has(St::Active, h.sys())) { self.stale = true; return self.end(); }
         let mut i = self.at; loop { if forth { if i + 1 >= ORDER.len() { break; } i += 1; } else { if i <= 1 { i = 0; break; } i -= 1; } if self.has(ORDER[i], h.sys()) { break; } }
         self.at = i; self.forth = forth; self.here = 0.0; self.find.clear(); self.typed.clear(); self.first.clear(); self.wrong.clear(); self.net.clear(); self.word.clear(); self.pan.ui.focus = 0; self.card.set((i > 0) as u8 as f32); self.stale = true;
         h.go("first", "still"); match ORDER[i] { St::Zone | St::Region => { self.near = self.region.clone(); h.go("first", &format!("region {}", self.region)); } St::Wifi => h.go("first", "nets"), St::Active if self.act != Act::Yes => self.activate(), x => learn(x, h) }
-        h.go("tick", "light"); h.go("first", &format!("page {:?}", ORDER[i]));
+        ui::feel("light"); h.go("first", &format!("page {:?}", ORDER[i]));
     }
     fn activate(&mut self) { self.act = Act::Asks(self.door.ask(json!({ "do": "activate", "lang": tongue::which() }))); self.stale = true; }
     fn digits(&self) -> usize { if self.page() == St::Old { self.long } else if self.short { 4 } else { 6 } }
     /// A key of the pad: of the new code, or of the number of the SIM.
     fn digit(&mut self, d: Option<char>, h: &mut dyn Host) {
         self.stale = true; let sim = self.page() == St::Sim; let Some(d) = d else { self.typed.pop(); return }; if self.typed.len() >= if sim { 8 } else { self.digits() } { return; } self.typed.push(d); self.wrong.clear(); if sim || self.typed.len() < self.digits() { return; }
-        let c = std::mem::take(&mut self.typed); if self.page() == St::Old { h.go("first", &format!("old {c}")); if let Some(y) = h.code(&c) { self.answer(y, h); } return; } if self.first.is_empty() { if easy(&c) { self.wrong = t("This passcode is easy to guess."); } self.first = c; } else if self.first == c { h.go("first", &format!("code {c}")); self.first.clear(); self.coded = true; self.turn(true, h); } else { self.first.clear(); self.shake.kick(900.0); h.go("tick", "error"); self.wrong = t("The passcodes are not the same. Try again."); }
+        let c = std::mem::take(&mut self.typed); if self.page() == St::Old { h.go("first", &format!("old {c}")); if let Some(y) = h.code(&c) { self.answer(y, h); } return; } if self.first.is_empty() { if easy(&c) { self.wrong = t("This passcode is easy to guess."); } self.first = c; } else if self.first == c { h.go("first", &format!("code {c}")); self.first.clear(); self.coded = true; self.turn(true, h); } else { self.first.clear(); self.shake.kick(900.0); ui::feel("error"); self.wrong = t("The passcodes are not the same. Try again."); }
     }
     pub fn does(&mut self, m: Msg, h: &mut dyn Host) {
         self.stale = true; let m = match m { Msg::Setup(m) => m, Msg::Digit(d) => return self.digit(Some(d), h), Msg::Erase => return self.digit(None, h), _ => return };
@@ -147,7 +147,7 @@ impl Setup {
     fn hear(&mut self, h: &mut dyn Host) {
         while let Some((n, r)) = self.door.heard() { self.stale = true;
             if n == self.id.busy && n != 0 { let on = self.id.heard(r); if on && self.page() == St::Id { let s = h.sys_mut(); s.who = self.id.me["name"].as_str().unwrap_or("").into(); s.mail = self.id.me["mail"].as_str().unwrap_or("").into(); self.turn(true, h); } }
-            else if self.act == Act::Asks(n) { self.act = match r { Ok(v) if v["state"] == "active" => Act::Yes, Ok(v) => Act::No(v), Err(e) => { self.lost += 1; Act::Lost(e) } }; if self.act == Act::Yes { h.sys_mut().active = true; h.go("tick", "heavy"); } }
+            else if self.act == Act::Asks(n) { self.act = match r { Ok(v) if v["state"] == "active" => Act::Yes, Ok(v) => Act::No(v), Err(e) => { self.lost += 1; Act::Lost(e) } }; if self.act == Act::Yes { h.sys_mut().active = true; ui::feel("heavy"); } }
         }
     }
     pub fn key(&mut self, k: &Key, h: &mut dyn Host) {
@@ -249,7 +249,7 @@ fn seen(far: f32, done: bool, goes: Option<f32>, z: f32) -> View {
 }
 /// What is known of an earlier one is forgotten; a finger is waited for at once, a face only when its owner says so.
 fn learn(st: St, h: &mut dyn Host) { if matches!(st, St::Finger | St::Face) { let s = h.sys_mut(); s.enroll = Default::default(); s.enroll_say.clear(); if st == St::Finger { h.go("first", "finger"); } } }
-fn look(h: &mut dyn Host) { let s = h.sys_mut(); s.enroll = ("goes".into(), 0.0); s.enroll_say.clear(); h.go("tick", "light"); h.go("first", "face"); }
+fn look(h: &mut dyn Host) { let s = h.sys_mut(); s.enroll = ("goes".into(), 0.0); s.enroll_say.clear(); ui::feel("light"); h.go("first", "face"); }
 fn join(h: &mut dyn Host, name: &str, word: &str) { let s = h.sys_mut(); s.joining = name.into(); s.join_wrong.clear(); h.go("first", &format!("join {}", json!({ "name": name, "word": word }))); }
 /// The terms, as they are on the computer and on our site (assets/legal/terms.txt).
 fn terms() -> View {

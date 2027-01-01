@@ -1,5 +1,7 @@
 //! The toolkit: a window says what it shows (`view`), and this keeps it,
 //! moves it, draws it, and tells what the user does with it.
+pub mod feel;
+pub use feel::{feel, felt};
 pub mod qr;
 pub mod code;
 pub mod draw;
@@ -173,19 +175,19 @@ impl Ui {
     fn slide(&mut self, id: u32, x: f32, y: f32, first: bool) {
         let Some(r) = &mut self.root else { return }; let Some(w) = r.where_is(id) else { return }; let Some(n) = r.find(id) else { return }; let Kind::Slider { v, act, up, fat, marks, .. } = &mut n.kind else { return };
         let k = if *up { 1.0 - (y - w.y) / w.h } else if *fat { (x - w.x) / w.w } else { (x - w.x - 10.0) / (w.w - 20.0) }.clamp(0.0, 1.0); let k = k.clamp(0.0, 1.0); let k = if *marks > 1 { (k * (*marks - 1) as f32).round() / (*marks - 1) as f32 } else { k };
-        { let g = &mut n.gel; let past = |p: f32, n: f32| if p < 0.0 { p } else { (p - n).max(0.0) }; let (dx, dy) = (past(x - w.x, w.w), past(y - w.y, w.h)); let s = if *up { [dx * 0.25, dy] } else { [dx, dy * 0.25] }; g.reach(s[0], s[1], 16.0); self.dirty = true; } if (*v - k).abs() < 0.0005 && !first { return; } *v = k; let a = *act; n.val.set_with(k, if first || *marks > 1 { Spring::new(0.3, 0.72) } else { Spring::new(0.1, 1.0) }); self.emit(a, Val::Num(k as f64)); self.dirty = true;
+        { let g = &mut n.gel; let past = |p: f32, n: f32| if p < 0.0 { p } else { (p - n).max(0.0) }; let (dx, dy) = (past(x - w.x, w.w), past(y - w.y, w.h)); let s = if *up { [dx * 0.25, dy] } else { [dx, dy * 0.25] }; g.reach(s[0], s[1], 16.0); self.dirty = true; } if (*v - k).abs() < 0.0005 && !first { return; } if (*v - k).abs() > 0.0005 { if *marks > 1 { feel("select"); } else if k == 0.0 || k == 1.0 { feel("rigid"); } } *v = k; let a = *act; n.val.set_with(k, if first || *marks > 1 { Spring::new(0.3, 0.72) } else { Spring::new(0.1, 1.0) }); self.emit(a, Val::Num(k as f64)); self.dirty = true;
     }
-    fn seg(&mut self, id: u32, x: f32, y: f32) { let Some(r) = &mut self.root else { return }; let Some(w) = r.where_is(id) else { return }; let Some(n) = r.find(id) else { return }; { let past = |p: f32, n: f32| if p < 0.0 { p } else { (p - n).max(0.0) }; n.gel.reach(past(x - w.x, w.w), past(y - w.y, w.h) * 0.5, 9.0); self.dirty = true; } let Kind::Segment { items, sel, act } = &mut n.kind else { return }; let k = crate::node::cells(items, w.w - 6.0).iter().rposition(|c| x - w.x - 3.0 >= c[0]).unwrap_or(0) as u16; if k != *sel { *sel = k; n.val.set(k as f32); let a = *act; self.emit(a, Val::Num(k as f64)); } }
+    fn seg(&mut self, id: u32, x: f32, y: f32) { let Some(r) = &mut self.root else { return }; let Some(w) = r.where_is(id) else { return }; let Some(n) = r.find(id) else { return }; { let past = |p: f32, n: f32| if p < 0.0 { p } else { (p - n).max(0.0) }; n.gel.reach(past(x - w.x, w.w), past(y - w.y, w.h) * 0.5, 9.0); self.dirty = true; } let Kind::Segment { items, sel, act } = &mut n.kind else { return }; let k = crate::node::cells(items, w.w - 6.0).iter().rposition(|c| x - w.x - 3.0 >= c[0]).unwrap_or(0) as u16; if k != *sel { feel("select"); *sel = k; n.val.set(k as f32); let a = *act; self.emit(a, Val::Num(k as f64)); } }
     fn select(&mut self, id: u32, x: f32, y: f32, how: u8) {
         let Some(r) = &mut self.root else { return }; let Some(w) = r.where_is(id) else { return }; let Some(n) = r.find(id) else { return }; let pad = n.m.pad; let first = how & 128 != 0;
         let (bx, by) = match &n.kind { Kind::Field { bare, center, secret, .. } => { let Ex::Edit(e) = &n.ex else { return }; let (l, tw) = (if *bare { 0.0 } else { 11.0 }, e.lines.first().map_or(0.0, |l| l.t.w)); if *secret { return; } let room = w.w - pad[0] - pad[2] - 2.0 * l; (x - w.x - pad[0] - l + e.scroll.x[0] - if *center { ((room - tw) / 2.0).max(0.0) } else { 0.0 }, 1.0) } Kind::Editor { numbers, grow, .. } => { let Ex::Edit(e) = &n.ex else { return }; let (side, top) = node::editor_edge(*grow); (x - w.x - pad[0] - side - if *numbers { 44.0 } else { 0.0 } + e.scroll.x[0], y - w.y - pad[1] - top + e.scroll.x[1]) } _ => return };
-        if let Ex::Edit(e) = &mut n.ex { if how & 127 == 1 && first && e.many && e.tick(bx, by) { self.grab = Grab::None; self.dirty = true; return; } let at = e.hit(bx, by); match how & 127 { 2 if first => e.word(at), 3 if first => e.line(at), 4 if { let p = e.place(at); (p.0 - bx).abs() < 14.0 && by > p.1 - 3.0 && by < p.1 + p.2 + 3.0 } => e.word(at), 2 | 3 => {} _ => e.go_to(at, !first) } e.goal = None; } self.dirty = true;
+        if let Ex::Edit(e) = &mut n.ex { if how & 127 == 1 && first && e.many && e.tick(bx, by) { self.grab = Grab::None; self.dirty = true; return; } let at = e.hit(bx, by); match how & 127 { 2 if first => e.word(at), 3 if first => e.line(at), 4 if { let p = e.place(at); (p.0 - bx).abs() < 14.0 && by > p.1 - 3.0 && by < p.1 + p.2 + 3.0 } => e.word(at), 2 | 3 => {} _ => { let was = e.at; e.go_to(at, !first); if !first && e.at != was { feel("select"); } } } e.goal = None; } self.dirty = true;
     }
     /// The button goes down. `n`: 0 left, 1 right.
     pub fn down(&mut self, x: f32, y: f32, button: u8, shift: bool) { let _l = gfx::Letters::round(self.round);
         self.moved(x, y); self.ring = false; self.tipped = false; self.still = 0.0; let near = (x - self.last.1[0]).hypot(y - self.last.1[1]) < 6.0 && self.now - self.last.0 < 0.42; let clicks = if near { self.last.2 % 3 + 1 } else { 1 }; self.last = (self.now, [x, y], clicks);
         let p = self.path(x, y); let Some(r) = &mut self.root else { return }; let mut focus = 0;
-        if button == 1 { self.menued = true; for i in p.iter().rev() { if let Some(n) = find(r, *i) { if n.m.alt != 0 { let a = n.m.alt; let o = self.origin(*i); self.emit(a, Val::Pt(x - o[0], y - o[1])); return; } if !n.m.ctx.is_empty() { let m = n.m.ctx.clone(); self.out.push(Out::Menu(m, rect(x, y, 0.0, 0.0), true)); return; } if matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { return self.text_menu(*i, x, y); } } } self.menued = false; return; }
+        if button == 1 { self.menued = true; for i in p.iter().rev() { if let Some(n) = find(r, *i) { if n.m.alt != 0 { feel("heavy"); let a = n.m.alt; let o = self.origin(*i); self.emit(a, Val::Pt(x - o[0], y - o[1])); return; } if !n.m.ctx.is_empty() { feel("heavy"); let m = n.m.ctx.clone(); self.out.push(Out::Menu(m, rect(x, y, 0.0, 0.0), true)); return; } if matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { feel("medium"); return self.text_menu(*i, x, y); } } } self.menued = false; return; }
         for i in p.iter().rev() {
             let w = r.where_is(*i).unwrap_or_default(); let Some(n) = r.find(*i) else { continue }; let id = *i;
             match &n.kind {
@@ -200,7 +202,7 @@ impl Ui {
                 _ => {}
             }
             if n.m.pull != 0 { if n.m.tap != 0 { n.press.down(); warm(&mut self.warm, id, x, y); } self.grab = Grab::Pull(id, [x, y]); self.pull(id, [x, y], x, y, 0); if self.focus != 0 { focus = self.focus; } break; }
-            if n.m.tap != 0 || n.m.twice != 0 || !n.m.menu.is_empty() || n.m.drag.is_some() { if !n.m.bar { n.press.down(); warm(&mut self.warm, id, x, y); } self.grab = Grab::Tap(id, [x, y]); if !n.m.menu.is_empty() { let m = n.m.menu.clone(); self.out.push(Out::Menu(m, w, false)); } if self.focus != 0 { focus = self.focus; } break; }
+            if n.m.tap != 0 || n.m.twice != 0 || !n.m.menu.is_empty() || n.m.drag.is_some() { if !n.m.bar { n.press.down(); warm(&mut self.warm, id, x, y); } if let Some(k) = felt_at(n) { feel(k); } self.grab = Grab::Tap(id, [x, y]); if !n.m.menu.is_empty() { feel("light"); let m = n.m.menu.clone(); self.out.push(Out::Menu(m, w, false)); } if self.focus != 0 { focus = self.focus; } break; }
         }
         if focus != self.focus { self.blur(); self.focus = focus; } self.dirty = true;
     }
@@ -240,6 +242,8 @@ impl Ui {
         if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) {
             n.press.up(); n.gel.free(); hit = matches!(g, Grab::Tap(..)) && p.contains(&id); let pulled = if let (Grab::Tap(_, f), Kind::Toggle { on, .. }) = (g, &n.kind) { let dx = x - f[0]; if dx.abs() > 9.0 { Some((dx > 0.0) != *on) } else { None } } else { None };
             if let (Grab::Tap(..), true, false) = (g, pulled.unwrap_or(p.contains(&id)), n.gone) {
+                // (what gives way under the finger is felt; a row of a list is not)
+                if matches!(n.kind, Kind::Toggle { .. } | Kind::Check { .. }) { feel("medium"); } else if n.m.tap != 0 && felt_at(n).is_none() && n.m.press.is_some_and(|k| k < 0.976) { feel("light"); }
                 match &mut n.kind { Kind::Toggle { on, act } | Kind::Check { on, act, .. } => { *on = !*on; out.push((*act, Val::Bool(*on))); n.val.set(*on as u8 as f32); } Kind::Text(t) if !t.links.is_empty() => linked = n.m.tap, _ => { if clicks == 2 && n.m.twice != 0 { out.push((n.m.twice, Val::None)); } else if n.m.tap != 0 { out.push((n.m.tap, Val::Pt(x - o[0], y - o[1]))); } } }
             }
         }
@@ -291,7 +295,7 @@ impl Ui {
             fn f(n: &Node) -> Option<(u32, f32, Act)> { if n.gone { return None; } n.m.keys.iter().find(|k| k.0 == "turn:").map(|k| (n.id, n.r.w, k.1)).or_else(|| n.kids.iter().rev().find_map(f)) } let Some((page, w, act)) = self.root.as_ref().and_then(f) else { return false };
             if matches!(self.turn, Some(Turn { left: Some((_, true)), .. })) { return false; } self.turn = Some(Turn { page, w: w.max(1.0), far: 0.0, act, sp: Speed::default(), left: None }); self.emit(act, Val::Bool(true));
         }
-        let now = self.now as f32; if let Some(t) = &mut self.turn { t.far = far.max(0.0); t.sp.add(now, t.far, 0.0); } self.turning(0.0); self.dirty = true; true
+        let now = self.now as f32; if let Some(t) = &mut self.turn { let over = |f: f32| f > t.w * 0.42; if over(far) != over(t.far) { feel("light"); } t.far = far.max(0.0); t.sp.add(now, t.far, 0.0); } self.turning(0.0); self.dirty = true; true
     }
     /// It is let go: true if the page goes, and then the app has to be told that one went back.
     pub fn turned(&mut self) -> bool { let now = self.now as f32; let Some(t) = self.turn.as_mut().filter(|t| t.left.is_none()) else { return false }; let v = t.sp.get(now)[0]; let go = v > 420.0 || t.far > t.w * 0.42 && v > -160.0; t.left = Some((if go { 0.7 } else { 0.45 }, go)); self.swing(go, v); go }
@@ -312,7 +316,7 @@ impl Ui {
             let of = |k: &str| p.iter().filter_map(|i| find(r, *i)).find(|n| !n.gone && n.m.key == key_of(k)); let (Some(s), Some(_), Some(b)) = (of("sheet"), of("hold"), of("body")) else { return false }; let Some(close) = s.m.keys.iter().find(|k| k.0 == "escape").map(|k| k.1) else { return false };
             self.sheet = Some(Sheet { body: b.id, veil: s.kids.iter().find(|k| k.m.key == key_of("veil")).map_or(0, |k| k.id), high: b.r.h.max(1.0), far: b.shift.x[1], close, sp: Speed::default(), left: None });
         }
-        let now = self.now as f32; let Some(s) = &mut self.sheet else { return false }; s.far -= dy; s.sp.add(now, 0.0, s.far); let (body, veil, high, far) = (s.body, s.veil, s.high, s.far); self.dirty = true;
+        let now = self.now as f32; let Some(s) = &mut self.sheet else { return false }; let (was, edge) = (s.far, (s.high * 0.34).min(240.0)); s.far -= dy; if (was > edge) != (s.far > edge) { feel("light"); } s.sp.add(now, 0.0, s.far); let (body, veil, high, far) = (s.body, s.veil, s.high, s.far); self.dirty = true;
         if let Some(r) = &mut self.root { if let Some(n) = r.find(body) { n.shift.jump([0.0, if far < 0.0 { -18.0 * (1.0 - (far / 90.0).exp()) } else { far }]); } if let Some(n) = r.find(veil) { n.alpha.snap(1.0 - 0.7 * (far / high).clamp(0.0, 1.0)); } } true
     }
     /// It is let go: far enough down, or thrown, it is closed as if one had tapped beside it; else it jumps back.
@@ -434,7 +438,7 @@ fn link(root: &Node, id: u32, x: f32, y: f32) -> Option<String> {
 fn shown(n: &mut Node, c: Rect, out: &mut Vec<(Act, Val)>) {
     if n.gone { return; } let r = n.r.shift(n.m.shift[0], n.m.shift[1]); let (x0, y0, x1, y1) = (r.x.max(c.x), r.y.max(c.y), r.right().min(c.right()), r.bottom().min(c.bottom())); let sees = x1 > x0 && y1 > y0;
     if n.m.show != 0 { if sees && !n.inside { out.push((n.m.show, Val::None)); } n.inside = sees; }
-    if let (Some(h), Ex::Scroll(s), Kind::Scroll { tells: a, .. }) = (n.m.keys.iter().find(|k| k.0 == "drum:").map(|k| k.1 as f32), &mut n.ex, &n.kind) { let i = (s.s.at.clamp(0.0, s.s.max) / h).round() as i32; if i != s.line { if s.line >= 0 { out.push((*a, Val::Num(i as f64))); } s.line = i; } }
+    if let (Some(h), Ex::Scroll(s), Kind::Scroll { tells: a, .. }) = (n.m.keys.iter().find(|k| k.0 == "drum:").map(|k| k.1 as f32), &mut n.ex, &n.kind) { let i = (s.s.at.clamp(0.0, s.s.max) / h).round() as i32; if i != s.line { if s.line >= 0 { feel("select"); out.push((*a, Val::Num(i as f64))); } s.line = i; } }
     else if let (Ex::Scroll(s), Kind::Scroll { tells: a @ 1.., .. }) = (&mut n.ex, &n.kind) { let e = s.s.aim() >= s.s.max - 60.0; if e != s.ended { s.ended = e; out.push((*a, Val::Bool(e))); } }
     let o = n.origin(); let c = if n.m.clip || matches!(n.kind, Kind::Scroll { .. }) { rect(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)) } else { c }.shift(-r.x - o[0], -r.y - o[1]);
     for k in n.kids.iter_mut().filter(|k| k.shows) { shown(k, c, out); }
@@ -445,6 +449,8 @@ fn writes(n: &Node) -> Option<u32> { if n.gone { return None; } if matches!(n.ki
 fn tell(n: &mut Node, out: &mut Vec<(Act, String)>) { if let (Ex::Edit(e), Kind::Editor { act, .. }) = (&mut n.ex, &n.kind) { if e.changed && e.quiet > 0.22 { e.changed = false; e.told.push(e.s.clone()); if e.told.len() > 12 { e.told.remove(0); } out.push((*act, e.s.clone())); } } for k in &mut n.kids { tell(k, out); } }
 fn mix(a: Rect, b: Rect, k: f32) -> Rect { let l = |a: f32, b: f32| a + (b - a) * k; rect(l(a.x, b.x), l(a.y, b.y), l(a.w, b.w).max(1.0), l(a.h, b.h).max(1.0)) }
 fn below(n: &mut Node) -> Option<&mut Node> { if n.gone { return None; } if n.m.keys.iter().any(|k| k.0 == "below:") { return Some(n); } n.kids.iter_mut().find_map(below) }
+/// It is to be felt as soon as the finger is there (`View::feels`).
+fn felt_at(n: &Node) -> Option<&'static str> { n.m.keys.iter().find(|k| k.0 == "feels:").and_then(|k| feel::KINDS.get(k.1 as usize).copied()) }
 fn find(n: &Node, id: u32) -> Option<&Node> { if n.id == id { return Some(n); } n.kids.iter().find_map(|k| find(k, id)) }
 /// Pressed from here on; more than a few at once nobody has fingers for.
 fn warm(l: &mut Vec<(u32, [f32; 2])>, id: u32, x: f32, y: f32) { l.retain(|w| w.0 != id); if l.len() > 5 { l.remove(0); } l.push((id, [x, y])); }
