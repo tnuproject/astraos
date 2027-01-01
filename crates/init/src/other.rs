@@ -131,7 +131,7 @@ fn foreign(modules: &str) -> Option<String> { modules.lines().find(|l| l.rsplit_
 /// Why this computer stays with Linux: a word for people (Settings has it in their language), and what exactly.
 pub fn suits(root: &Path) -> Result<(), (&'static str, String)> {
     if let Some(m) = foreign(&fs::read_to_string("/proc/modules").unwrap_or_default()) { return Err((if m.starts_with("nvidia") { "nvidia" } else { "module" }, m)); }
-    let ram = text("/proc/meminfo").lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().split(' ').next()?.parse::<u64>().ok()).unwrap_or(0) >> 10; if ram < 5400 { return Err(("memory", format!("{ram} MB"))); }
+    let ram = text("/proc/meminfo").lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().split(' ').next()?.parse::<u64>().ok()).unwrap_or(0) >> 10; /* (the desktop takes 0.5 GB and the browser with a page 1.3 GB in all; there is no swap) */ if ram < 3000 { return Err(("memory", format!("{ram} MB"))); }
     if let Some(f) = files(&fs::read_to_string(root.join("etc/fstab")).unwrap_or_default()) { return Err(("files", f)); }
     if let Some(d) = crate::mounts().iter().find(|m| m.0.starts_with("/dev/mapper/") || m.0.starts_with("/dev/dm-") || m.0.starts_with("/dev/md")) { return Err(("files", d.1.clone())); }
     for (p, w) in [("var/lib/waydroid/images", "Waydroid"), ("var/lib/lxc", "LXC")] { if fs::read_dir(root.join(p)).is_ok_and(|mut d| d.next().is_some()) { return Err(("module", w.into())); } }
