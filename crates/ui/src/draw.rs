@@ -77,6 +77,8 @@ impl Node {
             if dim > 0.004 { let top = c.org[1] - c.screen[1]; let soft = if top > 8.0 { 26.0 } else { 0.0 }; if soft > 0.0 { c.rec.fill(rect(0.0, 0.0, r.w, soft), 0.0, gfx::Paint::down(gfx::black(0.0), gfx::black(dim))); } c.rec.fill(rect(0.0, soft, r.w, (r.h - soft).max(0.0)), 0.0, gfx::black(dim)); }
             if edge > 0.5 { c.rec.ring(rect(0.5, 0.5, r.w + 60.0, r.h - 1.0), edge, 1.0, if c.t.dark { white(0.13) } else { gfx::black(0.06) }); }
             c.t = was; }
+        // (what a finger moves to the right leaves behind the arrow of an answer)
+        if c.t.phone.is_some() { let d = sh[0] - self.m.shift[0]; if d > 2.0 && self.m.keys.iter().any(|k| k.0 == "swipe:") { let k = (d / crate::SWIPED).clamp(0.0, 1.0); let s = 32.0 * if k >= 1.0 { 1.12 } else { 0.5 + 0.5 * k }; let b = rect(22.0 - d - s / 2.0, r.h / 2.0 - s / 2.0, s, s); let (g, i) = (c.t.tone(Tone::Press), c.t.tone(Tone::Text)); c.rec.fill(b, s / 2.0, g.fade(k)); c.rec.symbol("arrow-bend-up-left.bold", b.mid(s * 0.5, s * 0.5), i.fade(k)); } }
         if lent { c.gel = None; } self.pulled = None; c.org = keep; c.rec.restore();
     }
 

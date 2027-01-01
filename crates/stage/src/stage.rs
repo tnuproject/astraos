@@ -20,9 +20,13 @@ pub enum Said { App(ToBoard), /// an answer to one of its questions
 pub struct Stage { pub frames: Vec<Frame>, pub menus: Vec<Menu>, pub theme: Theme, pub name: String, pub icon: String, pub want: Vec<Want>, to: Sender<ToApp>, tell: Box<dyn Fn(Said) + Send + Sync>, pub clip: Box<dyn FnMut() -> String>, /// 1 cmd, 2 shift, 4 alt
     pub mods: u8, front: u32, pub bar: bool }
 
+/// An app for phones may have a colour of its own.
+fn tint(path: &std::path::Path) -> Option<gfx::Color> { let m: apkg::Manifest = serde_json::from_slice(&std::fs::read(path.join("app.json")).ok()?).ok()?; let s = m.tint.strip_prefix('#').filter(|s| m.phone() && s.len() == 6)?; u32::from_str_radix(s, 16).ok().map(gfx::hex) }
+
 impl Stage {
     /// Starts the app; what it says comes through `tell`.
-    pub fn new(path: PathBuf, files: Vec<String>, ours: bool, name: String, theme: Theme, tell: impl Fn(Said) + Send + Sync + Clone + 'static) -> Stage {
+    pub fn new(path: PathBuf, files: Vec<String>, ours: bool, name: String, mut theme: Theme, tell: impl Fn(Said) + Send + Sync + Clone + 'static) -> Stage {
+        if let Some(c) = tint(&path) { theme.accent = c; }
         let (out, said) = channel::<Vec<u8>>(); let (to, hear) = channel::<ToApp>(); let t = tell.clone();
         std::thread::spawn(move || { while let Ok(b) = said.recv() { match serde_json::from_slice::<ToBoard>(&b[4..]) { Ok(m) => t(Said::App(m)), Err(e) => eprintln!("{e}") } } });
         let s = Stage { frames: vec![], menus: vec![], theme, name, icon: String::new(), want: vec![], to, tell: Box::new(tell.clone()), clip: Box::new(String::new), mods: 0, front: 0, bar: !cfg!(target_os = "macos") }; s.look();

@@ -179,6 +179,8 @@ impl View {
     pub fn focus(mut self) -> View { self.m.focus = true; self }
     pub fn at(mut self, x: f32, y: f32) -> View { self.m.at = Some([x, y]); self }
     /// A page of a phone that comes from below over another one, and goes down again with the finger: then this is told.
+    /// A finger moves it to the right, and it comes back: what then happens (a message is answered).
+    pub fn swipes(mut self, a: Act) -> View { self.m.keys.push(("swipe:".into(), a)); self }
     pub fn falls(mut self, a: Act) -> View { self.m.enter = Some(Trans::Sheet); self.m.exit = Some(Trans::Sheet); self.m.keys.push(("falls:".into(), a)); self }
     /// A field for a mail address, whatever stands in it before something is written: the keyboard keeps small letters and offers no words.
     pub fn mail(mut self) -> View { self.m.keys.push(("mail:".into(), 0)); self }

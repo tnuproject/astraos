@@ -61,9 +61,12 @@ pub struct Ui { /// written in the letters of the desktop itself (`gfx::Letters`
     pub slow: bool, /// the sheet of a phone that a finger pulls down
     sheet: Option<Sheet>, /// the page of a phone that goes back with the finger
     turn: Option<Turn>, /// a picture on its way from one place to another
-    fly: Option<Fly> }
+    fly: Option<Fly>, /// what a finger moves to the right: which part, and whether it is far enough
+    swiped: Option<(u32, bool)> }
 /// What flies (a picture by its name; any other part is drawn as it is there), from where, to which part (`old`: the one it was), and how far it is.
 struct Fly { src: String, from: Rect, rad: f32, to: u32, old: u32, k: sysanim::Anim }
+/// So far something is moved to the right until it counts.
+pub const SWIPED: f32 = 58.0;
 /// The page, how wide it is, how far the finger has it, and who wants to know. `left`: it was let go, so long is waited yet, and whether it goes.
 struct Turn { page: u32, w: f32, far: f32, act: Act, sp: Speed, left: Option<(f32, bool)> }
 /// Itself, its veil, how high it is, how far down the finger has it, and what closes it. `left`: it was let go, and so long it is waited for the app to take it away.
@@ -87,7 +90,7 @@ fn blink(t: f32) -> (f32, Option<f32>) {
 
 impl Ui {
     pub fn new(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, gfx::Letters::now()) }
-    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { slid: [0.0; 2], follows: theme.phone.is_some(), lent: None, warm: vec![], round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, slow: false, sheet: None, turn: None, fly: None } }
+    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { slid: [0.0; 2], follows: theme.phone.is_some(), lent: None, warm: vec![], round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, slow: false, sheet: None, turn: None, fly: None, swiped: None } }
     /// For windows and apps, whatever the letters around are.
     pub fn plain(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, false) }
     pub fn set(&mut self, v: View) { let _l = gfx::Letters::round(self.round); let mut was = vec![]; if let Some(r) = &self.root { r.flyers([0.0; 2], &mut was); }
@@ -293,6 +296,14 @@ impl Ui {
         if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) { match &mut n.ex { Ex::Scroll(s) => { s.own = true; if step { s.s.wheel(d); } else { s.s.drag(d); let at = s.sp; let _ = at; s.sp.add(now, s.s.at, 0.0); } } Ex::Edit(e) => { let most = (e.height + if matches!(n.kind, Kind::Editor { grow: 1.., .. }) || e.height <= n.r.h + 1.0 { 0.0 } else { 40.0 } - n.r.h).max(0.0); let g = [(e.scroll.to[0] + if step { 0.0 } else { dx }).max(0.0), (e.scroll.to[1] + dy).clamp(0.0, most)]; if step { e.scroll.go(g) } else { e.scroll.jump(g) } e.blink = 0.06; } _ => {} } }
         if let Some([x, y]) = self.mouse { let p = self.path(x, y); if self.grab == Grab::None { self.enter(p); } } true
     }
+    /// What lies there goes to the right with the finger, so far, if it wants to (`swipe:`, as a message that is to be answered). false: nothing does.
+    pub fn swipe(&mut self, x: f32, y: f32, far: f32) -> bool {
+        if self.swiped.is_none() { let p = self.path(x, y); let Some(id) = self.root.as_ref().and_then(|r| p.iter().rev().copied().find(|i| find(r, *i).is_some_and(|n| n.m.keys.iter().any(|k| k.0 == "swipe:")))) else { return false }; self.swiped = Some((id, false)); }
+        let Some((id, was)) = self.swiped else { return false }; let d = far.max(0.0); let to = if d < SWIPED { d } else { SWIPED + (d - SWIPED) * 0.16 }; let on = d >= SWIPED; if on && !was { feel("medium"); } self.swiped = Some((id, on)); self.dirty = true;
+        if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) { let s = n.m.shift; n.shift.jump([s[0] + to, s[1]]); } true
+    }
+    /// The finger is gone: it swings back, and who wants to know is told if it was far enough.
+    pub fn swipe_end(&mut self, really: bool) { let Some((id, on)) = self.swiped.take() else { return }; let mut out = None; if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) { let s = n.m.shift; n.shift.go_with(s, Spring::new(0.42, 0.62)); if on && really { out = n.m.keys.iter().find(|k| k.0 == "swipe:").map(|k| k.1); } } if let Some(a) = out { self.emit(a, Val::None); } self.dirty = true; }
     /// A page that lies over another one (it has the key "turn:") goes away to the right with the finger, so far. Who made it is told, and lays
     /// the page before below it ("below:"). false: there is none.
     pub fn turn(&mut self, far: f32) -> bool {
@@ -497,6 +508,12 @@ fn term_key(k: &Key) -> Option<String> {
 mod tests {
     use super::*;
     /// The tabs of Terminal: the window is moved by them, and a press without a pull chooses one.
+    /// A message goes to the right with the finger and comes back; only from so far on it is answered, and nothing else there hears of it.
+    #[test] fn a_message_is_answered() { fn run(u: &mut Ui, s: f32) { for _ in 0..(s * 120.0) as usize { u.tick(1.0 / 120.0); } } crate::kit::for_phones(true); let _ = crate::feel::felt();
+        let mut u = Ui::new(384.0, 800.0, Theme { phone: Some(gfx::hex(0)), ..Theme::default() }); u.set(pile().fill().add(row().h(50.0).fill_w().tap(7).swipes(9))); run(&mut u, 1.0); u.out.clear();
+        assert!(!u.swipe(100.0, 600.0, 30.0)); assert!(u.swipe(100.0, 410.0, 30.0) || u.swipe(100.0, 25.0, 30.0)); u.swipe_end(true); assert!(u.out.is_empty()); run(&mut u, 2.0);
+        let y = if u.swipe(100.0, 410.0, 30.0) { 410.0 } else { 25.0 }; assert!(u.swipe(100.0, y, 90.0)); assert_eq!(crate::feel::felt(), Some("medium")); u.swipe_end(true); assert!(u.out.iter().any(|o| matches!(o, Out::Event(e) if e.act == 9)) && !u.out.iter().any(|o| matches!(o, Out::Event(e) if e.act == 7))); crate::kit::for_phones(false);
+    }
     #[test] fn a_tab_in_the_title_moves_the_window() {
         let tab = |i: u32, bar: bool| { let v = row().h(30.0).fill_w().tap(i); if bar { v.titlebar() } else { v } }; let mut u = Ui::new(400.0, 200.0, Theme::default());
         u.set(column().align(Side::Fill).fill().add(row().h(52.0).add(tab(1, false)).add(tab(2, true)))); u.tick(0.016); assert!(u.takes(100.0, 26.0)); assert!(!u.takes(300.0, 26.0)); assert!(u.out.is_empty());

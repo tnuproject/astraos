@@ -39,6 +39,9 @@ pub struct Manifest {
     /// only on phones: "late" when what it may use is asked for once it is wanted, not at the first start
     #[serde(skip_serializing_if = "String::is_empty")]
     pub asks: String,
+    /// only on phones: the colour of its buttons and switches ("#25d366"), where the app has one of its own
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tint: String,
 }
 impl Manifest { pub fn phone(&self) -> bool { self.device == PHONE } }
 /// What `device` says of an app for phones, and the file in it that is put on the phone.
