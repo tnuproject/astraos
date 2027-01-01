@@ -180,6 +180,10 @@ jobs:
           case ${{ matrix.what }} in *arm) A=-aarch64; q="qemu-system-arm qemu-efi-aarch64 ipxe-qemu";; *) A=; q="qemu-system-x86 ovmf";; esac
           v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1 | sed 's/^\([0-9]*\.[0-9]*\)\.0$/\1/'); echo "V=$v" >> "$GITHUB_ENV"; echo "FILE=astraOS-$v$A" >> "$GITHUB_ENV"
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update -q >/dev/null || true; sudo apt-get install -yq --no-install-recommends xorriso zstd $q qemu-system-gui qemu-utils ntfs-3g dosfstools exfatprogs >/dev/null; sudo chmod 666 /dev/kvm || true
+      # (the other system beside it is made here: tools/windisk.py)
+      - if: ${{ matrix.what == 'beside' }}
+        uses: mlugg/setup-zig@v2
+        with: { version: 0.17.1 }
       - uses: actions/download-artifact@v4
         with: { name: "${{ env.FILE }}", path: out }
       - name: Does it work?
