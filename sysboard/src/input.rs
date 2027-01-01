@@ -30,9 +30,11 @@ enum Doing { Nothing, Point, Scroll, Swipe(u8) }
 pub struct Dev {
     pub kind: Kind, pub x: Axis, pub y: Axis, rel: [f32; 2], wheel: [f32; 2], fine: bool, out: Vec<Act>, at: (f32, f32), at_new: bool, last: f64,
     f: [Finger; 10], slot: usize, doing: Doing, most: usize, start: f64, path: f32, down: Option<u8>, up_at: Option<f64>, drag: bool, tapped: bool, quiet: f64, touch: bool, speed: f32, vel: (f32, f32),
+    /// Keys and buttons that are down as far as we know; and: reports have been lost, so that may be wrong.
+    pub held: Vec<u16>, pub lost: bool,
 }
 impl Dev {
-    pub fn new(kind: Kind, x: Axis, y: Axis) -> Dev { let k = |a: &Axis| ((a.now - a.min) / (a.max - a.min).max(1.0)).clamp(0.0, 1.0); let first = if kind == Kind::Tablet { vec![Act::At(k(&x), k(&y))] } else { vec![] }; Dev { kind, x, y, rel: [0.0; 2], wheel: [0.0; 2], fine: false, out: first, at: (x.now, y.now), at_new: false, last: 0.0, f: Default::default(), slot: 0, doing: Doing::Nothing, most: 0, start: 0.0, path: 0.0, down: None, up_at: None, drag: false, tapped: false, quiet: -9.0, touch: false, speed: 0.0, vel: (0.0, 0.0) } }
+    pub fn new(kind: Kind, x: Axis, y: Axis) -> Dev { let k = |a: &Axis| ((a.now - a.min) / (a.max - a.min).max(1.0)).clamp(0.0, 1.0); let first = if kind == Kind::Tablet { vec![Act::At(k(&x), k(&y))] } else { vec![] }; Dev { kind, x, y, rel: [0.0; 2], wheel: [0.0; 2], fine: false, out: first, at: (x.now, y.now), at_new: false, last: 0.0, f: Default::default(), slot: 0, doing: Doing::Nothing, most: 0, start: 0.0, path: 0.0, down: None, up_at: None, drag: false, tapped: false, quiet: -9.0, touch: false, speed: 0.0, vel: (0.0, 0.0), held: vec![], lost: false } }
     /// Somebody writes: what now touches the pad is the ball of a thumb.
     pub fn typing(&mut self, now: f64) { self.quiet = now; }
     /// When something is to be done without a report.
@@ -41,7 +43,10 @@ impl Dev {
 
     /// One event; at the end of a report, what it comes to.
     pub fn event(&mut self, ty: u16, code: u16, v: i32, now: f64, t: &Taste) -> Vec<Act> {
+        if ty == 1 && v != 2 { self.held.retain(|c| *c != code); if v != 0 { self.held.push(code); } }
         match (ty, code) {
+            // (we did not read for so long that the kernel has thrown reports away)
+            (0, 3) => self.lost = true,
             (0, 0) => { match self.kind { Kind::Pad => self.pad(now, t), _ => self.plain(now, t) } return std::mem::take(&mut self.out); }
             (1, 0x110..=0x117) if self.kind == Kind::Pad => { let b = match self.f.iter().filter(|f| f.on && !f.palm).count() { 2 => 1, 3 => 2, _ => match code { 0x111 => 1, 0x112 => 2, _ if t.corner && self.cornered() => 1, _ => 0 } }; if v == 1 { if self.up_at.take().is_some() { self.out.push(Act::In(InB::Button(0, false))); } self.down = Some(b); self.out.push(Act::In(InB::Button(b, true))); self.tapped = false; self.most = 9; } else if let Some(b) = self.down.take() { self.out.push(Act::In(InB::Button(b, false))); } }
             (1, 0x110..=0x117) => { let b = match code { 0x110 => 0, 0x111 => 1, 0x112 => 2, 0x113 | 0x116 => 3, _ => 4 }; self.flush(now, t); self.out.push(Act::In(InB::Button(b, v != 0))); }
@@ -57,6 +62,11 @@ impl Dev {
             (5, 0) => self.out.push(Act::Lid(v != 0)), _ => {}
         }
         std::mem::take(&mut self.out)
+    }
+    /// `down`: what the kernel says is down now, a bit each. What we still take for held was let go meanwhile.
+    pub fn settle(&mut self, down: &[u8], now: f64, t: &Taste) -> Vec<Act> {
+        self.lost = false; let gone: Vec<u16> = self.held.iter().copied().filter(|c| down.get(*c as usize / 8).is_some_and(|b| b >> (c % 8) & 1 == 0)).collect();
+        gone.into_iter().flat_map(|c| self.event(1, c, 0, now, t)).collect()
     }
     /// Does the finger that presses lie where touchpads have their right button?
     fn cornered(&self) -> bool { let v: Vec<&Finger> = self.f.iter().filter(|f| f.on).collect(); v.len() == 1 && { let k = |a: &Axis, v: f32| (v - a.min) / (a.max - a.min).max(1.0); k(&self.x, v[0].x) > 0.68 && k(&self.y, v[0].y) > 0.80 } }
@@ -131,6 +141,12 @@ mod tests {
         assert!((go(1) - go(12)).abs() < 0.01);
         let v = one_way(vec![Act::Move(1.0, 0.0); 16]); assert_eq!(v, vec![Act::Move(4.0, 0.0); 4]);
         let v = one_way(vec![Act::At(0.1, 0.1), Act::At(0.2, 0.2), Act::In(InB::Button(0, true)), Act::At(0.3, 0.3)]); assert_eq!(v.len(), 4);
+    }
+    /// Reports were lost: a key that is no longer down is let go, one that is stays, and a button goes up too.
+    #[test]
+    fn let_go_unseen() {
+        let mut d = Dev::new(Kind::Keys, Default::default(), Default::default()); for c in [15, 42, 0x110] { d.event(1, c, 1, 0.0, &T); } d.event(1, 30, 1, 0.1, &T); d.event(1, 30, 0, 0.2, &T); d.event(0, 3, 0, 0.3, &T); assert!(d.lost); assert_eq!(d.held, [15, 42, 0x110]);
+        let mut k = [0u8; 96]; k[42 / 8] |= 1 << (42 % 8); let o = d.settle(&k, 1.0, &T); assert!(o.contains(&Act::Key(15, false)) && !o.contains(&Act::Key(42, false)) && b(&o) == [Button(0, false)], "{o:?}"); assert!(!d.lost && d.held == [42]); assert!(d.settle(&k, 2.0, &T).is_empty());
     }
     #[test]
     fn touchpad() {
