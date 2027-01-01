@@ -5,6 +5,6 @@ astraOS speaks Polish.
 Settings: a page for your location, what each model of Miria needs, and Network and Bluetooth that no longer slow everything down. A Wi-Fi network can be forgotten, and a wrong password is not kept.
 Sharing the screen works with programs that take pictures only from the memory of the graphics card.
 One app at a time: the small windows at the side no longer hide each other. Linux apps open a new window from the Dock.
-Market: 86 new apps, and apps from Flathub install faster on slow disks.
+Market: 93 new apps, and apps from Flathub install faster on slow disks.
 Sliders no longer make the sound stutter.
 Wi-Fi networks nearby appear within seconds when you open their page in Settings. While connected it could take minutes.
