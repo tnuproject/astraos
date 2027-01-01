@@ -1,0 +1,33 @@
+# What the system of astraOS on FreeTNU is made of beside our own programs and
+# FreeTNU's (its shell, its accounts, its servers for disks, power, Bluetooth and
+# sign-in): packages of universev2, which are CachyOS's. What they need comes by
+# itself. On the right the package of Debian that does the same (../debian/packages.txt).
+
+# the ground
+curl ca-certificates openssl tzdata dbus iproute2 nftables psmisc
+python less nano file rsync wget openssh pciutils usbutils kbd zstd bash
+bt-firmware wifi-firmware sof-firmware wireless-regdb
+
+# the screen
+mesa mesa-utils vulkan-intel vulkan-radeon vulkan-nouveau vulkan-swrast vulkan-icd-loader
+i915-firmware xe-firmware radeon-firmware amdgpu-firmware
+intel-media-driver libva-intel-driver libva xorg-xwayland xkeyboard-config libxkbcommon
+
+# sound, films, pictures, papers
+pipewire pipewire-pulse pipewire-alsa pipewire-audio libpulse wireplumber alsa-utils alsa-ucm-conf alsa-topology-conf
+mpv ffmpeg poppler libheif
+gstreamer gst-plugin-pipewire gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav
+
+# networks, phones, fingerprints
+networkmanager wpa_supplicant usbmuxd fprintd modemmanager
+
+# disks and archives
+e2fsprogs dosfstools exfatprogs ntfs-3g ntfsprogs btrfs-progs xfsprogs cryptsetup zip unzip 7zip xz bzip2 squashfs-tools
+
+# the engine of our browser
+firefox firefox-i18n-it firefox-i18n-es-es firefox-i18n-fr firefox-i18n-de firefox-i18n-pt-pt firefox-i18n-pt-br
+
+# programs for Linux: letters, the looks of their windows, containers
+noto-fonts noto-fonts-emoji ttf-dejavu fontconfig adwaita-icon-theme gsettings-desktop-schemas glib2
+flatpak xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils xdg-user-dirs bubblewrap shared-mime-info desktop-file-utils fuse2 fuse3
+fastfetch

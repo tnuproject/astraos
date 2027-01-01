@@ -15,6 +15,7 @@ fn main() {
         "poweroff" | "halt" | "reboot" | "shutdown" | "telinit" | "init" | "runlevel" | "systemctl" | "service" | "invoke-rc.d" => one::ask(&me, &a),
         _ => match a[..] {
             ["splash", at] => { ground::splash::run(at); 0 } ["splash-last", at] => { one::last_picture(at); 0 } ["tell", ref w @ ..] => { ground::splash::tell(&w.join(" ")); 0 }
+            ["base"] => { print!("{}", ground::base::tell(std::path::Path::new("/"))); 0 } ["base", "ready"] => match ground::base::ready(std::path::Path::new("/")) { Ok(()) => 0, Err(e) => { eprintln!("{e}"); 1 } }
             ["live", root] => early::live(root), ["move", root] => early::moves(root), ["kernel", ..] => boot::kernel(), ["other"] => { print!("{}", ground::other::tell()); 0 } ["other", "watch"] => ground::other::watch(), ["other", w @ ("keep" | "back")] => ground::other::said(w == "keep"), ["other", w] => ground::other::want(w),
             // (what answers as org.bluez)
             ["bluetooth"] => { use std::os::unix::process::CommandExt; let p = if ground::other::runs() { "/System/Core/tnu-btd" } else { "/usr/libexec/bluetooth/bluetoothd" }; eprintln!("{p}: {}", std::process::Command::new(p).exec()); 1 } ["want", ref w @ ..] => one::want(w),

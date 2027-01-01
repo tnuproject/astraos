@@ -50,17 +50,17 @@ fn put(root: &Path, id: &str, w: Word, why: &str) {
     say(&format!("FreeTNU {id}: {}{}{why}", w.name(), if why.is_empty() { "" } else { ": " }));
 }
 /// Which kernel of FreeTNU this system has (none: on a processor that it is not for).
-pub fn id(root: &Path) -> Option<String> { let t = text(root.join(HOME).join("version")); (cfg!(target_arch = "x86_64") && !t.is_empty() && root.join(HOME).join("kernel").exists()).then_some(t) }
+pub fn id(root: &Path) -> Option<String> { let t = text(crate::base::home(root).join("version")); (cfg!(target_arch = "x86_64") && !t.is_empty() && crate::base::home(root).join("kernel").exists()).then_some(t) }
 /// Is it the one that runs?
 pub fn runs() -> bool { text("/proc/sys/kernel/osrelease").ends_with("-freetnu") }
-fn wish(root: &Path) -> String { text(root.join(KEEPS).join("want")) }
+pub fn wish(root: &Path) -> String { text(root.join(KEEPS).join("want")) }
 /// Has somebody asked for FreeTNU?
 fn chosen(root: &Path) -> bool { wish(root) == "freetnu" }
 
 /// What the boot loader starts by itself, as long as nobody chooses: FreeTNU only where it cannot be told each time.
 pub fn first(root: &Path) -> bool { let Some(k) = id(root) else { return false }; !tellable() && !waits(root) && chosen(root) && state(root, &k).0 == Word::Good }
 /// Something is to be done by the small first system, which belongs to Linux.
-fn waits(root: &Path) -> bool { root.join(".astra-old/back").exists() || root.join(".astra-next").exists() }
+fn waits(root: &Path) -> bool { root.join(".astra-old/back").exists() || root.join(".astra-next").exists() && crate::base::next(root) != Some(crate::base::FREETNU) }
 /// The next start shows the choice: this computer's firmware cannot be told to start something once.
 const MENU: &str = "menu";
 pub fn by_menu(root: &Path) -> bool { id(root).is_some_and(|k| state(root, &k) == (Word::Asked, MENU.to_string())) }
@@ -135,7 +135,7 @@ pub fn suits(root: &Path) -> Result<(), (&'static str, String)> {
     if let Some(f) = files(&fs::read_to_string(root.join("etc/fstab")).unwrap_or_default()) { return Err(("files", f)); }
     if let Some(d) = crate::mounts().iter().find(|m| m.0.starts_with("/dev/mapper/") || m.0.starts_with("/dev/dm-") || m.0.starts_with("/dev/md")) { return Err(("files", d.1.clone())); }
     for (p, w) in [("var/lib/waydroid/images", "Waydroid"), ("var/lib/lxc", "LXC")] { if fs::read_dir(root.join(p)).is_ok_and(|mut d| d.next().is_some()) { return Err(("module", w.into())); } }
-    if let Some(l) = lacks(&parts(), &fs::read_to_string(root.join(HOME).join("devices")).unwrap_or_default()) { return Err(l); }
+    if let Some(l) = lacks(&parts(), &fs::read_to_string(crate::base::home(root).join("devices")).unwrap_or_default()) { return Err(l); }
     // (a loader that cannot be told to start something once starts FreeTNU again after it got stuck: only for who wants that)
     if !tellable() { return Err(("loader", String::new())); } Ok(())
 }
@@ -187,7 +187,7 @@ pub fn watch() -> i32 {
     let t = Instant::now(); let had = read(&text(root.join(KEEPS).join("had"))); let mut lost; loop { lost = missing(&had, &kinds()); if lost.is_empty() || t.elapsed().as_secs() > 45 { break; } std::thread::sleep(Duration::from_secs(3)); }
     if !lost.is_empty() { put(root, &k, Word::Bad, &lost.join(" ")); return 0; }
     let _ = fs::write(ASKS, ""); while !Path::new(KEPT).exists() { std::thread::sleep(Duration::from_secs(1)); if Path::new("/run/astra-ends").exists() || state(root, &k).0 != Word::Tries { return 0; } }
-    let _ = fs::remove_file(ASKS); put(root, &k, Word::Good, ""); count(root, 0); if chosen(root) && !waits(root) { again(root); } crate::boot::kernel()
+    let _ = fs::remove_file(ASKS); put(root, &k, Word::Good, ""); count(root, 0); if crate::base::full(root).as_deref() == Some("remove") && crate::base::of(root) == Some(crate::base::FREETNU) { match crate::base::alone(root) { Ok(()) => return 0, Err(e) => say(&format!("the base: {e}")) } } if chosen(root) && !waits(root) { again(root); } crate::boot::kernel()
 }
 /// With Linux, on a system that is up: remembers what works, and has FreeTNU started the next time if it may be.
 pub fn ask(root: &Path, k: &str) -> i32 {

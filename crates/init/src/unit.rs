@@ -16,7 +16,8 @@ pub struct Unit {
     /// folders made for it: where, name, rights
     pub makes: Vec<(&'static str, String)>, pub umask: Option<u32>, pub pid: String, pub remains: bool, /// only where this is there ("!": is not)
     pub ifs: Vec<String>, /// it can be used once this is there
-    pub ready: String, /// so many seconds after everything else
+    pub ready: String, /// it sees a /sys that cannot be written, as in a container: then it does not wait for udev, which FreeTNU does not have
+    pub alone: bool, /// so many seconds after everything else
     pub late: u64, pub ours: bool, pub masked: bool,
 }
 /// Words, with quotes and backslashes, and what may stand for something else.
@@ -40,7 +41,7 @@ impl Unit {
             let all = |l: &mut Vec<String>, v: String| if v.is_empty() { l.clear() } else { l.push(v) };
             match (part.as_str(), k) {
                 ("Unit", "Description") | ("Service", "Description") => u.what = v, ("Unit", "After") | ("Service", "After") => u.after.extend(v.split_whitespace().map(|x| x.trim_end_matches(".service").to_string())),
-                ("Unit", "ConditionPathExists" | "AssertPathExists" | "ConditionPathIsDirectory") => u.ifs.push(v), ("Service", "If") => u.ifs.push(v), ("Service", "Ready") => u.ready = v, ("Service", "Late") => u.late = secs(&v),
+                ("Unit", "ConditionPathExists" | "AssertPathExists" | "ConditionPathIsDirectory") => u.ifs.push(v), ("Service", "If") => u.ifs.push(v), ("Service", "Ready") => u.ready = v, ("Service", "Late") => u.late = secs(&v), ("Service", "NoUdev") => u.alone = yes(&v),
                 ("Service", "ExecStartPre" | "ExecCondition") => all(&mut u.before, v), ("Service", "ExecStart" | "Exec") => all(&mut u.run, v), ("Service", "ExecStartPost") => all(&mut u.after_run, v), ("Service", "ExecStop") => all(&mut u.end, v),
                 ("Service", "Type") => u.kind = match v.as_str() { "oneshot" => Kind::Once, "forking" => Kind::Forks, _ => Kind::Stays }, ("Service", "Restart") => u.again = match v.as_str() { "no" => Again::Never, "always" | "on-success" => Again::Always, _ => Again::Fail }, ("Service", "RemainAfterExit") => u.remains = yes(&v),
                 ("Service", "User") => u.user = v, ("Service", "Group") => u.group = v, ("Service", "WorkingDirectory") => u.dir = v.trim_start_matches('-').into(), ("Service", "UMask") => u.umask = u32::from_str_radix(&v, 8).ok(), ("Service", "PIDFile") => u.pid = if v.starts_with('/') { v } else { format!("/run/{v}") },

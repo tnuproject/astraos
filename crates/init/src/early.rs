@@ -70,6 +70,8 @@ fn join(v: &[Vec<String>]) -> String { v.iter().map(|f| f.join(":") + "\n").coll
 /// The people of the old system among the servants of the new one: (passwd, shadow, group).
 pub fn people(old: [&str; 3], new: [&str; 3], shell: &dyn Fn(&str) -> bool) -> [String; 3] {
     let (op, os, og) = (lines(old[0]), lines(old[1]), lines(old[2])); let (mut p, mut s, mut g) = (lines(new[0]), lines(new[1]), lines(new[2])); let id = |f: &[String]| f.get(2).and_then(|n| n.parse::<u32>().ok()).unwrap_or(0); let human = |n: u32| (1000..60000).contains(&n);
+    // (who is not in the old one any more is not to come back with the new one)
+    let was: Vec<String> = p.iter().filter(|f| human(id(f))).map(|f| f[0].clone()).collect(); p.retain(|f| !was.contains(&f[0])); s.retain(|f| !was.contains(&f[0]));
     let who: Vec<&Vec<String>> = op.iter().filter(|f| f.len() > 6 && human(id(f))).collect(); let is = |g: &str, u: &str| og.iter().any(|f| f.len() > 3 && f[0] == g && f[3].split(',').any(|x| x == u));
     for f in &who { p.retain(|x| x[0] != f[0]); let mut f = (*f).clone(); if !shell(&f[6]) { f[6] = "/bin/bash".into(); } let l = os.iter().find(|x| x[0] == f[0]).cloned().unwrap_or_else(|| vec![f[0].clone(), "!".into(), "20000".into(), "0".into(), "99999".into(), "7".into(), String::new(), String::new(), String::new()]); s.retain(|x| x[0] != f[0]); s.push(l); p.push(f); }
     // (groups people made for themselves keep their numbers: files bear them)
@@ -94,10 +96,10 @@ pub fn networks(wlan: &str, fixed: &str) -> Vec<(String, String)> {
 /// The name of a network may be of any bytes: with anything unusual in it, it is written in numbers.
 fn bytes(n: &str) -> String { if n.chars().all(|c| c.is_ascii_alphanumeric() || " -_.".contains(c)) && !n.starts_with(' ') && !n.ends_with(' ') { n.into() } else { n.bytes().map(|b| format!("{b};")).collect() } }
 
-fn gone(p: &Path) { if p.is_dir() && !p.is_symlink() { let _ = fs::remove_dir_all(p); } else { let _ = fs::remove_file(p); } }
-fn put(p: &Path, t: &str, mode: u32) -> Res<()> { use std::os::unix::fs::{OpenOptionsExt, PermissionsExt}; if let Some(d) = p.parent() { let _ = fs::create_dir_all(d); } use std::io::Write; fs::File::options().write(true).create(true).truncate(true).mode(mode).open(p).and_then(|mut f| f.write_all(t.as_bytes())).map_err(bad("writing"))?; let _ = fs::set_permissions(p, fs::Permissions::from_mode(mode)); Ok(()) }
-fn sync() { unsafe { libc::sync(); } }
-fn names(p: &Path) -> Vec<String> { let mut v: Vec<String> = fs::read_dir(p).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect(); v.sort(); v }
+pub fn gone(p: &Path) { if p.is_dir() && !p.is_symlink() { let _ = fs::remove_dir_all(p); } else { let _ = fs::remove_file(p); } }
+pub fn put(p: &Path, t: &str, mode: u32) -> Res<()> { use std::os::unix::fs::{OpenOptionsExt, PermissionsExt}; if let Some(d) = p.parent() { let _ = fs::create_dir_all(d); } use std::io::Write; fs::File::options().write(true).create(true).truncate(true).mode(mode).open(p).and_then(|mut f| f.write_all(t.as_bytes())).map_err(bad("writing"))?; let _ = fs::set_permissions(p, fs::Permissions::from_mode(mode)); Ok(()) }
+pub fn sync() { unsafe { libc::sync(); } }
+pub fn names(p: &Path) -> Vec<String> { let mut v: Vec<String> = fs::read_dir(p).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect(); v.sort(); v }
 /// One thing instead of another; nothing is copied, and it can be done again after a power cut.
 pub fn change(from: &Path, to: &Path, aside: &Path) -> Res<()> { if from.symlink_metadata().is_err() { return Ok(()); } if to.symlink_metadata().is_ok() && aside.symlink_metadata().is_err() { if let Some(d) = aside.parent() { let _ = fs::create_dir_all(d); } fs::rename(to, aside).map_err(bad("putting aside"))?; } if to.symlink_metadata().is_ok() { gone(to); } if let Some(d) = to.parent() { let _ = fs::create_dir_all(d); } fs::rename(from, to).map_err(bad("moving"))  }
 
@@ -109,7 +111,14 @@ fn word(r: &Path, n: usize) -> &'static str {
 /// What an update has laid down in /.astra-next becomes the system; what was
 /// there lies in /.astra-old, from where it can come back (the file "back" in it).
 pub fn moves(root: &str) -> i32 {
-    let r = Path::new(root); let (next, new, old) = (r.join(".astra-next"), r.join(".astra-new"), r.join(".astra-old")); let back = old.join("back").exists(); let iso = names(&next).into_iter().map(|n| next.join(n)).find(|p| p.extension().is_some_and(|e| e == "iso")); let file = iso.clone().unwrap_or(next.join("root.sqfs")); if !file.exists() && !next.join("whole").exists() && !back { return 0; }
+    let r = Path::new(root);
+    // (Linux starts: what is there has to be Debian. What waits for FreeTNU is not for us.)
+    if crate::base::due(r, crate::base::DEBIAN) {
+        splash::tell("calm"); if let Err(e) = mount("", root, "", libc::MS_REMOUNT as _, "") { say(&format!("the disk cannot be written: {e}")); return 1; } let r_ = (|| { if crate::base::next(r) == Some(crate::base::FREETNU) { crate::base::turn(r)?; } if crate::base::of(r) == Some(crate::base::DEBIAN) { Ok(()) } else { crate::base::turn(r) } })();
+        return match r_ { Ok(()) => { say("the system is Debian again"); splash::tell("at 30"); 0 } Err(e) => { say(&format!("the base: {e}")); splash::tell("text astraOS on Debian is no longer on this computer. Restart and choose astraOS on FreeTNU."); 1 } };
+    }
+    if crate::base::next(r) == Some(crate::base::FREETNU) { return 0; }
+    let (next, new, old) = (r.join(".astra-next"), r.join(".astra-new"), r.join(".astra-old")); let back = old.join("back").exists(); let iso = names(&next).into_iter().map(|n| next.join(n)).find(|p| p.extension().is_some_and(|e| e == "iso")); let file = iso.clone().unwrap_or(next.join("root.sqfs")); if !file.exists() && !next.join("whole").exists() && !back { return 0; }
     splash::tell("calm"); if let Err(e) = mount("", root, "", libc::MS_REMOUNT as _, "") { say(&format!("the disk cannot be written: {e}")); return 1; }
     if back { splash::tell(&format!("text {}", word(r, 1))); return match undo(r) { Ok(()) => { sync(); say("the previous version is back"); unsafe { libc::reboot(libc::RB_AUTOBOOT); } 0 } Err(e) => { say(&e); 1 } }; }
     splash::tell(&format!("text {}", word(r, 0)));
@@ -130,8 +139,10 @@ pub fn lay(from: &Path, r: &Path, tell: &mut dyn FnMut(f64)) -> Res<()> {
     let new = r.join(".astra-new"); gone(&new); let all = tree::size(from).max(1); let mut last = 0; let mut step = |n: u64| { let p = (n * 200 / all).min(200); if p != last { last = p; tell(p as f64 / 200.0); } }; tree::Copy::new(&mut step, &|_: &Path| false).all(from, &new).map_err(bad("The disk could not be written"))?; settle(r, &new)
 }
 /// The trees change places, by their names; nothing is copied, and after a power cut it goes on.
-pub fn exchange(r: &Path) -> Res<()> {
-    let (new, old) = (r.join(".astra-new"), r.join(".astra-old"));
+pub fn exchange(r: &Path) -> Res<()> { change_all(r, &r.join(".astra-old")) }
+/// The same, and what was there comes to lie in `old`.
+pub fn change_all(r: &Path, old: &Path) -> Res<()> {
+    let new = r.join(".astra-new");
     for n in names(&new) { if NOT.contains(&n.as_str()) { if r.join(&n).symlink_metadata().is_err() { fs::rename(new.join(&n), r.join(&n)).map_err(bad("moving"))?; } continue; } change(&new.join(&n), &r.join(&n), &old.join(&n))?; }
     change(&new.join("boot"), &r.join("boot"), &old.join("boot"))?;
     for k in KEPT { let (a, b) = (old.join("var").join(k), r.join("var").join(k)); if a.symlink_metadata().is_ok() { gone(&b); if let Some(d) = b.parent() { let _ = fs::create_dir_all(d); } fs::rename(&a, &b).map_err(bad("keeping"))?; } } for n in names(&old) { if !NOT.contains(&n.as_str()) || r.join(&n).symlink_metadata().is_ok() { continue; } let _ = fs::rename(old.join(&n), r.join(&n)); }
@@ -149,7 +160,7 @@ pub fn remember(r: &Path, version: &str) -> Res<()> {
 }
 fn twin(a: &Path, b: &Path) -> std::io::Result<()> { use std::os::unix::fs::{MetadataExt, PermissionsExt}; let m = a.symlink_metadata()?; fs::create_dir(b)?; for f in fs::read_dir(a)?.flatten() { let t = f.file_type()?; if t.is_dir() { twin(&f.path(), &b.join(f.file_name()))?; } else { fs::hard_link(f.path(), b.join(f.file_name()))?; } } std::os::unix::fs::lchown(b, Some(m.uid()), Some(m.gid()))?; fs::set_permissions(b, fs::Permissions::from_mode(m.mode() & 0o7777)) }
 /// The new tree gets what is the person's: accounts, networks, settings.
-fn settle(r: &Path, new: &Path) -> Res<()> {
+pub fn settle(r: &Path, new: &Path) -> Res<()> {
     let (a, b) = (r.join("etc"), new.join("etc")); let t = |d: &Path, n: &str| fs::read(d.join(n)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     let shell = |s: &str| new.join(s.trim_start_matches('/')).symlink_metadata().is_ok(); let [p, s, g] = people([&t(&a, "passwd"), &t(&a, "shadow"), &t(&a, "group")], [&t(&b, "passwd"), &t(&b, "shadow"), &t(&b, "group")], &shell); put(&b.join("passwd"), &p, 0o644)?; put(&b.join("group"), &g, 0o644)?; let own = b.join("shadow").metadata().map(|m| { use std::os::unix::fs::MetadataExt; m.gid() }).unwrap_or(42); put(&b.join("shadow"), &s, 0o640)?; let q = c(&b.join("shadow").to_string_lossy()); unsafe { libc::chown(q.as_ptr(), 0, own); } for f in ["gshadow", "passwd-", "shadow-", "group-"] { gone(&b.join(f)); }
     for n in STAYS { let (x, y) = (a.join(n), b.join(n)); let Ok(m) = x.symlink_metadata() else { continue }; if m.is_dir() { let no = |_: &Path| false; tree::Copy::new(&mut |_| {}, &no).all(&x, &y).map_err(bad("your settings"))?; } else { gone(&y); if let Some(d) = y.parent() { let _ = fs::create_dir_all(d); } if m.is_symlink() { let _ = std::os::unix::fs::symlink(fs::read_link(&x).map_err(bad(n))?, &y); } else { fs::copy(&x, &y).map_err(bad(n))?; } } }
@@ -168,11 +179,11 @@ pub fn added(at: &Path, base: &[&str]) -> Vec<String> {
     all.iter().filter(|n| !in_.contains(n) && !used.contains(n) && !at.join(n).join("auto").exists() && !n.starts_with("lib") && !n.starts_with("mesa") && !n.starts_with("ffmpeg-") && !["-libs", "-firmware", "-common"].iter().any(|e| n.ends_with(e)) && *n != "protontnu").cloned().collect()
 }
 /// The way back: the old tree takes its places again.
-fn undo(r: &Path) -> Res<()> {
+pub fn undo(r: &Path) -> Res<()> {
     let old = r.join(".astra-old"); let _ = fs::remove_file(old.join("back")); for k in KEPT { let (a, b) = (r.join("var").join(k), old.join("var").join(k)); if a.symlink_metadata().is_ok() && old.join("var").is_dir() { gone(&b); if let Some(d) = b.parent() { let _ = fs::create_dir_all(d); } let _ = fs::rename(&a, &b); } }
     // (what an update of Linux to Linux has not remembered, because it changes nothing in it)
     if old.join("usr/bin/dpkg").exists() { for k in ["tpkg", "astra-update", "cache", "log"] { let (a, b) = (r.join("var").join(k), old.join("var").join(k)); if a.symlink_metadata().is_ok() { gone(&b); let _ = fs::rename(&a, &b); } } }
-    for n in names(&old).iter().filter(|n| *n != "info") { change(&old.join(n), &r.join(n), &r.join(".astra-away").join(n))?; } gone(&old); gone(&r.join(".astra-away")); if r.join("sbin/bootd").exists() { crate::boot::before(r); Ok(()) } else { crate::boot::lay(r) }
+    for n in names(&old).iter().filter(|n| *n != "info") { change(&old.join(n), &r.join(n), &r.join(".astra-away").join(n))?; } gone(&old); gone(&r.join(".astra-away")); if r.join("sbin/bootd").exists() && crate::base::of(r) != Some(crate::base::FREETNU) { crate::boot::before(r); Ok(()) } else { crate::boot::lay(r) }
 }
 pub fn here() -> bool { mounts().iter().any(|m| m.1 == "/" && m.2 == "overlay") }
 

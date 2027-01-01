@@ -1,0 +1,6 @@
+[Service]
+Description=Networks
+After=dbus polkit
+Exec=/usr/bin/NetworkManager --no-daemon
+Restart=always
+NoUdev=yes

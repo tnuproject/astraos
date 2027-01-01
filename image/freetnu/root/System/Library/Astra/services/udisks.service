@@ -1,0 +1,5 @@
+[Service]
+Description=Disks that come and go
+After=dbus
+Exec=/usr/libexec/tnu-udisksd
+Restart=always

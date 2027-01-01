@@ -1,0 +1,5 @@
+[Service]
+Description=Who may do what
+After=dbus
+Exec=/usr/libexec/tnu-polkitd
+Restart=always

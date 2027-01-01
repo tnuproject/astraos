@@ -1,0 +1,10 @@
+#!/bin/sh
+# What our programs ask of loginctl, said to FreeTNU's own login manager (tnu-logind) by its address on the bus.
+ask() { exec dbus-send --system --print-reply=literal --dest=org.freedesktop.login1 /org/freedesktop/login1 "org.freedesktop.login1.Manager.$@"; }
+case "$1" in
+    suspend) ask Suspend boolean:true > /dev/null;; hibernate) ask Hibernate boolean:true > /dev/null;;
+    poweroff) ask PowerOff boolean:true > /dev/null;; reboot) ask Reboot boolean:true > /dev/null;;
+    # (it reads its settings each time it needs them)
+    reload) exit 0;;
+    ""|list-sessions) ask ListSessions;; *) echo "loginctl: “$1” is not known here" >&2; exit 1;;
+esac

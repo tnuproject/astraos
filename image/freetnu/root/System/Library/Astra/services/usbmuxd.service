@@ -1,0 +1,5 @@
+[Service]
+Description=iPhones and iPads on USB
+Late=2
+Exec=/bin/tsh /etc/bootd/scripts/usbmuxd.sh
+Restart=on-failure

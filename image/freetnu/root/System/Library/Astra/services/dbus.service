@@ -1,0 +1,6 @@
+[Service]
+Description=What programs tell each other
+ExecStartPre=/bin/sh -c "mkdir -p /run/dbus /var/lib/dbus; [ -s /var/lib/dbus/machine-id ] || ln -sf /etc/machine-id /var/lib/dbus/machine-id"
+Exec=/usr/bin/dbus-daemon --system --nofork --nopidfile
+Ready=/run/dbus/system_bus_socket
+Restart=always

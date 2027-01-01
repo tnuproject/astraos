@@ -1,0 +1,5 @@
+[Service]
+Description=What packages have to be told once they are laid out
+Type=oneshot
+If=/var/tpkg/triggers-pending
+Exec=/usr/bin/tpkg triggers

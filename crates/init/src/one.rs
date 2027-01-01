@@ -72,7 +72,8 @@ fn preparing() {
     if !live && ground::told("astra.graphics").as_deref() != Some("basic") { let k = text("/proc/sys/kernel/osrelease"); if !graphics(Path::new("/var/lib/gfx"), &k) { say("graphics: nobody has seen a picture with the driver of the card; this start goes without it"); cards_off(); } } else if ground::told("astra.graphics").as_deref() == Some("basic") { cards_off(); }
     if !live { ground::other::begun(); ground::about::write(Path::new("/"), &ground::about::Base::now(Path::new("/"))); ground::nets::free(Path::new("/")); } if ground::other::runs() { its_drivers(); }
     nodes(&text(format!("/lib/modules/{}/modules.devname", text("/proc/sys/kernel/osrelease").trim())), Path::new("/dev"));
-    let _ = std::fs::create_dir_all("/run/udev"); run(&["/usr/lib/systemd/systemd-udevd", "--daemon"], 20); run(&["udevadm", "trigger", "--type=subsystems", "--action=add"], 20); run(&["udevadm", "trigger", "--type=devices", "--action=add"], 20); splash::tell("42");
+    // (FreeTNU makes the files in /dev itself, with their rights)
+    if Path::new("/usr/lib/systemd/systemd-udevd").exists() { let _ = std::fs::create_dir_all("/run/udev"); run(&["/usr/lib/systemd/systemd-udevd", "--daemon"], 20); run(&["udevadm", "trigger", "--type=subsystems", "--action=add"], 20); run(&["udevadm", "trigger", "--type=devices", "--action=add"], 20); } splash::tell("42");
     for d in ["/usr/lib/modules-load.d", "/etc/modules-load.d"] { for f in std::fs::read_dir(d).into_iter().flatten().flatten() { modules(&text(f.path())); } } modules(&text("/etc/modules")); calls();
     std::thread::spawn(|| { run(&["sysctl", "--system", "-q"], 20); swap(); }); up("lo"); run(&["systemd-tmpfiles", "--create", "--remove", "--boot", "--exclude-prefix=/dev"], 40); splash::tell("48");
 }
@@ -121,7 +122,7 @@ fn call(t: &str, find: &dyn Fn(&str) -> Option<unit::Unit>) -> Option<(String, u
     assert!(call(&bus.replace("/bin/false", "/usr/libexec/upowerd"), &unit).is_none()); assert!(call(&bus.replace("power-profiles-daemon.service", "gone.service"), &unit).is_none()); assert!(call(bus, &|n| unit(n).map(|u| unit::Unit { ours: true, ..u })).is_none());
 }
 #[cfg(test)] #[test] fn names_in_dev() { assert_eq!(devnames("# Device nodes\nuhid uhid c10:239\ntun net/tun c10:200\nloop loop0 b7:0\nbad ../x c1:1\nhalf\n"), [("uhid".to_string(), true, 10, 239), ("net/tun".into(), true, 10, 200), ("loop0".into(), false, 7, 0)]); }
-fn modules(t: &str) { for l in t.lines().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with(['#', ';'])) { let mut a = vec!["modprobe", "-b"]; a.extend(l.split_whitespace()); run(&a, 20); } }
+fn modules(t: &str) { if ground::other::runs() { return; } for l in t.lines().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with(['#', ';'])) { let mut a = vec!["modprobe", "-b"]; a.extend(l.split_whitespace()); run(&a, 20); } }
 fn seed() { let mut b = [0u8; 512]; if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).is_ok() { let _ = std::fs::create_dir_all("/var/lib/astra"); let _ = std::fs::write("/var/lib/astra/seed", b); use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions("/var/lib/astra/seed", std::fs::Permissions::from_mode(0o600)); } }
 fn up(n: &str) { unsafe { let s = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0); if s < 0 { return; } let mut r = [0u8; 40]; r[..n.len()].copy_from_slice(n.as_bytes()); r[16..18].copy_from_slice(&((libc::IFF_UP | libc::IFF_RUNNING) as i16).to_ne_bytes()); libc::ioctl(s, 0x8914 as _, r.as_ptr()); libc::close(s); } }
 /// What programs tell the system log.
@@ -147,7 +148,7 @@ fn command(u: &Unit, l: &str) -> Option<(Command, bool)> {
     for f in &u.env_files { let t = text(f.trim_start_matches('-')); env.extend(t.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().trim_start_matches("export ").to_string(), v.trim().trim_matches(['"', '\'']).to_string()))); } env.extend(u.env.iter().cloned());
     let who = if u.user.is_empty() || u.user == "root" { None } else { Some(person(&u.user).or_else(|| { say(&format!("{}: there is no user {}", u.name, u.user)); None })?) }; if let Some(w) = &who { env.push(("HOME".into(), w.2.clone())); env.push(("USER".into(), u.user.clone())); } for (at, n) in &u.makes { if *at == "/run" { env.push(("RUNTIME_DIRECTORY".into(), format!("{at}/{n}"))); } if *at == "/var/lib" { env.push(("STATE_DIRECTORY".into(), format!("{at}/{n}"))); } }
     let w = unit::words_of(u, l, &env); let mut k = Command::new(w.first()?); k.args(&w[1..]).env_clear().envs(env).stdin(Stdio::null()).stdout(log(&u.name)).stderr(log(&u.name)).current_dir(if Path::new(&u.dir).is_dir() && !u.dir.is_empty() { u.dir.as_str() } else { "/" });
-    let (gid, gs) = match &who { Some(w) => { let g = group(&u.group).unwrap_or(w.1); (g, groups(&u.user, g)) } None => (group(&u.group).unwrap_or(0), vec![]) }; let uid = who.map_or(0, |w| w.0); let um = u.umask.unwrap_or(0o022); unsafe { k.pre_exec(move || { libc::umask(um as _); if uid != 0 || gid != 0 { if libc::setgroups(gs.len() as _, gs.as_ptr()) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 { return Err(std::io::Error::last_os_error()); } } Ok(()) }); } Some((k, may))
+    let (gid, gs) = match &who { Some(w) => { let g = group(&u.group).unwrap_or(w.1); (g, groups(&u.user, g)) } None => (group(&u.group).unwrap_or(0), vec![]) }; let uid = who.map_or(0, |w| w.0); let um = u.umask.unwrap_or(0o022); let alone = u.alone; unsafe { k.pre_exec(move || { libc::umask(um as _); if alone && libc::unshare(libc::CLONE_NEWNS) == 0 { let n = std::ptr::null(); libc::mount(c"none".as_ptr(), c"/".as_ptr(), n, libc::MS_REC | libc::MS_SLAVE, n.cast()); libc::mount(c"sysfs".as_ptr(), c"/sys".as_ptr(), c"sysfs".as_ptr(), libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, n.cast()); } if uid != 0 || gid != 0 { if libc::setgroups(gs.len() as _, gs.as_ptr()) != 0 || libc::setgid(gid) != 0 || libc::setuid(uid) != 0 { return Err(std::io::Error::last_os_error()); } } Ok(()) }); } Some((k, may))
 }
 fn each(u: &Unit, l: &[String], secs: u64) -> bool { l.iter().all(|l| { let Some((k, may)) = command(u, l) else { return false }; match spawn(k) { Ok(p) => { let r = wait(p, Some(Duration::from_secs(secs))); if r.is_none() { unsafe { libc::kill(-p, libc::SIGKILL); } } r == Some(0) || may } Err(e) => { say(&format!("{}: {l}: {e}", u.name)); may } } }) }
 /// Looks after one service, until somebody stops it.
@@ -254,9 +255,17 @@ pub fn ask(me: &str, a: &[&str]) -> i32 {
 
 // ------------------------------------------------------------------
 
+/// FreeTNU starts, and its own system waits for it: that takes the place of Debian's, and its first program goes on.
+fn becomes() {
+    places(); let r = Path::new("/"); if !ground::other::runs() { return; } let w = || mount("", "/", "", libc::MS_REMOUNT as _, "");
+    // (the version before was chosen in the boot loader, because the new one does not get this far)
+    if text("/proc/cmdline").split_whitespace().any(|a| a == "astra=before") && r.join(".astra-old/usr").exists() && w().is_ok() { let _ = std::fs::write(r.join(".astra-old/back"), ""); }
+    if !ground::base::due(r, ground::base::FREETNU) { return; } if let Err(e) = w() { return say(&format!("the disk cannot be written: {e}")); }
+    match ground::base::turn(r) { Ok(()) => say("the system is that of FreeTNU"), Err(e) => return say(&format!("the base: {e}")) } use std::os::unix::process::CommandExt; say(&format!("the new first program does not start: {}", Command::new("/System/Core/astra-init").arg0("/sbin/init").exec()));
+}
 pub fn run_as_one() {
     let all = unsafe { let mut s: libc::sigset_t = std::mem::zeroed(); libc::sigfillset(&mut s); for n in [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT] { libc::sigdelset(&mut s, n); } libc::sigprocmask(libc::SIG_SETMASK, &s, std::ptr::null_mut()); libc::reboot(libc::RB_DISABLE_CAD); s };
-    std::env::set_var("PATH", PATH); std::panic::set_hook(Box::new(|i| say(&format!("a fault in the first program: {i}"))));
+    std::env::set_var("PATH", PATH); becomes(); std::panic::set_hook(Box::new(|i| say(&format!("a fault in the first program: {i}"))));
     std::thread::spawn(|| { let _ = std::panic::catch_unwind(preparing); std::thread::spawn(door); std::thread::spawn(listen); services(); let l = text("/run/astra-wants").lines().map(|l| format!("want {l}")).collect::<Vec<_>>(); for l in l { answer(&l, true); } });
     loop { let mut i: libc::siginfo_t = unsafe { std::mem::zeroed() }; let t = libc::timespec { tv_sec: 5, tv_nsec: 0 }; let n = unsafe { libc::sigtimedwait(&all, &mut i, &t) }; match n { libc::SIGINT | libc::SIGTERM => { std::thread::spawn(|| end(End::Again)); } libc::SIGUSR2 | libc::SIGPWR => { std::thread::spawn(|| end(End::Off)); } libc::SIGUSR1 => { std::thread::spawn(|| end(End::Halt)); } _ => {} } reap(); }
 }

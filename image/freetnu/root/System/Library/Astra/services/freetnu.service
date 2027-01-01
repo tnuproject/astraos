@@ -1,0 +1,5 @@
+[Service]
+Description=Which kernel this computer starts with
+Late=45
+Exec=/System/Core/astra-init other watch
+Restart=no

@@ -1,0 +1,5 @@
+[Service]
+Description=Batteries, and how much power is used
+After=dbus
+Exec=/usr/libexec/tnu-upowerd
+Restart=always

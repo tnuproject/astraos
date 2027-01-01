@@ -1,0 +1,5 @@
+[Service]
+Description=The right time
+Late=3
+Exec=/bin/sh -c "while :; do timesync -q; sleep 1800; done"
+Restart=always

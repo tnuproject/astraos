@@ -1,0 +1,5 @@
+[Service]
+Description=The desktop of astraOS, and what it needs from the system
+After=dbus logind polkit triggers
+Exec=/System/Core/astrad
+Restart=always

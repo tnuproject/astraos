@@ -1,0 +1,5 @@
+[Service]
+Description=Bluetooth
+After=dbus
+Exec=/System/Core/astra-init bluetooth
+Restart=on-failure
