@@ -180,7 +180,7 @@ pub fn ended() { let root = Path::new("/"); if let Some(k) = id(root).filter(|_|
 /// Once all is up. With Linux: what there is, and whether FreeTNU is to be tried. With FreeTNU: whether it stays.
 pub fn watch() -> i32 {
     let root = Path::new("/"); let Some(k) = id(root) else { return 0 }; if Path::new("/run/astra-live").exists() { return 0; }
-    if !runs() { return ask(root, &k); }
+    if !runs() { let n = ask(root, &k); away(root); return n; }
     let there = || { while !Path::new(SEEN).exists() { std::thread::sleep(Duration::from_secs(2)); if Path::new("/run/astra-ends").exists() { return false; } } true };
     match state(root, &k).0 { Word::Good => { if there() && chosen(root) && !waits(root) { count(root, 0); again(root); } return 0; } Word::Tries => {} _ => return 0 } crate::boot::kernel();
     // (a card for Wi-Fi may need a while until its firmware is there)
@@ -189,6 +189,8 @@ pub fn watch() -> i32 {
     let _ = fs::write(ASKS, ""); while !Path::new(KEPT).exists() { std::thread::sleep(Duration::from_secs(1)); if Path::new("/run/astra-ends").exists() || state(root, &k).0 != Word::Tries { return 0; } }
     let _ = fs::remove_file(ASKS); put(root, &k, Word::Good, ""); count(root, 0); if crate::base::full(root).as_deref() == Some("remove") && crate::base::of(root) == Some(crate::base::FREETNU) { match crate::base::alone(root) { Ok(()) => return 0, Err(e) => say(&format!("the base: {e}")) } } if chosen(root) && !waits(root) { again(root); } crate::boot::kernel()
 }
+/// Back on Debian for good, and the system of FreeTNU is not to be kept: it goes as soon as somebody has the desktop before them.
+fn away(root: &Path) { use crate::base::*; if chosen(root) || of(root) != Some(DEBIAN) || full(root).as_deref() != Some("remove") || next(root).is_some() { return; } while !Path::new(SEEN).exists() { std::thread::sleep(Duration::from_secs(2)); if Path::new("/run/astra-ends").exists() { return; } } if !chosen(root) { crate::base::forget(root); let _ = set_full(root, None); let _ = crate::boot::kernel(); } }
 /// With Linux, on a system that is up: remembers what works, and has FreeTNU started the next time if it may be.
 pub fn ask(root: &Path, k: &str) -> i32 {
     let (w, _) = state(root, k); let d = root.join(KEEPS); let _ = fs::create_dir_all(&d); let _ = fs::write(d.join("had"), write(&kinds())); let fit = suits(root); let _ = fs::write(d.join("suits"), match &fit { Ok(()) => "yes\n".into(), Err((a, b)) => format!("{a}\n{b}\n") });

@@ -64,6 +64,7 @@ window "Settings", width: 860, height: 620, minWidth: 720, minHeight: 440 {
     if joining != none { joinSheet() }
     if netOf != none { netSheet() }
     if adding != none and asks == none { fingerSheet() }
+    if turning != none and asks == none { baseSheet() }
     if asks != none { wordSheet() }
 }
 component shown() {

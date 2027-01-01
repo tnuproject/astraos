@@ -3,6 +3,7 @@
 //! and does for it what only an administrator may: accounts, light of the
 //! screen, clock, power, updates.
 mod apt;
+mod base;
 mod card;
 mod device;
 mod disk;
@@ -49,5 +50,5 @@ fn main() {
     let v: Vec<String> = std::env::args().collect();
     if v.len() > 2 && v[1] == "do" { let w = v.get(3).and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default(); match work::work(&v[2], &w, &sock::Peer { pid: std::process::id() as i32, uid: 0, gid: 0 }, &mut |x| eprintln!("{x}")) { Ok(x) => println!("{x}"), Err(e) => { eprintln!("astrad: {e}"); std::process::exit(1); } } return; }
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN); libc::signal(libc::SIGTERM, stop as extern "C" fn(i32) as usize); libc::signal(libc::SIGINT, stop as extern "C" fn(i32) as usize); }
-    if let Err(e) = sock::listen() { log(&format!("socket: {e}")); } if let Err(e) = hub("/var/lib/flatpak".as_ref()) { log(&format!("flatpak: {e}")); } device::watch(); std::thread::spawn(unblock::start); sleep::begin(); if !device::live() { std::thread::spawn(|| { apt::mend(); let _ = std::fs::remove_dir_all("/var/lib/astra/web"); std::thread::sleep(std::time::Duration::from_secs(900)); rescue::forget(); }); drivers::begin(); } install::later(); session::run();
+    if let Err(e) = sock::listen() { log(&format!("socket: {e}")); } if let Err(e) = hub("/var/lib/flatpak".as_ref()) { log(&format!("flatpak: {e}")); } device::watch(); std::thread::spawn(unblock::start); sleep::begin(); if !device::live() { std::thread::spawn(|| { apt::mend(); let _ = std::fs::remove_dir_all("/var/lib/astra/web"); std::thread::sleep(std::time::Duration::from_secs(900)); rescue::forget(); }); drivers::begin(); base::begin(); } install::later(); session::run();
 }

@@ -37,9 +37,10 @@ component drivers() { if parts == none { spawn { partsAsk() } }; leaf("Drivers",
 } }
 
 // ---- the two bases: Debian with Linux, and FreeTNU
-state core = none
-func coreAsk() { core = try board.root("kernel", none) ?? [:] }
+state core = none; state change = none; state turning = none
+func coreAsk() { core = try board.root("kernel", none) ?? [:]; change = try board.root("base.state", none) }
 every 5 { if page == "kernel" and win.id >= 0 { spawn { coreAsk() } } }
+every 1 { if page == "kernel" and win.id >= 0 and change?.state == "waits" { spawn { coreAsk() } } }
 let PARTS = [graphics: "Graphics", wifi: "Wi-Fi", network: "Network", sound: "Sound", microphone: "Microphone", bluetooth: "Bluetooth", battery: "Battery", camera: "Camera", touch: "Touchpad or touchscreen", disk: "Disk", brightness: "Brightness", usb: "USB", modem: "Mobile data"]
 /// What FreeTNU lacks here, as far as Linux can tell: a sentence, or nothing.
 func coreLacks() {
@@ -63,24 +64,59 @@ func coreSays() {
     if it_ == "bad" and (core.why == "start" or core.why == "stop") { return [t("FreeTNU did not finish starting, so Debian starts."), "warning-circle.fill", hue.orange] }
     if it_ == "bad" { return [t("With FreeTNU this was missing: {}. So Debian starts.", w.map({ t(PARTS[it] ?? it) }).join(", ")), "warning-circle.fill", hue.orange] }
     return [t("FreeTNU is tried with one of the next starts."), "hourglass.fill", hue.blue] }
+/// The base that was chosen: a change that waits counts, and FreeTNU's kernel alone, as 27.2 had it, too.
+func baseWanted() { return change?.to ?? (core.base == "freetnu" ? "freetnu" : core.want == "freetnu" ? "freetnu" : "debian") }
+func basePick(v) { if v == baseWanted() { return }
+    if change?.to != none { try { board.root("base.stop", none) } catch e { alert("Something went wrong", e) }; coreAsk(); return }
+    // (only the kernel is FreeTNU's: that is undone without fetching anything)
+    if v == "debian" and core.base == "debian" { admin("kernel.want", [to: "linux"], "To choose the base system."); coreAsk(); return }
+    baseOpen(v) }
+func baseOpen(v) { turning = [to: v, keep: true, found: none, wrong: ""]; try { turning.found = board.root("base.look", none) } catch e { if turning != none { turning.wrong = e } } }
+func baseGo() { let f = turning; turning = none; if admin("base.change", [to: f.to, keep: f.keep], "To choose the base system.") == none { turning = f }; coreAsk() }
+component baseSheet() { let f = turning; let it_ = f.found; let free = f.to == "freetnu"; let name = free ? "FreeTNU" : "Debian"; let old = free ? "Debian" : "FreeTNU"; let lacks = free ? coreLacks() : ""; let short = it_ != none and it_.here != true ? it_.need - it_.free : 0
+    sheet(close: { turning = none }, width: 430) {
+        row { gap(); symbol("stack.fill", 34).color(hue.violet); gap() }; heading(t("Change to {}?", name))
+        text(free ? "FreeTNU takes the place of Debian: kernel, system and packages. It is experimental, and some things may not work yet. If it does not start, Debian comes back by itself." : "Debian takes the place of FreeTNU: kernel, system and packages.", 13).lines(8)
+        text("Your files, apps, settings and networks stay. Packages that you have added are installed again.", 13).color(.text2).lines(4)
+        if lacks != "" { text(lacks, 12.5).color(.orange).lines(4) }
+        if f.wrong != "" { text(f.wrong, 12.5).color(.red).lines(4) }
+        else if it_ == none { row(gap: 10) { progress(none).width(110); small("Asking the server…") } }
+        else {
+            if it_.here != true { text(t("Download: {}", it_.size.bytes()), 12.5).color(.text2) }
+            if short > 0 { text(t("Not enough room: {} more must be free on this disk.", short.bytes()), 12.5).color(.red).lines(3) }
+            if not (it_.lost ?? []).empty { text(t("Not available with FreeTNU: {}", it_.lost.join(", ")), 12.5).color(.orange).lines(4) }
+            group { setting(t("{} afterwards", old), sub: f.keep ? "It stays on this disk, switched off. You can go back without a download." : free ? "It is deleted once you have said that everything looks right." : "It is deleted once Debian has started.") { picker([[id: "keep", name: t("Keep")], [id: "remove", name: t("Remove")]], f.keep ? "keep" : "remove") { v in f.keep = v == "keep" } } }
+        }
+        row { gap(); button("Cancel") { turning = none }; if it_ != none and short <= 0 { button(it_.here == true ? "Change" : "Download", style: .main) { spawn { baseGo() } } } }
+    }
+}
+func baseDrop() { let n = core.other == "debian" ? "Debian" : "FreeTNU"; if confirm(t("Remove {}?", n), t("{} is deleted from this disk. To use it again it has to be downloaded.", n), yes: "Remove", red: true) { admin("base.drop", [:], "To choose the base system."); coreAsk() } }
+/// What goes on with a change: fetched, ready, or not possible.
+component baseWaits() { let c = change; let a = c.at; let name = c.to == "freetnu" ? "FreeTNU" : "Debian"; group {
+    if c.state == "ready" { setting(t("Restart to change to {}", name), symbol: "arrow-clockwise.bold", color: hue.orange, sub: c.to == "freetnu" ? "If the screen stays dark, turn the computer off and on again: Debian then starts." : "") { button("Restart…") { power("restart") } } }
+    else if c.state == "failed" { setting(t("{} could not be downloaded", name), symbol: "warning-circle.fill", color: hue.orange, sub: t(c.error ?? "")) { button("Try Again") { spawn { baseOpen(c.to) } } } }
+    else { setting(a?.step == "install" ? t("Installing {}", name) : t("Downloading {}", name), symbol: "download-simple.bold", color: hue.blue, sub: a?.step == "bring" and a.size != none ? t("{} of {}", (a.got ?? 0).bytes(), a.size.bytes()) : "You can go on using the computer.") { progress(a?.part).width(110) } }
+} }
 func corePick(v, more = false) { if v == core.want and not more { return }
     if v == "freetnu" and core.state != "good" { let l = coreLacks(); let by = (core.suits ?? "").split(" ")[0] == "loader"; let say = by ? t("If the screen stays dark, turn the computer off and on again and choose astraOS in the list that is shown first: that is Debian.") : t("It is tried once. If the screen stays dark, turn the computer off and on again: Debian then starts.")
         if not confirm("Use FreeTNU?", (l != "" and not by) ? l + " " + say : say, yes: "Try It") { coreAsk(); return } }
     admin("kernel.want", [to: v], "To choose the base system."); coreAsk() }
 func coreAnswer(v) { try { board.root("kernel." + v, none); if v == "back" { power("restart") } } catch e { alert("Something went wrong", e) }; coreAsk() }
 component kernel() { if core == none { spawn { coreAsk() } }; leaf("Base System", "general") {
-    intro("astraOS runs on Debian with the Linux kernel, or on FreeTNU, its own kernel. Apps, settings and files are the same with both. Updates keep to what you choose here.")
-    if core?.version != none { let says = coreSays()
+    intro("astraOS runs on Debian with the Linux kernel, or on FreeTNU, its own system. Apps, settings and files are the same with both. Updates keep to what you choose here.")
+    if core?.version != none { let says = coreSays(); let whole = core.base == "freetnu"; let want = baseWanted(); let trial = change == none and want == "freetnu"
         group {
-            setting("Base System", symbol: "stack.fill", color: hue.violet) { picker([[id: "linux", name: "Debian"], [id: "freetnu", name: t("FreeTNU (experimental)")]], core.want == "freetnu" ? "freetnu" : "linux") { v in spawn { corePick(v) } } }
+            setting("Base System", symbol: "stack.fill", color: hue.violet) { picker([[id: "debian", name: "Debian"], [id: "freetnu", name: t("FreeTNU (experimental)")]], want) { v in spawn { basePick(v) } } }
             setting("Running now", symbol: "cpu.fill", color: hue.grey) { small(core.runs == "freetnu" ? "FreeTNU " + (core.version ?? "") : "Debian") }
+            if (core.other ?? "none") != "none" { setting(core.other == "debian" ? "Debian" : "FreeTNU", symbol: "archive.fill", color: hue.grey, sub: "On this disk, switched off") { if change == none and (core.base == "debian" or core.state == "good") { button("Remove…") { spawn { baseDrop() } } } } }
         }
-        group { setting(says[0]) { symbol(says[1], 17).color(says[2]) } }
-        if core.want == "freetnu" and core.state == "bad" { group { setting("Try FreeTNU once more", symbol: "arrow-clockwise.bold", color: hue.blue) { button("Try Again") { spawn { corePick("freetnu", more: true) } } } } }
-        if core.asks == "yes" { group { setting("Does everything look right?", symbol: "question.bold", color: hue.blue, sub: "Keep it if picture, sound and apps are as before.") { button("Back to Debian") { spawn { coreAnswer("back") } }; button("Keep") { spawn { coreAnswer("keep") } } } } }
-        if core.want == "freetnu" and core.state == "asked" and core.runs == "linux" { group { setting("Restart the computer to try FreeTNU", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
-        if core.want == "freetnu" and core.state == "good" and core.runs == "linux" { group { setting("Restart to use FreeTNU", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
-        if core.want != "freetnu" and core.runs == "freetnu" { group { setting("Restart to use Debian", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
+        if change?.to != none { baseWaits() } else { group { setting(says[0]) { symbol(says[1], 17).color(says[2]) } } }
+        if trial and core.state == "bad" { group { setting("Try FreeTNU once more", symbol: "arrow-clockwise.bold", color: hue.blue) { button("Try Again") { spawn { corePick("freetnu", more: true) } } } } }
+        if core.asks == "yes" { group { setting("Does everything look right?", symbol: "question.bold", color: hue.blue, sub: core.full == "remove" and whole ? "Keep it if picture, sound and apps are as before. Debian is then deleted." : "Keep it if picture, sound and apps are as before.") { button("Back to Debian") { spawn { coreAnswer("back") } }; button("Keep") { spawn { coreAnswer("keep") } } } } }
+        if trial and core.state == "asked" and core.runs == "linux" { group { setting("Restart the computer to try FreeTNU", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
+        if trial and core.state == "good" and core.runs == "linux" { group { setting("Restart to use FreeTNU", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
+        if trial and core.state == "good" and not whole and core.runs == "freetnu" { group { setting("The system around it is still Debian", symbol: "stack.fill", color: hue.violet, sub: "FreeTNU can take its place completely.") { button("Change…") { spawn { baseOpen("freetnu") } } } } }
+        if change == none and core.want != "freetnu" and core.runs == "freetnu" { group { setting("Restart to use Debian", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
     }
 } }
 

@@ -18,7 +18,8 @@ pub const WORD: u32 = 0x7b00;
 #[derive(Default)]
 pub struct Chores { next: f64, /// when to ask for the drivers that are being fetched
     pub drivers: f64, /// when to ask (again) whether FreeTNU stays
-    kernel: f64, asked: f64, told: String }
+    kernel: f64, asked: f64, told: String, /// what was told of a change of the base
+    pub base: String }
 
 /// Is there a graphics card that NVIDIA's own driver is for (since the GTX 750)?
 fn card() -> bool { std::fs::read_dir("/sys/bus/pci/devices").into_iter().flatten().flatten().any(|e| { let g = |k: &str| std::fs::read_to_string(e.path().join(k)).unwrap_or_default(); g("class").starts_with("0x03") && g("vendor").trim() == "0x10de" && u32::from_str_radix(g("device").trim().trim_start_matches("0x"), 16).is_ok_and(|d| d >= 0x1340) }) }

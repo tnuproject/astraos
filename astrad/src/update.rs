@@ -17,6 +17,10 @@ const DIR: &str = "/var/astra-update/incoming";
 const GONE: Duration = Duration::from_secs(600);
 static ON: AtomicBool = AtomicBool::new(false);
 static HOLD: AtomicBool = AtomicBool::new(false);
+/// Nobody wants it any more.
+static DROP: AtomicBool = AtomicBool::new(false);
+pub fn busy() -> bool { ON.load(SeqCst) }
+pub fn stop() { if ON.load(SeqCst) && AT.lock().unwrap()["step"] == "bring" { DROP.store(true, SeqCst); } }
 static AT: Mutex<Value> = Mutex::new(Value::Null);
 /// The bundle that was brought last.
 static FILE: Mutex<Option<String>> = Mutex::new(None);
@@ -27,7 +31,7 @@ fn at(v: Value, say: &mut dyn FnMut(Value)) { { let mut a = AT.lock().unwrap(); 
 /// Only while it is brought: what is being installed is not stopped half-way.
 pub fn hold(on: bool) -> Out { if on && AT.lock().unwrap()["step"] != "bring" { return Err("It is being installed already".into()); } HOLD.store(on, SeqCst); Ok(state()) }
 
-fn curl(a: &[&str]) -> Result<Vec<u8>, String> { let o = Command::new("curl").args(["-fsSL", "--connect-timeout", "10", "--max-time", "40"]).args(a).stdin(Stdio::null()).output().map_err(|e| format!("curl: {e}"))?; if o.status.success() { Ok(o.stdout) } else { Err("The update server cannot be reached.".into()) } }
+pub fn curl(a: &[&str]) -> Result<Vec<u8>, String> { let o = Command::new("curl").args(["-fsSL", "--connect-timeout", "10", "--max-time", "40"]).args(a).stdin(Stdio::null()).output().map_err(|e| format!("curl: {e}"))?; if o.status.success() { Ok(o.stdout) } else { Err("The update server cannot be reached.".into()) } }
 fn nums(v: &str) -> Vec<u32> { v.split('.').map(|x| x.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0)).collect() }
 fn here() -> String { std::fs::read_to_string("/etc/os-release").unwrap_or_default().lines().find_map(|l| l.strip_prefix("VERSION_ID=")).map(|v| v.trim_matches('"').to_string()).unwrap_or_default() }
 fn size(p: &Path) -> u64 { std::fs::metadata(p).map_or(0, |m| m.len()) }
@@ -48,9 +52,9 @@ const LAZY: &str = "60000";
 fn bring(urls: &mut Vec<String>, to: &Path, all: u64, gone: Duration, held: &dyn Fn() -> bool, now: &mut dyn FnMut(u64)) -> Result<(), String> {
     let mut last = (size(to), Instant::now()); if last.0 > all { let _ = std::fs::remove_file(to); last.0 = 0; } let mut wait = 1;
     loop {
-        now(size(to)); if size(to) == all { return Ok(()); } if held() { std::thread::sleep(Duration::from_millis(200)); last.1 = Instant::now(); continue; }
+        now(size(to)); if size(to) == all { return Ok(()); } if DROP.swap(false, SeqCst) { let _ = std::fs::remove_file(to); return Err("stopped".into()); } if held() { std::thread::sleep(Duration::from_millis(200)); last.1 = Instant::now(); continue; }
         let spare = urls.len() > 1; let mut c = Command::new("curl").args(["-fsSL", "--connect-timeout", "10", "--speed-time", if spare { "15" } else { "30" }, "--speed-limit", if spare { LAZY } else { "1" }, "-C", "-", "-o"]).arg(to).arg(&urls[0]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("curl: {e}"))?;
-        let done = loop { if let Ok(Some(s)) = c.try_wait() { break s.code(); } let n = size(to); if n != last.0 { last = (n, Instant::now()); wait = 1; } now(n); if held() { let _ = c.kill(); let _ = c.wait(); break None; } std::thread::sleep(Duration::from_millis(250)); };
+        let done = loop { if let Ok(Some(s)) = c.try_wait() { break s.code(); } let n = size(to); if n != last.0 { last = (n, Instant::now()); wait = 1; } now(n); if held() || DROP.load(SeqCst) { let _ = c.kill(); let _ = c.wait(); break None; } std::thread::sleep(Duration::from_millis(250)); };
         if held() { continue; } if size(to) == all { continue; }
         if spare && size(to) < all { crate::log(&format!("update: the copy at {} stopped at {} of {all} (curl: {done:?}), the server goes on", urls[0], size(to))); urls.remove(0); continue; }
         // (more than there should be, or a server that begins at the front)
@@ -85,17 +89,17 @@ pub fn versions() -> Out {
 }
 
 /// The bundle that `news` names, next to its signed list, where astra-update looks for it.
-/// `one`: this version, whichever is the newest.
-fn fetch(news: &Value, again: bool, one: Option<&str>, say: &mut dyn FnMut(Value)) -> Result<(), String> {
+/// `one`: this version, whichever is the newest. `kind`: the whole system of one of the bases.
+fn fetch(news: &Value, again: bool, one: Option<&str>, kind: Option<&str>, say: &mut dyn FnMut(Value)) -> Result<(), String> {
     *FILE.lock().unwrap() = None;
-    let base = match one { Some(v) => { let (_, at) = places(&conf("Server")).filter(|_| numbered(v)).ok_or("The server does not have this version any more")?; let l = versions().unwrap_or_default(); let tag = l.as_array().and_then(|l| l.iter().find(|x| x["version"] == v)?["tag"].as_str()).map_or(format!("v{v}"), String::from); format!("{at}{tag}") }, None => conf("Server").trim_end_matches('/').to_string() }; let ch = Some(conf("Channel")).filter(|c| !c.is_empty()).unwrap_or("linux".into()); if base.is_empty() { return Ok(()); }
+    let base = match one { Some(v) => { let (_, at) = places(&conf("Server")).filter(|_| numbered(v)).ok_or("The server does not have this version any more")?; let l = versions().unwrap_or_default(); let tag = l.as_array().and_then(|l| l.iter().find(|x| x["version"] == v)?["tag"].as_str()).map_or(format!("v{v}"), String::from); format!("{at}{tag}") }, None => conf("Server").trim_end_matches('/').to_string() }; let ch = kind.map(String::from).or(Some(conf("Channel"))).filter(|c| !c.is_empty()).unwrap_or("linux".into()); if base.is_empty() { return Ok(()); }
     let ch = format!("{ch}{SUFFIX}"); let man = curl(&[&format!("{base}/{ch}.manifest")])?; let sig = curl(&[&format!("{base}/{ch}.manifest.sig")])?; let t = String::from_utf8_lossy(&man).to_string(); let name = field(&t, "Bundle"); let all: u64 = field(&t, "Size").parse().unwrap_or(0);
     // (anything else: astra-update knows what to do)
-    if all == 0 || name.contains('/') || !name.ends_with(".astraup") || !again && news["version"].as_str() != Some(&field(&t, "Version")) { return Ok(()); }
+    if all == 0 || name.contains('/') || ![".astraup", ".iso"].iter().any(|e| name.ends_with(e)) || !again && news["version"].as_str() != Some(&field(&t, "Version")) { return Ok(()); }
     if one.is_some_and(|v| v != field(&t, "Version")) { return Err("The server does not have this version any more".into()); }
     if again && one.is_none() && nums(&field(&t, "Version")) < nums(&here()) { return Err("The server has an older version than the one installed".into()); }
     let dir = PathBuf::from(DIR); std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?; let to = dir.join(&name); let part = dir.join(format!("{name}.part")); *FILE.lock().unwrap() = Some(to.display().to_string()); if size(&to) == all && dir.join(format!("{name}.manifest")).exists() { return Ok(()); }
-    for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().to_string(); if n.ends_with(".astraup.part") && e.path() != part { let _ = std::fs::remove_file(e.path()); } }
+    for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() { let n = e.file_name().to_string_lossy().to_string(); if (n.ends_with(".astraup.part") || n.ends_with(".iso.part")) && e.path() != part { let _ = std::fs::remove_file(e.path()); } }
     let mut last = u64::MAX; let t0 = Instant::now(); let mut told = Instant::now(); let from = size(&part);
     let here = format!("{base}/{name}"); let mut from_ = copy(&conf("Mirror"), &name, all).map_or(vec![here.clone()], |c| vec![c, here.clone()]); if from_.len() > 1 { crate::log(&format!("update: from {}", from_[0])); } let want = field(&t, "SHA256").to_lowercase();
     let mut now = |n: u64| { if n == last && told.elapsed().as_secs() < 2 { return; } last = n; told = Instant::now(); let v = (n.saturating_sub(from)) as f64 / t0.elapsed().as_secs_f64().max(0.5); at(json!({ "step": "bring", "got": n, "size": all, "part": n as f64 / all as f64, "left": if v > 1000.0 { json!((all - n) as f64 / v) } else { Value::Null } }), say); };
@@ -105,13 +109,18 @@ fn fetch(news: &Value, again: bool, one: Option<&str>, say: &mut dyn FnMut(Value
     // the list first: without it nobody would look at the signature
     for (x, d) in [("manifest", &man), ("manifest.sig", &sig)] { std::fs::write(dir.join(format!("{name}.{x}")), d).map_err(|e| e.to_string())?; } std::fs::rename(&part, &to).map_err(|e| e.to_string())
 }
+/// The newest whole system of a base: its version, its size, and the room that it takes.
+pub fn whole(kind: &str) -> Result<(String, u64, u64), String> { let t = curl(&[&format!("{}/{kind}{SUFFIX}.manifest", conf("Server").trim_end_matches('/'))])?; let t = String::from_utf8_lossy(&t).to_string(); let n = |k: &str| field(&t, k).parse().unwrap_or(0); if n("Size") == 0 { return Err("The server does not have this base yet".into()); } Ok((field(&t, "Version"), n("Size"), n("Room"))) }
+/// It is fetched and laid out, as an update is: whoever asks how far it is gets the same answers.
+pub fn whole_go(kind: &str, install: &mut dyn FnMut(Option<&str>, &mut dyn FnMut(Value)) -> Out, say: &mut dyn FnMut(Value)) -> Out { all_of(true, None, Some(kind), &|| Ok(json!({ "version": whole(kind)?.0 })), install, &mut |_| {}, say) }
 /// All of it. `look`: what the server has, `install` and `parts` do the rest.
 /// `again`: also when this version is the one that is here; `one`: exactly this version, older ones too.
-pub fn go(again: bool, one: Option<&str>, look: &dyn Fn() -> Out, install: &mut dyn FnMut(Option<&str>, &mut dyn FnMut(Value)) -> Out, parts: &mut dyn FnMut(&mut dyn FnMut(Value)), say: &mut dyn FnMut(Value)) -> Out {
+pub fn go(again: bool, one: Option<&str>, look: &dyn Fn() -> Out, install: &mut dyn FnMut(Option<&str>, &mut dyn FnMut(Value)) -> Out, parts: &mut dyn FnMut(&mut dyn FnMut(Value)), say: &mut dyn FnMut(Value)) -> Out { all_of(again, one, None, look, install, parts, say) }
+fn all_of(again: bool, one: Option<&str>, kind: Option<&str>, look: &dyn Fn() -> Out, install: &mut dyn FnMut(Option<&str>, &mut dyn FnMut(Value)) -> Out, parts: &mut dyn FnMut(&mut dyn FnMut(Value)), say: &mut dyn FnMut(Value)) -> Out {
     // somebody has begun already: this window looks on
     if ON.swap(true, SeqCst) { while ON.load(SeqCst) { say(state()); std::thread::sleep(Duration::from_millis(500)); } return match AT.lock().unwrap()["error"].as_str() { Some(e) => Err(e.into()), None => Ok(Value::Null) }; }
-    HOLD.store(false, SeqCst); *AT.lock().unwrap() = json!({ "step": "bring" });
-    let r = (|| -> Out { let news = match one { Some(v) => json!({ "version": v }), None => look()? }; at(json!({ "version": news["version"], "size": news["size"].as_str().and_then(|x| x.parse::<u64>().ok()) }), say); fetch(&news, again, one, say)?;
+    HOLD.store(false, SeqCst); DROP.store(false, SeqCst); *AT.lock().unwrap() = json!({ "step": "bring" });
+    let r = (|| -> Out { let news = match one { Some(v) => json!({ "version": v }), None => look()? }; at(json!({ "version": news["version"], "size": news["size"].as_str().and_then(|x| x.parse::<u64>().ok()) }), say); fetch(&news, again, one, kind, say)?;
         at(json!({ "step": "install", "part": 0.0, "left": null }), say); HOLD.store(false, SeqCst); let file = if again { Some(FILE.lock().unwrap().clone().ok_or("The server does not have this version any more")?) } else { None }; let r = install(file.as_deref(), &mut |v| if let Some(k) = v["part"].as_f64() { at(json!({ "part": k }), say) })?;
         at(json!({ "step": "parts", "part": 0.0 }), say); parts(&mut |v| if let Some(k) = v["part"].as_f64() { at(json!({ "part": k }), say) }); Ok(r) })();
     if let Err(e) = &r { AT.lock().unwrap()["error"] = e.clone().into(); } HOLD.store(false, SeqCst); ON.store(false, SeqCst); r

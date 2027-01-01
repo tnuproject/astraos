@@ -104,6 +104,7 @@ def dress(source):
     write("etc/group", "".join(":".join(l) + "\n" for l in g))
     people = [l.split(":")[0] for l in read("etc/passwd").splitlines()]; write("etc/shadow", "".join(f"{n}:!:{base.DAY}:0:99999:7:::\n" for n in people), 0o600)
     write("etc/fstab", "# written when astraOS changes its base\n")
+    write("etc/astra-update.conf", re.sub(r"(?m)^Channel=.*$", "Channel=freetnu", read("etc/astra-update.conf")))
     # what belongs to the system (an update installs what is new in this list), and what is only needed by it
     write("usr/share/freetnu/profiles/astra.profile", f"name=astraOS\nvariant_id=astra\npackages={' '.join(packages())}\n")
     write("usr/share/doc/astraos/BASE.txt", f"FreeTNU {os.environ['FREETNU_VERSION']} (BSD-2-Clause) https://github.com/tnuproject/freetnu\nIts packages come from CachyOS and Arch Linux: /var/tpkg/installed says which, and under what licence each one is.\n")
@@ -132,7 +133,7 @@ if __name__ == "__main__":
     base.edition_config = lambda idx: None
     base.stamp_version = lambda: dress(source)
     base.main()
-    v = re.search(r"(?m)^VERSION_ID=(.*)$", read("usr/lib/os-release"))[1]; to = f"{out}/astraOS-{v}-freetnu.tar.zst"
+    v = re.search(r"(?m)^VERSION_ID=(.*)$", read("usr/lib/os-release"))[1]; to = f"{out}/astraOS-{v}-freetnu.astraup"
     size = sum(os.lstat(os.path.join(d, f)).st_size for d, _, l in os.walk(base.STAGE) for f in l)
     subprocess.run(["zstd", "-q", "-f", "-T0", "--long=27", "-" + os.environ.get("LEVEL", "15"), base.OUT, "-o", to], check=True); os.remove(base.OUT)
     open(out + "/base.size", "w").write(f"{size}\n"); print(f"{to} ({os.path.getsize(to) >> 20} MiB, {size >> 20} MiB laid out)")

@@ -23,7 +23,7 @@ fn about(c: &Value) -> String {
     match c["size"].as_f64() { Some(n) if n > 0.0 => format!("{what} {}", tf("Download: {}", &size(n))), _ => what }
 }
 /// While trying things out (ASTRA_DEMO_DRIVERS: what astrad would say).
-pub fn demo_root(d: &str) -> Option<Value> { match d { "drivers" => Some(demo()), "drivers.state" => Some(demo()["work"].clone()), "kernel" => Some(serde_json::json!({ "runs": "linux", "version": "1.0.0", "state": "asked", "why": "", "want": "linux", "suits": "yes" })), _ => None } }
+pub fn demo_root(d: &str) -> Option<Value> { match d { "drivers" => Some(demo()), "drivers.state" => Some(demo()["work"].clone()), "kernel" => Some(serde_json::json!({ "runs": "linux", "version": "1.0.0", "state": "asked", "why": "", "want": "linux", "suits": "yes", "base": "debian", "other": "none", "next": "none", "full": "no" })), "base.state" => Some(std::env::var("ASTRA_BASE").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)), "base.look" => Some(serde_json::json!({ "to": "freetnu", "here": false, "version": "27.3", "size": 640_000_000, "need": 3_900_000_000u64, "free": 90_000_000_000u64, "lost": ["krita", "gparted"] })), _ => None } }
 pub fn demo() -> Value {
     std::env::var("ASTRA_DEMO_DRIVERS").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({ "parts": [{ "kind": "graphics", "name": "Intel Graphics (Tiger Lake)", "id": "8086:9a49", "state": "good" }, { "kind": "graphics", "name": "NVIDIA GeForce RTX 3050", "id": "10de:25a2", "state": "idle", "can": { "pack": "nvidia-driver", "on": false, "best": true, "size": 521000000 } }, { "kind": "wifi", "name": "Intel Wi-Fi", "id": "8086:a0f0", "state": "good" }, { "kind": "ethernet", "name": "Realtek Ethernet", "id": "10ec:8168", "state": "good" }, { "kind": "sound", "name": "Intel Audio", "id": "8086:a0c8", "state": "good" }],
         "more": [{ "pack": "printing", "name": "Printers and Scanners", "about": "Finds printers and scanners on USB and in the network and sets them up.", "size": 36000000, "on": false }], "work": { "left": [], "failed": {}, "done": [] } }))
@@ -55,9 +55,17 @@ impl Board {
     /// From time to time while something is fetched: how is it?
     pub fn drivers_watch(&mut self) { if self.now < self.chores.drivers { return; } self.chores.drivers = f64::MAX; let tx = self.host.tx.clone(); self.host.job(move || { let r = crate::host::root("drivers.state", Value::Null); let _ = tx.send((0, 27, r)); crate::wake(); }); }
     pub fn drivers_are(&mut self, v: Value) {
+        self.base_is(&v["base"]);
         let n = |k: &str| v[k].as_array().map_or(0, |l| l.len()); if n("left") > 0 { self.chores.drivers = self.now + AGAIN; return; } let bad = v["failed"].as_object().is_some_and(|o| !o.is_empty()); let fresh = v["restart"] == true; if n("done") == 0 && !bad && !fresh { return; }
         if fresh { self.offer("graphics-card.fill", &t("The driver is ready"), &t("Restart the computer to use it."), &t("Restart"), crate::chores::READY); } else if n("done") > 0 { self.notify_own("check-circle.fill", &t("What you chose is installed"), &t("Printers and scanners set themselves up when you connect them.")); }
         if bad { self.offer("warning-circle.fill", &t("Not everything could be installed"), &t("Check the internet connection and try again in Settings › General › Drivers."), &t("Show"), crate::chores::FAULT); } if !self.host.demo { self.host.job(|| { let _ = crate::host::root("drivers.seen", Value::Null); }); }
+    }
+}
+impl Board {
+    /// The other base is being fetched (astrad/src/base.rs): told once, when it is ready or cannot be had.
+    fn base_is(&mut self, b: &Value) {
+        let s = b["state"].as_str().unwrap_or(""); if s == "waits" { self.chores.drivers = self.now + AGAIN; } if s.is_empty() || s == "waits" || self.chores.base == s { return; } self.chores.base = s.into(); let n = if b["to"] == "freetnu" { "FreeTNU" } else { "Debian" };
+        if s == "ready" { self.offer("stack.fill", &tf("{} is ready", n), &t("Restart the computer to change to it. Your files, apps and settings stay."), &t("Restart"), crate::chores::READY); } else { self.offer("warning-circle.fill", &tf("{} could not be downloaded", n), &t("Check the internet connection and try again in Settings › General › Base System."), &t("Show"), crate::chores::KERNEL); }
     }
 }
 /// What has to be done for these to be there: nothing where all is as it was.

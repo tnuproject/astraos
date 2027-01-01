@@ -53,6 +53,7 @@ pub fn turn(r: &Path) -> Res<()> {
         // (what people changed meanwhile goes along: accounts, networks, the name of the computer)
         let k = kept(r); let b = of(&k).ok_or("there is no other system here")?; same_nets(r, &k); settle(r, &k)?; fs::create_dir_all(&nx).map_err(|e| e.to_string())?; put(&nx.join("base"), &format!("{b}\n"), 0o644)?; gone(&new); fs::rename(&k, &new).map_err(|e| e.to_string())?; gone(&new.join("info")); sync(); put(&nx.join("whole"), "", 0o644)?; sync();
     }
+    else if !aside(r).exists() { let _ = settle(r, &new); }
     // (what the last update of the old base remembered is of no use to the new one)
     let old = r.join(".astra-old"); if old.exists() { let g = r.join(".astra-gone"); gone(&g); let _ = fs::rename(&old, &g); }
     let a = aside(r); fs::create_dir_all(&a).map_err(|e| e.to_string())?; sync(); change_all(r, &a)?; let k = kept(r); gone(&k); fs::rename(&a, &k).map_err(|e| e.to_string())?; gone(&nx); sync(); Ok(())
