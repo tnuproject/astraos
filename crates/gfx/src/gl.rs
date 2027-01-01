@@ -69,7 +69,9 @@ impl Page {
     fn send(&mut self, a: &Api) { let r = std::mem::take(&mut self.new); if r.is_empty() { return; } a.active(0x84C1); a.bind_tex(TEX, self.t.id); a.pixel_store(0x0CF2, self.t.w); a.tex_sub(TEX, 0, r.x0, r.y0, r.w(), r.h(), RED, BYTE, self.a[(r.y0 * self.t.w + r.x0) as usize..].as_ptr() as _); a.pixel_store(0x0CF2, 0); }
 }
 struct Prog { id: u32, u: [i32; 6] }
-pub struct Gl { a: Api, round: u32, many: Prog, wide: Prog, down: Prog, blur: Prog, light: Prog, wave: Prog, two: Option<[Tex; 2]>, vao: u32, bare: u32, buf: u32, pics: HashMap<u64, Tex>, fixed: Page, brief: Page, big: Vec<(usize, Tex, Arc<Mask>)>, lut: Tex, rows: HashMap<u64, i32>, v: Vec<f32>, on: [u32; 2], size: (i32, i32), most: i32, frame: u32, /// where the dots of what is drawn on now lie, and whether that is the small one
+pub struct Gl { a: Api, round: u32, many: Prog, wide: Prog, down: Prog, blur: Prog, light: Prog, wave: Prog, two: Option<[Tex; 2]>, /// the sheets that drops are cut from, and for which item each of them is
+    pour: Prog, sheets: Vec<Tex>, cuts: Vec<(usize, usize)>, wet: bool, /// the rows of what is drawn on count from below, and there are so many
+    up: Option<i32>, vao: u32, bare: u32, buf: u32, pics: HashMap<u64, Tex>, fixed: Page, brief: Page, big: Vec<(usize, Tex, Arc<Mask>)>, lut: Tex, rows: HashMap<u64, i32>, v: Vec<f32>, on: [u32; 2], size: (i32, i32), most: i32, frame: u32, /// where the dots of what is drawn on now lie, and whether that is the small one
     at: [f32; 4], little: bool, /// the card works in tiles (a phone): see `tiled`
     tiles: bool, /// what is drawn now lies on this bent sheet
     bent: Option<Arc<Bend>>, low: Option<Tex>, spare: Vec<Tex>, /// calls for the last picture
@@ -230,6 +232,35 @@ void main() {
     o = mix(a, b, m); o.rgb += uTint.y * (1.0 - 0.6 * o.rgb) * (o.rgb * 0.75 * glow + vec3(0.88, 0.95, 1.0) * (0.13 * glow + 0.52 * line)); o.rgb = min(o.rgb, vec3(1.0)); o.a = max(o.a, max(o.r, max(o.g, o.b)));
 }"#;
 
+/// A drop cut out of a sheet. `uK`: how large the surface is, whether its rows count from below, how opaque; `uLook`: where the sheet lies.
+const POUR: &str = r#"
+uniform sampler2D uPic; uniform vec4 uK, uLook; uniform vec2 uB[13]; out vec4 o;
+// how far from the edge, less than nothing within; corners as everywhere (see `corners`)
+float box(vec2 p, vec2 h, vec4 rad) {
+    float c = p.y < 0.0 ? (p.x < 0.0 ? rad.x : rad.y) : (p.x < 0.0 ? rad.w : rad.z); float hf = min(h.x, h.y); c = min(c, hf); float k = clamp((hf - c) / max(0.4 * c, 1e-4), 0.0, 1.0); float q = max(c * (1.0 + 0.4 * k), 1e-3), n = 2.0 + k;
+    vec2 a = h - abs(p); if (a.x < q && a.y < q) { vec2 u = (q - a) / q; return q * (pow(pow(u.x, n) + pow(u.y, n), 1.0 / n) - 1.0); } return -min(a.x, a.y);
+}
+float field(vec2 p) {
+    vec2 g = p - uB[0]; vec2 r = uB[4]; g = vec2(g.x * r.x + g.y * r.y, g.y * r.x - g.x * r.y); float d = box(g, uB[1], vec4(uB[2], uB[3])); if (abs(uB[10].x) > 0.05) d += uB[10].x * sin(2.0 * atan(g.y, g.x) + 0.8);
+    if (uB[6].x > 0.0) { float e = box(p - uB[5], uB[6], vec4(uB[7].x)); float k = max(uB[7].y, 1e-3); float h = max(k - abs(d - e), 0.0) / k; d = min(d, e) - h * h * k * 0.25; }
+    return d;
+}
+vec4 see(vec2 p, float blur) {
+    vec2 u = (p - uLook.xy) / uLook.zw; if (blur < 0.5) return textureLod(uPic, u, 0.0); vec2 e = blur * 0.55 / uLook.zw; float l = max(log2(blur) - 0.7, 0.0);
+    return (textureLod(uPic, u, l) * 2.0 + textureLod(uPic, u + vec2(e.x, e.y * 0.4), l) + textureLod(uPic, u + vec2(-e.y * 0.0 - e.x * 0.4, e.y), l) + textureLod(uPic, u - vec2(e.x, e.y * 0.4), l) + textureLod(uPic, u + vec2(e.x * 0.4, -e.y), l)) / 6.0;
+}
+void main() {
+    vec2 p = gl_FragCoord.xy; if (uK.z > 0.5) p.y = uK.y - p.y; float d = field(p); vec2 n = vec2(dFdx(d), dFdy(d)); if (uK.z > 0.5) n.y = -n.y; n /= max(length(n), 1e-4);
+    float a = clamp(0.5 - d, 0.0, 1.0); vec4 c = vec4(0.0); float lens = uB[8].x;
+    if (a > 0.0) {
+        float x = 1.0 - clamp(-d / uB[8].y, 0.0, 1.0); float far = lens * x * x; c = see(p - n * far, uB[9].x);
+        if (far > 0.8) { c.r = see(p - n * far * 1.05, uB[9].x).r; c.b = see(p - n * far * 0.95, uB[9].x).b; }
+        float e = clamp(1.3 - abs(d + uB[11].y) / uB[11].y, 0.0, 1.0) * uB[9].y * (0.62 + 0.38 * dot(n, vec2(-0.5, -0.87))); c.rgb += (c.a - c.rgb) * clamp(e, 0.0, 1.0); c *= a;
+    }
+    if (uB[10].y > 0.0 && a < 1.0) { float z = field(p - vec2(0.0, uB[12].x)) / (uB[11].x * 1.41421356); float t = 1.0 / (1.0 + 0.47047 * abs(z)); float f = (((0.7478556 * t - 0.0958798) * t + 0.3480242) * t) * exp(-z * z); c.a += (1.0 - a) * uB[10].y * 0.5 * (z < 0.0 ? 2.0 - f : f); }
+    o = c * uK.w;
+}"#;
+
 impl Api {
     fn program(&self, head: &str, v: &str, f: &str, attrs: &[&CStr], names: [&CStr; 6]) -> Result<Prog, String> {
         let p = self.new_prog();
@@ -256,12 +287,12 @@ pub fn on() -> bool { GL.with(|g| g.try_borrow().map_or(true, |g| g.is_some())) 
 pub fn start(load: &dyn Fn(&CStr) -> *const c_void, es: bool) -> Result<String, String> {
     let a = Api::load(load)?; let name = |n: u32| { let p = a.get_str(n); if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p as _) }.to_string_lossy().into_owned() } }; let card = format!("{}, {}", name(0x1F01), name(0x1F02));
     let head = if es { "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\n" } else { "#version 410 core\n" }; let round = ROUND.fetch_add(1, Relaxed) + 1;
-    let many = a.program(head, VERT, FRAG, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"uMask", c"uLut", c"uAt", c"uBend"])?; let wide = a.program(head, VERT, WIDE, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"", c"uLut", c"uAt", c""])?; let down = a.program(head, FLAT, DOWN, &[], [c"uK", c"uPic", c"", c"", c"", c""])?; let blur = a.program(head, FLAT, BLUR, &[], [c"uDir", c"uPic", c"uTap", c"uN", c"uLook", c"uTint"])?; let light = a.program(head, FLAT, LIGHT, &[], [c"uK", c"uPic", c"uLook", c"", c"", c""])?; let wave = a.program(head, FLAT, WAVE, &[], [c"uK", c"uPic", c"uMask", c"uLook", c"uTint", c""])?;
+    let many = a.program(head, VERT, FRAG, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"uMask", c"uLut", c"uAt", c"uBend"])?; let wide = a.program(head, VERT, WIDE, &[c"aB", c"aS", c"aSr", c"aC", c"aCr", c"aI", c"aIr", c"aP", c"aM", c"aK"], [c"uSize", c"uPic", c"", c"uLut", c"uAt", c""])?; let down = a.program(head, FLAT, DOWN, &[], [c"uK", c"uPic", c"", c"", c"", c""])?; let blur = a.program(head, FLAT, BLUR, &[], [c"uDir", c"uPic", c"uTap", c"uN", c"uLook", c"uTint"])?; let light = a.program(head, FLAT, LIGHT, &[], [c"uK", c"uPic", c"uLook", c"", c"", c""])?; let wave = a.program(head, FLAT, WAVE, &[], [c"uK", c"uPic", c"uMask", c"uLook", c"uTint", c""])?; let pour = a.program(head, FLAT, POUR, &[], [c"uK", c"uPic", c"uLook", c"uB", c"", c""])?;
     for (i, u) in [1, 2, 3].into_iter().enumerate() { a.use_prog(many.id); a.uni_i(many.u[u], i as i32); if u != 2 { a.use_prog(wide.id); a.uni_i(wide.u[u], i as i32); } }
     let (mut vao, mut bare, mut buf) = (0, 0, 0); a.gen_vaos(1, &mut vao); a.gen_vaos(1, &mut bare); a.gen_bufs(1, &mut buf); a.bind_vao(vao); a.bind_buf(ARR, buf); for i in 0..10 { a.attr_on(i); a.attr_ptr(i, 4, 0x1406, 0, 160, (i as usize * 16) as _); a.attr_div(i, 1); }
     a.pixel_store(0x0CF5, 1); a.pixel_store(0x0D05, 1); a.disable(0x0BD0); a.disable(0x0B71); a.disable(0x0B44); a.blend_func(1, 0x0303);
     let mut most = 0; a.get_int(0x0D33, &mut most); let page = |z: i32, a: &Api| Page { t: a.tex(z, z, 1, false), x: 0, y: 0, row: 0, at: HashMap::new(), a: vec![0; (z * z) as usize], new: irect(0, 0, z, z) }; let (fixed, brief) = (page(2048, &a), page(1024, &a)); let lut = a.tex(256, 256, 3, false); let e = a.error(); if e != 0 { return Err(format!("error {e:#x}")); }
-    let g = Gl { a, round, many, wide, at: [1.0, 1.0, 0.0, 0.0], little: false, tiles: false, bent: None, low: None, spare: vec![], down, blur, light, wave, two: None, vao, bare, buf, pics: HashMap::new(), fixed, brief, big: vec![], lut, rows: HashMap::new(), v: Vec::with_capacity(40 * 512), on: [0; 2], size: (0, 0), most: most.max(2048), frame: 0, calls: 0 };
+    let g = Gl { a, round, many, wide, at: [1.0, 1.0, 0.0, 0.0], little: false, tiles: false, bent: None, low: None, spare: vec![], down, blur, light, wave, two: None, pour, sheets: vec![], cuts: vec![], wet: false, up: None, vao, bare, buf, pics: HashMap::new(), fixed, brief, big: vec![], lut, rows: HashMap::new(), v: Vec::with_capacity(40 * 512), on: [0; 2], size: (0, 0), most: most.max(2048), frame: 0, calls: 0 };
     GL.with(|c| *c.borrow_mut() = Some(Box::new(g))); Ok(card)
 }
 /// Give the card back. Pictures that lived there are lost and have to be drawn anew.
@@ -331,12 +362,12 @@ pub fn tiles(on: bool) { with(|g| g.tiles = on); }
 pub(crate) fn tiled() -> bool { with(|g| g.tiles).unwrap_or(false) }
 /// Straight onto the surface that is current (`Renderer::show`): everything on it is drawn.
 pub(crate) fn out(l: &List, w: i32, h: i32, below: &mut HashMap<u64, crate::render::Below>) -> bool {
-    with(|g| { g.begin(); g.lows(l, (w, h), below); let n = g.scenes(l, (w, h), below); g.a.bind_fbo(FBO, 0); g.size = (w, h); g.at = [1.0, -1.0, 0.0, h as f32]; g.little = false; g.a.viewport(0, 0, w, h); g.a.disable(SCISSOR); g.a.clear_color(0.0, 0.0, 0.0, 0.0); g.a.clear(0x4000); let all = Region(vec![irect(0, 0, w, h)]); let from = n.map_or(0, |n| { g.ring(&l.items[n].op, &all, h as f32); n + 1 }); g.items(&l.items[from..], &all, below); g.flush(); true }).unwrap_or(false)
+    with(|g| { g.begin(); g.lows(l, (w, h), below); g.wets(l, (w, h), below); let n = g.scenes(l, (w, h), below); g.up = Some(h); g.a.bind_fbo(FBO, 0); g.size = (w, h); g.at = [1.0, -1.0, 0.0, h as f32]; g.little = false; g.a.viewport(0, 0, w, h); g.a.disable(SCISSOR); g.a.clear_color(0.0, 0.0, 0.0, 0.0); g.a.clear(0x4000); let all = Region(vec![irect(0, 0, w, h)]); let from = n.map_or(0, |n| { g.ring(&l.items[n].op, &all, h as f32); n + 1 }); g.items(&l.items[from..], &all, below); g.flush(); true }).unwrap_or(false)
 }
 /// What `Renderer::draw` does, once it is known where: `c`.
 pub(crate) fn draw(l: &List, dst: &Image, c: &Region, below: &mut HashMap<u64, crate::render::Below>, clear: bool) -> bool {
     with(|g| {
-        g.begin(); let mut two = None; if g.tiles { g.lows(l, (dst.w, dst.h), below); two = g.scenes(l, (dst.w, dst.h), below); } if !g.aim(dst) { return false; } let n = l.items.len();
+        g.begin(); let mut two = None; if g.tiles { g.lows(l, (dst.w, dst.h), below); g.wets(l, (dst.w, dst.h), below); two = g.scenes(l, (dst.w, dst.h), below); } if !g.aim(dst) { return false; } let n = l.items.len();
         if clear { g.a.enable(SCISSOR); g.a.clear_color(0.0, 0.0, 0.0, 0.0); for r in &c.0 { g.a.scissor(r.x0, r.y0, r.w(), r.h()); g.a.clear(0x4000); } g.a.disable(SCISSOR); }
         let glass = |b: &HashMap<u64, crate::render::Below>, i: usize| matches!(&l.items[i].op, Op::Glass { id, .. } if b.get(id).is_some_and(|b| b.new)); let mut from = 0;
         if g.tiles { let at = two.map_or(0, |n| { g.ring(&l.items[n].op, c, 0.0); n + 1 }); g.items(&l.items[at..], c, below); g.flush(); from = n; }
@@ -433,8 +464,8 @@ impl Gl {
     }
     fn items(&mut self, items: &[Item], c: &Region, below: &HashMap<u64, crate::render::Below>) {
         for r in &c.0 {
-            let start = items.iter().rposition(|i| crate::render::hides(i, r)).unwrap_or(0);
-            for i in &items[start..] {
+            let start = items.iter().rposition(|i| i.wet == self.wet && crate::render::hides(i, r)).unwrap_or(0);
+            for i in &items[start..] { if i.wet != self.wet { continue; }
                 let b = i.b.and(r); if b.is_empty() { continue; } let q = i.round.as_deref(); const NO: [f32; 4] = [0.0; 4];
                 if self.bent.as_ref().map(Arc::as_ptr) != i.bend.as_ref().map(Arc::as_ptr) { self.flush(); self.bent = i.bend.clone(); } let bent = i.bend.as_deref(); let seen = |b: IRect| bent.map_or(b, |e| e.out(&b)); let hole = |h: IRect| if bent.is_some() { IRect::default() } else { h };
                 match &i.op {
@@ -458,7 +489,7 @@ impl Gl {
                     },
                     Op::Mask { m, ink, free: Some(f), sign, .. } => { let r = m.rect(); let z = 1.0 / f[2]; let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, Arc::strong_count(m) > 1) else { continue }; self.bind(1, t); self.put(&b, Some(&own(m, mx, my)), q, None, p, [mx as f32 - (f[0] + r.x0 as f32 * f[2]) * z, my as f32 - (f[1] + r.y0 as f32 * f[2]) * z, z, sign_of(ink, *sign)], [4.0, k, row, 1.0]); }
                     Op::Mask { m, x, y, ink, sign, .. } => { let w = m.rect().shift(*x, *y); let (p, k, row) = self.ink(ink); let Some((t, mx, my)) = self.mask(m, Arc::strong_count(m) > 1) else { continue }; self.bind(1, t); self.put(&b, None, q, None, p, [(mx - w.x0) as f32, (my - w.y0) as f32, 0.0, sign_of(ink, *sign)], [4.0, k, row, 0.0]); }
-                    Op::Wave { .. } => {}
+                    Op::Wave { .. } => {} Op::Pour(p) => self.cut(i, p, &b),
                     Op::Keep(s, ink) => { self.flush(); let (p, k, row) = self.ink(ink); self.put(&b, Some(s), q, None, p, NO, [0.0, k, row, 0.0]); self.a.blend_func(0, 0x0302); self.flush(); self.a.blend_func(1, 0x0303); }
                     Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { continue }; let Some(u) = &g.far else { continue }; let t = u.out.id; let mut off = NO; if cut.is_none() { self.broad(&b, s, q, t, NO, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); continue; } if let Some(m) = cut { let Some((t, mx, my)) = self.mask(m, false) else { continue }; self.bind(1, t); off = [(mx - m.x) as f32, (my - m.y) as f32, 1.0, 0.0]; } self.bind(0, t); self.put(&b, Some(s), q, None, off, [1.0 / g.f as f32, g.x as f32, g.y as f32, 0.0], [5.0, 0.0, 0.0, *a as f32 / 255.0]); }
                 }
@@ -500,6 +531,22 @@ impl Gl {
         let (w, h) = size; let mut two = match self.two.take().filter(|t| (t[0].w, t[0].h) == size && t[0].round == self.round) { Some(t) => t, None => [self.a.tex(w, h, 0, false), self.a.tex(w, h, 0, false)] }; let all = Region(vec![irect(0, 0, w, h)]);
         for (t, part) in two.iter_mut().zip([&l.items[..from], &l.items[from..n]]) { self.a.target(t); self.size = size; self.at = [1.0, 1.0, 0.0, 0.0]; self.little = false; self.a.viewport(0, 0, w, h); self.a.disable(SCISSOR); self.a.clear_color(0.0, 0.0, 0.0, 0.0); self.a.clear(0x4000); self.items(part, &all, below); self.flush(); }
         self.two = Some(two); Some(n)
+    }
+    /// The sheets that drops are cut from, each in a picture of its own that is as large as the sheet.
+    fn wets(&mut self, l: &List, size: (i32, i32), below: &HashMap<u64, crate::render::Below>) {
+        self.cuts.clear(); self.up = None; let mut from = 0; for (n, i) in l.items.iter().enumerate() {
+            let Op::Pour(p) = &i.op else { continue }; let part = from..n; from = n + 1; let b = p.sheet.out().and(&irect(0, 0, size.0, size.1)); if b.is_empty() { continue; } let (w, h) = (b.w(), b.h()); let k = self.cuts.len();
+            if self.sheets.get(k).is_none_or(|t| (t.w, t.h) != (w, h) || t.round != self.round) { let t = self.a.tex(w, h, 0, true); self.a.tex_param(TEX, 0x2801, 0x2701); if k < self.sheets.len() { self.sheets[k] = t; } else { self.sheets.push(t); } }
+            let mut t = self.sheets.swap_remove(k); self.a.active(0x84C0); self.a.bind_tex(TEX, t.id); self.a.target(&mut t); self.size = size; self.at = [1.0, 1.0, b.x0 as f32, b.y0 as f32]; self.little = false; self.a.viewport(-b.x0, -b.y0, size.0, size.1); self.a.disable(SCISSOR); self.a.clear_color(0.0, 0.0, 0.0, 0.0); self.a.clear(0x4000);
+            self.wet = true; self.items(&l.items[part], &Region(vec![b]), below); self.flush(); self.wet = false; self.a.active(0x84C0); self.a.bind_tex(TEX, t.id); self.a.tex_param(TEX, 0x813D, if p.blur > 0.5 { 5 } else { 0 }); if p.blur > 0.5 { self.a.mipmap(TEX); } self.sheets.push(t); let last = self.sheets.len() - 1; self.sheets.swap(k, last); self.cuts.push((i as *const Item as usize, k));
+        }
+    }
+    fn cut(&mut self, i: &Item, p: &crate::list::Pour, b: &IRect) {
+        if self.little { return; } let Some(t) = self.cuts.iter().find(|c| c.0 == i as *const Item as usize).map(|c| &self.sheets[c.1]) else { return }; let id = t.id; let (tw, th) = (t.w as f32, t.h as f32); self.flush();
+        let (a, k) = (&self.a, &self.pour); let s = p.sheet.out(); let px = 0.75f32.max(self.size.0 as f32 / 1100.0); let h = |r: &Rect| [r.w / 2.0, r.h / 2.0];
+        let v: [[f32; 2]; 13] = [[p.body.cx(), p.body.cy()], h(&p.body), [p.rad[0], p.rad[1]], [p.rad[2], p.rad[3]], [p.turn.cos(), p.turn.sin()], [p.with.cx(), p.with.cy()], h(&p.with), [p.with_rad, p.melt], [p.lens, p.edge], [p.blur, p.rim], [p.wobble, p.shade[0]], [p.shade[1], px], [p.shade[2], 0.0]];
+        a.active(0x84C0); a.bind_tex(TEX, id); a.bind_vao(self.bare); a.use_prog(k.id); a.uni_i(k.u[1], 0); a.uni_4f(k.u[0], self.size.0 as f32, self.size.1 as f32, self.up.is_some() as u8 as f32, p.a); a.uni_4f(k.u[2], s.x0.max(0) as f32, s.y0.max(0) as f32, tw, th); a.uni_2fv(k.u[3], 13, v.as_ptr() as _);
+        a.enable(BLEND); a.enable(SCISSOR); a.scissor(b.x0, self.up.map_or(b.y0, |h| h - b.y1), b.w(), b.h()); a.draw(4, 0, 3); a.disable(SCISSOR); self.on = [0; 2]; self.calls += 1;
     }
     /// Both as they are seen through the water. `turned`: how high the surface is if its rows count from below.
     fn ring(&mut self, op: &Op, c: &Region, turned: f32) {
@@ -556,6 +603,16 @@ mod tests { use super::*;
         let mut go = |far: f32| { let mut c = Rec::fast(300, 300, 1.0); c.fill(all, 0.0, red); let n = c.half().unwrap(); c.fill(all, 0.0, blue); c.wave(n, crate::Wave { x: 150.0, y: 150.0, r: far, w: 12.0, push: 10.0, light: 1.0 }); c.fill(rect(0.0, 0.0, 9.0, 9.0), 0.0, white(1.0)); r.draw(&c.list, &d, &[], true); done(true); assert_eq!(fault(), None); d.px().to_vec() };
         let p = go(80.0); let at = |x: usize, y: usize| p[y * 300 + x]; assert_eq!([at(150, 150), at(150, 15), at(280, 280), at(4, 4)], [0xffc00000, 0xff0000c0, 0xff0000c0, 0xffffffff], "{:x}", at(150, 150)); let c = at(150, 71); assert!(c >> 8 & 255 > 90, "the crest: {c:x}");
         assert_eq!(go(600.0)[150 * 300 + 20], 0xffc00000); assert_eq!(go(-60.0)[150 * 300 + 150], 0xff0000c0); drop(d); tiles(false); stop();
+    }
+    /// A drop cut from a sheet: what lies on the sheet is seen within it only, two of them melt together, and around it is its shadow.
+    #[test] fn a_drop_from_a_sheet() {
+        let Ok(_) = try_here() else { return }; tiles(true); let d = hollow(300, 300, false).unwrap(); let mut r = crate::Renderer::fast(); let red = crate::hex(0xc00000); let all = rect(0.0, 0.0, 300.0, 300.0);
+        let mut go = |with: Rect, lens: f32, shade: f32| { let mut c = Rec::fast(300, 300, 1.0); c.fill(all, 0.0, white(1.0)); assert!(c.sheet() && !c.sheet()); let sheet = rect(20.0, 20.0, 260.0, 260.0); c.fill(sheet, 0.0, red); c.fill(rect(100.0, 148.0, 100.0, 4.0), 0.0, crate::hex(0x0000c0)); c.pour(crate::Pour { body: rect(100.0, 100.0, 100.0, 100.0), rad: [30.0; 4], turn: 0.0, wobble: 0.0, with, with_rad: 20.0, melt: 30.0, lens, edge: 20.0, blur: 0.0, rim: 0.0, shade: [shade, 8.0, 0.0], a: 1.0, sheet }); c.fill(rect(0.0, 0.0, 9.0, 9.0), 0.0, black(1.0)); r.draw(&c.list, &d, &[], true); done(true); assert_eq!(fault(), None); d.px().to_vec() };
+        let none = Rect::default(); let p = go(none, 0.0, 0.0); let at = |p: &[u32], x: usize, y: usize| p[y * 300 + x]; assert_eq!([at(&p, 150, 120), at(&p, 150, 150), at(&p, 102, 102), at(&p, 60, 150), at(&p, 4, 4)], [0xffc00000, 0xff0000c0, 0xffffffff, 0xffffffff, 0xff000000]); assert_eq!(at(&p, 103, 150), 0xff0000c0);
+        // (two that are near each other have a neck between them; far apart they have none)
+        let p = go(rect(208.0, 130.0, 40.0, 40.0), 0.0, 0.0); assert_eq!([at(&p, 204, 150), at(&p, 228, 140)], [0xffc00000; 2]); let p = go(rect(240.0, 130.0, 40.0, 40.0), 0.0, 0.0); assert_eq!([at(&p, 220, 150), at(&p, 260, 140)], [0xffffffff, 0xffc00000]);
+        // the edge bends, and the shadow lies outside
+        let p = go(none, 20.0, 0.5); assert_eq!(at(&p, 150, 150), 0xff0000c0); let s = at(&p, 90, 150) & 255; assert!((140..250).contains(&s), "{s}"); drop(d); tiles(false); stop();
     }
     /// A bent sheet: what was straight on it lies between its corners, with what is cut off at its edges, and around it is nothing.
     #[test] fn bends() {

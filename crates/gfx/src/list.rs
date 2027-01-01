@@ -82,7 +82,16 @@ pub enum Op {
     /// Two whole pictures, and a ring of water that goes from the one to the other: what was recorded before `from` is seen within it, what
     /// came after that around it (only a card that works in tiles can do that, see `Rec::half`).
     Wave { from: usize, w: Wave },
+    /// What was recorded as wet before this (see `Rec::sheet`), cut out like a drop.
+    Pour(Arc<Pour>),
 }
+/// A drop: a body with round corners (`turn`: how it is held, in radians; `wobble`: how far it is from being even), and a second one that
+/// it melts together with when they come closer than `melt`. What lies on it is bent at the edge (`lens`: by how much, `edge`: how far in),
+/// and blurred. `rim`: the light on its edge; `shade`: how dark the shadow is, how wide, how far below.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pour { pub body: Rect, pub rad: [f32; 4], pub turn: f32, pub wobble: f32, pub with: Rect, pub with_rad: f32, pub melt: f32, pub lens: f32, pub edge: f32, pub blur: f32, pub rim: f32, pub shade: [f32; 3], pub a: f32,
+    /// the sheet that it is cut from
+    pub sheet: Rect }
 /// The ring: from where it comes, how far it is, how broad it is, how far it pushes what is seen through it, how much light it catches.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wave { pub x: f32, pub y: f32, pub r: f32, pub w: f32, pub push: f32, pub light: f32 }
@@ -114,7 +123,8 @@ impl Bend {
 }
 #[derive(Clone)]
 pub struct Item { pub op: Op, pub clip: IRect, pub round: Option<Arc<Shape>>, pub b: IRect, pub h: u64, /// everything about it is meant for a flat sheet, and the sheet is seen bent (`b` is where it is then)
-    pub bend: Option<Arc<Bend>> }
+    pub bend: Option<Arc<Bend>>, /// belongs to the sheet of a `Pour`
+    pub wet: bool }
 #[derive(Default, Clone)]
 pub struct List { pub items: Vec<Item> }
 impl List {
@@ -143,11 +153,11 @@ struct State { s: f32, x: f32, y: f32, clip: IRect, round: Option<Arc<Shape>>, a
 /// Records a list. Everything is given in points; a screen with a fine grid
 /// has more pixels for each.
 pub struct Rec { pub list: List, st: State, stack: Vec<State>, pub scale: f32, glasses: u64, /// things move: letters may stand between two pixels
-    pub fluid: bool, card: bool }
+    pub fluid: bool, card: bool, wet: bool }
 
 impl Rec {
     pub fn new(w: i32, h: i32, scale: f32) -> Rec {
-        Rec { list: List::default(), st: State { s: scale, x: 0.0, y: 0.0, clip: irect(0, 0, w, h), round: None, a: 1.0, bend: None }, stack: vec![], scale, glasses: 0, fluid: false, card: false }
+        Rec { list: List::default(), st: State { s: scale, x: 0.0, y: 0.0, clip: irect(0, 0, w, h), round: None, a: 1.0, bend: None }, stack: vec![], scale, glasses: 0, fluid: false, card: false, wet: false }
     }
     /// For a `Renderer::fast`: what moves or grows is drawn once and then only moved.
     pub fn fast(w: i32, h: i32, scale: f32) -> Rec { Rec { card: crate::gl::on(), ..Rec::new(w, h, scale) } }
@@ -193,6 +203,13 @@ impl Rec {
         let s = &self.st; let w = Wave { x: s.x + w.x * s.s, y: s.y + w.y * s.s, r: w.r * s.s, w: (w.w * s.s).max(1.0), push: w.push * s.s, light: w.light }; let b = s.clip; let mut h = H(0x77); h.u(from as u64); for v in [w.x, w.y, w.r, w.w, w.push, w.light] { h.f(v); }
         self.push(Op::Wave { from, w }, b, h.0);
     }
+    /// What follows lies on a sheet of its own, until `pour` cuts a drop out of it. False: that cannot be done here, draw it as it is.
+    pub fn sheet(&mut self) -> bool { let can = self.card && crate::gl::tiled() && self.st.bend.is_none() && !self.wet; self.wet |= can; can }
+    pub fn pour(&mut self, p: Pour) {
+        self.wet = false; let s = &self.st; let z = s.s; let q = Pour { body: self.dev(p.body), rad: p.rad.map(|r| r * z), wobble: p.wobble * z, with: self.dev(p.with), with_rad: p.with_rad * z, melt: p.melt * z, lens: p.lens * z, edge: (p.edge * z).max(1.0), blur: p.blur * z, shade: [p.shade[0], (p.shade[1] * z).max(1.0), p.shade[2] * z], a: p.a * s.a, sheet: self.dev(p.sheet), ..p };
+        let m = q.shade[1] * 2.6 + q.shade[2].abs() + q.wobble.abs() + 2.0; let far = q.body.w.hypot(q.body.h) / 2.0; let b = q.body; let mut b = if q.turn == 0.0 { b } else { rect(b.cx() - far, b.cy() - far, far * 2.0, far * 2.0) }; if q.with.w > 0.0 { b = b.or(&q.with); }
+        let b = rect(b.x - m, b.y - m, b.w + 2.0 * m, b.h + 2.0 * m).out(); let mut h = H(0x99); h.r(&q.body).r(&q.with).r(&q.sheet); for v in q.rad.into_iter().chain([q.turn, q.wobble, q.with_rad, q.melt, q.lens, q.edge, q.blur, q.rim, q.a]).chain(q.shade) { h.f(v); } self.push(Op::Pour(Arc::new(q)), b, h.0);
+    }
     /// Can anything of this be seen?
     pub fn sees(&self, r: Rect) -> bool { self.st.a > 0.002 && self.dev(r).out().meets(&self.st.clip) }
 
@@ -202,7 +219,7 @@ impl Rec {
         let round = self.st.round.clone().or_else(|| bend.as_ref().filter(|e| clip != e.sheet).map(|_| Arc::new(Shape::rect(rect(clip.x0 as f32, clip.y0 as f32, clip.w() as f32, clip.h() as f32))))).filter(|r| !r.solid().holds(&b));
         let b = match &bend { Some(e) => e.out(&b), None => b }; if b.is_empty() { return; }
         let mut k = H(h); k.u(b.x0 as u64).u(b.y0 as u64).u(b.x1 as u64).u(b.y1 as u64); if let Some(r) = &round { k.s(r); } if let Some(e) = &bend { for v in e.back { k.f(v); } }
-        self.list.items.push(Item { op, clip, round, b, h: k.0, bend });
+        k.u(self.wet as u64); self.list.items.push(Item { op, clip, round, b, h: k.0, bend, wet: self.wet });
     }
     fn ink(&self, p: &Paint, r: &Rect) -> Ink {
         let a = self.st.a;

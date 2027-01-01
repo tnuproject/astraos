@@ -101,7 +101,7 @@ impl Frame {
         self.ui.down(x, y, b, shift); self.grab = Grab::Ui;
     }
     pub fn up(&mut self) {
-        let [x, y] = self.mouse; self.dirty = true; match std::mem::replace(&mut self.grab, Grab::None) {
+        let [x, y] = self.mouse; self.dirty = true; if self.menu.touch && self.menu.any() { self.menu.lift(x, y); } match std::mem::replace(&mut self.grab, Grab::None) {
             Grab::Ui => self.ui.up(x, y), Grab::Finger => { match self.finger.0 { 1 => { self.ui.up(x, y); self.ui.leave(); } 2 => self.ui.wheel_end(), 4 => if self.ui.turned() { self.ui.out.push(Out::Event(ui::Event { act: lyra::phone::BACK, val: ui::Val::None })); }, _ => {} } self.finger.0 = 0; } Grab::Sheet => if let Some(s) = self.sheets.last_mut() { s.ui.up(x - s.r.x, y - s.r.y); }, Grab::Toast(i) => if i < self.toasts.len() { let r = self.place(&self.toasts[i]); self.toasts[i].ui.up(x - r.x, y - r.y); },
             Grab::Light(k) => { self.held.set(0.0); if self.light_at(x, y) == Some(k) { self.want.push(match k { 0 => Want::Close(self.n), 1 => Want::Min(self.n), _ => Want::Zoom(self.n) }); } } Grab::None | Grab::List => {}
         }
@@ -144,7 +144,7 @@ impl Frame {
         if let Some((s, r)) = self.ui.tip().filter(|_| !self.menu.any() && self.sheets.is_empty()) { let t = gfx::text(&s, &gfx::Style::new(12.0, 500), &gfx::Lay { width: 280.0, ..Default::default() }); let (tw, tth) = (t.w + 18.0, t.h + 10.0); let x = (r.cx() - tw / 2.0).clamp(6.0, (self.w - tw - 6.0).max(6.0)); let y = if r.bottom() + 8.0 + tth < self.h { r.bottom() + 8.0 } else { r.y - tth - 8.0 }; let b = rect(x.round(), y.round(), tw, tth); c.shadow(b, 9.0, 14.0, 5.0, black(0.3), true); c.glass(b, [9.0; 4], th.look(Glass::Menu)); c.ring(b, 9.0, 1.0, th.rim()); c.text(&t, b.x + 9.0, b.y + 5.0, th.tone(Tone::Text)); }
         for i in 0..self.toasts.len() { let r = self.place(&self.toasts[i]); let t = &mut self.toasts[i]; c.with(|c| { c.fade(t.at.val().clamp(0.0, 1.0)); c.shift(r.x, r.y); t.ui.draw(c, None); }); c.fluid = false; }
         for s in &mut self.sheets { let k = s.open.val(); c.fill(all, 0.0, black(0.42 * k.clamp(0.0, 1.0))); let r = s.r; c.with(|c| { c.fade((k * 1.3).clamp(0.0, 1.0)); c.zoom(0.88 + 0.12 * k, r.cx(), r.cy()); c.shift(r.x, r.y); s.ui.draw(c, None); }); c.fluid = false; }
-        self.menu.draw(&mut c);
+        self.ui.lent = self.menu.lent(); self.menu.draw(&mut c);
         if self.own && !self.full { c.ring(all, 0.0, 1.0, if th.dark { white(0.12) } else { black(0.16) }); }
         self.rend.draw(&c.list, &self.img, &[], false)
     }

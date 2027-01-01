@@ -24,6 +24,8 @@ pub fn run(file: &str, path: PathBuf, files: Vec<String>, ours: bool, name: Stri
     std::env::set_var("ASTRA_SCRIPT", std::env::var("ASTRA_CHILD_SCRIPT").unwrap_or("/dev/null".into()));
     let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?; let out = std::env::var("ASTRA_OUT").unwrap_or(".".into()); let scale = std::env::var("ASTRA_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0); let (tx, rx) = channel(); let clip = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
     let mut s = Stage::new(path, files, ours, name, Theme { dark: std::env::var_os("ASTRA_LIGHT").is_none(), ..Default::default() }, move |m| { let _ = tx.send(m); }); let c = clip.clone(); s.clip = Box::new(move || c.lock().unwrap().clone()); if std::env::var_os("ASTRA_BAR").is_some() { s.bar = true; } let mut d = Dry { s, rx, scale, clip, over: None, spent: vec![] };
+    // (ASTRA_CARD: drawn by the graphics card as on a phone, with what only that can do)
+    #[cfg(target_os = "macos")] if std::env::var_os("ASTRA_CARD").is_some() { println!("{}", gfx::gl::try_here()?); gfx::gl::tiles(true); }
     let mut at = [0.0f32; 2]; for l in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let (c, r) = l.split_once(' ').unwrap_or((l, "")); let n: Vec<f32> = r.split_whitespace().filter_map(|v| v.parse().ok()).collect(); let front = d.s.front().map(|f| f.n).unwrap_or(0);
         match c {
@@ -34,6 +36,7 @@ pub fn run(file: &str, path: PathBuf, files: Vec<String>, ours: bool, name: Stri
             "pull" => { let k = (n[2] / STEP).ceil().max(1.0); let [x, y] = at; at = [n[0], n[1]]; for i in 1..=k as u32 { let q = i as f32 / k; if let Some(f) = d.s.at(front) { f.moved(x + (n[0] - x) * q, y + (n[1] - y) * q); } d.go(STEP); } }
             "key" => for k in r.split(' ') { d.s.key(front, &key(k)); d.go(0.08); }, "type" => { for ch in r.chars() { d.s.typed(front, &if ch == ' ' { " ".to_string() } else { ch.to_string() }); d.go(0.02); } } "wheel" => { for _ in 0..10 { if let Some(f) = d.s.at(front) { f.wheel(0.0, n[0] / 10.0, false); } d.go(STEP); } }
             "size" => { d.s.size(front, n[0], n[1], scale); d.go(0.1); } "dark" => { d.s.dark(r == "yes"); d.go(0.1); } "shot" => { d.go(0.05); let f = d.s.front().ok_or("no window")?; f.paint(); std::fs::write(format!("{out}/{r}.png"), f.img.png()).map_err(|e| e.to_string())?; }
+            "film" => { let (name, secs) = r.split_once(' ').ok_or("film NAME SECONDS")?; let secs: f32 = secs.parse().map_err(|_| "seconds")?; for i in 0..(secs * 30.0) as u32 { d.go(STEP * 2.0); let f = d.s.front().ok_or("no window")?; f.paint(); std::fs::write(format!("{out}/{name}-{:04}.png", i + 1), f.img.png()).map_err(|e| e.to_string())?; } }
             "perf" => { let v = &mut d.spent; v.sort_by(|a, b| a.total_cmp(b)); if !v.is_empty() { println!("{}: {} pictures, median {:.2} ms, 95% {:.2} ms, worst {:.2} ms", r, v.len(), v[v.len() / 2], v[v.len() * 95 / 100], v[v.len() - 1]); } v.clear(); }
             "wins" => println!("{:?}", d.s.frames.iter().map(|f| (f.n, f.spec.title.clone(), f.w, f.h)).collect::<Vec<_>>()), "quit" => { d.s.said(Said::Quit); let t = Instant::now(); while d.over.is_none() && t.elapsed().as_secs() < 5 { d.go(0.1); } println!("ended: {:?}", d.over); } _ => return Err(format!("unknown: {l}")),
         }

@@ -18,7 +18,8 @@ pub struct Cx<'a> { pub t: Theme, pub rec: &'a mut Rec, pub behind: Option<&'a m
     pub open: Option<(f32, [f32; 2])>, pub rises: bool, /// where the screen of a phone begins, and how wide it is
     pub screen: [f32; 3], /// the rows are on a drum: which place of theirs is in front, and how high one is
     pub drum: Option<[f32; 2]>, /// these are not drawn where they are: they are on their way
-    pub hid: [u32; 2], /// what is pressed just now (see `Ui::warm`)
+    pub hid: [u32; 2], /// see `Ui::lent`
+    pub lent: Option<(Rect, f32)>, /// what is pressed just now (see `Ui::warm`)
     pub hot: &'a [Hot] }
 
 /// Something under a finger: where it is in the window, how far it is pressed (a little less than nothing while it swings back), and where the finger is.
@@ -60,6 +61,7 @@ impl Node {
         }
         // (a tile of a page that opens: those near the corner first, and beyond its end they go apart)
         if let Some((k, from)) = c.open.filter(|_| self.m.comes || self.m.glass == Some(Glass::Thin)) { let up = if c.rises { -1.0 } else { 1.0 }; let (x, y) = (c.org[0] + r.cx(), c.org[1] + r.cy()); let d = ((x - from[0]) / 420.0).hypot((y - from[1]) / 760.0).min(1.2); let q = (k.min(1.0) * 1.6 - d * 0.6).clamp(0.0, 1.0); let q = 1.0 - (1.0 - q) * (1.0 - q); let far = k - 1.0; if far > 0.0 || q < 1.0 { z *= 0.5 + 0.5 * q + far * 0.12; sh[0] += (from[0] - x) * (1.0 - q) * 0.34; sh[1] -= (1.0 - q) * (70.0 + 110.0 * d) * up; if far > 0.0 { sh[1] += far * 150.0 * d * up; } a *= (q * 2.2).min(1.0); } }
+        if let Some((q, k)) = c.lent.filter(|_| !self.m.menu.is_empty()) { if (c.org[0] + r.x - q.x).abs() + (c.org[1] + r.y - q.y).abs() < 3.0 && (r.w - q.w).abs() < 2.0 { a *= 1.0 - k; } }
         if a < 0.004 { return; } if self.m.off { a *= 0.42; }
         let p = if rigid { 0.0 } else { self.press.val() }; let own = matches!(self.kind, Kind::Toggle { .. } | Kind::Slider { .. } | Kind::Segment { .. } | Kind::Check { .. }); if let Some(k) = self.m.press { /* (on a phone a small one is a bubble: it grows under the finger) */ let k = if k < 1.0 && c.t.phone.is_some() && r.w.max(r.h) <= 110.0 && (self.m.bg.is_some() || self.m.glass.is_some()) { 1.0 + (1.0 - k) * 0.75 } else { k }; z *= 1.0 + (k - 1.0) * p; } let mut lent = false;
         // (what is pressed is a bubble that grows: those beside it are pushed aside, and swing back with it)

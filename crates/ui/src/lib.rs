@@ -2,6 +2,8 @@
 //! moves it, draws it, and tells what the user does with it.
 pub mod feel;
 pub use feel::{feel, felt};
+pub mod liquid;
+pub use liquid::Liquid;
 pub mod qr;
 pub mod code;
 pub mod draw;
@@ -48,7 +50,8 @@ pub struct Ui { /// written in the letters of the desktop itself (`gfx::Letters`
     /// what is pressed, or swings back from it, and where the finger is
     warm: Vec<(u32, [f32; 2])>, pub round: bool, rest: f32, met: u32, known: Vec<u64>, pub root: Option<Node>, pub w: f32, pub h: f32, pub theme: Theme, pub out: Vec<Out>, ids: u32, hover: Vec<u32>, grab: Grab, pub focus: u32, /// another window is in front: nobody writes here, and no caret is seen
     pub back: bool, ring: bool, pub mouse: Option<[f32; 2]>, now: f64, last: (f64, [f32; 2], u8), pub dirty: bool, still: f32, tipped: bool, pan: Option<u32>, speed: Speed, arrived: u32, waits: bool, /// something is moving
-    pub busy: bool, /// the last press of the right button found something that has a menu
+    pub busy: bool, /// the button here (in the window) is a menu just now, as far as this says: it is missing that much
+    pub lent: Option<(Rect, f32)>, /// the last press of the right button found something that has a menu
     pub menued: bool, seen: bool, fit: [u16; 2], /// since when the text cursor has been left alone, and how much of it was seen last
     beat: f64, lit: f32, /// where the text cursor was drawn last: left, top, height
     pub pen: Option<[f32; 3]>, /// a page of glass tiles (`Glass::Thin`) that comes with the finger: how far it is open, and from where the tiles come. What is behind it is blurred already, so the tiles are only painted
@@ -82,7 +85,7 @@ fn blink(t: f32) -> (f32, Option<f32>) {
 
 impl Ui {
     pub fn new(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, gfx::Letters::now()) }
-    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { warm: vec![], round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, sheet: None, turn: None, fly: None } }
+    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { lent: None, warm: vec![], round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, sheet: None, turn: None, fly: None } }
     /// For windows and apps, whatever the letters around are.
     pub fn plain(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, false) }
     pub fn set(&mut self, v: View) { let _l = gfx::Letters::round(self.round); let mut was = vec![]; if let Some(r) = &self.root { r.flyers([0.0; 2], &mut was); }
@@ -140,7 +143,7 @@ impl Ui {
     pub fn draw(&mut self, rec: &mut Rec, behind: Option<&mut Vec<Behind>>) { let _l = gfx::Letters::round(self.round);
         self.dirty = false; let live = self.seen; self.seen = true; rec.fluid = self.busy || rec.fluid; let Some(r) = &mut self.root else { return };
         let hot: Vec<draw::Hot> = self.warm.iter().filter_map(|(id, at)| { let q = r.where_is(*id)?; let n = r.find(*id)?; Some(draw::Hot { id: *id, r: q, k: n.press.val(), at: *at }) }).collect();
-        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, pen: None, lit: if self.back { 0.0 } else { self.lit }, over: false, open: self.open, rises: self.rises, screen: [0.0, 0.0, self.w], drum: None, hid: self.fly.as_ref().map_or([0; 2], |f| [f.old, f.to]), hot: &hot }; r.draw(&mut c);
+        let mut c = draw::Cx { t: self.theme, rec, behind, mouse: self.mouse, org: [0.0; 2], focus: self.focus, ring: self.ring, now: (self.now % 3600.0) as f32, waits: false, live, gel: None, apart: None, pen: None, lit: if self.back { 0.0 } else { self.lit }, over: false, open: self.open, rises: self.rises, lent: self.lent, screen: [0.0, 0.0, self.w], drum: None, hid: self.fly.as_ref().map_or([0; 2], |f| [f.old, f.to]), hot: &hot }; r.draw(&mut c);
         if let Some(f) = &self.fly { let mut l = vec![]; r.flyers([0.0; 2], &mut l); if let Some(to) = l.iter().find(|x| x.id == f.to) { let k = f.k.val(); let (q, rad) = (mix(f.from, to.r, k), (f.rad + (to.rad - f.rad) * k).max(0.0));
             if f.src.is_empty() { c.hid = [0; 2]; if let Some(n) = r.find(f.to) { n.draw_at(&mut c, q, rad); } } else {
                 let (p, wait) = gfx::assets::view(&f.src, to.r.w.max(to.r.h).max(f.from.w.max(f.from.h)) * c.rec.zoomed(), true); c.waits |= wait; if let Some(p) = p { let (w, h) = p.size(); let k = (q.w / w).max(q.h / h).max(1e-6); let (sw, sh) = (q.w / k, q.h / k); c.rec.image4(&p, Some(rect((w - sw) / 2.0, (h - sh) / 2.0, sw, sh)), q, [rad; 4], None); } } } }

@@ -294,7 +294,7 @@ fn block(op: &Op, d: &Dst, b: IRect, below: &HashMap<u64, Below>, tmp: &mut Vec<
                 match ink { Ink::One(c) if *sign => over_ink(row, line, *c, lift(*c)), Ink::One(c) => over_mask(row, line, *c), Ink::Grad(g) => { grad_row(g, yy, r.x0, tmp, row.len()); for ((v, c), q) in row.iter_mut().zip(tmp.iter()).zip(line) { *v = over(*v, mul(*c, *q as u32)); } } }
             }
         }
-        Op::Wave { .. } => {}
+        Op::Wave { .. } | Op::Pour(_) => {}
         Op::Keep(s, ink) => for y in b.y0..b.y1 { let Some(p) = s.span(y) else { continue }; let (x0, x1) = (b.x0.max(p.a), b.x1.min(p.d)); if x1 <= x0 { continue; } match ink { Ink::One(c) => { tmp.clear(); tmp.resize((x1 - x0) as usize, *c); } Ink::Grad(g) => grad_row(g, y, x0, tmp, (x1 - x0) as usize) } for (v, k) in unsafe { d.row(y, x0, x1) }.iter_mut().zip(tmp.iter()) { *v = mul(*v, k >> 24); } }
         Op::Glass { s, id, a, cut, .. } => { let Some(g) = below.get(id) else { return }; if g.out.is_empty() { return; } glass(g, s, *a, d, b, tmp, cut.as_deref()) }
     }

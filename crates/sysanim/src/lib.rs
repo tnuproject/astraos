@@ -254,6 +254,8 @@ pub mod curve {
     /// 0 to 1 and back, for ever
     pub fn pulse(t: f32, period: f32) -> f32 { 0.5 - 0.5 * (t / period * std::f32::consts::TAU).cos() }
     pub fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+    /// From 0 at `a` to 1 at `b`, softly at both ends.
+    pub fn ramp(x: f32, a: f32, b: f32) -> f32 { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
 }
 
 #[cfg(test)]

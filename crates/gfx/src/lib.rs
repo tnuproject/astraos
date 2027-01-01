@@ -19,7 +19,7 @@ pub mod symbol;
 pub mod text;
 pub use geom::*;
 pub use image::Image;
-pub use list::{List, Look, Paint, Rec, Wave};
+pub use list::{List, Look, Paint, Pour, Rec, Wave};
 pub use path::{Path, Seg, Xf};
 pub use render::Renderer;
 pub use text::{signs_of, clock_face, rich, text, Align, Lay, Letters, Part, Style, Text, CLOCKS};

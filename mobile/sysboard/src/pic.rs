@@ -21,7 +21,9 @@ pub fn hue(i: &std::sync::Arc<gfx::Image>) -> Color {
     SEEN.with(|s| *s.borrow_mut().entry(i.tag()).or_insert_with(|| { let g = gfx::plate::glow(i); let p = g.px(); let mut o = [0.0f32; 3]; for p in p { for (k, s) in [16, 8, 0].iter().enumerate() { o[k] += (p >> s & 255) as f32 / 255.0; } } let n = p.len().max(1) as f32; let c = o.map(|v| v / n); let l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; let k = if l > 0.30 { 0.30 / l } else { 1.0 }; Color([c[0] * k, c[1] * k, c[2] * k, 1.0]) }))
 }
 /// Glass as the panels of the desktop have it, with its bright rim.
-pub fn glass(c: &mut Rec, r: Rect, rad: f32, dark: bool) { let l = Look { blur: 26.0, sat: 1.7, gain: 1.0, tint: if dark { hex(0x1a1a20).with_a(0.42) } else { white(0.55) } }; c.glass(r, [rad; 4], l); c.ring(r, rad, 1.0, white(if dark { 0.10 } else { 0.5 })); }
+/// The glass that everything here is made of.
+pub fn look(dark: bool) -> Look { Look { blur: 26.0, sat: 1.7, gain: 1.0, tint: if dark { hex(0x1a1a20).with_a(0.42) } else { white(0.55) } } }
+pub fn glass(c: &mut Rec, r: Rect, rad: f32, dark: bool) { c.glass(r, [rad; 4], look(dark)); c.ring(r, rad, 1.0, white(if dark { 0.10 } else { 0.5 })); }
 /// Everything behind is blurred: `k` says how much of it is seen.
 pub fn veil(c: &mut Rec, r: Rect, k: f32, dark: f32) { if k < 0.004 { return; } let k = k.min(1.0); /* (the light behind glass is taken small: a faint blur would show its dots, so it comes in over the sharp picture) */ c.with(|c| { c.fade(ramp(k, 0.0, 0.2)); c.glass(r, [0.0; 4], Look { blur: 3.0 + 35.0 * k.powf(1.25), sat: 1.0 + 0.25 * k, gain: 1.0, tint: gfx::black(dark * k) }); }); }
 pub fn ramp(x: f32, a: f32, b: f32) -> f32 { ((x - a) / (b - a)).clamp(0.0, 1.0) }
