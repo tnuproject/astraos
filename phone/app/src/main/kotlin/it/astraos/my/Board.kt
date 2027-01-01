@@ -65,8 +65,8 @@ object Board {
     fun push() { if (waits) return; waits = true; Hub.later(60) { waits = false; val v = state().toString(); one.execute { tell("beside", v) } } }
     private fun state(): JSONObject {
         val own = Hub.own; val pcs = own.filter { it.kind == "computer" }; val near = own + Hub.near.filter { n -> own.none { it.name == n.name && it.kind == n.kind } }; for (x in Hub.drops.keys) if (x !in order) order += x; while (order.size > 8 && Hub.drops[order[0]]?.go?.over != false) Hub.drops.remove(order.removeAt(0)); order.removeAll { it !in Hub.drops }
-        val may = ArrayList<String>(); val want = ArrayList<String>(); if (Ears.may()) may += "notes"; if (Calls.may()) may += "calls"; if (Contacts.may()) may += "contacts"; if (Photos.may()) may += "photos"; if (Texts.can()) may += "sms"; may += "screen"; if (may(Manifest.permission.RECORD_AUDIO)) may += "sound"; may += "touch"
-        for (k in listOf("notes", "calls", "contacts", "photos", "sms", "screen", "sound")) if (Hub.flag(k)) want += k; if (touches()) want += "touch"
+        val may = ArrayList<String>(); val want = ArrayList<String>(); if (Ears.may()) may += "notes"; if (Calls.may()) may += "calls"; if (Contacts.may()) may += "contacts"; if (Photos.may()) { may += "photos"; may += "album" }; if (Texts.can()) may += "sms"; may += "screen"; if (may(Manifest.permission.RECORD_AUDIO)) may += "sound"; may += "touch"
+        for (k in listOf("notes", "calls", "contacts", "photos", "album", "sms", "screen", "sound")) if (Hub.flag(k)) want += k; if (touches()) want += "touch"
         return JSONObject().put("on", Hub.on).put("computer", pcs.joinToString(", ") { it.name }).put("name", name).put("may", JSONArray(may)).put("want", JSONArray(want)).put("held", if (held.isEmpty()) words.take(80) else if (held.size == 1) held[0].name else t("{} files", held.size) + ", " + bytes(held.sumOf { it.size }))
             .put("near", JSONArray(near.map { JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind).put("own", it.own) }))
             .put("drops", JSONArray(order.reversed().mapNotNull { Hub.drops[it] }.filter { it.mine || it.go != Go.RING }.map { s -> val text = s.things.isEmpty()
@@ -89,7 +89,7 @@ object Board {
         "send" -> { val p = find(x) ?: return push(); if (held.isNotEmpty() || words.isNotEmpty()) give(p) else room("files", x) }
         "yes" -> s?.let(Hub::yes); "no" -> s?.let(Hub::no); "stop" -> s?.let(Hub::stop)
         "open" -> if (s != null) { if (s.things.isEmpty()) Hub.app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("PetalDrop", s.text)) else show(if (s.got.size == 1) Intent(Intent.ACTION_VIEW).setDataAndType(s.got[0], s.things[0].type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) else Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-        "want" -> { val k = x.substringBefore(' '); val on = x.endsWith(" 1"); if (k == "touch") one.execute { runCatching { touch(on) }.onFailure { Log.w("touch", it) }; Hub.ui {} } else { Hub.flag(k, on) { Contacts.sync() }; push() } }
+        "want" -> { val k = x.substringBefore(' '); val on = x.endsWith(" 1"); if (k == "touch") one.execute { runCatching { touch(on) }.onFailure { Log.w("touch", it) }; Hub.ui {} } else { Hub.flag(k, on) { Contacts.sync(); Album.sync() }; push() } }
         "allow" -> if (x == "notes") one.execute { ears(); Hub.ui {} } else room("allow", x)
         else -> Log.i("not known: $what") } }
 
@@ -123,7 +123,7 @@ class Room : ComponentActivity() {
     private val what get() = intent.getStringExtra("what").orEmpty(); private val with get() = intent.getStringExtra("with").orEmpty()
     private val files = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { got(it) }
     private val photos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { got(it) }
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Calls.start(); Photos.start(); Contacts.sync(); Phone.hi(true); away("myastra") }
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Calls.start(); Photos.start(); Contacts.sync(); Album.sync(); Phone.hi(true); away("myastra") }
     private fun away(p: String) { Board.push(); Board.page(p); finish() }
     private fun got(l: List<Uri>, words: String = "") { if (l.isNotEmpty()) keep(l); val to = with; val c = applicationContext
         Hub.work.execute { val v = l.mapNotNull { thing(c, it) }; Hub.ui { if (v.isNotEmpty() || words.isNotEmpty()) { Board.hold(v, words); Board.find(to)?.let(Board::give) } } }; away("petal") }
@@ -137,7 +137,7 @@ class Room : ComponentActivity() {
             else -> return finish() }
         when (what) {
             "photos" -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)); "files" -> files.launch(arrayOf("*/*"))
-            "allow" -> ask.launch(when (with) { "calls" -> Calls.NEEDS + Contacts.NEEDS; "contacts" -> Contacts.NEEDS; "photos" -> Photos.NEEDS; else -> arrayOf(Manifest.permission.RECORD_AUDIO) })
+            "allow" -> ask.launch(when (with) { "calls" -> Calls.NEEDS + Contacts.NEEDS; "contacts" -> Contacts.NEEDS; "photos", "album" -> Photos.NEEDS; else -> arrayOf(Manifest.permission.RECORD_AUDIO) })
             "hand" -> { enableEdgeToEdge(); setContent { CompositionLocalProvider(LocalTones provides Tones(isSystemInDarkTheme())) { Box(Modifier.fillMaxSize().background(tones.back)) { HandPage { away("myastra") } } } } }
             else -> away(what.ifEmpty { "myastra" })
         } }
@@ -146,7 +146,7 @@ class Room : ComponentActivity() {
 /** The network and the battery, as long as there is somebody who wants to know. */
 class Nets(private val c: Context) {
     private val net = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(network: Network) { // (what was open went over the network of before: it is dead, though nobody says so)
-        val other = was != null && was != network; was = network; if (Hub.me != null) { if (other) Hub.mine.open() else Hub.mine.now() }; if (Hub.open || Hub.always) { if (other) Hub.around.open() else Hub.around.now() }; Phone.hi() }
+        val other = was != null && was != network; was = network; if (Hub.me != null) { if (other) Hub.mine.open() else Hub.mine.now(); Album.sync() }; if (Hub.open || Hub.always) { if (other) Hub.around.open() else Hub.around.now() }; Phone.hi() }
         private var was: Network? = null }
     private val battery = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { Phone.hi() } }
     fun begin() { runCatching { c.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(net) }; c.registerReceiver(battery, IntentFilter().apply { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED); addAction(Intent.ACTION_BATTERY_LOW); addAction(Intent.ACTION_BATTERY_OKAY) }) }

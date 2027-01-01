@@ -162,8 +162,13 @@ class Shell : Application(), Choreographer.FrameCallback {
     }.onFailure { Log.w(TAG, "no glass over apps: $it") }.getOrNull()
     private var lies = FloatArray(0)
     private fun glass() {
-        val g = Engine.glass() ?: FloatArray(0); if (g.contentEquals(lies)) return; val all = (g.toList().chunked(11) + lies.toList().chunked(11)).map { it[0].toInt() }.toSet(); lies = g
-        for (n in all) { val v: SurfaceView = when (n) { 0 -> big; 3 -> keyPane ?: continue; else -> top }; val sc: SurfaceControl? = v.surfaceControl; if (sc?.isValid != true) continue; val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }; val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }.onFailure { Log.w(TAG, "glass: $it") }; if (l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
+        val g = Engine.glass() ?: FloatArray(0); if (g.contentEquals(lies)) return; val all = (g.toList().chunked(11) + lies.toList().chunked(11)).map { it[0].toInt() }.toSet(); var late = false
+        for (n in all) { val l = g.toList().chunked(11).filter { it[0].toInt() == n }.map { it.drop(1).toFloatArray() }; val v: SurfaceView? = when (n) { 0 -> big; 3 -> keyPane; else -> top }; val sc: SurfaceControl? = v?.surfaceControl
+            // (the keyboard comes before its window does: what could not be laid down now is laid down with the next picture)
+            if (v == null || sc?.isValid != true) { if (l.isNotEmpty()) late = true; continue }; val t = SurfaceControl.Transaction(); runCatching { blurs?.invoke(t, sc, l) }.onFailure { Log.w(TAG, "glass: $it") }
+            // (its window draws into a surface of its own, and no frame of this window goes along with it)
+            if (n == 3 || l.isEmpty() || runCatching { v.applyTransactionToFrame(t) }.isFailure) t.apply() }
+        if (late) kick() else lies = g
     }
     private var frames = 0; private var spent = 0f; private var longest = 0f
     private val sides = Sides(this)

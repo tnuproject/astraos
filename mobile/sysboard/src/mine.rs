@@ -37,7 +37,7 @@ pub fn myastra(s: &Sys, h: f32, a: &mut Acts) -> View {
     ];
     // (only while MeChat is the app for them: it has them, and MyAstra asks there)
     if b.may.iter().any(|x| x == "sms") { v.insert(3, thing(b, "sms", "chat-circle.fill", 0x2f97ff, "Text messages", "Read and write the SMS of this phone in MeChat on the computer.", a)); }
-    page("MyAstra", Some(("Settings", back)), h, c.add(column().gap(8.0).align(Side::Fill).fill_w().add(head("On your computer")).add(group(d, v))))
+    page("MyAstra", Some(("Settings", back)), h, c.add(column().gap(8.0).align(Side::Fill).fill_w().add(head("On your computer")).add(group(d, v))).add(column().gap(8.0).align(Side::Fill).fill_w().add(head("On this phone")).add(group(d, vec![thing(b, "album", "laptop.fill", 0x3b82ec, "Photos from the computer", "The pictures on your computer appear in Photos on this phone. They come over Wi-Fi.", a)]))))
 }
 
 fn device(p: &Near, a: &mut Acts) -> View { let act = go(a, &format!("send {}", p.id)); column().gap(6.0).align(Side::Center).fill_w().key(("near", &p.id)).trans(Trans::Zoom).press(0.92).tap(act).add(pile().size(66.0, 66.0).round(33.0).bg(hex(if p.own { PINK } else { PLUM })).add(symbol(shape(&p.kind), 31.0).col(white(1.0)))).add(text(p.name.clone(), 13.0).weight(500).lines(2).col(Tone::Text).center()).add_if(p.own, || text(t("Your device"), 11.5).lines(1).col(Tone::Text2).center()) }

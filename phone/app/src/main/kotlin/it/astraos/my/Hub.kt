@@ -52,9 +52,9 @@ object Hub {
     /** What a notice leads to: our own window, or the page of the system. */
     fun face(page: String = ""): Intent = if (BuildConfig.SYSTEM) Intent(app, Room::class.java).putExtra("what", if (page == "drop") "petal" else page) else Intent(app, Main::class.java).apply { if (page.isNotEmpty()) putExtra("page", page) }
     /** (system) Whose phone it is, as SysBoard has just said. */
-    fun be(m: Me?) { val was = me; if (m == null) { if (was != null) { leave(false); ui { look(open) } } } else if (m != was) { if (was != null && was.id != m.id) Contacts.forget(); me = m; come() } else mine.now() }
+    fun be(m: Me?) { val was = me; if (m == null) { if (was != null) { leave(false); ui { look(open) } } } else if (m != was) { if (was != null && was.id != m.id) { Contacts.forget(); Album.forget() }; me = m; come() } else mine.now() }
     fun enter(m: Me) { keep(m); ui { me = m; come(); serve() } }
-    fun leave(tell: Boolean = true) { val m = me ?: return; if (tell) work.execute { Net.leave(m) }; keep(null); prefs.edit().remove("news").remove("word").apply(); Contacts.forget(); mine.shut(); around.shut(); app.stopService(Intent(app, Beside::class.java)); ui { me = null; word = null; on = false; own = emptyList(); near = emptyList(); drops.clear() } }
+    fun leave(tell: Boolean = true) { val m = me ?: return; if (tell) work.execute { Net.leave(m) }; keep(null); prefs.edit().remove("news").remove("word").apply(); Contacts.forget(); Album.forget(); mine.shut(); around.shut(); app.stopService(Intent(app, Beside::class.java)); ui { me = null; word = null; on = false; own = emptyList(); near = emptyList(); drops.clear() } }
 
     // ---- the lines
     private val guest = Pair2.new()
@@ -63,10 +63,10 @@ object Hub {
     val mine: Line = Line({ Net.line(Net.url("/api/live").newBuilder().apply { if (BuildConfig.SYSTEM) addQueryParameter("key", me!!.pair.public_) }.build()).header("Authorization", "Bearer ${me!!.token}").build() }, ::heard, { if (!ownDrop.take(it)) Phone.bytes(it) }, { up -> ui { on = up; if (!up) own = emptyList() }; if (up) news() else { ownDrop.gone(); Phone.gone() } }, { if (BuildConfig.SYSTEM) Board.out() else leave(false); note(t("Sign in again"), t("This phone is no longer signed in to your astraID.")) })
     val around: Line = Line({ Net.line(Net.url("/api/petal").newBuilder().addQueryParameter("name", name()).addQueryParameter("kind", "phone").addQueryParameter("key", guest.public_).build()).build() }, { v -> if (v.optString("t") == "who") nearDrop.who(v.getJSONArray("all")).let { l -> ui { near = l } } else nearDrop.hear(v) }, { nearDrop.take(it) }, { up -> if (!up) { nearDrop.gone(); ui { near = emptyList() } } })
     fun name(): String = if (BuildConfig.SYSTEM) Board.name.ifEmpty { Net.model() } else prefs.getString("name", null) ?: Net.model()
-    private fun come() { mine.open(); work.execute { Contacts.sync() } }
+    private fun come() { mine.open(); work.execute { Contacts.sync(); Album.sync() } }
     private fun heard(v: JSONObject) { when (v.optString("t")) {
         "who" -> { val l = ownDrop.who(v.getJSONArray("all")); ui { own = l }; Phone.who(v.optString("me"), l, v.optLong("now")) }
-        "sync" -> if (v.optString("kind") == "contacts") Contacts.sync()
+        "sync" -> when (v.optString("kind")) { "contacts" -> Contacts.sync(); "photos" -> Album.sync() }
         "phone" -> Phone.hear(v)
         "news" -> v.optJSONObject("with")?.let(::tell) ?: news()
         else -> ownDrop.hear(v)

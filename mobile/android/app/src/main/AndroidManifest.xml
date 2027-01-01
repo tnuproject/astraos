@@ -24,6 +24,7 @@
     <uses-permission android:name="android.permission.REAL_GET_TASKS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.READ_FRAME_BUFFER" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.ACCESS_SURFACE_FLINGER" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REMOVE_TASKS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INJECT_EVENTS" tools:ignore="ProtectedPermissions" />
@@ -123,7 +124,8 @@
     <uses-permission android:name="android.permission.READ_WIFI_CREDENTIAL" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- the parts of the system that may ask whose phone this is: those with our signature -->
-    <permission android:name="it.astraos.permission.OURS" android:protectionLevel="signature" />
+    <!-- (MeChat has the signature it has in the Market, not the one of the system: res/values/known.xml says it) -->
+    <permission android:name="it.astraos.permission.OURS" android:protectionLevel="signature|knownSigner" android:knownCerts="@array/known" />
     <uses-permission android:name="it.astraos.permission.OURS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 

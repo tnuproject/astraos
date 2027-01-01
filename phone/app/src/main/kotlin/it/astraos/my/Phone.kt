@@ -27,7 +27,11 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 fun may(vararg p: String) = p.all { ContextCompat.checkSelfPermission(Hub.app, it) == PackageManager.PERMISSION_GRANTED }
 
@@ -38,8 +42,8 @@ object Phone {
     @Volatile private var ahead = 0L; private fun time() = System.currentTimeMillis() + ahead
     val streams = ConcurrentHashMap<String, Stream>()
 
-    fun who(mine: String, all: List<Peer>, now: Long) { if (now > 0) ahead = now - System.currentTimeMillis(); id = mine; val old = pcs.map { it.id }.toSet(); pcs = all.filter { it.kind == "computer" }; if (pcs.any { it.id !in old }) hi(true) }
-    fun gone() { pcs = emptyList(); streams.values.forEach { if (!it.direct) it.stop() } } // (what goes straight does not need the server)
+    fun who(mine: String, all: List<Peer>, now: Long) { if (now > 0) ahead = now - System.currentTimeMillis(); id = mine; val old = pcs.map { it.id }.toSet(); pcs = all.filter { it.kind == "computer" }; Album.only(pcs.map { it.id }.toSet()); if (pcs.any { it.id !in old }) hi(true) }
+    fun gone() { pcs = emptyList(); Album.only(emptySet()); asks.values.forEach { it.completeExceptionally(Later("the line is gone")) }; streams.values.forEach { if (!it.direct) it.stop() } } // (what goes straight does not need the server)
     val there get() = pcs.isNotEmpty()
 
     // ---- closed for the server
@@ -73,7 +77,8 @@ object Phone {
         "hand" -> if (!v.has("re")) Hand.heard(from, v) else if (!Hand.open(from, v)) no(from, v, "")
         "touch" -> Touch.here?.touch(v); "key" -> Touch.here?.key(v.optString("k")); "type" -> Touch.here?.type(v.optString("text"))
         "clip" -> Hub.ui { Hub.app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("astraOS", v.optString("text"))) }
-        "far" -> streams[v.optString("x")]?.far(); "got" -> streams[v.optString("x")]?.got(v.optLong("n")); "stop" -> streams.remove(v.optString("x"))?.stop()
+        "pics", "pic" -> if (v.has("ans")) asks[v.optInt("ans")]?.complete(v) else if (v.optString("do") == "pics") Album.there(from)
+        "far" -> streams[v.optString("x")]?.far(); "got" -> streams[v.optString("x")]?.got(if (v.has("sum")) v.optLong("sum") else -1); "stop" -> streams.remove(v.optString("x"))?.stop()
     } }
     private fun copy(i: InputStream, o: (Int, ByteArray, Int) -> Unit) { val b = ByteArray(1 shl 18); while (true) { var k = 0; while (k < b.size) { val r = i.read(b, k, b.size - k); if (r < 0) break; k += r }; if (k > 0) o(0, b, k); if (k < b.size) break } }
 
@@ -100,7 +105,29 @@ object Phone {
     val ringing get() = bell != null
 
     // ---- streams
-    fun bytes(b: ByteArray) {}
+    fun bytes(b: ByteArray) { if (b.size >= 52) takes[Keys.hex(b.copyOfRange(16, 24))]?.put(b.copyOfRange(24, b.size)) }
+
+    // ---- the other way round: a computer gives us something (its pictures: Album.kt)
+    /** It will not, or has it no more. */
+    class None(why: String) : java.io.IOException(why)
+    /** Not now: nobody's fault, and the next time it may go. */
+    class Later(why: String) : java.io.IOException(why)
+    private val next = AtomicInteger(1); private val asks = ConcurrentHashMap<Int, CompletableFuture<JSONObject>>(); private val takes = ConcurrentHashMap<String, LinkedBlockingQueue<ByteArray>>(); private val shy = ConcurrentHashMap<String, Long>()
+    /** So much goes over the server at most; what is larger waits until both are in the same house. */
+    private const val FAR = 32L shl 20
+    fun ask(pc: String, what: String, v: JSONObject, secs: Long = 30): JSONObject { val n = next.getAndIncrement(); val f = CompletableFuture<JSONObject>(); asks[n] = f
+        try { say(pc, what, v.put("ask", n)); val a = try { f.get(secs, TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) { throw Later("no answer") } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }; if (a.has("why")) throw None(a.optString("why")); return a } finally { asks.remove(n) } }
+    /** All the addresses of somebody in the same house are tried at once, and the first that answers is kept. */
+    fun reach(v: JSONObject): java.net.Socket? { val port = v.optInt("port"); val l = v.optJSONArray("addrs") ?: return null; val q = LinkedBlockingQueue<java.net.Socket>(); var first: java.net.Socket? = null
+        for (j in 0 until minOf(l.length(), 8)) { val a = l.optString(j); if (!a.matches(Regex("[0-9a-fA-F.:]+"))) continue; val ip = runCatching { java.net.InetAddress.getByName(a) }.getOrNull() ?: continue; if (ip.isLoopbackAddress || ip.isAnyLocalAddress || ip.isMulticastAddress || ip is Inet4Address && !ip.isSiteLocalAddress && !ip.isLinkLocalAddress) continue
+            Thread { runCatching { val s = java.net.Socket(); s.connect(java.net.InetSocketAddress(ip, port), 1400); s.tcpNoDelay = true; synchronized(q) { if (first == null) { first = s; q.put(s) } else s.close() } } }.start() }
+        return q.poll(1500, TimeUnit.MILLISECONDS) }
+    /** One thing, whole. How many bytes it has. */
+    fun take(pc: String, id: String, size: Long, o: java.io.OutputStream): Long { val a = ask(pc, "pic", JSONObject().put("id", id)); val x = a.getString("x"); if (!x.matches(Regex("[0-9a-f]{16}"))) throw None("a wrong name"); val lock = Keys.hkdf(Hub.me!!.phone, "stream $x"); val q = LinkedBlockingQueue<ByteArray>(); takes[x] = q; var n = 0L; var all = 0L; var end = false
+        fun open(b: ByteArray): Boolean { val w = ByteBuffer.wrap(b); if (b.size < 28 || w.getLong(4) != n++) throw java.io.IOException("out of turn"); val m = Keys.unseal(lock, b.copyOf(12), "stream", b, 12); if (w.getInt(0) == 9) return false; o.write(m); all += m.size; return true }
+        return Awake.during { try { val s = if ((shy[pc] ?: 0L) > System.currentTimeMillis()) null else reach(a)
+            if (s != null) { try { s.use { s.soTimeout = 20_000; s.getOutputStream().write(Keys.unhex(x) + Keys.hmac(lock, "here".toByteArray())); val i = java.io.DataInputStream(s.getInputStream().buffered(1 shl 18)); while (true) { val k = i.readInt(); if (k !in 28..(8 shl 20)) throw java.io.IOException("$k"); val b = ByteArray(k); i.readFully(b); if (!open(b)) break } } } catch (e: java.io.IOException) { /* (somebody else may have this address here) */ if (n == 0L) shy[pc] = System.currentTimeMillis() + 600_000; throw Later("cut: $e") } } else { if (size > FAR) throw Later("too large to go over the server"); var got = 0L; var told = 0L; say(pc, "far", JSONObject().put("x", x)); while (true) { val b = q.poll(30, TimeUnit.SECONDS) ?: throw Later("nothing comes"); val more = open(b); got += b.size - 12; if (got - told > 256 shl 10) { told = got; say(pc, "got", JSONObject().put("x", x).put("sum", got)) }; if (!more) break } }
+            end = true; all } finally { takes.remove(x); if (!end) say(pc, "stop", JSONObject().put("x", x)) } } }
     /** Opens a stream for the computer that asked, and fills it. */
     fun give(to: String, v: JSONObject, what: String, size: Long, more: JSONObject, live: Boolean = false, fill: (((Int, ByteArray, Int) -> Unit)) -> Unit): Stream {
         val s = Stream(to, live); streams[s.x] = s; say(to, "stream", more.put("re", v.optInt("re")).put("x", s.x).put("what", what).put("size", size).put("addrs", JSONArray(addrs())).put("port", s.port))
@@ -115,7 +142,8 @@ object Phone {
         fun ready(): Boolean = synchronized(gate) { val end = System.currentTimeMillis() + 15_000; while (!over && out == null && !far) { val w = end - System.currentTimeMillis(); if (w <= 0) break; gate.wait(w) }; !over && (out != null || far) }
         fun far() = synchronized(gate) { if (out == null) { far = true; gate.notifyAll() } }
         val direct get() = out != null
-        fun got(n: Long) = synchronized(gate) { sure = maxOf(sure, n); gate.notifyAll() }
+        /** (Computers up to astraOS 27.3 do not say how much came, only that another quarter of a megabyte did.) */
+        fun got(n: Long) = synchronized(gate) { sure = if (n < 0) minOf(sent, sure + (256 shl 10)) else maxOf(sure, n); gate.notifyAll() }
         /** Is the way so full that a picture of the film should be left out? */
         val full get() = far && sent - sure > (1 shl 20) || over
         @Synchronized fun put(f: Int, b: ByteArray, n: Int) { if (over) throw java.io.IOException("over"); val p = Keys.spot(f, i++); val c = Keys.seal(key, p, "stream", b, 0, n)

@@ -40,6 +40,8 @@ object Net {
     fun call(how: String, path: String, token: String? = null, body: JSONObject? = null): Any? = run(ask(path, token).method(how, body?.toString()?.toRequestBody("application/json".toMediaType()) ?: if (how == "GET") null else ByteArray(0).toRequestBody()).build()) { r -> r.body!!.string().let { if (it.isEmpty()) null else JSONTokener(it).nextValue() } }
     fun post(path: String, body: JSONObject, token: String? = null) = call("POST", path, token, body) as JSONObject
     fun list(path: String, token: String? = null) = call("GET", path, token) as JSONArray
+    /** What is too large to be held: whoever reads it says what becomes of it. */
+    fun <T> read(path: String, token: String?, f: (java.io.InputStream) -> T): T = run(ask(path, token).build()) { r -> f(r.body!!.byteStream()) }
     /** Into a file, which is there only when it is whole. */
     fun save(path: String, to: File, far: (Long, Long) -> Unit) = run(ask(path, null).build()) { r -> val all = r.body!!.contentLength(); val part = File(to.path + ".part"); var n = 0L
         r.body!!.byteStream().use { i -> part.outputStream().use { o -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; o.write(b, 0, k); n += k; far(n, all) } } }

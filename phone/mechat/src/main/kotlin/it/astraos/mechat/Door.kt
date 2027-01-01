@@ -17,7 +17,9 @@ import java.io.FileNotFoundException
  * else comes in: only an app with one of these names that is signed with the same key as this one.
  */
 class Door : ContentProvider() {
-    private fun ours(): Boolean { val c = context ?: return false; val id = Binder.getCallingUid(); return callingPackage in WHO && c.packageManager.checkSignatures(id, Process.myUid()) == android.content.pm.PackageManager.SIGNATURE_MATCH }
+    private fun ours(): Boolean { val c = context ?: return false; val id = Binder.getCallingUid(); val p = c.packageManager; val who = callingPackage ?: return false; if (who !in WHO) return false; if (p.checkSignatures(id, Process.myUid()) == android.content.pm.PackageManager.SIGNATURE_MATCH) return true
+        // (on astraOS for phones it is a part of the system, and has the system's signature)
+        return runCatching { p.getApplicationInfo(who, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(false) }
     override fun onCreate() = true
     /** "on": can it be used? "act": a question as in Sms.act, and its answer {ok, with}. */
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? { if (!ours()) throw SecurityException("this door is for MyAstra"); val who = Binder.clearCallingIdentity(); try { Hub.start(context!!); Sms.look(); return Bundle().apply { when (method) {

@@ -12,8 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.OutputStream
-import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.ByteBuffer
@@ -92,11 +90,8 @@ class Petal(private val own: Boolean, private val pair: () -> Pair2, private val
         /** In the same house the other one comes by itself, and nothing goes over the server. */
         private fun door(s: ServerSocket) { try { s.soTimeout = 15_000; val hello = Keys.unhex(x) + Keys.hmac(k, "here".toByteArray()); while (!go.over) { val c = s.accept(); c.soTimeout = 3000; val i = java.io.DataInputStream(c.getInputStream().buffered(1 shl 18)); val h = ByteArray(40); if (runCatching { i.readFully(h) }.isFailure || !java.security.MessageDigest.isEqual(h, hello)) { c.close(); continue }
             c.soTimeout = 30_000; c.use { while (!go.over) { val n = i.readInt(); if (n !in 28..PIECE + 28) break; val b = ByteArray(n); i.readFully(b); take(b, 0) } }; if (!go.over) { say("stop"); end(Go.BAD) }; break } } catch (e: java.io.EOFException) { if (!go.over) { say("stop"); end(Go.BAD) } } catch (e: Exception) { Log.i("petal door: $e") } finally { runCatching { s.close() } } }
-        private fun direct(): Socket? { val v = near ?: return null; val port = v.optInt("port"); val l = v.optJSONArray("addrs") ?: return null; val q = java.util.concurrent.LinkedBlockingQueue<Socket>(); var first: Socket? = null
-            for (j in 0 until minOf(l.length(), 8)) { val a = l.optString(j); if (!a.matches(Regex("[0-9a-fA-F.:]+"))) continue; val ip = runCatching { InetAddress.getByName(a) }.getOrNull() ?: continue; if (ip.isLoopbackAddress || ip.isAnyLocalAddress || ip.isMulticastAddress || ip is java.net.Inet4Address && !ip.isSiteLocalAddress && !ip.isLinkLocalAddress) continue
-                Thread { runCatching { val s = Socket(); s.connect(InetSocketAddress(ip, port), 1400); s.tcpNoDelay = true; synchronized(q) { if (first == null) { first = s; q.put(s) } else s.close() } } }.start() }
-            // (only the line that is kept says who it is: the other side takes the first that does)
-            return q.poll(1500, java.util.concurrent.TimeUnit.MILLISECONDS)?.also { it.getOutputStream().write(Keys.unhex(x) + Keys.hmac(k, "here".toByteArray())) } }
+        // (only the line that is kept says who it is: the other side takes the first that does)
+        private fun direct(): Socket? = near?.let { Phone.reach(it) }?.also { it.getOutputStream().write(Keys.unhex(x) + Keys.hmac(k, "here".toByteArray())) }
         // -- coming in: the pieces come in order
         private fun next() { while (f < things.size) { val t = things[f]; val o = to ?: runCatching { Into(t) }.getOrElse { Log.w("petal", it); say("stop"); end(Go.BAD); return }.also { to = it }; if (here < t.size) return; o.done()?.let { got += it }; to = null; here = 0; f++; i = 0 }; say("done"); end(Go.DONE) }
         @Synchronized fun take(b: ByteArray, o: Int) { if (mine || go != Go.MOVING) return; val v = ByteBuffer.wrap(b, o, 12); if (v.int != f || v.long != i) { end(Go.BAD); return }
