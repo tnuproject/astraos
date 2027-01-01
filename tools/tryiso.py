@@ -2,7 +2,7 @@
 """Installs astraOS from an ISO on an empty disk, as a person would do it, and
 starts the disk without the ISO.
 
-    tools/tryiso.py FILE.iso PICTURES [--bios | --beside] [--keep DISK] [--slow]
+    tools/tryiso.py FILE.iso PICTURES [--bios | --beside | --look | --elsewhere] [--keep DISK] [--slow]
 
 The computer is QEMU (with KVM if there is one), the stick is a USB one, and the
 buttons are pressed with a mouse. It ends well only if the installed disk starts
@@ -10,7 +10,8 @@ by itself and shows its first screen. Pictures of every page are left in PICTURE
 With --beside there is something like Windows on the disk (tools/windisk.py): it
 has to be able to start afterwards, by choice and by itself, and to have its files.
 An image for 64-bit ARM (-aarch64 in its name) gets such a computer. With --look it
-is only started, and there are pictures of what one sees first. With --disk the file is a
+is only started, and there are pictures of what one sees first; with --elsewhere too, but by a
+program on another disk, as OpenCore does on a Mac (startup/other.c). With --disk the file is a
 disk that something is on already, and that has to start (tools/trymove.sh). Without KVM (or with
 --slow) everything takes about ten times as long.
 Needs qemu-system-x86_64 or qemu-system-aarch64, and OVMF, AAVMF or edk2 for UEFI.
@@ -90,10 +91,20 @@ def main():
         shot(m, name); sys.exit(f"{name}: nothing to see after {secs} s")
     # the button on the right can be pressed (while it works there is none: it comes back when it has ended, well or not)
     def ended(p): w, _, px = p; o = (int(H / 2 + 300 - 24 - 17) * w + int(W / 2 + 350 - 38 - 8)) * 3; r, g, b = px[o:o + 3]; return r > 180 and g < 60 and b > 70
-    if "--look" in a:
-        m = Machine(d, ["-drive", f"if=none,id=i,file={iso},format=raw,readonly=on", "-device", "virtio-blk-pci,drive=i,bootindex=0"], uefi)
-        try: there(m, "language", 30000, 60 * slow); m.key("ret"); time.sleep(3 * slow); shot(m, "home"); return
+    if "--look" in a or "--elsewhere" in a:
+        first = []
+        if "--elsewhere" in a:
+            e = d + "/other"; os.makedirs(e + "/EFI/BOOT"); c = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "startup/other.c")
+            subprocess.run(["zig", "cc", "-target", "x86_64-uefi", "-O2", "-ffreestanding", "-fno-stack-protector", "-fshort-wchar", "-mno-red-zone", "-nostdlib", "-Wl,-e,EfiMain", "-o", e + "/EFI/BOOT/BOOTX64.EFI", c], check=True)
+            subprocess.run(["xorriso", "-osirrox", "on", "-indev", iso, "-extract", "/EFI/BOOT/BOOTX64.EFI", e + "/started.efi"], check=True, stderr=subprocess.DEVNULL); os.chmod(e + "/started.efi", 0o644)
+            first = ["-drive", f"if=none,id=o,format=raw,file=fat:rw:{e}", "-device", "ide-hd,drive=o,bootindex=0"]
+        m = Machine(d, [*first, "-drive", f"if=none,id=i,file={iso},format=raw,readonly=on", "-device", f"virtio-blk-pci,drive=i,bootindex={1 if first else 0}"], uefi)
+        try: there(m, "language", 30000, 60 * slow); m.key("ret"); time.sleep(3 * slow); shot(m, "home")
         finally: m.stop(); shutil.copyfile(d + "/serial.txt", out + "/serial.txt"); shutil.rmtree(d, ignore_errors=True)
+        # (if the program on the other disk does not work, the firmware goes on to the image by itself: that proves nothing)
+        t = open(out + "/serial.txt", errors="replace").read()
+        if first and ("failed to" in t or t.count("BdsDxe: starting") != 1): sys.exit("it was not started by the program on the other disk")
+        return
     if "--disk" in a:
         m = Machine(d, [x.replace(f"file={disk},", f"file={iso},") for x in drive], uefi); was = None; end = time.time() + 420 * slow
         try:

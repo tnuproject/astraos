@@ -176,7 +176,7 @@ jobs:
   more:
     needs: image
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.tests == 'all' }}
-    strategy: { fail-fast: false, matrix: { what: [bios, beside, move, move-bios, programs, programs-arm, ventoy, arm] } }
+    strategy: { fail-fast: false, matrix: { what: [bios, elsewhere, beside, move, move-bios, programs, programs-arm, ventoy, arm] } }
     runs-on: ${{ contains(matrix.what, 'arm') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
@@ -187,7 +187,7 @@ jobs:
           v=$(sed -n 's/^version = "\([0-9.]*\)"$/\1/p' Cargo.toml | head -1 | sed 's/^\([0-9]*\.[0-9]*\)\.0$/\1/'); echo "V=$v" >> "$GITHUB_ENV"; echo "FILE=astraOS-$v$A" >> "$GITHUB_ENV"
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*; sudo apt-get update -q >/dev/null || true; sudo apt-get install -yq --no-install-recommends xorriso zstd $q qemu-system-gui qemu-utils ntfs-3g dosfstools exfatprogs >/dev/null; sudo chmod 666 /dev/kvm || true
       # (the other system beside it is made here: tools/windisk.py)
-      - if: ${{ matrix.what == 'beside' }}
+      - if: ${{ matrix.what == 'beside' || matrix.what == 'elsewhere' }}
         uses: mlugg/setup-zig@v2
         with: { version: 0.17.1 }
       - uses: actions/download-artifact@v4
@@ -197,6 +197,8 @@ jobs:
         run: |
           case $WHAT in
             bios) python3 tools/tryiso.py "out/$FILE.iso" pictures/bios --bios;;
+            # by a program on another disk, as on a Mac with OpenCore
+            elsewhere) python3 tools/tryiso.py "out/$FILE.iso" pictures/elsewhere --elsewhere;;
             # beside another system: it has to start afterwards, with all of its files
             beside) python3 tools/tryiso.py "out/$FILE.iso" pictures/beside --beside;;
             # a version from the time of FreeTNU becomes this one
