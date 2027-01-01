@@ -16,7 +16,7 @@ impl Thing {
 pub struct Spot { pub what: Thing, pub at: Motion<2>, pub press: Anim, pub gel: Gel, pub small: Anim, /// how far it is pulled up with the line at the lower edge; how much of it has come since the phone was opened
     lag: Anim, come: Anim, set: bool }
 impl Spot { pub fn new(what: Thing) -> Spot { Spot { what, at: Motion::new([0.0; 2]).with(Spring::new(0.38, 0.8)), press: Anim::at(0.0), gel: Gel::default(), small: Anim::at(1.0), lag: Anim::at(0.0).eps(0.04), come: Anim::at(1.0).with(COME).eps(0.0008), set: false } } }
-const COME: Spring = Spring::new(0.52, 0.74);
+const COME: Spring = Spring::new(0.54, 0.80);
 pub const COLS: usize = 4; pub const ROWS: usize = 6;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Grid { pub x: f32, pub y: f32, pub cw: f32, pub ch: f32, pub icon: f32, pub dock: f32, pub w: f32, pub h: f32 }
@@ -38,7 +38,8 @@ pub fn places(v: &[&Thing]) -> Vec<Option<(usize, usize)>> {
 pub type At = (usize, usize);
 pub const DOCK: usize = usize::MAX;
 pub struct Home { pub pages: Vec<Vec<Spot>>, pub dock: Vec<Spot>, pub at: Anim, pub grid: Grid, pub edit: bool, pub shake: f32, /// this one flies about as a window just now
-    pub gone: Option<String>, /// this one is at the finger
+    pub gone: Option<String>, /// this widget does; how much of everything is behind milk just now
+    pub seed: Option<String>, pub mist: f32, /// this one is at the finger
     pub held: Option<At>, pub left: Vec<String>, pub glide: Scroller, pub apps: Vec<App>, /// what is in front without having an icon
     pub guests: Vec<App>, /// the apps that were there the last time: what is not among them is new
     known: Vec<String>, /// what waits in an app: the number on its icon
@@ -52,7 +53,7 @@ impl Home {
     pub fn new(w: f32, h: f32, apps: Vec<App>) -> Home {
         let a = |s: &str| Spot::new(Thing::App(s.into())); let f = |n: &str, v: &[&str], big: bool| Spot::new(Thing::Folder { name: t(n), apps: v.iter().map(|s| s.to_string()).collect(), big }); let wd = |k: &str, w: u8, h: u8| Spot::new(Thing::Widget(k.into(), w, h));
         let pages = vec![vec![wd("weather", 2, 2), wd("day", 2, 2), a("photos"), a("camera"), a("maps"), a("clock"), f("Leisure", &["videos", "podcasts", "books", "chess", "voice"], true), a("notes"), a("reminders"), a("market"), a("settings"), a("calendar"), a("email"), a("files"), a("contacts")], vec![wd("clock", 2, 2), wd("battery", 2, 2), a("translate"), a("calculator"), a("compass"), a("cards"), a("steps"), a("lens"), a("tips"), a("miria"), a("weather"), a("stickies"), a("editor"), a("preview")]];
-        Home { guests: vec![], pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, held: None, left: ["battery", "steps", "system", "clock", "storage", "play", "calendar", "voice", "notes", "hours"].map(String::from).to_vec(), glide: Scroller::default(), apps, known: vec![], marks: Default::default(), pale: false }
+        Home { guests: vec![], pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, seed: None, mist: 0.0, held: None, left: ["battery", "steps", "system", "clock", "storage", "play", "calendar", "voice", "notes", "hours"].map(String::from).to_vec(), glide: Scroller::default(), apps, known: vec![], marks: Default::default(), pale: false }
     }
     pub fn save(&self) -> String { let v = |p: &Vec<Spot>| p.iter().map(|s| s.what.save()).collect::<Vec<_>>(); serde_json::json!({ "pages": self.pages.iter().map(v).collect::<Vec<_>>(), "dock": v(&self.dock), "left": self.left, "known": self.known }).to_string() }
     pub fn load(&mut self, s: &str) -> Option<()> { let v: serde_json::Value = serde_json::from_str(s).ok()?; let p = |v: &serde_json::Value| -> Option<Vec<Spot>> { Some(v.as_array()?.iter().filter_map(Thing::load).map(Spot::new).collect()) }; let pages: Vec<_> = v["pages"].as_array()?.iter().filter_map(p).collect(); if pages.is_empty() { return None; } self.dock = p(&v["dock"])?; self.pages = pages; if let Some(l) = v["left"].as_array() { self.left = l.iter().filter_map(|x| x.as_str().map(String::from)).collect(); } self.known = v["known"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(); Some(()) }
@@ -82,6 +83,8 @@ impl Home {
         let is = |s: &Spot| matches!(&s.what, Thing::App(a) if a == id); if let Some(p) = self.now().checked_sub(1).filter(|p| *p < self.pages.len()) { if let Some(i) = self.pages[p].iter().position(is) { return self.face((p, i)); } for (i, s) in self.pages[p].iter().enumerate() { if let Thing::Folder { apps, big, .. } = &s.what { if let Some(k) = apps.iter().position(|a| a == id) { let r = self.face((p, i))?; return Some(if *big { big_cell(r, k.min(3)) } else { mini(r, k.min(8)) }); } } } }
         self.dock.iter().position(is).and_then(|i| self.face((DOCK, i)))
     }
+    /// Where a widget of this kind is seen now.
+    pub fn of_widget(&self, kind: &str) -> Option<Rect> { if self.now() == 0 { return self.left_spots().into_iter().find(|s| s.0 == kind).map(|s| s.1); } let p = self.now() - 1; let i = self.pages.get(p)?.iter().position(|s| matches!(&s.what, Thing::Widget(k, ..) if k == kind))?; self.face((p, i)) }
     /// Where it is taken away, while things are being arranged.
     pub fn minus(&self, x: f32, y: f32) -> Option<At> { let p = self.now().checked_sub(1).filter(|p| *p < self.pages.len()); let all = (0..self.dock.len()).map(|i| (DOCK, i)).chain(p.into_iter().flat_map(|p| (0..self.pages[p].len()).map(move |i| (p, i)))); all.into_iter().find(|a| self.face(*a).is_some_and(|r| rect(r.x - 13.0, r.y - 13.0, 32.0, 32.0).has(x, y))) }
     pub fn remove(&mut self, a: At) { if a.0 == DOCK { self.dock.remove(a.1); } else if a.0 < self.pages.len() { self.pages[a.0].remove(a.1); if self.pages[a.0].is_empty() && self.pages.len() > 1 { self.pages.remove(a.0); let n = self.pages.len() as f32; self.at.set(self.at.goal().min(n)); } } self.settle(); }
@@ -105,7 +108,7 @@ impl Home {
     /// How far the dock is pulled along.
     fn drawn(&self) -> f32 { self.dock.iter().map(|s| s.lag.val()).sum::<f32>() / self.dock.len().max(1) as f32 }
     /// The phone was opened: they come from the front and from the sides, those in the middle first.
-    pub fn arrive(&mut self) { let (cx, cy) = (self.grid.w / 2.0, self.grid.h * 0.5); for (r, _, s) in self.seen() { let far = ((r.cx() - cx) / cx).hypot((r.cy() - cy) / cy); s.come.snap(0.0); s.come.spring = COME; s.come.later([1.0], 0.015 + 0.085 * far); } }
+    pub fn arrive(&mut self) { let (cx, cy) = (self.grid.w / 2.0, self.grid.h * 0.58); for (r, _, s) in self.seen() { let far = (0.55 * (r.cx() - cx) / cx).hypot((r.cy() - cy) / cy); s.come.snap(0.0); s.come.spring = COME; s.come.later([1.0], 0.02 + 0.14 * far * far); } }
     /// A window has landed here: the others feel it, the nearer the more, and it bounces itself.
     pub fn felt(&mut self, at: Rect, hard: f32) { for (r, _, s) in self.seen() { let (dx, dy) = (r.cx() - at.cx(), r.cy() - at.cy()); let d = dx.hypot(dy); if d < 12.0 { s.press.snap(0.0); s.press.spring = Gel::UP; s.press.kick(-7.0 * hard); continue; } let k = hard * 1.5 * (-d / 125.0).exp(); if k > 0.03 { s.gel.push([dx / d * k, dy / d * k]); } } }
     /// All of it. `k`: how much of it is there (it steps back while something opens), `sys`: for the widgets.
@@ -118,10 +121,12 @@ impl Home {
     }
     fn dots(&self, c: &mut Rec, at: f32) { let n = self.pages.len(); let y = self.grid.dock - 17.0; let x0 = self.grid.w / 2.0 - (n + 1) as f32 * 6.5; for i in 0..n + 2 { let k = 1.0 - (at - i as f32).abs().min(1.0); let z = 6.0 + 1.5 * k; let r = rect(x0 + i as f32 * 13.0 - z / 2.0, y - z / 2.0, z, z); if i == 0 { c.symbol("list.bold", r.inset(-1.5), ink(self.pale, 0.4 + 0.6 * k)); } else if i == n + 1 { c.symbol("squares-four.fill", r.inset(-1.5), ink(self.pale, 0.4 + 0.6 * k)); } else { c.fill(r, z / 2.0, ink(self.pale, 0.36 + 0.64 * k)); } } }
     pub fn one(&self, c: &mut Rec, p: usize, i: usize, sys: &Sys, dark: bool, off: f32) {
-        let s = &self.spots(p)[i]; if self.held == Some((p, i)) && !off.is_nan() { return; } if matches!(&s.what, Thing::App(a) if Some(a) == self.gone.as_ref()) { return; } let r = self.seat(p, s); if r.x + off > self.grid.w || r.right() + off < 0.0 { return; }
+        let s = &self.spots(p)[i]; if self.held == Some((p, i)) && !off.is_nan() { return; } let away = match &s.what { Thing::App(a) => Some(a) == self.gone.as_ref(), Thing::Widget(k, ..) => Some(k) == self.seed.as_ref(), _ => false }; let r = self.seat(p, s); if r.x + off > self.grid.w || r.right() + off < 0.0 { return; }
         c.with(|c| {
-            let q = s.come.val(); let lag = if off.is_nan() { 0.0 } else { s.lag.val() }; if q < 0.999 && !off.is_nan() { if q < 0.004 { return; } c.fade(ramp(q, 0.0, 0.55)); let g = self.grid; let k = (1.0 - q) * 0.42; c.shift((r.cx() + off - g.w / 2.0) * k, (r.cy() - g.h * 0.5) * k); }
-            c.shift(0.0, lag); let z = (1.0 + 0.09 * s.press.val()) * s.small.val() * (1.0 + 0.45 * (1.0 - q)) * (1.0 + lag.clamp(-160.0, 40.0) * 0.0007); if self.edit { let q = (i * 7 + p % 9) as f32; c.shift((self.shake * 23.0 + q).sin() * 0.7, (self.shake * 19.0 + q * 1.7).cos() * 0.7); } if (z - 1.0).abs() > 0.0005 { c.zoom(z, r.cx(), r.cy()); } let mut l = s.gel.lean(); /* (one that is pressed grows, and pushes those around it aside) */ for o in self.spots(p) { let k = o.press.val(); if k.abs() > 0.01 && !std::ptr::eq(o, s) { if let Some((d, _)) = (ui::draw::Hot { id: 0, r: self.seat(p, o), k, at: [0.0; 2] }).felt(r) { l[0] += d[0] * 8.0 * k; l[1] += d[1] * 8.0 * k; } } } c.shift(l[0], l[1]);
+            let q = s.come.val(); let lag = if off.is_nan() { 0.0 } else { s.lag.val() }; if q < 0.999 && !off.is_nan() { if q < 0.004 { return; } c.fade(ramp(q, 0.03, 0.62)); let g = self.grid; let k = (1.0 - q) * 1.35; c.shift((r.cx() + off - g.w / 2.0) * k, (r.cy() - g.h * 0.54) * k); }
+            c.shift(0.0, lag); let z = (1.0 + 0.09 * s.press.val()) * s.small.val() * (1.0 + 1.35 * (1.0 - q)) * (1.0 + lag.clamp(-160.0, 40.0) * 0.0007); if self.edit { let q = (i * 7 + p % 9) as f32; c.shift((self.shake * 23.0 + q).sin() * 0.7, (self.shake * 19.0 + q * 1.7).cos() * 0.7); } if (z - 1.0).abs() > 0.0005 { c.zoom(z, r.cx(), r.cy()); } let mut l = s.gel.lean(); /* (one that is pressed grows, and pushes those around it aside) */ for o in self.spots(p) { let k = o.press.val(); if k.abs() > 0.01 && !std::ptr::eq(o, s) { if let Some((d, _)) = (ui::draw::Hot { id: 0, r: self.seat(p, o), k, at: [0.0; 2] }).felt(r) { l[0] += d[0] * 8.0 * k; l[1] += d[1] * 8.0 * k; } } } c.shift(l[0], l[1]);
+            // (it is a window now: only its name waits for it)
+            if away { let n = match &s.what { Thing::App(a) => self.app(a).map_or(String::new(), |a| a.name.clone()), Thing::Widget(k, ..) => crate::widgets::name(k), _ => String::new() }; if p != DOCK { let z = r.w.max(self.grid.cw - 4.0); word(c, &n, 11.5, 500, Align::Center, rect(r.cx() - z / 2.0, r.bottom() + 5.0, z, 16.0), ink(self.pale, 1.0 - self.mist)); } return; }
             let name = match &s.what { Thing::App(a) => { let a = self.app(a); let (ic, nm) = a.map_or(("app", ""), |a| (a.icon.as_str(), a.name.as_str())); icon(c, ic, nm, r); nm.to_string() } Thing::Folder { name, apps, big } => { self.folder(c, r, apps, *big, dark); name.clone() } Thing::Widget(k, ..) => { crate::widgets::draw(c, k, r, sys, dark); crate::widgets::name(k) } };
             let k = s.press.val().clamp(0.0, 1.0); if k > 0.01 && !matches!(s.what, Thing::Widget(..)) { ui::draw::glow(c, r, [r.w * 0.24; 4], [r.cx(), r.cy()], r.w * 0.9, 0.36 * k); }
             if p != DOCK && !name.is_empty() { word(c, &name, 11.5, 500, Align::Center, { let z = r.w.max(self.grid.cw - 4.0); rect(r.cx() - z / 2.0, r.bottom() + 5.0, z, 16.0) }, ink(self.pale, 1.0)); }
@@ -135,7 +140,7 @@ impl Home {
     }
     fn left(&mut self, c: &mut Rec, sys: &Sys, dark: bool) {
         let (w, h) = (self.grid.w, self.grid.h); let m = 20.0; let mut y = 62.0 - self.glide.at; let bar = rect(m, y, w - 2.0 * m, 42.0); glass(c, bar, 21.0, dark); c.symbol("magnifying-glass.bold", rect(bar.x + 14.0, bar.cy() - 8.0, 16.0, 16.0), ink(!dark, 0.7)); word(c, &t("Search"), 15.0, 500, Align::Start, rect(bar.x + 38.0, bar.y + 10.5, 200.0, 20.0), ink(!dark, 0.7)); y += 58.0;
-        let v = flow(&self.left, w, y); for (k, r) in &v { card(c, k, *r, sys, dark, ink(self.pale, 1.0)); } let end = v.iter().map(|x| x.1.bottom()).fold(y, f32::max); self.glide.bounds(end + self.glide.at + 64.0, h);
+        let v = flow(&self.left, w, y); for (k, r) in &v { if self.seed.as_ref() == Some(k) { continue; } card(c, k, *r, sys, dark, ink(self.pale, 1.0)); } let end = v.iter().map(|x| x.1.bottom()).fold(y, f32::max); self.glide.bounds(end + self.glide.at + 64.0, h);
     }
     /// The widgets of the first page, where they are now.
     pub fn left_spots(&self) -> Vec<(String, Rect)> { flow(&self.left, self.grid.w, 120.0 - self.glide.at) }
