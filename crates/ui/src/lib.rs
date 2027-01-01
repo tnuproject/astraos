@@ -73,7 +73,7 @@ pub fn soon() -> f32 { LATER.with(|l| l.replace(f32::MAX)) }
 /// how long that stays so (None: it is changing). It is still most of the time,
 /// so that a window with a text field in it costs nothing, and stays on for
 /// good when nobody has written for a while.
-fn lit(t: f32) -> (f32, Option<f32>) {
+fn blink(t: f32) -> (f32, Option<f32>) {
     let p = t - 0.55; if p < 0.0 { return (1.0, Some(-p)); } if t > 20.0 { return (1.0, None); } let p = p % 1.15; let soft = |k: f32| k * k * (3.0 - 2.0 * k);
     if p < 0.16 { (1.0 - soft(p / 0.16), None) } else if p < 0.5 { (0.0, Some(0.5 - p)) } else if p < 0.62 { (soft((p - 0.5) / 0.12), None) } else { (1.0, Some(1.15 - p)) }
 }
@@ -126,7 +126,7 @@ impl Ui {
         let mut seen = vec![]; if let Some(r) = self.root.as_mut().filter(|r| r.shows) { shown(r, rect(0.0, 0.0, self.w, self.h), &mut seen); } for (a, v) in seen { self.emit(a, v); }
         if self.focus != 0 && !self.back {
             let at = self.now + PASSED.with(|p| p.get()); let n = self.root.as_mut().and_then(|r| r.find(self.focus)); let on = n.is_some_and(|n| match (&n.kind, &n.ex) { (Kind::Field { .. } | Kind::Editor { .. }, Ex::Edit(e)) => { if e.blink <= dt * 1.5 { self.beat = at; } !e.has_sel() } (Kind::Term { .. }, _) => true, _ => false });
-            if on { let t = (at - self.beat) as f32; let (a, rest) = lit(t); /* (in a few steps: more of them nobody sees, and each is a picture) */ let a = (a * 6.0).round() / 6.0; if a != self.lit { self.lit = a; go = true; } match rest { Some(s) => later(s), None => if t <= 20.0 { later(0.03) } } }
+            if on { let t = (at - self.beat) as f32; let (a, rest) = blink(t); /* (in a few steps: more of them nobody sees, and each is a picture) */ let a = (a * 6.0).round() / 6.0; if a != self.lit { self.lit = a; go = true; } match rest { Some(s) => later(s), None => if t <= 20.0 { later(0.03) } } }
         }
         // (an app that keeps its sheet although it was asked to close it gets it back)
         if let Some(mut s) = self.sheet.take() { match &mut s.left { Some(t) => { *t -= dt; if *t > 0.0 { self.sheet = Some(s); go = true; } else { self.springs(&s, 0.0); } } None => self.sheet = Some(s) } }

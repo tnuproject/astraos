@@ -33,21 +33,21 @@ pub fn button_with(sym: &str, s: &str, l: Look, act: Act) -> View {
     let mut v = row().gap(7.0).pad2(if s.is_empty() { 9.0 } else { by(16.0, 20.0) }, 4.0).min_h(by(HIGH, 44.0)).round(by(11.0, 22.0)).spread(Spread::Center).press(0.92).light().tap(act);
     if !sym.is_empty() { v = v.add(symbol(sym, by(17.0, 20.0)).col(ink)); } if !s.is_empty() { v = v.add(text(s, by(13.5, 16.0)).weight(600).col(ink).lines(1)); }
     let rim = || Fill::Down(white(0.30).into(), white(0.05).into());
-    match l { Look::Main => v.bg(Tone::Bright).border(1.0, rim()), Look::Red => v.bg(Tone::Red).border(1.0, rim()), Look::Soft if phone() => v.bg(Tone::Press).border(1.0, lit()), Look::Soft => v.bg(Tone::Press), Look::Tint => v.bg(Col::T(Tone::Bright, 0.16)), Look::Glass => v.glass(Glass::Thin), Look::Plain => v.hover(Tone::Hover) }
+    if phone() { match l { Look::Main => return v.bg(Tone::Bright), Look::Red => return v.bg(Tone::Red), _ => {} } } match l { Look::Main => v.bg(Tone::Bright).border(1.0, rim()), Look::Red => v.bg(Tone::Red).border(1.0, rim()), Look::Soft if phone() => v.bg(Tone::Press).border(1.0, lit()), Look::Soft => v.bg(Tone::Press), Look::Tint => v.bg(Col::T(Tone::Bright, 0.16)), Look::Glass => v.glass(Glass::Thin), Look::Plain => v.hover(Tone::Hover) }
 }
 /// Only a symbol; what it lies on is seen when the pointer is there.
 pub fn icon_button(sym: &str, act: Act) -> View { if phone() { return pile().add(symbol(sym, 21.0)).size(42.0, 42.0).round(21.0).bg(Tone::Field).border(1.0, lit()).press(0.86).light().tap(act); } pile().add(symbol(sym, by(17.0, 21.0))).size(by(HIGH, 40.0), by(HIGH, 40.0)).round(by(10.0, 13.0)).hover(Tone::Hover).press(0.86).tap(act) }
 /// Several of those that belong together, in one piece.
 pub fn tools(v: Vec<View>) -> View { if phone() { return row().gap(0.0).pad2(4.0, 0.0).h(42.0).round(21.0).bg(Tone::Field).border(1.0, lit()).kids(v.into_iter().map(|mut k| { k.m.pad[1] = 0.0; k.m.pad[3] = 0.0; k.m.min[1] = 0.0; k.m.line = None; if !k.m.sel { k.m.bg = None; } k.h(40.0).round(20.0) })); } row().gap(1.0).pad(1.0).h(by(HIGH, 40.0)).round(by(11.0, 14.0)).bg(Tone::Field).border(1.0, Tone::Line).kids(v.into_iter().map(|mut k| { k.m.pad[1] = 0.0; k.m.pad[3] = 0.0; k.m.min[1] = 0.0; k.h(by(HIGH, 40.0) - 2.0).round(by(10.0, 13.0)) })) }
 /// Light on the edge of glass, on a phone.
-pub fn lit() -> Fill { Fill::Linear([0.0, 0.0, 0.0, 1.0], vec![(0.0, white(0.24).into()), (0.4, white(0.07).into()), (1.0, white(0.10).into())]) }
+pub fn lit() -> Fill { Fill::One(white(0.07).into()) }
 /// The fine line around something.
 fn edge() -> Fill { Fill::One(Col::T(Tone::Line, 0.62)) }
-pub fn card(v: View) -> View { v.bg(Tone::Card).round(by(CARD, 24.0)).border(1.0, edge()) }
+pub fn card(v: View) -> View { if phone() { return v.bg(Tone::Card).round(26.0); } v.bg(Tone::Card).round(by(CARD, 24.0)).border(1.0, edge()) }
 /// What stands before a line of a list on a phone: a sign on its colour.
-pub fn sign(sym: &str, c: Col) -> View { pile().size(31.0, 31.0).round(9.0).bg(Fill::Down(c, c.a(0.80))).border(1.0, Fill::Down(white(0.30).into(), white(0.04).into())).add(symbol(if sym.contains('.') { sym.to_string() } else { format!("{sym}.fill") }, 19.0).col(white(1.0))) }
+pub fn sign(sym: &str, c: Col) -> View { pile().size(30.0, 30.0).round(7.5).bg(c).add(symbol(if sym.contains('.') { sym.to_string() } else { format!("{sym}.fill") }, 19.0).col(white(1.0))) }
 /// A small coloured tile with a white symbol.
-pub fn tile(sym: &str, c: Color, size: f32) -> View { pile().add(symbol(sym, size * 0.58).col(white(1.0))).size(size, size).round(size * 0.24).bg(Fill::Down(c.lighter(0.07).into(), c.darker(0.05).into())) }
+pub fn tile(sym: &str, c: Color, size: f32) -> View { pile().add(symbol(sym, size * 0.58).col(white(1.0))).size(size, size).round(size * 0.24).bg(if phone() { Fill::One(c.into()) } else { Fill::Down(c.lighter(0.07).into(), c.darker(0.05).into()) }) }
 /// The icon of an app.
 pub fn app_icon(name: &str, size: f32) -> View { image(name).size(size, size) }
 /// A line in the bar at the side of a window.
@@ -99,7 +99,7 @@ pub fn tab_bar(l: &[(String, String, bool, Act)], room: f32) -> View {
 }
 pub fn nothing(sym: &str, s: &str, sub: &str) -> View { column().gap(8.0).align(Side::Center).spread(Spread::Center).fill().pad(30.0).add(symbol(sym, by(40.0, 52.0)).col(Tone::Text3)).add(text(s, by(15.0, 19.0)).weight(600).center()).add(text(sub, by(13.0, 15.5)).col(Tone::Text2).center().max_w(320.0)) }
 pub fn badge(s: &str) -> View { pile().pad2(6.0, 1.0).min_w(18.0).round(9.0).bg(Tone::Accent).add(text(s, 11.0).weight(600).col(Tone::OnAccent)) }
-pub fn avatar(src: &str, size: f32) -> View { if src.is_empty() { pile().size(size, size).round(size / 2.0).bg(Fill::Down(hex(0xa3a3ab).into(), hex(0x7b7b84).into())).add(symbol("user.fill", size * 0.55).col(white(1.0))) } else { cover(src).size(size, size).round(size / 2.0) } }
+pub fn avatar(src: &str, size: f32) -> View { if src.is_empty() { pile().size(size, size).round(size / 2.0).bg(if phone() { Fill::One(hex(0x8e8e93).into()) } else { Fill::Down(hex(0xa3a3ab).into(), hex(0x7b7b84).into()) }).add(symbol("user.fill", size * 0.55).col(white(1.0))) } else { cover(src).size(size, size).round(size / 2.0) } }
 /// A question or a task on top of the window; what is below steps back.
 pub fn sheet(v: View, close: Act) -> View { sheet_below(v, close, 8.0) }
 /// The same, and on a phone it ends so far below the upper edge.

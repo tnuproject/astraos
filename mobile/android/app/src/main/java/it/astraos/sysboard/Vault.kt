@@ -55,7 +55,7 @@ class Vault(private val sh: Shell) {
         sh.main.post { Offers.show(sh, o) { x -> Thread { when (x) { "yes" -> keep(at, name, who, word); "never" -> never(at) } }.start() } }
     }.start() }
     /** What the place is called, and its picture. */
-    fun called(at: String): Pair<String, String> { if (!at.startsWith("app:")) return at.substringAfter(':') to ""; val p = at.substring(4); return sh.apps.shown().firstOrNull { it[3] == p }?.let { (if (it[2].startsWith("plate:")) it[1] else Rom.word(it[1])) to it[2] } ?: (runCatching { sh.packageManager.getApplicationInfo(p, 0).loadLabel(sh.packageManager).toString() }.getOrDefault(p) to "") }
+    fun called(at: String): Pair<String, String> { if (!at.startsWith("app:")) return at.substringAfter(':') to ""; val p = at.substring(4); return sh.apps.shown().firstOrNull { it[3] == p }?.let { (if (it[2].startsWith("shape:")) it[1] else Rom.word(it[1])) to it[2] } ?: (runCatching { sh.packageManager.getApplicationInfo(p, 0).loadLabel(sh.packageManager).toString() }.getOrDefault(p) to "") }
 
     // ---- the page behind the settings: open for two minutes after the code was typed
     private var open = 0L; private var shown = ""; private var wrong = false; private var seek = ""

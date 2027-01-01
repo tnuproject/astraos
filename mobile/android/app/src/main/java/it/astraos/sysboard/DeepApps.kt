@@ -61,7 +61,7 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
     private class One(val pack: String, val name: String, val icon: String, val ours: Boolean, val system: Boolean)
     /** (those that can be opened: what is only a part of the system is not an app for whoever uses the phone) */
     private fun all(): List<One> = sh.apps.shown().map { (id, name, icon, pack) -> val f = or(0) { pm.getApplicationInfo(pack, 0).flags }; One(pack, name, icon, '/' !in id, f and ApplicationInfo.FLAG_SYSTEM != 0) }.distinctBy { it.pack }.sortedWith(compareBy(java.text.Collator.getInstance()) { x: One -> x.name })
-    private fun one(p: String): One = all().firstOrNull { it.pack == p } ?: run { val i = pm.getApplicationInfo(p, 0); sh.picture("app.$p", sh.apps.face(i.loadIcon(pm))); One(p, i.loadLabel(pm).toString(), "plate:app.$p", false, i.flags and ApplicationInfo.FLAG_SYSTEM != 0) }
+    private fun one(p: String): One = all().firstOrNull { it.pack == p } ?: run { val i = pm.getApplicationInfo(p, 0); sh.picture("app.$p", sh.apps.face(i.loadIcon(pm))); One(p, i.loadLabel(pm).toString(), "shape:app.$p", false, i.flags and ApplicationInfo.FLAG_SYSTEM != 0) }
     private fun Lines.app(kind: String, id: String, o: One, vararg more: Pair<String, Any?>) = line(kind, id, o.name, "icon" to o.icon, "raw" to !o.ours, *more)
     private val sizes = HashMap<String, Long>()
     private fun size(b: Long): String = android.text.format.Formatter.formatShortFileSize(sh, b)

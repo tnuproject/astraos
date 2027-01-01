@@ -50,7 +50,7 @@ fn hero(i: &Item, dark: bool) -> View {
 }
 /// How the clock of the lock will look: `now` its letters, `v` how heavy, `col` its colour, `icon` the picture behind it.
 fn clock(i: &Item) -> View {
-    let mut p = pile().fill_w().h(190.0).round(26.0).clip().bg(Fill::Slant(hex(0x7a1c58).into(), hex(0x14121f).into())); if !i.icon.is_empty() { let mut b = image(i.icon.clone()).fill(); if let Kind::Image { fit, .. } = &mut b.kind { *fit = Fit::Cover; } p = p.add(b); }
+    let mut p = pile().fill_w().h(190.0).round(26.0).clip().bg(hex(0x2c2c2e)); if !i.icon.is_empty() { let mut b = image(i.icon.clone()).fill(); if let Kind::Image { fit, .. } = &mut b.kind { *fit = Fit::Cover; } p = p.add(b); }
     p.add(column().fill().align(Side::Center).spread(Spread::Center).add(text(i.name.clone(), 14.5).weight(600).col(white(0.92))).add(text(i.note.clone(), if i.now == "Unbounded" || i.now == "Orbitron" || i.now == "JetBrains Mono" { 60.0 } else { 78.0 }).face(&i.now).weight(i.v as u16).lead(1.15).col(if i.col == 0 { white(1.0) } else { hex(i.col) })))
 }
 const INKS: [u32; 8] = [0, 0xff0084, 0xff6a5e, 0xff9f0a, 0xffd60a, 0x30d158, 0x64d2ff, 0xbf5af2];

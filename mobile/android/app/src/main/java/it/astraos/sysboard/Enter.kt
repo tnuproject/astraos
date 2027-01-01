@@ -65,7 +65,7 @@ class Enter(private val sh: Shell) {
         if (r.has("code")) ear.send(1, b.apply { putString("code", r.getString("code")); putString("to", a.at) }) else { sh.store().edit().remove("enter ${a.pack}").apply(); ear.send(0, Bundle().apply { putString("wrong", r.optString("wrong", "Something went wrong")) }) }
     }
     private fun seen(uid: Int) = runCatching { (Hidden.call(sh.getSystemService(ActivityManager::class.java), "getUidImportance", uid) as Int) <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND }.getOrDefault(false)
-    private fun face(p: String): Pair<String, String> { sh.apps.known(p)?.let { return it.first to it.second }; val pm = sh.packageManager; val i = pm.getApplicationInfo(p, 0); runCatching { sh.picture("app.$p", sh.apps.face(i.loadIcon(pm))) }; return i.loadLabel(pm).toString().filter { !it.isISOControl() }.take(40) to "plate:app.$p" }
+    private fun face(p: String): Pair<String, String> { sh.apps.known(p)?.let { return it.first to it.second }; val pm = sh.packageManager; val i = pm.getApplicationInfo(p, 0); runCatching { sh.picture("app.$p", sh.apps.face(i.loadIcon(pm))) }; return i.loadLabel(pm).toString().filter { !it.isISOControl() }.take(40) to "shape:app.$p" }
 }
 
 /** The door: everybody may knock. "who": what it knows already, or nothing. "ask": with "ear", a ResultReceiver that hears the answer. */

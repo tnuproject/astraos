@@ -58,7 +58,7 @@ class Apps(private val sh: Shell) {
         for ((id, p) in ours) { val i = v.firstOrNull { it.activityInfo.packageName == p } ?: continue; val n = names[id] ?: continue; val own = i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0; if (own && id in mute) { had += p; continue }; synchronized(at) { at[id] = ComponentName(i.activityInfo.packageName, i.activityInfo.name) }; had += i.activityInfo.packageName; a.put(JSONObject().put("id", id).put("name", n.first).put("icon", n.second).put("kind", n.third).put("system", own).put("ours", true)) }
         for (i in v) { val p = i.activityInfo.packageName; if (p in had) continue; val id = "$p/${i.activityInfo.name}"; synchronized(at) { at[id] = ComponentName(p, i.activityInfo.name) }
             runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }
-            a.put(JSONObject().put("id", id).put("name", plain(i.loadLabel(pm).toString())).put("icon", "plate:app.$p").put("kind", part(i.activityInfo.applicationInfo)).put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
+            a.put(JSONObject().put("id", id).put("name", plain(i.loadLabel(pm).toString())).put("icon", "shape:app.$p").put("kind", part(i.activityInfo.applicationInfo)).put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
         // (these are no apps of Android: they are parts of SysBoard)
         a.put(JSONObject().put("id", "settings").put("name", "Settings").put("icon", "settings").put("kind", "system").put("system", true).put("ours", true))
         a.put(JSONObject().put("id", "market").put("name", "Market").put("icon", "market").put("kind", "system").put("system", true).put("ours", true))
@@ -69,7 +69,7 @@ class Apps(private val sh: Shell) {
     /** What has no icon (a picker, a question of Android's own) is in front: it gets a window like everything else. */
     private fun guest(p: String) { val pm = sh.packageManager; val i = runCatching { pm.getApplicationInfo(p, 0) }.getOrNull() ?: return; runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }; sh.tell("guest", JSONArray(listOf("?$p", plain(i.loadLabel(pm).toString()))).toString()); sh.say("drawn", "?$p") }
     /** What stands on the home screen: its name in here, what it is called, its picture and its package. */
-    fun shown(): List<List<String>> { val pm = sh.packageManager; return synchronized(at) { at.toList() }.mapNotNull { (id, c) -> val n = names[id]; if (n != null) listOf(id, n.first, n.second, c.packageName) else runCatching { listOf(id, plain(pm.getApplicationInfo(c.packageName, 0).loadLabel(pm).toString()), "plate:app.${c.packageName}", c.packageName) }.getOrNull() } }
+    fun shown(): List<List<String>> { val pm = sh.packageManager; return synchronized(at) { at.toList() }.mapNotNull { (id, c) -> val n = names[id]; if (n != null) listOf(id, n.first, n.second, c.packageName) else runCatching { listOf(id, plain(pm.getApplicationInfo(c.packageName, 0).loadLabel(pm).toString()), "shape:app.${c.packageName}", c.packageName) }.getOrNull() } }
     fun idOf(p: String): String? = synchronized(at) { at.entries.firstOrNull { it.value.packageName == p }?.key }
     private fun still() = ActivityOptions.makeCustomAnimation(sh, 0, 0).toBundle()
 

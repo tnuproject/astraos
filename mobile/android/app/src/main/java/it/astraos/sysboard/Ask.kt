@@ -52,7 +52,7 @@ abstract class Ask : Activity() {
     protected fun allow() = arrayOf(knob("no", "Don't allow"), knob("yes", "Allow", true))
     /** Its name and its picture, as they are on the home screen; nobody can put more than a line in there. */
     protected fun app(p: String): Pair<String, String> { sh.apps.known(p)?.let { return it.first to it.second }; val i = packageManager.getApplicationInfo(p, 0); runCatching { sh.picture("app.$p", sh.apps.face(i.loadIcon(packageManager))) }
-        val n = i.loadLabel(packageManager).toString().filter { !it.isISOControl() && Character.getType(it).let { t -> t != Character.FORMAT.toInt() && t != Character.LINE_SEPARATOR.toInt() && t != Character.PARAGRAPH_SEPARATOR.toInt() } }.trim().take(40).ifEmpty { p }; return n to "plate:app.$p" }
+        val n = i.loadLabel(packageManager).toString().filter { !it.isISOControl() && Character.getType(it).let { t -> t != Character.FORMAT.toInt() && t != Character.LINE_SEPARATOR.toInt() && t != Character.PARAGRAPH_SEPARATOR.toInt() } }.trim().take(40).ifEmpty { p }; return n to "shape:app.$p" }
 }
 
 /** The files of the phone, all of them: Android leads to a switch in its settings for it. Who it is about is said by its own name. */

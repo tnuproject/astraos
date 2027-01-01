@@ -1,7 +1,8 @@
 //! One shape for every icon. Programs that were not made for astraOS come with
 //! icons of all forms; each is laid on a base with the outline of ours, white
 //! or, where the icon itself is light, black. "plate:PICTURE" always does so,
-//! "shape:PICTURE" only if the picture does not have the outline already.
+//! "shape:PICTURE" only if the picture does not have the outline already; one that
+//! is a full square is cut to it.
 use crate::image::{sample, Image};
 use std::sync::Arc;
 
@@ -18,6 +19,8 @@ fn fits(i: &Image) -> bool {
     if (i.w - i.h).abs() > i.w / 50 || i.w < 32 { return false; } let a = |x: f32, y: f32| (sample(i.px(), i.w, i.h, x * (i.w - 1) as f32, y * (i.h - 1) as f32) >> 24) as f32 / 255.0;
     [(0.5, 0.012), (0.5, 0.988), (0.012, 0.5), (0.988, 0.5), (0.15, 0.15), (0.85, 0.15), (0.15, 0.85), (0.85, 0.85)].iter().all(|p| a(p.0, p.1) > 0.9) && [(0.05, 0.05), (0.95, 0.05), (0.05, 0.95), (0.95, 0.95)].iter().all(|p| a(p.0, p.1) < 0.1)
 }
+/// A square that is covered up to its corners, as the icons of shops are: it brings its own ground.
+fn full(i: &Image) -> bool { if (i.w - i.h).abs() > i.w / 50 || i.w < 32 { return false; } [0.02, 0.5, 0.98].iter().all(|y| [0.02, 0.5, 0.98].iter().all(|x| sample(i.px(), i.w, i.h, x * (i.w - 1) as f32, y * (i.h - 1) as f32) >> 24 > 250)) }
 /// The part of a picture where something is: x, y, width, height.
 fn filled(i: &Image) -> Option<(i32, i32, i32, i32)> { let (mut x0, mut y0, mut x1, mut y1) = (i.w, i.h, -1, -1); for (k, p) in i.px().iter().enumerate() { if p >> 24 > 24 { let (x, y) = (k as i32 % i.w, k as i32 / i.w); x0 = x0.min(x); y0 = y0.min(y); x1 = x1.max(x); y1 = y1.max(y); } } (x1 >= x0 && y1 >= y0).then(|| (x0, y0, x1 - x0 + 1, y1 - y0 + 1)) }
 /// Would it get lost on white? A light outline would; a light tile with
@@ -42,8 +45,8 @@ pub fn glow(i: &Image) -> Arc<Image> {
 }
 /// `size`: how many dots the sides will have.
 pub fn plate(i: &Arc<Image>, always: bool, size: i32) -> Arc<Image> {
-    if !always && fits(i) { return i.clone(); } let n = size as f32; let Some(b) = filled(i) else { return i.clone() }; let base = if light(i, b) { BLACK } else { WHITE };
-    let k = n * ROOM / b.2.max(b.3) as f32; let (w, h) = (b.2 as f32 * k, b.3 as f32 * k); let (ox, oy) = ((n - w) / 2.0, (n - h) / 2.0); let l = i.level(k); let (sx, sy) = (l.w as f32 / i.w as f32, l.h as f32 / i.h as f32); let mut px = vec![0u32; (size * size) as usize];
+    if !always && fits(i) { return i.clone(); } let whole = !always && full(i); let n = size as f32; let Some(b) = filled(i) else { return i.clone() }; let base = if light(i, b) { BLACK } else { WHITE };
+    let k = n * if whole { 1.0 } else { ROOM } / b.2.max(b.3) as f32; let (w, h) = (b.2 as f32 * k, b.3 as f32 * k); let (ox, oy) = ((n - w) / 2.0, (n - h) / 2.0); let l = i.level(k); let (sx, sy) = (l.w as f32 / i.w as f32, l.h as f32 / i.h as f32); let mut px = vec![0u32; (size * size) as usize];
     for y in 0..size { for x in 0..size {
         let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5); let m = inside(fx, fy, n); if m <= 0.0 { continue; } let mut c = base;
         if fx > ox - 1.0 && fy > oy - 1.0 && fx < ox + w + 1.0 && fy < oy + h + 1.0 { let (u, v) = ((fx - ox) / k + b.0 as f32, (fy - oy) / k + b.1 as f32); if u >= 0.0 && v >= 0.0 && u <= i.w as f32 && v <= i.h as f32 { let p = sample(l.px(), l.w, l.h, u * sx - 0.5, v * sy - 0.5); let q = 255 - (p >> 24); let mix = |s: u32| ((p >> s & 255) + ((base >> s & 255) * q + 127) / 255).min(255) << s; c = 0xff00_0000 | mix(16) | mix(8) | mix(0); } }
@@ -96,6 +99,7 @@ mod tests { use super::*;
     }
     fn disc(c: u32) -> Arc<Image> { Image::from(100, 100, (0..10000).map(|k| { let (x, y) = ((k % 100) as f32 - 50.0, (k / 100) as f32 - 50.0); if x * x + y * y < 1600.0 { c } else { 0 } }).collect()) }
     #[test] fn a_dark_icon_lies_on_white() { let p = plate(&disc(0xff20_4060), true, 512); assert_eq!((p.w, p.h), (512, 512)); assert_eq!(p.px()[256 * 512 + 20], WHITE); assert_eq!(p.px()[256 * 512 + 256], 0xff20_4060); }
+    #[test] fn a_full_square_is_cut() { let i = Image::from(128, 128, vec![0xff20_4060; 128 * 128]); let p = plate(&i, false, 512); assert!(fits(&p) && p.px()[256 * 512 + 20] == 0xff20_4060); assert_eq!(plate(&i, true, 512).px()[256 * 512 + 20], WHITE); }
     #[test] fn a_light_icon_lies_on_black() { let p = plate(&disc(0xffff_ffff), true, 512); assert_eq!(p.px()[256 * 512 + 20], BLACK); assert_eq!(p.px()[256 * 512 + 256], WHITE); }
     #[test] fn it_has_the_outline_of_ours() { let p = plate(&disc(0xff00_80ff), true, 512); assert_eq!(p.px()[0], 0); assert!(fits(&p)); assert!(!fits(&disc(0xff00_80ff))); assert!(Arc::ptr_eq(&plate(&p, false, 512), &p)); assert!(!Arc::ptr_eq(&plate(&p, true, 512), &p)); }
 }

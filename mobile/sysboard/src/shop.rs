@@ -16,7 +16,6 @@ const PINK: u32 = 0xff0084;
 const HERO: f32 = 440.0;
 const WIDE: f32 = 350.0;
 const ROOTS: [(&str, &str, &str); 4] = [("home", "Today", "newspaper"), ("games", "Games", "game-controller"), ("apps", "Apps", "squares-four"), ("look", "Search", "magnifying-glass")];
-const PLATES: [(u32, u32); 5] = [(0xff0084, 0x7a2cff), (0x0a84ff, 0x5e3ce6), (0xff7a1a, 0xf0246e), (0x00a99d, 0x0a6cff), (0x9b2bea, 0xf02a8c)];
 /// The same kinds as on the computer.
 pub const CATS: [(&str, &str, &str, u32); 9] = [("games", "Games", "game-controller.fill", 0xff375f), ("create", "Create", "paint-brush.fill", 0xff9f0a), ("work", "Work", "briefcase.fill", 0x0a84ff), ("media", "Music & Film", "film-strip.fill", 0xbf5af2), ("internet", "Internet", "globe.fill", 0x32ade6), ("learn", "Learn", "graduation-cap.fill", 0x30d158), ("tools", "Tools", "wrench.fill", 0x8e8e93), ("system", "System", "gear-six.fill", 0x6b7a90), ("develop", "Develop", "brackets-curly.bold", 0x5e5ce6)];
 /// An app in the Market. `kind`: "ours", "play" or "droid". `no`: why it cannot be had (NOT), `price`: what it costs.
@@ -114,9 +113,11 @@ impl Shop {
     fn before(&self) -> String { let p = self.way.iter().rev().nth(1).map_or("home", |p| p.as_str()); match p.split_once(' ').unwrap_or((p, "")) { ("cat", c) => CATS.iter().find(|x| x.0 == c).map_or(c, |x| x.1).into(), ("updates", _) => "Updates".into(), ("find", _) => "Search apps".into(), ("app", _) => "Back".into(), (r, _) => ROOTS.iter().find(|x| x.0 == r).map_or("Market", |x| x.1).into() } }
     /// A picture of the app for its large card; its page is asked for that.
     fn art(&self, c: &Card) -> Option<String> { let v = self.get(&page_of(c.kind, &c.id))?; let u = v["shots"].as_array()?.iter().find_map(|x| x.as_str().or(x["src"].as_str()))?.to_string(); self.pic_as("shopart:", &u) }
-    fn icon_of(&self, c: &Card) -> Option<String> { if let Some(n) = c.icon.strip_prefix("/common/icons/").and_then(|n| n.strip_suffix(".png")) { return Some(format!("plate:{n}")); } self.pic(&c.icon, false).map(|n| format!("plate:{n}")) }
+    fn icon_of(&self, c: &Card) -> Option<String> { if let Some(n) = c.icon.strip_prefix("/common/icons/").and_then(|n| n.strip_suffix(".png")) { return Some(n.into()); } self.pic(&c.icon, false).map(|n| format!("shape:{n}")) }
+    /// A plain ground in the colour of its icon, so dark that white words stand well on it.
+    fn hue(&self, c: &Card) -> gfx::Color { self.icon_of(c).and_then(|n| gfx::assets::picture(&n)).map_or(hex(0x2c2c2e), |i| crate::pic::hue(&i)) }
     /// The icon as every app has it here: on a plate, as long as it is not one of ours.
-    fn icon(&self, c: &Card, z: f32) -> View { let p = pile().size(z, z).round(z * 0.24).bg(Tone::Field); if let Some(n) = c.icon.strip_prefix("/common/icons/").and_then(|n| n.strip_suffix(".png")) { return image(format!("plate:{n}")).size(z, z); } match self.pic(&c.icon, false) { Some(n) => image(format!("plate:{n}")).size(z, z), None => if c.icon.is_empty() { p.add(symbol("squares-four.fill", z * 0.5).col(Tone::Text3)) } else { p } } }
+    fn icon(&self, c: &Card, z: f32) -> View { let p = pile().size(z, z).round(z * 0.24).bg(Tone::Field); if let Some(n) = c.icon.strip_prefix("/common/icons/").and_then(|n| n.strip_suffix(".png")) { return image(n).size(z, z); } match self.pic(&c.icon, false) { Some(n) => image(format!("shape:{n}")).size(z, z), None => if c.icon.is_empty() { p.add(symbol("squares-four.fill", z * 0.5).col(Tone::Text3)) } else { p } } }
     /// Get, how far it is, open.
     fn knob(&self, c: &Card, big: bool, a: &mut Acts) -> View { self.get_it(c, big, false, a) }
     /// `lit`: it lies on a coloured plate.
@@ -127,10 +128,10 @@ impl Shop {
         let (words, act, full) = match self.here(c) { Some((h, true)) if self.fresh(c, h) => ("Update", go(a, format!("get {}", c.at())), true), Some((h, _)) => ("Open", if h.home.is_empty() { 0 } else { a.on(Msg::Launch(h.home.clone())) }, false), None => (if self.jobs.contains_key(&c.at()) { "Try again" } else { "Get" }, go(a, format!("get {}", c.at())), big) };
         pile().hug().h(hh).min_w(68.0).pad2(16.0, 0.0).round(hh / 2.0).bg(if lit { white(0.24).into() } else if full { Col::from(hex(PINK)) } else { Tone::Field.into() }).press(0.94).light().tap(act).key((words, c.at())).add(text(t(words), z).weight(650).lines(1).col(if full || lit { white(1.0) } else { hex(PINK) }).center())
     }
-    /// Those that are made for astraOS stand in front: a coloured plate each.
+    /// Those that are made for astraOS stand in front: each on its own colour.
     fn front(&self, l: &[Card], w: f32, a: &mut Acts) -> View {
-        let wide = if l.len() == 1 { w - 40.0 } else { ((w - 40.0) * 0.86).floor() }; let v: Vec<View> = l.iter().map(|c| { let (x, y) = PLATES[c.id.bytes().fold(7usize, |n, b| n * 31 % 1009 + b as usize) % PLATES.len()]; let to = a.on(Msg::Go("shop".into(), format!("to app {} {}", c.kind, c.id)));
-            let light = self.icon_of(c).map(|n| cover(format!("glow:{n}")).size(wide, 206.0)); let on = pile().size(wide, 206.0).round(28.0).clip().press(0.975).light().tap(to).key(("front", c.at())); let on = match light { Some(l) => on.bg(hex(0x1b1a20)).add(l), None => on.bg(Fill::Slant(hex(x).into(), hex(y).into())) };
+        let wide = if l.len() == 1 { w - 40.0 } else { ((w - 40.0) * 0.86).floor() }; let v: Vec<View> = l.iter().map(|c| { let to = a.on(Msg::Go("shop".into(), format!("to app {} {}", c.kind, c.id)));
+            let on = pile().size(wide, 206.0).round(28.0).clip().press(0.975).light().tap(to).key(("front", c.at())); let on = on.bg(self.hue(c));
             on.add(column().align(Side::Fill).size(wide, 206.0).pad4(18.0, 18.0, 16.0, 16.0).add(row().gap(14.0).fill_w().align(Side::Start).add(self.icon(c, 64.0)).add(column().gap(2.0).fill_w().min_h(64.0).add(space(6.0)).add(text(c.short(), 21.0).weight(700).lead(1.15).lines(1).fits().col(white(1.0)).fill_w()).add(text(&c.by, 13.0).lines(1).col(white(0.75)).fill_w()))).add(space(12.0)).add(text(&c.about, 14.5).lead(1.3).lines(2).col(white(0.92)).fill_w().h(40.0)).add(gap()).add(row().fill_w().add(gap()).add(self.get_it(c, false, true, a)))) }).collect();
         if l.len() == 1 { row().align(Side::Start).kids(v).fill_w() } else { along(row().gap(12.0).align(Side::Start).kids(v), w, wide + 12.0) }
     }
@@ -142,14 +143,13 @@ impl Shop {
     /// The app of the day and its like: a large card with the light of its icon and a picture of it, that opens into its page (`phone.rs: opened`).
     /// `k`: how large everything on it is; on its page (`full`) it is the same card over the whole width.
     fn hero(&self, c: &Card, kick: &str, w: f32, k: f32, full: bool, a: &mut Acts) -> View {
-        let z = |v: f32| v * k; let (h, n) = (z(HERO), self.icon_of(c)); let mut v = pile().size(w, h).clip().bg(hex(0x1b1a20)).key(("hero", c.at()));
+        let z = |v: f32| v * k; let (h, g, art) = (z(HERO), self.hue(c), self.art(c)); let bare = art.is_none(); let mut v = pile().size(w, h).clip().bg(g).key(("hero", c.at()));
         if !full { let to = a.on(Msg::Go("shop".into(), format!("hero {} {} {kick}", c.kind, c.id))); v = v.round(28.0).press(0.97).light().tap(to); }
-        if let Some(n) = &n { v = v.add(cover(format!("glow:{n}")).size(w, h)); }
-        v = match self.art(c) {
+        v = match art {
             Some(n) => { let r = gfx::assets::picture(&n).map_or(0.48, |i| { let (w, h) = i.size(); (w / h.max(1.0)).clamp(0.4, 2.4) }); let (sw, sh) = if r > 1.0 { (w - z(36.0), (w - z(36.0)) / r) } else { (z(196.0), z(196.0) / r) }; v.add(pile().size(sw, sh).round(z(22.0)).clip().shadow(34.0, 14.0, black(0.42)).at(0.5, 0.0).shift(0.0, z(if r > 1.0 { 74.0 } else { 56.0 })).add(image(n).size(sw, sh)).key("art").trans(if full { Trans::None } else { Trans::Fade })) }
             None => v.add(self.icon(c, z(136.0)).shadow(34.0, 14.0, black(0.36)).at(0.5, 0.0).shift(0.0, z(72.0)).key("mark").trans(if full { Trans::None } else { Trans::Fade })),
         };
-        let low = column().align(Side::Fill).size(w, z(300.0)).at(0.5, 1.0).pad4(z(20.0), 0.0, z(20.0), z(16.0)).bg(Fill::Linear([0.0, 0.0, 0.0, 1.0], vec![(0.0, black(0.0).into()), (0.42, black(0.50).into()), (1.0, black(0.80).into())])).add(gap())
+        let low = column().align(Side::Fill).size(w, z(300.0)).at(0.5, 1.0).pad4(z(20.0), 0.0, z(20.0), z(16.0)).bg(Fill::Linear([0.0, 0.0, 0.0, 1.0], /* (a picture goes over into the plain ground before the words begin) */ if bare { vec![(0.0, g.with_a(0.0).into()), (1.0, g.with_a(0.0).into())] } else { vec![(0.0, g.with_a(0.0).into()), (0.36, g.into()), (1.0, g.into())] })).add(gap())
             .add(text(t(kick).to_uppercase(), z(12.0)).weight(750).lines(1).col(white(0.72)).fill_w()).add(space(z(3.0))).add(text(c.short(), z(29.0)).weight(780).lead(1.08).lines(2).col(white(1.0)).fill_w()).add(space(z(4.0))).add(text(&c.about, z(14.5)).lead(1.3).lines(2).col(white(0.82)).fill_w()).add(space(z(13.0)))
             .add(row().gap(z(11.0)).fill_w().add(self.icon(c, z(42.0))).add(text(if c.by.is_empty() { from(c.kind) } else { c.by.clone() }, z(13.5)).weight(550).lines(1).col(white(0.80)).fill_w()).add(self.get_it(c, full, true, a)));
         v.add(low)
@@ -202,7 +202,7 @@ impl Shop {
     fn look(&self, d: bool, h: f32, a: &mut Acts) -> View {
         let find = a.on(Msg::Go("shop".into(), "to find".into())); let mut c = column().gap(24.0).align(Side::Fill).fill_w();
         c = c.add(row().gap(10.0).fill_w().h(46.0).pad2(15.0, 0.0).round(23.0).bg(plate(d)).press(0.985).tap(find).key("find").add(symbol("magnifying-glass.bold", 17.0).col(Tone::Text2)).add(text(t("Search apps"), 16.0).col(Tone::Text2).fill_w()));
-        let g: Vec<View> = CATS.iter().map(|(id, name, sym, col)| { let to = a.on(Msg::Go("shop".into(), format!("to cat {id}"))); let q = hex(*col); column().align(Side::Fill).fill_w().h(92.0).pad4(14.0, 13.0, 12.0, 12.0).round(22.0).bg(Fill::Slant(q.mix(white(1.0), 0.06).into(), q.mix(black(1.0), 0.34).into())).clip().press(0.96).light().tap(to).key(*id).add(row().fill_w().add(symbol(*sym, 27.0).col(white(1.0)))).add(gap()).add(text(t(name), 16.0).weight(680).lines(1).fits().col(white(1.0)).fill_w()) }).collect();
+        let g: Vec<View> = CATS.iter().map(|(id, name, sym, col)| { let to = a.on(Msg::Go("shop".into(), format!("to cat {id}"))); let q = hex(*col); column().align(Side::Fill).fill_w().h(92.0).pad4(14.0, 13.0, 12.0, 12.0).round(22.0).bg(q.mix(black(1.0), 0.10)).clip().press(0.96).light().tap(to).key(*id).add(row().fill_w().add(symbol(*sym, 27.0).col(white(1.0)))).add(gap()).add(text(t(name), 16.0).weight(680).lines(1).fits().col(white(1.0)).fill_w()) }).collect();
         c = c.add(column().gap(10.0).align(Side::Fill).fill_w().add(text(t("Categories"), 20.0).weight(700).col(Tone::Text)).add(columns(2).fill_w().kids(g))).add(small(t("The other apps come from Google Play and F-Droid; what you search for is sent to both. You do not need a Google account.")));
         self.root("look", h, "Search", c, a)
     }

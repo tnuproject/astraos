@@ -91,23 +91,20 @@ impl Node {
             match (&mut c.behind, g) { (Some(v), Glass::Side | Glass::Panel | Glass::Menu | Glass::Bar) if !c.over || matches!(g, Glass::Side | Glass::Bar) => { let d = c.rec.dev(b); let k = c.rec.zoomed(); v.push(Behind { r: d, rad: rad.map(|q| q * k), look: Look { blur: l.blur * k, ..l }, alpha: c.rec.alpha() }); } _ => c.rec.glass(b, rad, l) }
             shade(c, true);
         }
-        let card = c.t.phone.is_some() && matches!(self.m.bg, Some(Fill::One(Col::T(Tone::Card, a))) if a == 1.0) && !self.m.sel;
         match &self.m.bg {
-            // (the light of the app falls on the ground of a page from above, wherever the page is just now)
-            Some(Fill::One(Col::T(Tone::Window, a))) if *a == 1.0 && c.t.phone.is_some() && b.w > 280.0 && b.h > 300.0 => { c.rec.fill4(b, rad, c.t.tone(Tone::Window)); let g = c.t.phone.unwrap(); let [x, y, w] = c.screen; let l = rect(x - c.org[0], y - c.org[1], w, 430.0); if l.bottom() > b.y { c.rec.save(); c.rec.clip(b); shine(c.rec, l, g, c.t.dark); c.rec.restore(); } }
+            Some(Fill::One(Col::T(Tone::Window, a))) if *a == 1.0 && c.t.phone.is_some() && b.w > 280.0 && b.h > 300.0 => { c.rec.fill4(b, rad, c.t.tone(Tone::Window)); }
             Some(Fill::One(col)) if !self.m.sel => { let to = c.t.col(*col); let col = glide(&mut self.bg, to, c.live); c.rec.fill4(b, rad, col); }
             Some(f) if !self.m.sel => { let f = c.t.fill(f); c.rec.fill4(b, rad, f); }
             _ => if let Some(m) = &self.bg { let to = Color(m.to).with_a(0.0); let col = glide(&mut self.bg, to, c.live); if col.a() > 0.004 { c.rec.fill4(b, rad, col); } }
         }
-        if card && c.t.dark { c.rec.fill4(b, rad, Paint::down(white(0.055), white(0.0))); }
         if self.m.tail > 0 { let q = match &self.m.bg { Some(Fill::One(_)) => self.bg.as_ref().map(|m| Color(m.x.map(|v| v.clamp(0.0, 1.0)))), Some(Fill::Down(_, z) | Fill::Slant(_, z)) => Some(c.t.col(*z)), Some(Fill::Linear(_, l) | Fill::Radial(_, l) | Fill::Conic(_, l)) => l.last().map(|x| c.t.col(x.1)), None => None };
             if let Some(q) = q { let (x, s, y) = if self.m.tail == 1 { (b.x, -1.0, b.bottom()) } else { (b.right(), 1.0, b.bottom()) }; let mut p = Path::new(); p.go(x - 1.0 * s, y - 17.0).cubic(x - 0.5 * s, y - 8.0, x + 1.5 * s, y - 2.6, x + 7.0 * s, y - 0.4).cubic(x + 0.5 * s, y + 1.2, x - 6.5 * s, y - 0.6, x - 11.5 * s, y - 5.5).close(); c.rec.path(&p, &Xf::ONE, q); } }
         if let Some(h) = self.m.hover { let k = self.hover.val().clamp(0.0, 1.0); if k > 0.004 { let col = c.t.col(h).fade(k + self.press.val().max(0.0) * 0.7); c.rec.fill4(b, rad, col); } }
         else if self.m.press.is_some() && (!c.t.quiet || c.t.phone.is_some()) && (self.m.bg.is_some() || self.m.glass.is_some()) {
             // under the finger glass lights up, and its light falls into what is beside it; what is white already gets darker
             let bright = match &self.m.bg { Some(Fill::One(_)) => self.bg.as_ref().is_some_and(|m| m.x[3] > 0.6 && m.x[0].min(m.x[1]).min(m.x[2]) > 0.72), _ => false }; let k = self.press.val().clamp(0.0, 1.0);
-            if k > 0.01 { let at = c.hot.iter().find(|h| h.id == self.id).map_or([b.cx(), b.cy()], |h| [h.at[0] - c.org[0], h.at[1] - c.org[1]]); if bright { c.rec.fill4(b, rad, black(0.12 * k)); } else { let small = b.w.max(b.h) < 120.0; c.rec.fill4(b, rad, white(if small { 0.17 } else { 0.05 } * k)); glow(c.rec, b, rad, at, if small { b.w.max(b.h) * 0.95 } else { b.w.min(b.h).clamp(90.0, 190.0) }, if small { 0.46 } else { 0.24 } * k); c.rec.ring4(b, rad, 1.2, white(0.34 * k)); } }
-            else if !bright { let me = b.shift(c.org[0], c.org[1]); for h in c.hot.iter().filter(|h| h.id != self.id && h.k > 0.02) { if let Some((_, q)) = h.felt(me) { glow(c.rec, b, rad, [h.r.cx() - c.org[0], h.r.cy() - c.org[1]], h.r.w.max(h.r.h) * 0.5 + 76.0, 0.34 * q.sqrt() * h.k.min(1.0)); } } }
+            if k > 0.01 { let at = c.hot.iter().find(|h| h.id == self.id).map_or([b.cx(), b.cy()], |h| [h.at[0] - c.org[0], h.at[1] - c.org[1]]); if bright { c.rec.fill4(b, rad, black(0.12 * k)); } else if c.t.phone.is_some() && self.m.glass.is_none() { /* (what is no glass does not light up: it only gets a little brighter) */ c.rec.fill4(b, rad, white(0.13 * k)); } else { let small = b.w.max(b.h) < 120.0; c.rec.fill4(b, rad, white(if small { 0.17 } else { 0.05 } * k)); glow(c.rec, b, rad, at, if small { b.w.max(b.h) * 0.95 } else { b.w.min(b.h).clamp(90.0, 190.0) }, if small { 0.46 } else { 0.24 } * k); c.rec.ring4(b, rad, 1.2, white(0.34 * k)); } }
+            else if !bright && (c.t.phone.is_none() || self.m.glass.is_some()) { let me = b.shift(c.org[0], c.org[1]); for h in c.hot.iter().filter(|h| h.id != self.id && h.k > 0.02) { if let Some((_, q)) = h.felt(me) { glow(c.rec, b, rad, [h.r.cx() - c.org[0], h.r.cy() - c.org[1]], h.r.w.max(h.r.h) * 0.5 + 76.0, 0.34 * q.sqrt() * h.k.min(1.0)); } } }
         }
         else if self.m.press.is_some() && self.m.bg.is_some() { let k = self.press.val().clamp(0.0, 1.0); if k > 0.01 { c.rec.fill4(b, rad, black(0.12 * k)); } }
         if self.m.light { let k = self.hover.val().clamp(0.0, 1.0); if let (true, Some(m)) = (k > 0.01, c.mouse) { let (x, y) = ((m[0] - c.org[0]) / b.w.max(1.0), (m[1] - c.org[1]) / b.h.max(1.0)); let q = 90.0f32.max(b.w.min(b.h) * 0.9) / b.w.max(1.0); let l = if c.t.dark { 0.15 } else { 0.5 } * k; c.rec.fill4(b, rad, Paint::Radial((x, y), 1.0, vec![(0.0, white(l)), (0.5, white(l * 0.35)), (1.0, white(0.0))]).scale(q, q * b.w / b.h.max(1.0))); } }
@@ -137,7 +134,9 @@ impl Node {
             let col = c.t.tone(Tone::Text).with_a(0.32 * k); if *across { c.rec.fill(rect(at, b.h - w - 3.0, l, w), w / 2.0, col); } else { c.rec.fill(rect(b.w - w - 3.0, at, w, l), w / 2.0, col); }
         } }
         if clip { c.rec.restore(); }
-        if card { if c.t.dark { c.rec.ring4(b, rad, 1.0, Paint::Linear((0.0, 0.0), (0.0, 1.0), vec![(0.0, white(0.20)), (0.16, white(0.085)), (1.0, white(0.05))])); } } else if let Some((w, f)) = &self.m.line { let f = c.t.fill(f); c.rec.ring4(b, rad, *w, f); }
+        // (a card of a phone is a plain surface: no line around it)
+        let card = c.t.phone.is_some() && matches!(self.m.bg, Some(Fill::One(Col::T(Tone::Card, a))) if a == 1.0) && !self.m.sel;
+        if card { } else if let Some((w, f)) = &self.m.line { let f = c.t.fill(f); c.rec.ring4(b, rad, *w, f); }
         if let (Some(_), Some(Glass::Thin)) = (c.open, self.m.glass) { if !matches!(self.kind, Kind::Slider { .. }) { edge(c.rec, b, rad); } }
         else if matches!(self.m.glass, Some(Glass::Panel | Glass::Menu | Glass::Thin)) { let h = c.t.hair(); c.rec.ring4(b.inset(-1.0), rad.map(|q| q + 1.0), 1.0, h.fade(0.6)); c.rec.ring4(b, rad, 1.0, c.t.rim()); }
         if c.focus == self.id && c.ring && !matches!(self.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { let f = c.t.calm().fade(0.7);

@@ -52,7 +52,7 @@ class Share : Activity() {
         if (!share && there.size <= 1) { val o = there.firstOrNull(); runOnUiThread { if (o != null) go(name(o)) else nobody(s) }; return }
         val goods = JSONArray(); for (r in there) { val c = name(r); val p = c.packageName; val ours = s.apps.known(p); val twice = there.count { it.activityInfo.packageName == p } > 1
             if (ours == null) runCatching { s.picture("app.$p", s.apps.face(r.activityInfo.applicationInfo.loadIcon(pm))) }
-            goods.put(Offers.row(c.flattenToShortString(), if (ours != null && !twice) ours.first else Apps.plain((if (twice || ours == null) r.loadLabel(pm) else ours.first).toString()), ours?.second ?: "plate:app.$p")) }
+            goods.put(Offers.row(c.flattenToShortString(), if (ours != null && !twice) ours.first else Apps.plain((if (twice || ours == null) r.loadLabel(pm) else ours.first).toString()), ours?.second ?: "shape:app.$p")) }
         val more = JSONArray(); val u = goods(); val text = want.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         if (share) { if (petal != null) more.put(Offers.row("petal", "PetalDrop", "flower-lotus")); if (u.isEmpty() && !text.isNullOrEmpty()) more.put(Offers.row("copy", "Copy", "copy")); if (u.isNotEmpty() && u.all(::its)) more.put(Offers.row("keep", "Save to Files", "folder")) }
         else if (want.action == Intent.ACTION_VIEW || want.action == Intent.ACTION_EDIT) more.put(Offers.row("=always", "Always use the app I choose", "circle"))
@@ -68,7 +68,7 @@ class Share : Activity() {
     private fun about(s: Shell, u: List<Uri>, text: String?): JSONObject {
         val o = JSONObject(); val v = want.data; val one = u.singleOrNull() ?: v?.takeIf { it.scheme == "content" }
         if (one != null) { val (n, z) = called(one); val t = want.type ?: contentResolver.getType(one).orEmpty(); o.put("title", n.ifEmpty { "One file" }).put("text", if (!share) "Open with" else if (z > 0) android.text.format.Formatter.formatShortFileSize(this, z) else "")
-            if (t.startsWith("image/") && its(one) && runCatching { contentResolver.openInputStream(one)!!.use { i -> BitmapFactory.decodeStream(i, null, BitmapFactory.Options().apply { inSampleSize = maxOf(1, (z / 700_000).toInt().coerceAtMost(8)) }) }!!.let { b -> val m = minOf(b.width, b.height); s.picture("offer", android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createBitmap(b, (b.width - m) / 2, (b.height - m) / 2, m, m), 192, 192, true)) } }.isSuccess) return o.put("face", "plate:offer")
+            if (t.startsWith("image/") && its(one) && runCatching { contentResolver.openInputStream(one)!!.use { i -> BitmapFactory.decodeStream(i, null, BitmapFactory.Options().apply { inSampleSize = maxOf(1, (z / 700_000).toInt().coerceAtMost(8)) }) }!!.let { b -> val m = minOf(b.width, b.height); s.picture("offer", android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createBitmap(b, (b.width - m) / 2, (b.height - m) / 2, m, m), 192, 192, true)) } }.isSuccess) return o.put("face", "shape:offer")
             return o.put("face", if (t.startsWith("video/")) "videos" else if (t.startsWith("audio/")) "music" else "filemanager") }
         if (u.size > 1) return o.put("title", w("{} items", u.size)).put("text", "").put("face", if (want.type?.startsWith("image/") == true) "photos" else "filemanager")
         val x = text ?: v?.toString().orEmpty(); val link = x.startsWith("http://") || x.startsWith("https://"); val h = if (link) Uri.parse(x).host.orEmpty().removePrefix("www.") else ""
@@ -126,7 +126,7 @@ class Hang : Activity() {
             val bytes = contentResolver.openInputStream(u)!!.use { i -> val o = java.io.ByteArrayOutputStream(); val a = ByteArray(65536); while (true) { val n = i.read(a); if (n < 0) break; if (o.size() > 60_000_000) throw Exception("too large"); o.write(a, 0, n) }; o.toByteArray() }
             val z = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(bytes, 0, bytes.size, z); val small = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = maxOf(1, minOf(z.outWidth, z.outHeight) / 300) })!!
             val m = minOf(small.width, small.height); s.picture("offer", android.graphics.Bitmap.createBitmap(small, (small.width - m) / 2, (small.height - m) / 2, m, m))
-            runOnUiThread { Offers.show(s, JSONObject().put("title", "Wallpaper").put("text", "For the home screen and the lock screen.").put("face", "plate:offer").put("goods", JSONArray()).put("more", JSONArray().put(Offers.row("set", "Use as wallpaper", "image")))) { x ->
+            runOnUiThread { Offers.show(s, JSONObject().put("title", "Wallpaper").put("text", "For the home screen and the lock screen.").put("face", "shape:offer").put("goods", JSONArray()).put("more", JSONArray().put(Offers.row("set", "Use as wallpaper", "image")))) { x ->
                 finish(); if (x == "set") Thread { runCatching { bytes.inputStream().use { s.walls.photo(it) } }.onFailure { Log.w(Shell.TAG, "wall: $it") } }.start() } }
         }.onFailure { Log.w(Shell.TAG, "wall: $it"); runOnUiThread { finish() } } }.start() }
 }
