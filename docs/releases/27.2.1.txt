@@ -1,0 +1,4 @@
+Debian with Linux is the base of astraOS on every computer. FreeTNU is experimental and starts only if you choose it: in the first setup, or at any time in Settings › General › Base System. Computers that had moved to FreeTNU by themselves start with Debian again.
+Updates keep to the base that you have chosen, and you can change it in both directions.
+With FreeTNU: the password is accepted after a restart, and Wi-Fi and Bluetooth work again. Saved Wi-Fi networks work with both bases.
+"fastfetch" and /etc/os-release say at every start which base is running.
