@@ -591,7 +591,8 @@ Closing the disk
 The disk could not be closed
 The new system cannot be opened
 The start of the disk could not be written
-The system could not be copied to the disk
+The disk does not take what is written to it. It may be damaged or full
+The USB drive could not be read completely. Write the image to it again, or use another drive or USB port
 Your settings could not be kept
 What games need could not be added
 Gentle

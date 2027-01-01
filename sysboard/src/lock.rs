@@ -47,7 +47,7 @@ impl Board {
     /// The network and the battery, with the same signs as in the bar of the desktop.
     fn lock_signs(&self, c: &mut Rec) {
         let th = Theme { dark: true, ..self.theme }; let ink = th.tone(Tone::Text); let s = &self.host.sys; let cy = 24.0; let mut e = self.w - 22.0;
-        if let Some(b) = s.battery { let p = (b * 100.0).round() as i32; e -= crate::bar::CELL[0]; crate::bar::cell(c, e, cy, p, s.charging, s.saver, &th); if self.conf.bar_percent { let t = gfx::text(&format!("{p}%"), &gfx::Style::new(13.5, 500), &gfx::Lay::default()); e -= t.w + 5.0; c.text(&t, e, cy - t.h / 2.0, ink); } e -= 14.0; }
+        if let Some(b) = s.battery { let p = (b * 100.0).round() as i32; if self.conf.bar_percent { e -= crate::bar::full(s.charging); crate::bar::full_cell(c, e, cy, p, s.charging, s.saver, &th); } else { e -= crate::bar::CELL[0]; crate::bar::cell(c, e, cy, p, s.charging, s.saver, &th); } e -= 14.0; }
         if s.wifi_there || s.cable { c.symbol(crate::bar::wifi_sym(s), rect(e - 18.0, cy - 9.0, 18.0, 18.0), ink); }
     }
     pub fn lock_draw(&mut self, c: &mut Rec) {
