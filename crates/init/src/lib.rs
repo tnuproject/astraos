@@ -2,6 +2,7 @@
 pub mod about;
 pub mod boot;
 pub mod early;
+pub mod nets;
 pub mod other;
 pub mod packs;
 pub mod parts;

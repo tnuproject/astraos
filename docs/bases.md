@@ -19,6 +19,8 @@ that means today, and what a complete FreeTNU base would need.
 - FreeTNU is on trial first: it is started once, compared with what worked with
   Linux, and somebody has to say that everything looks right. Without that, or
   when a start gets stuck, Linux starts (`crates/init/src/other.rs`).
+- Saved Wi-Fi networks are not tied to the name of a card, which can differ
+  between the two (`crates/init/src/nets.rs`, at every start).
 - `/etc/os-release` (`PRETTY_NAME`, `VARIANT`, `ASTRA_BASE`) and the system-wide
   page of fastfetch are written at every start for the base that runs
   (`crates/init/src/about.rs`). `ID` and `ID_LIKE` do not change: packages are
