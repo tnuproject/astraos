@@ -36,7 +36,7 @@ impl Board {
         if !std::path::Path::new("/run/astra/asks").exists() { if let Some(i) = old { self.notes.close(i); self.stale = true; } return; }
         // (it stays until it is answered; put away, it comes back after five minutes)
         if old.is_some_and(|i| self.notes.toasts.iter().any(|t| t.id == i && t.pane.shown)) || self.chores.asked > 0.0 && self.now < self.chores.asked + 300.0 { return; } self.chores.asked = self.now; let b = |t: String, on: bool, act: u32| ui::Item { title: t, on, act, ..Default::default() };
-        self.add_note(None, "astra", wire::Note { id: KEEP, title: t("Does everything look right?"), text: t("This computer now runs on FreeTNU, astraOS' own kernel. Keep it if picture, sound and apps are as before."), symbol: "cpu.fill".into(), buttons: vec![b(t("Back to Linux"), false, BACK), b(t("Keep"), true, KEEP)], tap: KERNEL, ..Default::default() });
+        self.add_note(None, "astra", wire::Note { id: KEEP, title: t("Does everything look right?"), text: t("This computer now runs on FreeTNU, astraOS' own kernel. Keep it if picture, sound and apps are as before."), symbol: "cpu.fill".into(), buttons: vec![b(t("Back to Debian"), false, BACK), b(t("Keep"), true, KEEP)], tap: KERNEL, ..Default::default() });
         let (id, th, w) = (self.notes.list[0].id, self.theme, self.w); self.notes.sticky(id, th, w);
     }
     fn kernel_said(&mut self, stays: bool) { let tx = self.host.tx.clone(); self.host.job(move || { let r = crate::host::root(if stays { "kernel.keep" } else { "kernel.back" }, Value::Null); let _ = tx.send((0, if stays { 31 } else { 32 }, r)); crate::wake(); }); }

@@ -1,9 +1,10 @@
 //! The kernel of FreeTNU beside that of Linux. Programs, settings and files are
 //! the same with both: only what the boot loader starts is another.
 //!
-//! Nobody is to lose anything by it. So FreeTNU is only taken where it has a
-//! driver for every part of the computer that Linux drives here (`suits`), and
-//! then it is on trial: the boot loader starts it once, and by itself Linux
+//! Every computer starts with Linux, and FreeTNU is an experiment for those who
+//! choose it, in the first setup or in Settings (`chosen`; 27.2 tried it by
+//! itself). Updates keep to what was chosen. Nobody is to lose anything by it:
+//! who chooses is told what it has no driver for (`suits`), and then it is on trial: the boot loader starts it once, and by itself Linux
 //! again after that. If it does not get as far as a person who works at the
 //! screen, or if something is missing that was there with Linux (`kinds`), it
 //! stays with Linux, and Settings says why. Only when all is well does the
@@ -53,9 +54,11 @@ pub fn id(root: &Path) -> Option<String> { let t = text(root.join(HOME).join("ve
 /// Is it the one that runs?
 pub fn runs() -> bool { text("/proc/sys/kernel/osrelease").ends_with("-freetnu") }
 fn wish(root: &Path) -> String { text(root.join(KEEPS).join("want")) }
+/// Has somebody asked for FreeTNU?
+fn chosen(root: &Path) -> bool { wish(root) == "freetnu" }
 
 /// What the boot loader starts by itself, as long as nobody chooses: FreeTNU only where it cannot be told each time.
-pub fn first(root: &Path) -> bool { let Some(k) = id(root) else { return false }; !tellable() && !waits(root) && wish(root) == "freetnu" && state(root, &k).0 == Word::Good }
+pub fn first(root: &Path) -> bool { let Some(k) = id(root) else { return false }; !tellable() && !waits(root) && chosen(root) && state(root, &k).0 == Word::Good }
 /// Something is to be done by the small first system, which belongs to Linux.
 fn waits(root: &Path) -> bool { root.join(".astra-old/back").exists() || root.join(".astra-next").exists() }
 /// The next start shows the choice: this computer's firmware cannot be told to start something once.
@@ -144,7 +147,7 @@ pub fn kinds() -> BTreeMap<String, u32> {
     let names = |d: &str| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>(); let mut m = BTreeMap::new(); let mut add = |k: &str, n: usize| { if n > 0 { m.insert(k.to_string(), n as u32); } };
     add("graphics", names("/dev/dri").iter().filter(|n| n.starts_with("renderD")).count()); let nets: Vec<String> = names("/sys/class/net").into_iter().filter(|n| Path::new(&format!("/sys/class/net/{n}/device")).exists()).collect(); let wifi = |n: &String| ["wireless", "phy80211"].iter().any(|w| Path::new(&format!("/sys/class/net/{n}/{w}")).exists());
     add("wifi", nets.iter().filter(|n| wifi(n)).count()); add("network", nets.iter().filter(|n| !wifi(n)).count()); add("sound", names("/dev/snd").iter().filter(|n| n.starts_with("pcm") && n.ends_with('p')).count()); add("microphone", names("/dev/snd").iter().filter(|n| n.starts_with("pcm") && n.ends_with('c')).count());
-    add("bluetooth", names("/sys/class/bluetooth").iter().filter(|n| n.starts_with("hci") && !n.contains(':')).count()); add("battery", names("/sys/class/power_supply").iter().filter(|n| text(format!("/sys/class/power_supply/{n}/type")) == "Battery" && text(format!("/sys/class/power_supply/{n}/scope")) != "Device").count()); add("brightness", names("/sys/class/backlight").len());
+    add("bluetooth", names("/sys/class/bluetooth").iter().filter(|n| n.starts_with("hci") && !n.contains(':')).count() + Path::new("/run/tnu-btd.ready").exists() as usize); add("battery", names("/sys/class/power_supply").iter().filter(|n| text(format!("/sys/class/power_supply/{n}/type")) == "Battery" && text(format!("/sys/class/power_supply/{n}/scope")) != "Device").count()); add("brightness", names("/sys/class/backlight").len());
     add("camera", names("/dev").iter().filter(|n| n.starts_with("video")).count()); add("touch", fs::read_to_string("/proc/bus/input/devices").unwrap_or_default().lines().filter(|l| l.strip_prefix("B: ABS=").is_some_and(|b| u64::from_str_radix(b.split_whitespace().next().unwrap_or("0"), 16).is_ok_and(|h| b.split_whitespace().count() > 0 && h >> 32 != 0))).count());
     add("disk", names("/sys/block").iter().filter(|n| ["sd", "nvme", "vd", "mmcblk"].iter().any(|k| n.starts_with(k))).count()); m
 }
@@ -170,47 +173,47 @@ pub fn begun() {
 /// The system ends, and nobody has said whether it is good: one more time, and then no more.
 pub fn ended() { let root = Path::new("/"); if let Some(k) = id(root).filter(|_| runs()) { let w = state(root, &k).0;
     // (somebody has said before that it is good, and it ends as it should: that is enough, also where no app was opened)
-    if w == Word::Good && wish(root) != "linux" && !waits(root) { count(root, 0); again(root); }
+    if w == Word::Good && chosen(root) && !waits(root) { count(root, 0); again(root); }
     if w == Word::Tries { let n = asked(root) + 1; count(root, n); if n < 2 { put(root, &k, Word::Again, ""); } else { put(root, &k, Word::Bad, "quiet"); } } } }
 /// Once all is up. With Linux: what there is, and whether FreeTNU is to be tried. With FreeTNU: whether it stays.
 pub fn watch() -> i32 {
     let root = Path::new("/"); let Some(k) = id(root) else { return 0 }; if Path::new("/run/astra-live").exists() { return 0; }
     if !runs() { return ask(root, &k); }
     let there = || { while !Path::new(SEEN).exists() { std::thread::sleep(Duration::from_secs(2)); if Path::new("/run/astra-ends").exists() { return false; } } true };
-    match state(root, &k).0 { Word::Good => { if there() && wish(root) != "linux" && !waits(root) { count(root, 0); again(root); } return 0; } Word::Tries => {} _ => return 0 } crate::boot::kernel();
+    match state(root, &k).0 { Word::Good => { if there() && chosen(root) && !waits(root) { count(root, 0); again(root); } return 0; } Word::Tries => {} _ => return 0 } crate::boot::kernel();
     // (a card for Wi-Fi may need a while until its firmware is there)
     let t = Instant::now(); let had = read(&text(root.join(KEEPS).join("had"))); let mut lost; loop { lost = missing(&had, &kinds()); if lost.is_empty() || t.elapsed().as_secs() > 45 { break; } std::thread::sleep(Duration::from_secs(3)); }
     if !lost.is_empty() { put(root, &k, Word::Bad, &lost.join(" ")); return 0; }
     let _ = fs::write(ASKS, ""); while !Path::new(KEPT).exists() { std::thread::sleep(Duration::from_secs(1)); if Path::new("/run/astra-ends").exists() || state(root, &k).0 != Word::Tries { return 0; } }
-    let _ = fs::remove_file(ASKS); put(root, &k, Word::Good, ""); count(root, 0); if wish(root) != "linux" && !waits(root) { again(root); } crate::boot::kernel()
+    let _ = fs::remove_file(ASKS); put(root, &k, Word::Good, ""); count(root, 0); if chosen(root) && !waits(root) { again(root); } crate::boot::kernel()
 }
 /// With Linux, on a system that is up: remembers what works, and has FreeTNU started the next time if it may be.
 pub fn ask(root: &Path, k: &str) -> i32 {
     let (w, _) = state(root, k); let d = root.join(KEEPS); let _ = fs::create_dir_all(&d); let _ = fs::write(d.join("had"), write(&kinds())); let fit = suits(root); let _ = fs::write(d.join("suits"), match &fit { Ok(()) => "yes\n".into(), Err((a, b)) => format!("{a}\n{b}\n") });
-    if waits(root) || !matches!(w, Word::New | Word::Again | Word::Good) || match wish(root).as_str() { "linux" => true, "freetnu" => false, _ => fit.is_err() } { return 0; }
+    if waits(root) || !matches!(w, Word::New | Word::Again | Word::Good) || !chosen(root) { return 0; }
     if w == Word::Good { again(root); return 0; } tries(root, k)
 }
 /// An update has brought another kernel while FreeTNU runs: that is on trial like the first.
-pub fn renewed(root: &Path, k: &str) -> i32 { if !waits(root) && wish(root) != "linux" && matches!(state(root, k).0, Word::New | Word::Again) { tries(root, k) } else { 0 } }
+pub fn renewed(root: &Path, k: &str) -> i32 { if !waits(root) && chosen(root) && matches!(state(root, k).0, Word::New | Word::Again) { tries(root, k) } else { 0 } }
 /// The small first system, which belongs to Linux, has something to do at the next start.
-pub fn stands_back(root: &Path) { if waits(root) && told() { forget(); } }
+pub fn stands_back(root: &Path) { if (waits(root) || !chosen(root)) && told() { forget(); if let Some(k) = id(root).filter(|k| state(root, k).0 == Word::Asked) { put(root, &k, Word::New, ""); } } }
 fn tries(root: &Path, k: &str) -> i32 {
     if once() { put(root, k, Word::Asked, ""); return 0; }
     // (no such loader: the choice is shown for some seconds, until it is known that it works)
     put(root, k, Word::Asked, MENU); match crate::boot::lay(root) { Ok(()) => 0, Err(e) => { say(&e); put(root, k, Word::New, ""); 1 } }
 }
-/// What somebody has chosen in Settings: linux, freetnu, or by itself.
+/// What somebody has chosen in the first setup or in Settings: linux or freetnu. (auto: what 27.2 called it when nobody had.)
 pub fn want(what: &str) -> i32 {
-    let root = Path::new("/"); let Some(k) = id(root) else { eprintln!("there is only one kernel here"); return 1 }; let d = root.join(KEEPS); let _ = fs::create_dir_all(&d); let r = match what { "linux" | "freetnu" => fs::write(d.join("want"), format!("{what}\n")), "auto" => { let _ = fs::remove_file(d.join("want")); Ok(()) } _ => { eprintln!("linux, freetnu or auto"); return 2 } };
-    if let Err(e) = r { eprintln!("{e}"); return 1; } count(root, 0); if what == "freetnu" && runs() && state(root, &k).0 == Word::Tries { return said(true); } if what == "linux" { forget(); if state(root, &k).0 == Word::Asked { put(root, &k, Word::New, ""); } } else if !runs() && state(root, &k).0 != Word::Good { put(root, &k, Word::New, ""); ask(root, &k); } crate::boot::kernel()
+    let root = Path::new("/"); let Some(k) = id(root) else { eprintln!("there is only one kernel here"); return 1 }; let d = root.join(KEEPS); let _ = fs::create_dir_all(&d); let r = match what { "linux" | "freetnu" => fs::write(d.join("want"), format!("{what}\n")), "auto" => { let _ = fs::remove_file(d.join("want")); Ok(()) } _ => { eprintln!("linux or freetnu"); return 2 } };
+    if let Err(e) = r { eprintln!("{e}"); return 1; } count(root, 0); if what == "freetnu" && runs() && state(root, &k).0 == Word::Tries { return said(true); } if what != "freetnu" { forget(); if state(root, &k).0 == Word::Asked { put(root, &k, Word::New, ""); } } else if state(root, &k).0 == Word::Good { again(root); } else if !runs() { put(root, &k, Word::New, ""); ask(root, &k); } crate::boot::kernel()
 }
 /// Somebody has looked, with FreeTNU on trial: it stays, or Linux comes back.
 pub fn said(stays: bool) -> i32 {
     let root = Path::new("/"); let Some(k) = id(root) else { return 1 }; if stays { return if runs() && fs::write(KEPT, "").is_ok() { 0 } else { 1 }; }
-    put(root, &k, Word::Bad, "asked"); let _ = fs::remove_file(ASKS); forget(); crate::boot::kernel()
+    put(root, &k, Word::Bad, "asked"); let _ = fs::write(root.join(KEEPS).join("want"), "linux\n"); let _ = fs::remove_file(ASKS); forget(); crate::boot::kernel()
 }
 /// For Settings: lines of `key value`.
-pub fn tell() -> String { let root = Path::new("/"); let Some(k) = id(root) else { return "runs linux\n".into() }; let (w, why) = state(root, &k); let s = text(root.join(KEEPS).join("suits")).replace('\n', " "); format!("runs {}\nversion {k}\nstate {}\nwhy {why}\nwant {}\nsuits {s}\nasks {}\n", if runs() { "freetnu" } else { "linux" }, w.name(), match wish(root).as_str() { "" => "auto", x => x }, if Path::new(ASKS).exists() { "yes" } else { "" }) }
+pub fn tell() -> String { let root = Path::new("/"); let Some(k) = id(root) else { return "runs linux\n".into() }; let (w, why) = state(root, &k); let s = text(root.join(KEEPS).join("suits")).replace('\n', " "); format!("runs {}\nversion {k}\nstate {}\nwhy {why}\nwant {}\nsuits {s}\nasks {}\n", if runs() { "freetnu" } else { "linux" }, w.name(), if chosen(root) { "freetnu" } else { "linux" }, if Path::new(ASKS).exists() { "yes" } else { "" }) }
 
 #[cfg(test)]
 mod tests {

@@ -17,7 +17,7 @@
 
 astraOS is a Linux distribution based on [Debian](https://www.debian.org) 13, with the newest kernel and graphics drivers from its backports. The desktop, the apps, the language they are written in, the init and the start of the computer are our own, written from scratch in Rust and Lyra. Programs for Linux and Windows run beside them.
 
-Up to 27.0.9 astraOS ran on the [FreeTNU](https://github.com/tnuproject/freetnu) kernel. The update to 27.1 makes such a computer one on Linux and keeps its people, files, apps and settings. Since 27.2 FreeTNU 1.0 lies beside Linux on computers with Intel and AMD processors: where it knows every part, it is tried for one start and stays only if you say that everything looks right; otherwise Linux starts again. The choice is in Settings › General › Kernel.
+Up to 27.0.9 astraOS ran on the [FreeTNU](https://github.com/tnuproject/freetnu) kernel. The update to 27.1 makes such a computer one on Linux and keeps its people, files, apps and settings. Since 27.2 the FreeTNU kernel lies beside Linux on computers with Intel and AMD processors, as an experiment: every computer runs on Debian with Linux, and the first setup and Settings › General › Base System let people choose FreeTNU instead. Whoever does tries it with the next start, and it stays if nothing is missing and they say that everything looks right; updates keep to the choice, and a start that gets stuck brings Linux back. At every start `/etc/os-release` and the page of fastfetch say which of the two runs ([other.rs](crates/init/src/other.rs), [about.rs](crates/init/src/about.rs)).
 
 ## What is in it
 

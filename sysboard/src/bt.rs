@@ -82,7 +82,7 @@ fn devices(l: &[(String, V)], of: &str) -> Vec<Dev> {
 fn off() -> std::path::PathBuf { crate::conf::dir().join("bluetooth-off") }
 /// (is there a radio, is it on, devices)
 pub fn look() -> (bool, bool, Vec<Dev>) {
-    let none = (false, false, vec![]); NEWS.store(false, SeqCst); if !std::path::Path::new("/sys/class/bluetooth").exists() { return none; } let Some(b) = line() else { return none }; let l = things(&b); let Some((at, r)) = radio(&l) else { return none };
+    let none = (false, false, vec![]); NEWS.store(false, SeqCst); if !["/sys/class/bluetooth", "/run/tnu-btd.ready"].iter().any(|p| std::path::Path::new(p).exists()) { return none; } let Some(b) = line() else { return none }; let l = things(&b); let Some((at, r)) = radio(&l) else { return none };
     let mut on = r.at("Powered").and_then(|v| v.yes()) == Some(true); if on && off().exists() { on = !set(&b, at, RADIO, "Powered", V::B(false)); }
     let want = on && LOOKED.load(SeqCst) > now(); let had = hold(&LINE).as_ref().is_some_and(|l| l.seeks);
     if want != had { if b.call(BLUEZ, at, RADIO, if want { "StartDiscovery" } else { "StopDiscovery" }, vec![]).is_ok() || !want { if let Some(l) = &mut *hold(&LINE) { l.seeks = want; } } if on { set(&b, at, RADIO, "Discoverable", V::B(want)); } }

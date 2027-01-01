@@ -70,7 +70,7 @@ fn preparing() {
     let _ = std::fs::create_dir_all("/var/log/astra"); number(); if text("/etc/adjtime").lines().nth(2) == Some("LOCAL") { run(&["hwclock", "--systz"], 5); } if let Ok(b) = std::fs::read("/var/lib/astra/seed") { let _ = std::fs::write("/dev/urandom", b); } seed(); splash::tell("36");
     // the numbers of the log are the kernel's again: what is written there from here on is ours to read
     if !live && ground::told("astra.graphics").as_deref() != Some("basic") { let k = text("/proc/sys/kernel/osrelease"); if !graphics(Path::new("/var/lib/gfx"), &k) { say("graphics: nobody has seen a picture with the driver of the card; this start goes without it"); cards_off(); } } else if ground::told("astra.graphics").as_deref() == Some("basic") { cards_off(); }
-    if !live { ground::other::begun(); } if ground::other::runs() { its_drivers(); }
+    if !live { ground::other::begun(); ground::about::write(Path::new("/"), &ground::about::Base::now(Path::new("/"))); } if ground::other::runs() { its_drivers(); }
     nodes(&text(format!("/lib/modules/{}/modules.devname", text("/proc/sys/kernel/osrelease").trim())), Path::new("/dev"));
     let _ = std::fs::create_dir_all("/run/udev"); run(&["/usr/lib/systemd/systemd-udevd", "--daemon"], 20); run(&["udevadm", "trigger", "--type=subsystems", "--action=add"], 20); run(&["udevadm", "trigger", "--type=devices", "--action=add"], 20); splash::tell("42");
     for d in ["/usr/lib/modules-load.d", "/etc/modules-load.d"] { for f in std::fs::read_dir(d).into_iter().flatten().flatten() { modules(&text(f.path())); } } modules(&text("/etc/modules")); calls();
