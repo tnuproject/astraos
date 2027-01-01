@@ -144,6 +144,7 @@ After five failed attempts, the password is required = После пяти не�
 Again = Ещё раз
 Against the computer = Против компьютера
 Agree = Принимаю
+Airplane mode = Авиарежим
 Airplane mode is off. = Авиарежим выключен.
 Airplane mode is on. = Авиарежим включён.
 Alarm = Будильник

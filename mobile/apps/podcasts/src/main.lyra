@@ -109,7 +109,7 @@ func drop_(e) { let p = kept[e.id]; if p != none { try files.delete(p) }; kept.r
 func min_(s) { let n = round(s / 60); return n < 1 ? "" : n < 60 ? t("{} min", n) : n % 60 == 0 ? t("{} h", floor(n / 60)) : t("{} h {} min", floor(n / 60), n % 60) }
 func cap_(s) { return s.slice(0, 1).upper() + s.slice(1) }
 func day_(s) { if s <= 0 { return "" }; let d = floor((now() + ahead(now())) / 86400) - floor((s + ahead(s)) / 86400); return d <= 0 ? t("Today") : d == 1 ? t("Yesterday") : d < 7 ? cap_(when(s, as: "EEEE")) : date(s).year == date().year ? when(s, as: "d MMM") : when(s, as: "d MMM yyyy") }
-component art_(s, z, r = 14) { stack { stack { symbol("headphones.fill", z * 0.42).color(#ffffffd0) }.fill().background(gradient(#ffa24a, #f0386b, kind: "slant")); if (s ?? "") != "" { photo(pic_(s, z > 160 ? 600 : 300)).fill().enter(.fade) } }.size(z, z).round(r).clip() }
+component art_(s, z, r = 14) { stack { stack { symbol("headphones.fill", z * 0.42).color(#ffffffd0) }.fill().background(#8d3bd6); if (s ?? "") != "" { photo(pic_(s, z > 160 ? 600 : 300)).fill().enter(.fade) } }.size(z, z).round(r).clip() }
 component round_(sym, act_) { stack { symbol(sym, 19) }.size(42, 42).round(21).background(.field).press(0.88).onTap(act_) }
 component head_(name) { row { text(t(name), 30).weight(750).lines(1, fit: true).fillWidth() }.padding(18, 6) }
 component said_(name) { text(t(name), 20).weight(720).padding(18, 0).padding(top: 20, bottom: 10) }

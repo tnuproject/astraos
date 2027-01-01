@@ -144,6 +144,7 @@ After five failed attempts, the password is required = Tras cinco intentos falli
 Again = Otra vez
 Against the computer = Contra el ordenador
 Agree = Aceptar
+Airplane mode = Modo avión
 Airplane mode is off. = El modo avión está desactivado.
 Airplane mode is on. = El modo avión está activado.
 Alarm = Alarma

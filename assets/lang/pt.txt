@@ -144,6 +144,7 @@ After five failed attempts, the password is required = Após cinco tentativas fa
 Again = De novo
 Against the computer = Contra o computador
 Agree = Concordar
+Airplane mode = Modo avião
 Airplane mode is off. = O modo de avião está desligado.
 Airplane mode is on. = O modo de avião está ligado.
 Alarm = Alarme

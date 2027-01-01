@@ -144,6 +144,7 @@ After five failed attempts, the password is required = 다섯 번 실패하면 �
 Again = 다시
 Against the computer = 컴퓨터와 대결
 Agree = 동의
+Airplane mode = 비행기 모드
 Airplane mode is off. = 비행기 모드가 꺼져 있습니다.
 Airplane mode is on. = 비행기 모드가 켜져 있습니다.
 Alarm = 알람

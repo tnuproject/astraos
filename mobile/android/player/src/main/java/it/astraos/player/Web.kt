@@ -184,7 +184,8 @@ object Web {
         val o = JSONObject().put("state", g("state")).put("iss", "https://$ID")
         try { o.put("code", Me.look(Hands.app, JSONObject().put("client", g("client_id")).put("to", g("redirect_uri")).put("proof", g("code_challenge")).put("nonce", g("nonce")).put("mail", "email" in g("scope").split(" ")))!!.getString("code")) }
         catch (e: Exception) { Log.i("Lyra", "astraID: ${e.message}"); if (e.message != "They have said no") return null; o.put("error", "access_denied") }
-        fun js(s: String) = s.replace("<", "\\u003c").replace("\u2028", "").replace("\u2029", ""); val page = "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><script>const v=${js("$o")},to=${js(JSONObject.quote(g("redirect_uri")))};if(${g("response_mode") == "web_message"}&&opener){opener.postMessage({astra:'enter',...v},new URL(to).origin);close()}else{const u=new URL(to);for(const[k,x]of Object.entries(v))if(x)u.searchParams.set(k,x);location.replace(u)}</script>"
+        fun js(s: String) = s.replace("<", "\\u003c").replace("\u2028", "").replace("\u2029", "")
+        val page = "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><script>const v=${js("$o")},to=${js(JSONObject.quote(g("redirect_uri")))};if(${g("response_mode") == "web_message"}&&opener){opener.postMessage({astra:'enter',...v},new URL(to).origin);close()}else{const u=new URL(to);for(const[k,x]of Object.entries(v))if(x)u.searchParams.set(k,x);location.replace(u)}</script>"
         return WebResourceResponse("text/html", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store", "Referrer-Policy" to "no-referrer"), ByteArrayInputStream(page.toByteArray()))
     }
     private fun make(t: Tab): WebView {

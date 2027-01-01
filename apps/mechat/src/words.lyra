@@ -72,7 +72,7 @@ component face(id, w) { let p = pic_(id); if p != "" { photo(p).size(w, w).round
 component chatFace(c, w) {
     if not c.group { face(other(c), w) }
     else if (c.pic ?? "") != "" { photo(c.pic).size(w, w).round(w / 2) }
-    else { let l = others(c); if l.count < 2 { stack { symbol("users.fill", w * 0.46).color(#ffffff) }.size(w, w).round(w / 2).background(gradient(#8a93a8, #626b80)) } else { let z = w * 0.66; stack { face(l[0], z).at(0, 0); face(l[1], z).border(.window, max(1.5, w * 0.035)).at(1, 1) }.size(w, w) } }
+    else { let l = others(c); if l.count < 2 { stack { symbol("users.fill", w * 0.46).color(#ffffff) }.size(w, w).round(w / 2).background(two_(#8a93a8, #626b80)) } else { let z = w * 0.66; stack { face(l[0], z).at(0, 0); face(l[1], z).border(.window, max(1.5, w * 0.035)).at(1, 1) }.size(w, w) } }
 }
 component count_(n, c = .accent, on = .onAccent) { row(spread: .center) { text(n > 99 ? "99+" : n, 11).weight(600).digits().color(on) }.minWidth(19).height(19).padding(5.5, 0).round(10).background(c) }
 component seal(id) { if people[id]?.changed == true { symbol("warning.fill", 12).color(#ff9f0a).tip("The safety number has changed") } else if people[id]?.sure == true { symbol("seal-check.fill", 12).color(.accent).tip("You compared the safety number") } }

@@ -50,6 +50,8 @@ every 0.25 {
     tickWords()
 }
 
+/// A wash of two colours on the computer; a phone has plain ones.
+func two_(a, b) { return app.phone ? b : gradient(a, b) }
 func ask(what, with = [:]) { return board.ask("chat", [do: what, with: with]) }
 func order(what, with = [:]) { spawn { try { ask(what, with) } catch e { oops(e) } } }
 func oops(e) { let s = str(e); remark = [text: s.t(), bad: true, at: now()] }
@@ -128,7 +130,7 @@ let SCENE = [[who: 0, s: "Are we still on for tonight? 🍕"], [who: 1, s: "Of c
 component welcome() {
     row(gap: 0, align: .fill) {
         column(gap: 10, align: .fill) { gap()
-            for i, x in SCENE { let mine = x.who == 1; if hello > i { row { if mine { gap() }; if signs(x.s) != none { text(x.s, 54).enter(.pop) } else { text(x.s.t(), 15).color(mine ? #ffffff : .text).padding(15, 9).background(mine ? gradient(#17b83f, #078f38) : .card).round(19).tail(mine ? .right : .left).enter(.zoom) }; if not mine { gap() } }.id("s" + i).enter(.none) } }
+            for i, x in SCENE { let mine = x.who == 1; if hello > i { row { if mine { gap() }; if signs(x.s) != none { text(x.s, 54).enter(.pop) } else { text(x.s.t(), 15).color(mine ? #ffffff : .text).padding(15, 9).background(mine ? two_(#17b83f, #078f38) : .card).round(19).tail(mine ? .right : .left).enter(.zoom) }; if not mine { gap() } }.id("s" + i).enter(.none) } }
             if hello > 0 and hello < SCENE.count and SCENE[hello].who == 0 { row { typing().padding(15, 13).background(.card).round(19).tail(.left).enter(.zoom); gap() }.id("dots").enter(.none).exit(.fade) }
             gap()
         }.padding(46, 0).fill().background(gradient(app.dark ? #123a1c : #d9f8de, app.dark ? #101a13 : #effbe9, kind: "slant"))

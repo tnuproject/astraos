@@ -8,7 +8,7 @@ state form = none               // one that is being made or changed: the same, 
 state wrong = ""; state cams = none; state look_ = false; state copied = 0
 state player = Player(picture: "live:cards")
 
-let HUES = [[#ff5f7a, #c01f56], [#ff8a3c, #d94a00], [#d9a200, #9c6a00], [#35c46a, #0b7f46], [#23b7c9, #086c86], [#4f8dff, #2347c9], [#8f6bff, #5226b6], [#e05ad0, #8d1f86], [#5d6270, #22242c]]
+let HUES = [#e0335a, #f0641e, #b98200, #1c9c56, #10879f, #2f66e6, #6b43d8, #b13aa8, #3a3d48]
 let KINDS = [ean13: "EAN-13", ean8: "EAN-8", code128: "Code 128", code39: "Code 39", itf: "ITF", qr: "QR"]
 
 on quit { bright_(false); player.close() }
@@ -48,7 +48,7 @@ func leave_() { shut_(); form = none; wrong = "" }
 
 // ---- what is drawn
 func spaced_(s) { if s.count > 24 or s.has(" ") { return s }; let o = []; let i = 0; let n = s.count == 13 ? [1, 6, 6] : s.count == 12 ? [6, 6] : none; if n != none { for k in n { o.add(s.slice(i, i + k)); i += k } } else { while i < s.count { o.add(s.slice(i, i + 4)); i += 4 } }; return o.join("  ") }
-func wash_(h) { return gradient(HUES[h % HUES.count][0], HUES[h % HUES.count][1], kind: "slant") }
+func wash_(h) { return HUES[h % HUES.count] }
 func sign_(k) { return k == "qr" ? "qr-code" : "barcode" }
 /// The upper part of a card, with its name.
 component head_(name, note, kind, hue) { row(gap: 12) {

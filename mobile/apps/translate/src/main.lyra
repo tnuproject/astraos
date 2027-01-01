@@ -6,7 +6,7 @@ save from_ = ""; save to_ = ""; save past = []       // [id, from, to, a, b, sta
 state words_ = ""; state out = ""; state goes = false; state wrong = ""; state mind = none; state big = false; state remark = none
 var run = 0; var had = ""; var at_ = 0; var seen_ = ""
 
-let PINK = #ff2d9b; let BLUE = #6a5cff
+
 // (what she is told, and what people call it themselves)
 let ALL = [["English", "English", "en"], ["Italian", "Italiano", "it"], ["Spanish", "Español", "es"], ["French", "Français", "fr"], ["German", "Deutsch", "de"], ["Portuguese", "Português", "pt"], ["Russian", "Русский", "ru"], ["Ukrainian", "Українська", "uk"], ["Japanese", "日本語", "ja"], ["Korean", "한국어", "ko"], ["Simplified Chinese", "简体中文", "zh"], ["Traditional Chinese", "繁體中文", ""], ["Dutch", "Nederlands", ""], ["Polish", "Polski", ""], ["Greek", "Ελληνικά", ""], ["Turkish", "Türkçe", ""], ["Romanian", "Română", ""], ["Albanian", "Shqip", ""], ["Croatian", "Hrvatski", ""], ["Czech", "Čeština", ""], ["Hungarian", "Magyar", ""], ["Swedish", "Svenska", ""], ["Danish", "Dansk", ""], ["Norwegian", "Norsk", ""], ["Finnish", "Suomi", ""], ["Bulgarian", "Български", ""], ["Vietnamese", "Tiếng Việt", ""], ["Indonesian", "Bahasa Indonesia", ""], ["Latin", "Latina", ""]]
 func called(x) { return x == "" ? t("Any language") : (ALL.find({ it[0] == x }) ?? [x, x])[1] }
@@ -41,29 +41,29 @@ func star_() { let p = past.find({ it.a == words_.trim() and it.to == to_ }); if
 func again(p) { stop_(); from_ = p.from; to_ = p.to; words_ = p.a; out = p.b; wrong = ""; seen_ = words_; had = key() }
 
 component tongue_(k, x) { row(gap: 6) { text((called(x)), 15.5).weight(660).lines(1, fit: true).id(x).enter(.up); symbol("caret-down.bold", 12).color(.text2) }.spread("center").fillWidth().height(46).round(23).background(.field).press(0.95).menu { if k == "from" { command("Any language", on: x == "", symbol: "sparkle") { pick_(k, "") }; line() }; for l in ALL { let y = l[0]; command((l[1]), on: x == y) { pick_(k, y) } } } }
-component knob_(sym, run_, on = false) { stack { symbol(sym, 20).color(on ? #ffd60a : #ffffff) }.size(42, 42).round(21).background(#ffffff24).press(0.84).onTap { run_() } }
+component knob_(sym, run_, on = false) { stack { symbol(sym, 20).color(on ? #ffb800 : .accent) }.size(42, 42).round(21).background(.press).press(0.84).onTap { run_() } }
 func sized(s, a, b, c) { return s.count < 60 ? a : s.count < 180 ? b : c }
 
 component wordsCard() { column(gap: 4, align: .fill) {
     stack { editor($words_, size: sized(words_, 21, 18, 16)).id("words").fill(); if words_ == "" { text("Write or paste something", 21).color(.text2).at(0, 0).offset(11, 7) } }.height(words_.count > 220 ? 230 : 128)
-    row(gap: 8) { if words_ == "" { row(gap: 7) { symbol("clipboard-text.bold", 17).color(PINK); text("Paste", 14.5).weight(640).color(PINK) }.padding(12, 8).round(18).background(#ff2d9b1c).press(0.93).onTap { words_ = (clip.get() ?? "").trim(); at_ = 0 } } else { small(str(words_.trim().count)).digits() }; gap(); if words_ != "" { stack { symbol("x.bold", 15).color(.text2) }.size(34, 34).round(17).background(.field).press(0.84).onTap { words_ = "" }.enter(.pop).exit(.fade) } }.height(36)
+    row(gap: 8) { if words_ == "" { row(gap: 7) { symbol("clipboard-text.bold", 17).color(.accent); text("Paste", 14.5).weight(640).color(.accent) }.padding(12, 8).round(18).background(.press).press(0.93).onTap { words_ = (clip.get() ?? "").trim(); at_ = 0 } } else { small(str(words_.trim().count)).digits() }; gap(); if words_ != "" { stack { symbol("x.bold", 15).color(.text2) }.size(34, 34).round(17).background(.field).press(0.84).onTap { words_ = "" }.enter(.pop).exit(.fade) } }.height(36)
 }.padding(left: 14, right: 14, top: 10, bottom: 12).round(26).background(.field).border(.line, 1) }
 
 component outCard() { let s = out.trim(); let p = past.find({ it.a == words_.trim() and it.to == to_ }); column(gap: 12, align: .fill) {
-    row(gap: 8) { appIcon("miria", 22); text((called(to_)), 13.5).weight(650).color(#ffffffd0).fillWidth(); if goes { ring(none, 17).color(#ffffff) } }
-    if s == "" { row(gap: 7) { for i in 0..3 { stack { gap() }.size(9, 9).round(5).background(#ffffff).opacity(0.35 + 0.65 * abs(sin(now() * 3 + i * 0.7))) } }.height(30) } else { text((s), sized(s, 24, 20, 17)).weight(620).color(#ffffff).leading(1.35).onTap { clip.set(s); hint_("Copied") } }
+    row(gap: 8) { appIcon("miria", 22); text((called(to_)), 13.5).weight(650).color(.text2).fillWidth(); if goes { ring(none, 17).color(.text2) } }
+    if s == "" { row(gap: 7) { for i in 0..3 { stack { gap() }.size(9, 9).round(5).background(.text2).opacity(0.35 + 0.65 * abs(sin(now() * 3 + i * 0.7))) } }.height(30) } else { text((s), sized(s, 24, 20, 17)).weight(620).color(.accent).leading(1.35).onTap { clip.set(s); hint_("Copied") } }
     if s != "" and not goes { row(gap: 9) { knob_("copy.bold", { clip.set(s); hint_("Copied") }); knob_("export.bold", { board.ask("share", [s]) }); knob_("corners-out.bold", { big = true; try board.ask("screen", [side: "wide", bare: true]) }); gap(); knob_(p?.star == true ? "star.fill" : "star.bold", { star_() }, p?.star == true) }.enter(.up) }
-}.padding(18, 16).round(26).background(gradient(PINK, BLUE, kind: "slant")).shadow(26, 10, #ff2d9b30) }
+}.padding(18, 16).round(26).background(.field).border(.line, 1) }
 
 component fetchCard() { column(gap: 14, align: .center) { appIcon("miria", 74).enter(.pop); text("Miria translates for you", 20).weight(760).center(); text("She does it on this phone, without the internet, and nothing you write leaves it. For that she needs her language model once.", 14.5).color(.text2).leading(1.4).center()
-    if mind.goes == true { row(gap: 12) { ring(max(0.02, mind.at), 26).color(PINK); text(mind.at >= 0.99 ? t("Checking…") : str(floor(mind.at * 100)) + " %", 16).weight(650).digits(); gap(); button("Cancel") { try ask_("stop-get"); look_() } }.padding(18, 0).height(54).round(27).background(.field).fillWidth() }
-    else { row(gap: 9) { symbol("download-simple.bold", 18).color(#ffffff); text(t("Download · {} GB", round((mind.size ?? 0) / 1000, to: 1)), 16).weight(660).color(#ffffff) }.spread("center").fillWidth().height(52).round(26).background(gradient(PINK, BLUE, kind: "slant")).press(0.96).onTap { try ask_("get"); look_(); mind.goes = true; mind = mind }; if (mind.at ?? 0) < -1.5 { small("Not enough room") } else if (mind.at ?? 0) < 0 { small("Not delivered") } }
+    if mind.goes == true { row(gap: 12) { ring(max(0.02, mind.at), 26).color(.accent); text(mind.at >= 0.99 ? t("Checking…") : str(floor(mind.at * 100)) + " %", 16).weight(650).digits(); gap(); button("Cancel") { try ask_("stop-get"); look_() } }.padding(18, 0).height(54).round(27).background(.field).fillWidth() }
+    else { row(gap: 9) { symbol("download-simple.bold", 18).color(.onAccent); text(t("Download · {} GB", round((mind.size ?? 0) / 1000, to: 1)), 16).weight(660).color(.onAccent) }.spread("center").fillWidth().height(52).round(26).background(.accent).press(0.96).onTap { try ask_("get"); look_(); mind.goes = true; mind = mind }; if (mind.at ?? 0) < -1.5 { small("Not enough room") } else if (mind.at ?? 0) < 0 { small("Not delivered") } }
 }.padding(22, 24).round(28).background(.field).border(.line, 1) }
 
 component pastRow(p) { let x = p; row(gap: 12) { column(gap: 3, align: .start) { text((x.b), 15.5).weight(620).lines(2); text((x.a), 13.5).color(.text2).lines(1) }.fillWidth(); if x.star { symbol("star.fill", 15).color(#ffb800).enter(.pop) } }.padding(16, 12).round(20).background(.field).press(0.97).onTap { again(x) }.id(x.id).enter(.up).exit(.fade).context { command("Copy", symbol: "copy") { clip.set(x.b); hint_("Copied") }; command(x.star ? "Do not keep on top" : "Keep on top", symbol: "star") { x.star = not x.star; past = past }; command("Remove", symbol: "trash", red: true) { past.remove(x); past = past } } }
 
 /// So large that somebody else can read it, across the table.
-component bigPage(w, h) { let s = out.trim(); let n = s.count; stack { stack { gap() }.fill().background(gradient(PINK, BLUE, kind: "slant")); scroll { stack { text((s), n < 14 ? 92 : n < 40 ? 64 : n < 110 ? 44 : 30).weight(780).color(#ffffff).center().leading(1.18).maxWidth(w - 120) }.minHeight(h).fillWidth() }.fill()
+component bigPage(w, h) { let s = out.trim(); let n = s.count; stack { stack { gap() }.fill().background(#000000); scroll { stack { text((s), n < 14 ? 92 : n < 40 ? 64 : n < 110 ? 44 : 30).weight(780).color(#ffffff).center().leading(1.18).maxWidth(w - 120) }.minHeight(h).fillWidth() }.fill()
     stack { symbol("x.bold", 20).color(#ffffff) }.size(46, 46).round(23).background(#ffffff2e).at(1, 0).offset(-26, max(20, app.top + 6)).press(0.84).onTap { small_() }
 }.fill().bare(edges: true, clear: true) }
 func small_() { big = false; try board.ask("screen", [side: "", bare: false]) }
@@ -72,15 +72,15 @@ window main "Translate", width: 384, height: 832 { let stars = past.filter({ it.
     if big { app.back { small_() } } else if words_ != "" { app.back { words_ = "" } }
     stack { if big { bigPage(win.width, win.height).enter(.fade) } else { scroll { column(gap: 14, align: .fill) {
         text("Translate", 31).weight(800).tracking(-0.02).padding(4, 0)
-        row(gap: 8) { tongue_("from", from_); stack { symbol("arrows-left-right.bold", 18).color(#ffffff) }.size(46, 46).round(23).background(gradient(PINK, BLUE, kind: "slant")).press(0.82).spring("bouncy").onTap { swap_() }; tongue_("to", to_) }
+        row(gap: 8) { tongue_("from", from_); stack { symbol("arrows-left-right.bold", 18).color(.accent) }.size(46, 46).round(23).background(.field).press(0.82).spring("bouncy").onTap { swap_() }; tongue_("to", to_) }
         if mind != none and mind.here == none { stack { nothing("translate", "Only on astraOS", "Miria is a part of the system. She is not on this phone.") }.height(300) } else {
             if mind != none and not ready() { fetchCard().enter(.up).exit(.fade) }
             wordsCard()
             if wrong != "" { row(gap: 10) { symbol("warning.fill", 18).color(#ff9f0a); text(t(wrong), 14).fillWidth(); button("Again") { had = ""; at_ = 0 } }.padding(16, 10).round(20).background(.field).enter(.up) } else if goes or out != "" { outCard().enter(.up).exit(.fade) }
             if not stars.empty { text("Kept", 20).weight(750).padding(left: 4, top: 8); column(gap: 8, align: .fill) { for p in stars { pastRow(p) } } }
-            if not l.empty { row { text("Lately", 20).weight(750).fillWidth(); text("Clear", 14.5).weight(620).color(PINK).press(0.92).onTap { if confirm("Forget what was translated?", "What you keep on top stays.", yes: "Clear") { past = past.filter({ it.star }) } } }.padding(left: 4, right: 4, top: 8); column(gap: 8, align: .fill) { for p in l { pastRow(p) } } }
+            if not l.empty { row { text("Lately", 20).weight(750).fillWidth(); text("Clear", 14.5).weight(620).color(.accent).press(0.92).onTap { if confirm("Forget what was translated?", "What you keep on top stays.", yes: "Clear") { past = past.filter({ it.star }) } } }.padding(left: 4, right: 4, top: 8); column(gap: 8, align: .fill) { for p in l { pastRow(p) } } }
         }
     }.padding(left: 16, right: 16, top: app.top + 10, bottom: app.bottom + 30) }.fill() }
-        if remark != none { row(gap: 9) { symbol(remark.sym, 17).color(PINK); text(remark.text, 14.5).weight(600) }.padding(18, 12).round(24).glass(.panel).shadow(22, 9).at(0.5, 1).offset(0, -(app.bottom + 24)).enter(.pop).exit(.fade) }
+        if remark != none { row(gap: 9) { symbol(remark.sym, 17).color(.accent); text(remark.text, 14.5).weight(600) }.padding(18, 12).round(24).glass(.panel).shadow(22, 9).at(0.5, 1).offset(0, -(app.bottom + 24)).enter(.pop).exit(.fade) }
     }.fill().background(.window).bare(edges: true)
 }

@@ -144,6 +144,7 @@ After five failed attempts, the password is required = 5回失敗するとパス
 Again = もう一度
 Against the computer = コンピュータと対戦
 Agree = 同意する
+Airplane mode = 機内モード
 Airplane mode is off. = 機内モードはオフです。
 Airplane mode is on. = 機内モードはオンです。
 Alarm = アラーム

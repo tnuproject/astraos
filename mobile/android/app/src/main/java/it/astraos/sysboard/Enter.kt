@@ -58,8 +58,9 @@ class Enter(private val sh: Shell) {
         } else if (m != null && (a.ours || k != null && k.client == client && (k.mail || !mail))) return give(a, m, client, mail, more, ear)
         // (only who is looked at may put a question in front of somebody, and after a no not again at once)
         synchronized(turn) { if (!seen(uid)) return no("The app is not in front"); if (open) return no("Something else is being asked"); if (SystemClock.elapsedRealtime() < (later[a.pack + client] ?: 0)) return no(NO); open = true }
-        val (n, f) = runCatching { face(a.pack) }.getOrElse { a.pack to "" }; fun done() = synchronized(turn) { open = false }; var on = true
-        fun w(s: String, x: String) = Rom.word(s).replaceFirst("{}", x); fun knob(id: String, word: String, strong: Boolean = false) = JSONArray(listOf(id, word, strong))
+        val (n, f) = runCatching { face(a.pack) }.getOrElse { a.pack to "" }; var on = true; fun done() = synchronized(turn) { open = false }
+        fun w(s: String, x: String) = Rom.word(s).replaceFirst("{}", x)
+        fun knob(id: String, word: String, strong: Boolean = false) = JSONArray(listOf(id, word, strong))
         fun sheet() = JSONObject().put("face", f).apply {
             if (m == null) put("title", w("Sign in to {} with astraID?", n)).put("text", "You are not signed in on this phone yet. You do it once, for every app that asks.").put("knobs", JSONArray(listOf(knob("no", "Not now"), knob("in", "Sign in", true))))
             else { put("title", w("Continue to {} with astraID?", site.ifEmpty { n })).put("text", if (host.isEmpty()) "It gets to know:" else w("{} gets to know:", host)).put("who", JSONArray(listOf(m.optString("name"), m.optString("mail"), sh.own.file()?.path.orEmpty()))); if (mail) put("mail", on)

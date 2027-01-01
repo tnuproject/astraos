@@ -144,6 +144,7 @@ After five failed attempts, the password is required = 失败五次后需要输�
 Again = 再次
 Against the computer = 与电脑对战
 Agree = 同意
+Airplane mode = 飞行模式
 Airplane mode is off. = 飞行模式已关闭。
 Airplane mode is on. = 飞行模式已打开。
 Alarm = 闹钟

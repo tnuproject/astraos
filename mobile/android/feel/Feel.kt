@@ -23,7 +23,7 @@ class Feel(app: Context) {
 
     /** Two at once are a rattle: what comes right after something at least as strong is left out. */
     @Synchronized fun now(kind: String) {
-        val m = motor ?: return; val t = SystemClock.uptimeMillis(); val s = force(kind); if (t - last < (if (s > strong) 12 else 28)) return
+        val m = motor ?: return; val t = SystemClock.uptimeMillis(); val s = force(kind); val rest = if (s > strong) 12 else 28; if (t - last < rest) return
         last = t; strong = s; val e = made.getOrPut(kind) { make(kind) }
         runCatching { if (Build.VERSION.SDK_INT >= 33) m.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)) else @Suppress("DEPRECATION") m.vibrate(e, TOUCH) }
     }
