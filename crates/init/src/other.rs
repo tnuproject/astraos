@@ -65,7 +65,12 @@ pub fn by_menu(root: &Path) -> bool { id(root).is_some_and(|k| state(root, &k) =
 pub fn entry(root: &str, more: &str) -> String { format!("\n/{NAME}\n    protocol: limine\n    path: boot():/boot/astra/freetnu\n    module_path: boot():/boot/astra/start.splash\n    cmdline: root=PARTUUID={root} init=/sbin/init parts=/{HOME} net=down quiet splash vt=off panic=30 {}\n", more.trim()) }
 /// The settings of the boot loader with a choice that can be seen for some seconds: for computers whose
 /// firmware cannot be told to start something once.
-pub fn shown(c: &str) -> String { c.replacen("timeout: 0", "timeout: 5\ndefault_entry: 2", 1).replace("interface_branding:", "interface_branding: astraOS").replace("term_foreground: 000000", "term_foreground: aaaaaa").replace("term_foreground_bright: 000000", "term_foreground_bright: ffffff").replace(";000000\nterm_palette_bright", ";aaaaaa\nterm_palette_bright") }
+pub fn shown(c: &str) -> String {
+    // (without the picture, which would lie under the words; the words in grey and white)
+    let grey = ";aaaaaa".repeat(7); let white = ";ffffff".repeat(7); let mut o = String::new();
+    for l in c.lines() { let k = l.split(':').next().unwrap_or(""); match k { "timeout" => o.push_str("timeout: 5\ndefault_entry: 2"), "wallpaper" | "wallpaper_style" => continue, "interface_branding" => o.push_str("interface_branding: astraOS"), "term_foreground" => o.push_str("term_foreground: aaaaaa"), "term_foreground_bright" => o.push_str("term_foreground_bright: ffffff"), "term_palette" => o.push_str(&format!("term_palette: 000000{grey}")), "term_palette_bright" => o.push_str(&format!("term_palette_bright: 000000{white}")), _ => o.push_str(l) } o.push('\n'); }
+    o
+}
 
 // ------------------------------------------------------------------ the boot loader
 
