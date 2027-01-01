@@ -120,7 +120,7 @@ mod far {
     struct Pinyin { f: Pin, ctx: P, x: P, raw: String, said: String, at: usize, len: usize, n: usize, on: usize, open: [bool; 2], saved: u32 }
     impl Pinyin {
         fn new() -> Option<Pinyin> {
-            let f = Pin::load(open(c"libpinyin.so.15")?)?; let arch = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" }; let sys = CString::new(format!("/usr/lib/{arch}-linux-gnu/libpinyin/data")).ok()?; let own = home("zh"); unsafe {
+            let f = Pin::load(open(c"libpinyin.so.15")?)?; let arch = if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" }; let deb = format!("/usr/lib/{arch}-linux-gnu/libpinyin/data"); let sys = CString::new(if std::path::Path::new(&deb).exists() { deb } else { "/usr/lib/libpinyin/data".into() }).ok()?; let own = home("zh"); unsafe {
                 let ctx = (f.init)(sys.as_ptr(), own.as_ptr()); if ctx.is_null() { return None; } for i in [2, 3, 4] { (f.load_lib)(ctx, i); }
                 // (letters may be left out, and what is often written wrong is understood)
                 (f.options)(ctx, 1 << 1 | 1 << 3 | 1 << 7 | 1 << 8 | 1 << 9 | 0xff << 21); let x = (f.alloc)(ctx); if x.is_null() { return None; } Some(Pinyin { f, ctx, x, raw: String::new(), said: String::new(), at: 0, len: 0, n: 0, on: 0, open: [false; 2], saved: 0 }) }

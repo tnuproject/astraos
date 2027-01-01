@@ -14,12 +14,12 @@ i915-firmware xe-firmware radeon-firmware amdgpu-firmware
 intel-media-driver libva-intel-driver libva xorg-xwayland xkeyboard-config libxkbcommon
 
 # sound, films, pictures, papers
-pipewire pipewire-pulse pipewire-alsa pipewire-audio libpulse wireplumber alsa-utils alsa-ucm-conf alsa-topology-conf
+pipewire pipewire-pulse pipewire-alsa pipewire-audio libpulse wireplumber alsa-utils alsa-ucm-conf alsa-topology-conf rtkit
 mpv ffmpeg poppler libheif
 gstreamer gst-plugin-pipewire gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav
 
 # networks, phones, fingerprints
-networkmanager wpa_supplicant usbmuxd fprintd modemmanager
+networkmanager wpa_supplicant usbmuxd fprintd modemmanager bluez-utils
 
 # disks and archives
 e2fsprogs dosfstools exfatprogs ntfs-3g ntfsprogs btrfs-progs xfsprogs cryptsetup zip unzip 7zip xz bzip2 squashfs-tools
@@ -31,3 +31,6 @@ firefox firefox-i18n-it firefox-i18n-es-es firefox-i18n-fr firefox-i18n-de firef
 noto-fonts noto-fonts-emoji ttf-dejavu fontconfig adwaita-icon-theme gsettings-desktop-schemas glib2
 flatpak xdg-desktop-portal xdg-desktop-portal-gtk xdg-utils xdg-user-dirs libnotify bubblewrap shared-mime-info desktop-file-utils fuse2 fuse3
 fastfetch
+
+# writing Chinese (Japanese: Mozc has no package yet)
+libpinyin libchewing

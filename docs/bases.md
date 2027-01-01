@@ -60,5 +60,4 @@ hypervisor and tables for the IOMMU in FreeTNU. It has neither.
 ## What is not there yet
 
 - only for Intel and AMD processors, not for 64-bit ARM;
-- some input methods (Mozc, libpinyin, libchewing) and libcamera have no package
-  for FreeTNU yet.
+- Mozc, which writes Japanese, and libcamera have no package for FreeTNU yet.
