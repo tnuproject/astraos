@@ -19,7 +19,7 @@ impl Base {
     pub fn name(&self) -> String { let n = if self.free { "FreeTNU" } else { "Linux" }; if self.version.is_empty() { n.into() } else { format!("{n} {}", self.version) } }
 }
 
-/// os-release with what runs. ID and ID_LIKE stay: programs and packages are those of Debian with both.
+/// os-release with what runs. ID and ID_LIKE stay as the tree has them: they say whose packages are in it (Debian's, or FreeTNU's where the whole base is changed).
 pub fn release(t: &str, b: &Base) -> String {
     let mut o = String::new(); for l in t.lines().filter(|l| !["VARIANT=", "ASTRA_BASE="].iter().any(|k| l.starts_with(k))) {
         match l.strip_prefix("PRETTY_NAME=") { Some(n) => o.push_str(&format!("PRETTY_NAME=\"{} ({})\"", n.trim_matches('"'), b.name())), None => o.push_str(l) } o.push('\n');
