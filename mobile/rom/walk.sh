@@ -46,6 +46,9 @@ drag 330 400 40 400 120; n 08-page2; drag 330 400 40 400 120; n 09-gallery; drag
 # an icon that is held: its menu, and a word that opens the app with
 drag 161 296 161 296 900; sleep 1; n 10b-quick; tap 190 387 7; n 10c-camera; a shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q "astraos.camera" || echo "walk: the menu of an icon did not open the camera"; a shell input keyevent 3; sleep 2; drag 326 495 326 495 900; sleep 1; n 10d-quick; tap 20 640 1; n 10e-away
 a shell am start -a android.settings.SETTINGS >/dev/null; sleep 14; n 11-settings; a shell dumpsys activity activities | grep -m1 ResumedActivity; drag 192 826 192 500 700; n 12-switcher; a shell input keyevent 3; sleep 2; n 13-home
+# one app goes home while the next one is opened already, twice: the last one is there, and nobody waited for those before it
+a shell "input tap $(p 148) $(p 396); sleep 0.5; input swipe $(p 192) $(p 826) $(p 192) $(p 560) 80; input tap $(p 234) $(p 396); sleep 0.3; input swipe $(p 192) $(p 826) $(p 192) $(p 560) 80; input tap $(p 234) $(p 495)"; sleep 8; n 13b-together
+a shell dumpsys activity activities | grep -m1 ResumedActivity | grep -q "astraos.calculator" || echo "walk: of three apps in a row the last one is not in front"; a logcat -d -s SysBoard | grep -a "did not come" | tail -3 | sed 's/^/walk: /'; a shell input keyevent 3; sleep 3
 # WALK=short: does it start, can one get in, and does every app of the system open? The rest only when the whole way is asked for
 if [ "$WALK" = short ]; then
     a shell pm list packages it.astraos | tr -d '\r' | sed 's/package://' | sort > "$O/apps.txt"; for p in $(grep -v "sysboard\|look\|asks\|choose" "$O/apps.txt"); do a shell am start -W -n "$p/it.astraos.player.Main" 2>/dev/null </dev/null | grep -q "Status: ok" || { echo "walk: $p has no face"; continue; }; sleep 3; n "66-${p##*.}"; done; a shell input keyevent 3; sleep 2; n 68-home

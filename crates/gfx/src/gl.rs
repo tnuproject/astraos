@@ -220,7 +220,7 @@ void main() {
     vec2 z = uK.xy; vec2 p = gl_FragCoord.xy; if (uK.z > 0.5) p.y = z.y - p.y;
     vec2 d = p - uLook.xy; float l = max(length(d), 0.5); vec2 n = d / l; float t = (l - uLook.z) / uLook.w;
     // the front, which enlarges like a drop, and the smaller rings that follow it; `s`: how steep the water is here
-    float e = exp(-t * t * 1.6); float u = min(t + 0.6, 0.0); float s = -2.4 * t * e + 0.5 * sin(u * 2.9) * exp(u * 0.62); float far = uTint.x * s;
+    float e = exp(-t * t * 1.6); float u = min(t + 0.6, 0.0); float s = -1.3 * t * e + 0.62 * sin(u * 2.0) * exp(u * 0.34); float far = uTint.x * s;
     float m = smoothstep(-0.55, 0.4, t); vec4 a, b;
     if (abs(far) < 0.25) { a = textureLod(uPic, p / z, 0.0); b = textureLod(uMask, p / z, 0.0); }
     else {

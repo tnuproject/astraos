@@ -74,7 +74,7 @@ class Apps(private val sh: Shell) {
     private fun still() = ActivityOptions.makeCustomAnimation(sh, 0, 0).toBundle()
 
     /** Whether it was something for the apps. */
-    fun act(what: String, with: String): Boolean { when (what) {
+    fun act(what: String, with: String): Boolean { if (what in setOf("open", "home", "word", "short")) asked++; when (what) {
         "open" -> { val c = synchronized(at) { at[with] } ?: return true; sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), still()); wait(with, c.packageName) }
         "home" -> { look(); sh.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(sh.packageName).putExtra(Home.OURS, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), still()) }
         "close" -> { val p = (if (with.startsWith("?")) with.drop(1) else synchronized(at) { at[with] }?.packageName) ?: return true; tasks().filter { it.baseActivity?.packageName == p }.forEach { Hidden.call(atm, "removeTask", it.taskId) } }
@@ -118,8 +118,10 @@ class Apps(private val sh: Shell) {
     fun front(): ActivityManager.RunningTaskInfo? = tasks().firstOrNull()
     /** Whose window it is: a page of the system (a question, the choice of a file) that an app has opened belongs to that app. */
     private fun whose(f: ActivityManager.RunningTaskInfo): String? { val a = f.topActivity?.packageName; val b = f.baseActivity?.packageName; return if (b != null && b != sh.packageName && a != b && (a == Choose.PAGE || a == sh.packageName || idOf(b) != null && a != null && idOf(a) == null)) b else a }
+    /** How often an app was asked for, or the home screen: who waits for one that nobody wants any more goes, and lets the next one through. */
+    @Volatile private var asked = 0
     /** Waits until the app is in front and has drawn, then its picture makes room for it. */
-    private fun wait(id: String, p: String) { back.post { for (n in 0..80) { val f = front(); if (f?.topActivity?.packageName == p || f?.baseActivity?.packageName == p) { Thread.sleep(160); sh.say("drawn", id); return@post }; Thread.sleep(25) }; sh.tell("came", "\"\""); Log.w(Shell.TAG, "$p did not come") } }
+    private fun wait(id: String, p: String) { val mine = asked; back.post { for (n in 0..80) { if (asked != mine) return@post; val f = front(); if (f?.topActivity?.packageName == p || f?.baseActivity?.packageName == p) { Thread.sleep(160); if (asked == mine) sh.say("drawn", id); return@post }; Thread.sleep(25) }; sh.tell("came", "\"\""); Log.w(Shell.TAG, "$p did not come") } }
     /** Whatever is in front, whoever opened it. */
     fun came(n: Int = 0) { back.post { if (home) return@post; val p = front()?.let(::whose)
         // (home knows that it is left before the app is there: with many things at once that takes a while)

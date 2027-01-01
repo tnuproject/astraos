@@ -38,8 +38,8 @@ pub fn places(v: &[&Thing]) -> Vec<Option<(usize, usize)>> {
 pub type At = (usize, usize);
 pub const DOCK: usize = usize::MAX;
 pub struct Home { pub pages: Vec<Vec<Spot>>, pub dock: Vec<Spot>, pub at: Anim, pub grid: Grid, pub edit: bool, pub shake: f32, /// this one flies about as a window just now
-    pub gone: Option<String>, /// this widget does; how much of everything is behind milk just now
-    pub seed: Option<String>, pub mist: f32, /// this one is at the finger
+    pub gone: Vec<String>, /// this widget does; how much of everything is behind milk just now
+    pub seed: Vec<String>, pub mist: f32, /// this one is at the finger
     pub held: Option<At>, pub left: Vec<String>, pub glide: Scroller, pub apps: Vec<App>, /// what is in front without having an icon
     pub guests: Vec<App>, /// the apps that were there the last time: what is not among them is new
     known: Vec<String>, /// what waits in an app: the number on its icon
@@ -54,7 +54,7 @@ impl Home {
     pub fn new(w: f32, h: f32, apps: Vec<App>) -> Home {
         let a = |s: &str| Spot::new(Thing::App(s.into())); let wd = |k: &str, w: u8, h: u8| Spot::new(Thing::Widget(k.into(), w, h));
         let pages = vec![vec![wd("weather", 2, 2), wd("day", 2, 2), a("photos"), a("camera"), a("clock"), a("calendar"), a("email"), a("notes"), a("files"), a("contacts"), a("market"), a("videos"), a("calculator"), a("settings")], vec![wd("clock", 2, 2), wd("battery", 2, 2), wd("music", 4, 2), a("weather")]];
-        Home { from: None, guests: vec![], pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, seed: None, mist: 0.0, held: None, left: ["battery", "steps", "system", "clock", "storage", "play", "calendar", "voice", "notes", "hours"].map(String::from).to_vec(), glide: Scroller::default(), apps, known: vec![], marks: Default::default(), pale: false }
+        Home { from: None, guests: vec![], pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: vec![], seed: vec![], mist: 0.0, held: None, left: ["battery", "steps", "system", "clock", "storage", "play", "calendar", "voice", "notes", "hours"].map(String::from).to_vec(), glide: Scroller::default(), apps, known: vec![], marks: Default::default(), pale: false }
     }
     pub fn save(&self) -> String { let v = |p: &Vec<Spot>| p.iter().map(|s| s.what.save()).collect::<Vec<_>>(); serde_json::json!({ "pages": self.pages.iter().map(v).collect::<Vec<_>>(), "dock": v(&self.dock), "left": self.left, "known": self.known }).to_string() }
     pub fn load(&mut self, s: &str) -> Option<()> { let v: serde_json::Value = serde_json::from_str(s).ok()?; let p = |v: &serde_json::Value| -> Option<Vec<Spot>> { Some(v.as_array()?.iter().filter_map(Thing::load).map(Spot::new).collect()) }; let pages: Vec<_> = v["pages"].as_array()?.iter().filter_map(p).collect(); if pages.is_empty() { return None; } self.dock = p(&v["dock"])?; self.pages = pages; if let Some(l) = v["left"].as_array() { self.left = l.iter().filter_map(|x| x.as_str().map(String::from)).collect(); } self.known = v["known"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(); Some(()) }
@@ -125,7 +125,7 @@ impl Home {
     }
     fn dots(&self, c: &mut Rec, at: f32) { let n = self.pages.len(); let y = self.grid.dock - 17.0; let x0 = self.grid.w / 2.0 - (n + 1) as f32 * 6.5; for i in 0..n + 2 { let k = 1.0 - (at - i as f32).abs().min(1.0); let z = 6.0 + 1.5 * k; let r = rect(x0 + i as f32 * 13.0 - z / 2.0, y - z / 2.0, z, z); if i == 0 { c.symbol("list.bold", r.inset(-1.5), ink(self.pale, 0.4 + 0.6 * k)); } else if i == n + 1 { c.symbol("squares-four.fill", r.inset(-1.5), ink(self.pale, 0.4 + 0.6 * k)); } else { c.fill(r, z / 2.0, ink(self.pale, 0.36 + 0.64 * k)); } } }
     pub fn one(&self, c: &mut Rec, p: usize, i: usize, sys: &Sys, dark: bool, off: f32) {
-        let s = &self.spots(p)[i]; if self.held == Some((p, i)) && !off.is_nan() { return; } let away = match &s.what { Thing::App(a) => Some(a) == self.gone.as_ref(), Thing::Widget(k, ..) => Some(k) == self.seed.as_ref(), _ => false }; let r = self.seat(p, s); if r.x + off > self.grid.w || r.right() + off < 0.0 { return; }
+        let s = &self.spots(p)[i]; if self.held == Some((p, i)) && !off.is_nan() { return; } let away = match &s.what { Thing::App(a) => self.gone.contains(a), Thing::Widget(k, ..) => self.seed.contains(k), _ => false }; let r = self.seat(p, s); if r.x + off > self.grid.w || r.right() + off < 0.0 { return; }
         c.with(|c| {
             let q = s.come.val(); let lag = if off.is_nan() { 0.0 } else { s.lag.val() }; if q < 0.999 && !off.is_nan() { if q < 0.004 { return; } let g = self.grid; match self.from { Some(p) => { let (dx, dy) = (r.cx() + off - p[0], r.cy() - p[1]); let k = (1.0 - q) * 20.0 / dx.hypot(dy).max(1.0); c.shift(dx * k, dy * k); c.zoom(0.80 + 0.20 * q, r.cx() + off, r.cy()); } None => { c.fade(ramp(q, 0.03, 0.62)); let k = (1.0 - q) * 1.35; c.shift((r.cx() + off - g.w / 2.0) * k, (r.cy() - g.h * 0.54) * k); } } }
             c.shift(0.0, lag); let z = (1.0 + 0.09 * s.press.val()) * s.small.val() * (1.0 + if self.from.is_some() { 0.0 } else { 1.35 * (1.0 - q) }) * (1.0 + lag.clamp(-160.0, 40.0) * 0.0007); if self.edit { let q = (i * 7 + p % 9) as f32; c.shift((self.shake * 23.0 + q).sin() * 0.7, (self.shake * 19.0 + q * 1.7).cos() * 0.7); } if (z - 1.0).abs() > 0.0005 { c.zoom(z, r.cx(), r.cy()); } let mut l = s.gel.lean(); /* (one that is pressed grows, and pushes those around it aside) */ for o in self.spots(p) { let k = o.press.val(); if k.abs() > 0.01 && !std::ptr::eq(o, s) { if let Some((d, _)) = (ui::draw::Hot { id: 0, r: self.seat(p, o), k, at: [0.0; 2] }).felt(r) { l[0] += d[0] * 8.0 * k; l[1] += d[1] * 8.0 * k; } } } c.shift(l[0], l[1]);
@@ -144,7 +144,7 @@ impl Home {
     }
     fn left(&mut self, c: &mut Rec, sys: &Sys, dark: bool) {
         let (w, h) = (self.grid.w, self.grid.h); let m = 20.0; let mut y = 62.0 - self.glide.at; let bar = rect(m, y, w - 2.0 * m, 42.0); glass(c, bar, 21.0, dark); c.symbol("magnifying-glass.bold", rect(bar.x + 14.0, bar.cy() - 8.0, 16.0, 16.0), ink(!dark, 0.7)); word(c, &t("Search"), 15.0, 500, Align::Start, rect(bar.x + 38.0, bar.y + 10.5, 200.0, 20.0), ink(!dark, 0.7)); y += 58.0;
-        let v = flow(&self.lefts(), w, y); for (k, r) in &v { if self.seed.as_ref() == Some(k) { continue; } card(c, k, *r, sys, dark, ink(self.pale, 1.0)); } let end = v.iter().map(|x| x.1.bottom()).fold(y, f32::max); self.glide.bounds(end + self.glide.at + 64.0, h);
+        let v = flow(&self.lefts(), w, y); for (k, r) in &v { if self.seed.contains(k) { continue; } card(c, k, *r, sys, dark, ink(self.pale, 1.0)); } let end = v.iter().map(|x| x.1.bottom()).fold(y, f32::max); self.glide.bounds(end + self.glide.at + 64.0, h);
     }
     /// The widgets of the first page, where they are now.
     pub fn left_spots(&self) -> Vec<(String, Rect)> { flow(&self.lefts(), self.grid.w, 120.0 - self.glide.at) }
