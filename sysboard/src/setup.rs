@@ -92,7 +92,7 @@ impl Board {
             S::Driver(n, on) => { s.pick.retain(|x| *x != n); if on { s.pick.push(n); } }
             S::Parts => { self.parts_show(); return; }
             S::Normal => { if !self.host.demo { self.host.job(|| { let _ = crate::host::root("power", "normal".into()); }); } return; }
-            S::Finish => { s.left = true; s.leave.set(1.0); self.conf.done = true; self.conf.save(); self.sky_get(); if self.conf.sound_ui { crate::sound::play("start"); } self.dock.leave(); if self.setup.as_ref().is_some_and(|s| s.free) { self.offer("cpu.fill", &t("Restart to use FreeTNU"), &t("It is tried first. If it does not start, Debian comes back by itself."), &t("Restart"), crate::chores::READY); } }
+            S::Finish => { s.left = true; s.leave.set(1.0); self.conf.done = true; self.conf.save(); self.sky_get(); if self.conf.sound_ui { crate::sound::play("start"); } self.dock.leave(); }
         } if let Some(k) = apply { self.apply(k); } if keys { self.pen_look(); } self.stale = true;
     }
     /// Make the account and hand over what was chosen.

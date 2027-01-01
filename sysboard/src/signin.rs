@@ -121,6 +121,12 @@ mod tests {
         let mut b = board(); to(&mut b); until(&mut b, "what is known of the bases", |b| b.setup.as_ref().unwrap().core.is_some()); go(&mut b, "Base"); assert!(!b.setup.as_ref().unwrap().free()); b.setup_do(S::Base(true)); b.setup_do(S::Back); assert_eq!(at(&b), "Miria"); b.setup_do(S::Next); assert_eq!(at(&b), "Base"); assert!(b.setup.as_ref().unwrap().free()); b.setup_do(S::Next); assert_eq!(at(&b), "Making");
         let mut b = board(); to(&mut b); go(&mut b, "Miria"); b.core_says(serde_json::json!({ "runs": "linux" })); b.setup_do(S::Skip); assert_eq!(at(&b), "Making"); assert!(!b.setup.as_ref().unwrap().free());
     }
+    /// Whoever chose FreeTNU is offered the restart by the desktop, and nobody else.
+    #[test] fn the_base_waits() {
+        let mut b = board(); let n = |b: &Board| b.notes.list.iter().filter(|e| e.n.id == crate::chores::READY).count();
+        for (r, w, s) in [("linux", "linux", "new"), ("freetnu", "freetnu", "good"), ("linux", "freetnu", "bad"), ("linux", "freetnu", "good")] { b.core_waits(&serde_json::json!({ "runs": r, "want": w, "state": s })); } assert_eq!(n(&b), 0);
+        b.core_waits(&serde_json::json!({ "runs": "linux", "want": "freetnu", "state": "asked" })); assert_eq!(n(&b), 1);
+    }
     /// A new account shows its words before anything else.
     #[test] fn with_a_new_one() {
         let mut b = board(); go(&mut b, "Id"); say(&mut b, vec![I::Go(P::New), I::Name("Bea Verdi".into()), I::Mail("bea@prova.test".into()), I::Word("corta".into()), I::Again("corta".into())]); assert!(!b.setup.as_ref().unwrap().id.ok()); say(&mut b, vec![I::Word("una parola".into())]); assert!(!b.setup.as_ref().unwrap().id.ok()); say(&mut b, vec![I::Again("una parola".into())]);
