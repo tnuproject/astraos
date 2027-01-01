@@ -134,7 +134,7 @@ jobs:
       - name: The other base
         if: ${{ matrix.arch == 'x86_64' }}
         run: |
-          case "$GITHUB_REF" in refs/tags/*) export LEVEL=19;; *) export LEVEL=6;; esac; tools/base.sh; mv build/base/"$FILE-freetnu.astraup" out/; mv build/base/base.size "out/$FILE-freetnu.size"
+          case "$GITHUB_REF" in refs/tags/*) export LEVEL=19;; *) export LEVEL=6;; esac; tools/base.sh; mv build/base/"$FILE-freetnu.astraup" out/; echo "$(cat build/base/base.size) $(($(cat build/image*/root.size) << 20))" > "out/$FILE-freetnu.size" # (how much each of the two is, laid out)
           (cd out && sha256sum "$FILE-freetnu.astraup" "$FILE-freetnu.size" >> "SHA256SUMS-$ASTRA_ARCH")
       - name: Does it start?
         id: starts
@@ -232,7 +232,7 @@ jobs:
           if [ -n "$ASTRA_OTA_KEY" ]; then
             rustup toolchain install $RUST --profile minimal && rustup default $RUST
             for a in x86_64 aarch64; do f=astraOS-$V; [ $a = x86_64 ] || f=$f-$a; for c in linux:astraup stable:tnuup; do cargo run -q --release --locked -p release -- make --version "$V" --arch $a --channel "${c%:*}" --bundle "out/$f.${c#*:}" --iso "out/$f.iso" --notes "docs/releases/$V.txt" --out signed; done; done
-            f=astraOS-$V; r() { cargo run -q --release --locked -p release -- make --version "$V" --notes "docs/releases/$V.txt" --out signed "$@"; }; r --channel freetnu --bundle "out/$f-freetnu.astraup" --room "$(cat "out/$f-freetnu.size")"; r --channel debian --bundle "out/$f.iso"; rm -f signed/*.iso signed/*.astraup
+            f=astraOS-$V; r() { cargo run -q --release --locked -p release -- make --version "$V" --notes "docs/releases/$V.txt" --out signed "$@"; }; r --channel freetnu --bundle "out/$f-freetnu.astraup" --room "$(cut -d" " -f1 "out/$f-freetnu.size")"; r --channel debian --bundle "out/$f.iso" --room "$(cut -d" " -f2 "out/$f-freetnu.size")"; rm -f signed/*.iso signed/*.astraup
             gh release upload "$T" --clobber out/* signed/*.manifest signed/*.manifest.sig; gh release edit "$T" --draft=false --latest
           else
             unset ASTRA_OTA_KEY; gh release upload "$T" --clobber out/*; echo "a draft: tools/sign.sh ${T#v} signs and publishes it" >> "$GITHUB_STEP_SUMMARY"

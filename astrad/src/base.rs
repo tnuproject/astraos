@@ -47,6 +47,9 @@ pub fn stop() -> Out {
 }
 /// The computer has started: either it has happened, or it goes on.
 pub fn begin() { let v = wish(); if v.is_null() { return; } if v["to"] != other() || v["state"] == "ready" && ground::base::next(Path::new("/")).is_none() { return done(); } later(40); }
+/// What may be otherwise in a minute: the network. Anything else is said at once.
+fn passes(e: &str) -> bool { ["reached", "downloaded", "loaded", "what the server sent", "installed already", "waits for a restart"].iter().any(|w| e.contains(w)) }
+#[cfg(test)] #[test] fn only_the_network_passes() { assert!(passes("The update server cannot be reached.") && passes("the update could not be downloaded") && !passes("The server has an older version than the one installed") && !passes("there is not enough room on the disk: 5 MB are needed, 1 MB are free")); }
 fn later(wait: u64) {
     if wish()["state"] != "waits" || RUNS.swap(true, SeqCst) { return; }
     std::thread::spawn(move || {
@@ -54,7 +57,7 @@ fn later(wait: u64) {
         loop {
             let v = wish(); if v["state"] != "waits" { break; } let Some(to) = v["to"].as_str().filter(|t| *t == other()) else { done(); break };
             match change(to, v["keep"] != false) { Ok(_) => { if wish()["state"] == "waits" { log(&format!("base: {to} is ready")); note(&json!({ "to": to, "keep": v["keep"], "state": "ready" })); } break; }
-                Err(e) => { if wish().is_null() { break; } tries += 1; log(&format!("base: {to}, try {tries}: {e}")); if tries < 6 { std::thread::sleep(Duration::from_secs(20 * tries)); continue; } note(&json!({ "to": to, "keep": v["keep"], "state": "failed", "error": e })); break; } }
+                Err(e) => { if wish().is_null() { break; } tries += 1; log(&format!("base: {to}, try {tries}: {e}")); if tries < 6 && passes(&e) { std::thread::sleep(Duration::from_secs(20 * tries)); continue; } note(&json!({ "to": to, "keep": v["keep"], "state": "failed", "error": e })); break; } }
         }
         RUNS.store(false, SeqCst); later(0);
     });
