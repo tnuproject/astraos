@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "apk"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "p256",
@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "apkg"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.3.4",
@@ -150,7 +150,7 @@ checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
 
 [[package]]
 name = "astrad"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "disks",
  "hardware",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "bridge"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "apkg",
  "base64",
@@ -258,7 +258,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "bus"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "libc",
 ]
@@ -359,7 +359,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "chess"
-version = "27.1.2"
+version = "27.3.0"
 
 [[package]]
 name = "cipher"
@@ -382,7 +382,7 @@ dependencies = [
 
 [[package]]
 name = "codes"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "qrcode",
  "rqrr",
@@ -622,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "disks"
-version = "27.1.2"
+version = "27.3.0"
 
 [[package]]
 name = "dispatch"
@@ -663,7 +663,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "drivers"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "apkg",
  "serde",
@@ -994,7 +994,7 @@ dependencies = [
 
 [[package]]
 name = "gfx"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "harfrust",
  "image",
@@ -1037,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "guest"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "apkg",
  "flate2",
@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "hardware"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.3.4",
@@ -1116,7 +1116,7 @@ dependencies = [
 
 [[package]]
 name = "home"
-version = "27.1.2"
+version = "27.3.0"
 
 [[package]]
 name = "image"
@@ -1164,7 +1164,7 @@ dependencies = [
 
 [[package]]
 name = "init"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "libc",
 ]
@@ -1391,7 +1391,7 @@ dependencies = [
 
 [[package]]
 name = "link"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "aes-gcm",
  "base64",
@@ -1449,7 +1449,7 @@ dependencies = [
 
 [[package]]
 name = "lyra"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "apk",
  "apkg",
@@ -1521,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "move"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "disks",
  "libc",
@@ -2153,7 +2153,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "player"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "codes",
  "gfx",
@@ -2236,7 +2236,7 @@ dependencies = [
 
 [[package]]
 name = "post"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "libc",
 ]
@@ -2403,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "release"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.3.4",
@@ -2460,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "rom"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "ed25519-dalek",
  "ruzstd",
@@ -2870,7 +2870,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "stage"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "apkg",
  "arboard",
@@ -2963,11 +2963,11 @@ dependencies = [
 
 [[package]]
 name = "sysanim"
-version = "27.1.2"
+version = "27.3.0"
 
 [[package]]
 name = "sysboard"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "apkg",
  "bus",
@@ -2986,7 +2986,7 @@ dependencies = [
 
 [[package]]
 name = "sysboard-mobile"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "apkg",
  "gfx",
@@ -3159,7 +3159,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tongue"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "gfx",
  "libc",
@@ -3167,7 +3167,7 @@ dependencies = [
 
 [[package]]
 name = "tpkg"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "ed25519-dalek",
  "flate2",
@@ -3232,7 +3232,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ui"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "codes",
  "gfx",
@@ -3276,7 +3276,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "update"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "ed25519-dalek",
  "init",
@@ -3911,7 +3911,7 @@ dependencies = [
 
 [[package]]
 name = "wire"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3926,7 +3926,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "wits"
-version = "27.1.2"
+version = "27.3.0"
 dependencies = [
  "serde_json",
 ]

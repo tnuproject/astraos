@@ -38,7 +38,7 @@ known 1 0; a shell input keyevent 223; sleep 2; a shell input keyevent 224; slee
 known 0 1; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 1; n 02e-face; opens "the face"; n 02f-face; known 0 0; unlock; n 03-home; a shell dumpsys trust | head -12
 # (Android has to know it too, else it stops every app that is opened)
 a shell dumpsys activity activities | grep -m1 ResumedActivity
-a shell cmd overlay lookup android android:dimen/system_gestures_distance_threshold; drag 300 10 300 600 250; n 04-control; drag 192 820 192 400 150; drag 80 10 80 600 250; n 05-notes; drag 192 820 192 400 150
+a shell cmd overlay lookup android android:dimen/system_gestures_distance_threshold; drag 300 10 300 600 250; n 04-control; drag 50 260 50 260 900; sleep 1; n 04b-tile; tap 192 770 1; drag 262 400 262 400 900; sleep 1; n 04c-light; tap 20 770 1; drag 192 820 192 400 150; drag 80 10 80 600 250; n 05-notes; drag 192 820 192 400 150
 drag 192 300 192 650 200; n 06-search; a shell input text set; sleep 2; n 07-found; a shell input keyevent 4; sleep 2; a shell input keyevent 4; sleep 2
 drag 330 400 40 400 120; n 08-page2; drag 330 400 40 400 120; n 09-gallery; drag 40 400 330 400 120; drag 40 400 330 400 120; drag 40 400 330 400 120; n 10-left; drag 330 400 40 400 120
 # an icon that is held: its menu, and a word that opens the app with

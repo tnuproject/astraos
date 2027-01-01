@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+/** One colour where there were two: what runs from one into the other looks cheap. */
+fun wash(l: List<Color>): androidx.compose.ui.graphics.Brush = SolidColor(androidx.compose.ui.graphics.lerp(l.first(), l.last(), .4f))
 /** The accent: the green of the sign. */
 val GREEN = Color(0xff17b83f); val GREEN2 = Color(0xff078f38); val RED = Color(0xffff453a); val ORANGE = Color(0xffff9f0a)
 /** The colours of astraOS, by day and by night. */
@@ -80,7 +82,7 @@ fun Modifier.grey(on: Boolean) = graphicsLayer { alpha = if (on) .42f else 1f }
 /** The line between two rows of a list; it begins where their words begin. */
 @Composable fun Rule(from: Dp = 60.dp) = Box(Modifier.fillMaxWidth().padding(start = from).height(.7.dp).background(tones.edge))
 @Composable fun Btn(s: String, sym: String? = null, main: Boolean = true, on: Boolean = true, red: Boolean = false, m: Modifier = Modifier, act: () -> Unit) { val t = tones; val c = if (main) Color.White else if (red) RED else t.text
-    Row(m.press(on, deep = .97f, act = act).grey(!on).clip(RoundedCornerShape(15.dp)).background(if (main) Brush.verticalGradient(if (red) listOf(RED, RED) else listOf(GREEN, GREEN2)) else SolidColor(t.field)).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { if (sym != null) Sym(sym, 19.dp, c); Txt(s, 15.5f, 600, c, lines = 1) } }
+    Row(m.press(on, deep = .97f, act = act).grey(!on).clip(RoundedCornerShape(15.dp)).background(if (main) wash(if (red) listOf(RED, RED) else listOf(GREEN, GREEN2)) else SolidColor(t.field)).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { if (sym != null) Sym(sym, 19.dp, c); Txt(s, 15.5f, 600, c, lines = 1) } }
 /** A sign on a small square of its colour, as in the Settings of the computer. */
 @Composable fun Tile(sym: String, color: Color, size: Dp = 32.dp) = Box(Modifier.size(size).clip(RoundedCornerShape(size * .27f)).background(color), Alignment.Center) { Sym(sym, size * .58f, Color.White) }
 @Composable fun Round(sym: String, what: String, size: Dp = 40.dp, back: Color = tones.field, color: Color = tones.text, m: Modifier = Modifier, act: () -> Unit) = Box(m.press(what = what, deep = .86f, act = act).size(size).clip(CircleShape).background(back), Alignment.Center) { Sym(sym, size * .48f, color) }
