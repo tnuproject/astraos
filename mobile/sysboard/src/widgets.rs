@@ -131,7 +131,7 @@ pub fn put(c: &mut Rec, p: &Path, k: impl Into<Paint>) { c.path(p, &Xf::ONE, k);
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] fn every_widget_says_whose_it_is() { for (k, n, a, (w, h)) in ALL { assert!(!n.is_empty() && crate::apps::ours().iter().any(|x| x.id == *a), "{k}"); assert!(*w >= 2 && *h >= 2); } }
+    #[test] fn every_widget_says_whose_it_is() { for (k, n, a, (w, h)) in ALL { assert!(!n.is_empty() && (crate::apps::ours().iter().any(|x| x.id == *a) || ["voice", "steps"].contains(a)), "{k}"); assert!(*w >= 2 && *h >= 2); } }
     #[test] fn time_is_said_short() { assert_eq!(long(45), "45 min"); assert_eq!(long(60), "1 h"); assert_eq!(long(95), "1 h 35 min"); assert_eq!(long(28 * 60), "28 h"); }
     #[test] fn water_stays_in_its_glass() { let q = rect(0.0, 0.0, 100.0, 100.0); for l in [0.0, 0.1, 0.5, 1.0] { let b = water(q, l, 1.3, 6.0).bounds(); assert!(b.x >= -0.1 && b.right() <= 100.1 && b.y >= -0.1 && b.bottom() <= 100.1); } }
 }

@@ -409,7 +409,7 @@ impl Phone {
     }
     /// The two buttons above while things are being arranged: something new, and done.
     fn edit_bar(&self, i: usize) -> Rect { if i == 0 { rect(20.0, 12.0, 58.0, 32.0) } else { rect(self.w - 20.0 - 72.0, 12.0, 72.0, 32.0) } }
-    fn shelf_spots(&self) -> Vec<(String, Rect)> { let v: Vec<String> = crate::widgets::ALL.iter().map(|w| w.0.to_string()).collect(); crate::home::flow(&v, self.w, 128.0 - self.shelf_at.at) }
+    fn shelf_spots(&self) -> Vec<(String, Rect)> { let v: Vec<String> = crate::widgets::ALL.iter().filter(|w| self.home.app(w.2).is_some()).map(|w| w.0.to_string()).collect(); crate::home::flow(&v, self.w, 128.0 - self.shelf_at.at) }
     fn keep(&mut self) { let s = self.home.save(); self.host.go("layout", &s); }
     fn knob(&self, i: usize) -> Rect { let z = 54.0; rect(if i == 0 { 42.0 } else { self.w - 42.0 - z }, self.h - 104.0, z, z) }
     fn lock_tap(&mut self, x: f32, y: f32) { if self.pad.goal() > 0.5 || self.visit.is_some() { return; } if self.notes.open() && y < self.notes.area.y { return self.notes.part(false); } if self.knob(0).inset(-10.0).has(x, y) && self.host.sys().torch_there { self.does(Msg::Flip("torch")); } else if self.knob(1).inset(-10.0).has(x, y) { self.host.go("camera", "locked"); } }

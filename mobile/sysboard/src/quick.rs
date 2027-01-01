@@ -24,7 +24,7 @@ const ROW: f32 = 48.0; const RAD: f32 = 26.0;
 impl Quick {
     pub fn new(at: At, a: &App) -> Quick {
         let l = |n: &str, s: &str, w: &str, x: String, red: bool| Line { name: t(n), sym: s.into(), go: (w.into(), x), red }; let mut v: Vec<Line> = OURS.iter().filter(|o| o.0 == a.id).map(|o| l(o.1, o.2, "word", format!("{} {}", a.id, o.3), false)).collect(); if a.id == "settings" { v.extend(PAGES.iter().map(|p| l(p.0, p.1, "page", p.2.into(), false))); }
-        let own = v.len(); if !matches!(a.id.as_str(), "settings" | "market" | "miria") { v.push(l("App information", "info.bold", "info", a.id.clone(), false)); } v.push(l("Edit home screen", "squares-four.bold", "edit", String::new(), false)); if !a.system { v.push(l("Uninstall", "trash.bold", "gone", a.id.clone(), true)); }
+        let own = v.len(); if !matches!(a.id.as_str(), "settings" | "market") { v.push(l("App information", "info.bold", "info", a.id.clone(), false)); } v.push(l("Edit home screen", "squares-four.bold", "edit", String::new(), false)); if !a.system { v.push(l("Uninstall", "trash.bold", "gone", a.id.clone(), true)); }
         let mut k = Anim::at(0.0).with(Spring::new(0.42, 0.72)).eps(0.001); k.set(1.0); Quick { at, id: a.id.clone(), lines: v, k, own, on: None }
     }
     /// What the app itself offers (its own words, in its own language).

@@ -51,8 +51,8 @@ pub fn mark(c: &mut Rec, r: Rect, n: u32) { let w = if n > 99 { "99+".to_string(
 pub fn ink(pale: bool, a: f32) -> gfx::Color { if pale { hex(0x17161a).with_a((a * 0.94).min(1.0)) } else { white(a) } }
 impl Home {
     pub fn new(w: f32, h: f32, apps: Vec<App>) -> Home {
-        let a = |s: &str| Spot::new(Thing::App(s.into())); let f = |n: &str, v: &[&str], big: bool| Spot::new(Thing::Folder { name: t(n), apps: v.iter().map(|s| s.to_string()).collect(), big }); let wd = |k: &str, w: u8, h: u8| Spot::new(Thing::Widget(k.into(), w, h));
-        let pages = vec![vec![wd("weather", 2, 2), wd("day", 2, 2), a("photos"), a("camera"), a("maps"), a("clock"), f("Leisure", &["videos", "podcasts", "books", "chess", "voice"], true), a("notes"), a("reminders"), a("market"), a("settings"), a("calendar"), a("email"), a("files"), a("contacts")], vec![wd("clock", 2, 2), wd("battery", 2, 2), a("translate"), a("calculator"), a("compass"), a("cards"), a("steps"), a("lens"), a("tips"), a("miria"), a("weather"), a("stickies"), a("editor"), a("preview")]];
+        let a = |s: &str| Spot::new(Thing::App(s.into())); let wd = |k: &str, w: u8, h: u8| Spot::new(Thing::Widget(k.into(), w, h));
+        let pages = vec![vec![wd("weather", 2, 2), wd("day", 2, 2), a("photos"), a("camera"), a("clock"), a("calendar"), a("email"), a("notes"), a("files"), a("contacts"), a("market"), a("videos"), a("calculator"), a("settings")], vec![wd("clock", 2, 2), wd("battery", 2, 2), wd("music", 4, 2), a("weather")]];
         Home { guests: vec![], pages, dock: ["phone", "mechat", "browser", "music"].iter().map(|s| a(s)).collect(), at: Anim::at(1.0).with(Spring::new(0.42, 0.88)).eps(0.0006), grid: Grid::new(w, h), edit: false, shake: 0.0, gone: None, seed: None, mist: 0.0, held: None, left: ["battery", "steps", "system", "clock", "storage", "play", "calendar", "voice", "notes", "hours"].map(String::from).to_vec(), glide: Scroller::default(), apps, known: vec![], marks: Default::default(), pale: false }
     }
     pub fn save(&self) -> String { let v = |p: &Vec<Spot>| p.iter().map(|s| s.what.save()).collect::<Vec<_>>(); serde_json::json!({ "pages": self.pages.iter().map(v).collect::<Vec<_>>(), "dock": v(&self.dock), "left": self.left, "known": self.known }).to_string() }
@@ -60,10 +60,10 @@ impl Home {
     /// Which apps there are now. What is gone leaves its place, what is new gets one. Whether that has changed anything comes back.
     pub fn news(&mut self, apps: Vec<App>) -> bool {
         self.apps = apps; if self.apps.is_empty() || self.held.is_some() { return false; } let old = self.save(); let ids: Vec<String> = self.apps.iter().map(|a| a.id.clone()).collect(); let there = |id: &String| ids.contains(id);
-        for p in self.pages.iter_mut().chain([&mut self.dock]) { p.retain_mut(|s| match &mut s.what { Thing::App(a) => there(a), Thing::Folder { apps, .. } => { apps.retain(there); !apps.is_empty() } _ => true }); }
-        let n = self.pages.len(); self.pages.retain(|p| !p.is_empty()); if self.pages.is_empty() { self.pages.push(vec![]); } if self.pages.len() < n { let n = self.pages.len() as f32; self.at.set(self.at.goal().min(n)); }
+        for p in self.pages.iter_mut().chain([&mut self.dock]) { p.retain_mut(|s| match &mut s.what { Thing::App(a) => there(a), Thing::Folder { apps, .. } => { let n = apps.len(); apps.retain(there); if apps.len() == 1 && n > 1 { s.what = Thing::App(apps.remove(0)); return true; } !apps.is_empty() } Thing::Widget(k, ..) => there(&crate::widgets::app(k).to_string()) }); }
         // (the first time: what this phone does not have in the dock makes room for something that it has)
         if self.known.is_empty() { for id in ["camera", "photos", "settings", "files"] { if self.dock.len() >= 4 { break; } let is = |s: &Spot| matches!(&s.what, Thing::App(a) if a == id); if ids.iter().any(|i| i == id) && !self.dock.iter().any(is) { for p in &mut self.pages { p.retain(|s| !is(s)); } self.dock.push(Spot::new(Thing::App(id.into()))); } } }
+        let n = self.pages.len(); self.pages.retain(|p| !p.is_empty()); if self.pages.is_empty() { self.pages.push(vec![]); } if self.pages.len() < n { let n = self.pages.len() as f32; self.at.set(self.at.goal().min(n)); }
         if !self.known.is_empty() { let new: Vec<String> = ids.iter().filter(|i| !self.known.contains(i)).cloned().collect(); for id in new { self.place(Thing::App(id)); } } self.known = ids; self.settle(); self.save() != old
     }
     /// How many pages there are, with the widgets on the left and the gallery on the right.
@@ -140,10 +140,12 @@ impl Home {
     }
     fn left(&mut self, c: &mut Rec, sys: &Sys, dark: bool) {
         let (w, h) = (self.grid.w, self.grid.h); let m = 20.0; let mut y = 62.0 - self.glide.at; let bar = rect(m, y, w - 2.0 * m, 42.0); glass(c, bar, 21.0, dark); c.symbol("magnifying-glass.bold", rect(bar.x + 14.0, bar.cy() - 8.0, 16.0, 16.0), ink(!dark, 0.7)); word(c, &t("Search"), 15.0, 500, Align::Start, rect(bar.x + 38.0, bar.y + 10.5, 200.0, 20.0), ink(!dark, 0.7)); y += 58.0;
-        let v = flow(&self.left, w, y); for (k, r) in &v { if self.seed.as_ref() == Some(k) { continue; } card(c, k, *r, sys, dark, ink(self.pale, 1.0)); } let end = v.iter().map(|x| x.1.bottom()).fold(y, f32::max); self.glide.bounds(end + self.glide.at + 64.0, h);
+        let v = flow(&self.lefts(), w, y); for (k, r) in &v { if self.seed.as_ref() == Some(k) { continue; } card(c, k, *r, sys, dark, ink(self.pale, 1.0)); } let end = v.iter().map(|x| x.1.bottom()).fold(y, f32::max); self.glide.bounds(end + self.glide.at + 64.0, h);
     }
     /// The widgets of the first page, where they are now.
-    pub fn left_spots(&self) -> Vec<(String, Rect)> { flow(&self.left, self.grid.w, 120.0 - self.glide.at) }
+    pub fn left_spots(&self) -> Vec<(String, Rect)> { flow(&self.lefts(), self.grid.w, 120.0 - self.glide.at) }
+    /// Those whose app is there.
+    fn lefts(&self) -> Vec<String> { self.left.iter().filter(|k| self.app(crate::widgets::app(k)).is_some()).cloned().collect() }
     /// Which app stands where in the gallery: its small pictures open the app, the group of four opens the whole kind.
     pub fn gallery_spots(&self) -> Vec<(Rect, Option<usize>, &'static str)> {
         let (w, m) = (self.grid.w, 22.0); let cw = (w - 2.0 * m - 18.0) / 2.0; let mut o = vec![]; let mut n = 0; for (kind, _) in crate::apps::KINDS { let v: Vec<usize> = self.apps.iter().enumerate().filter(|(_, a)| a.kind == *kind).map(|x| x.0).collect(); if v.is_empty() { continue; } let r = rect(m + (n % 2) as f32 * (cw + 18.0), 124.0 + (n / 2) as f32 * (cw + 34.0) - self.glide.at, cw, cw); n += 1; o.push((r, None, *kind)); for (k, a) in v.iter().take(if v.len() > 4 { 3 } else { 4 }).enumerate() { o.push((big_cell(r, k), Some(*a), *kind)); } if v.len() > 4 { let q = big_cell(r, 3); let z = q.w * 0.45; for (k, a) in v.iter().skip(3).take(4).enumerate() { o.push((rect(q.x + (k % 2) as f32 * (q.w - z), q.y + (k / 2) as f32 * (q.h - z), z, z), Some(*a), *kind)); } } } o
@@ -172,7 +174,7 @@ mod tests {
     #[test] fn what_is_large_is_square() { for (w, h) in [(384.0, 832.0), (411.0, 891.0), (360.0, 740.0), (673.0, 841.0)] { let g = Grid::new(w, h); let a = g.face(g.cell(0, 0, 2, 2), false); assert!((a.w - a.h).abs() < 0.01, "{a:?}"); let b = g.face(g.cell(0, 0, 4, 2), false); assert!((b.h - a.h).abs() < 0.01); let q = big_cell(a, 0); assert!((q.w - q.h).abs() < 0.01 && a.has(big_cell(a, 3).right() - 0.1, big_cell(a, 3).bottom() - 0.1)); } }
     #[test] fn only_what_is_there() {
         let app = |id: &str| App { id: id.into(), name: id.into(), icon: id.into(), kind: "tools", android: false, system: true }; let mut h = Home::new(384.0, 832.0, vec![]); let has = |h: &Home, id: &str| h.pages.iter().chain([&h.dock]).flatten().any(|s| match &s.what { Thing::App(a) => a == id, Thing::Folder { apps, .. } => apps.iter().any(|a| a == id), _ => false });
-        assert!(h.news(["phone", "photos", "settings"].map(app).to_vec())); assert!(has(&h, "photos") && !has(&h, "maps") && !has(&h, "chess") && h.dock.len() == 3 && !h.pages.iter().flatten().any(|s| matches!(&s.what, Thing::App(a) if a == "photos"))); assert!(!h.news(["phone", "photos", "settings"].map(app).to_vec()));
+        assert!(h.news(["phone", "photos", "settings"].map(app).to_vec())); assert!(has(&h, "photos") && !has(&h, "clock") && !has(&h, "videos") && h.dock.len() == 3 && !h.pages.iter().flatten().any(|s| matches!(&s.what, Thing::App(a) if a == "photos"))); assert!(!h.news(["phone", "photos", "settings"].map(app).to_vec()));
         assert!(h.news(["phone", "photos", "settings", "orbita"].map(app).to_vec())); assert!(has(&h, "orbita")); assert!(h.news(["phone", "settings"].map(app).to_vec())); assert!(!has(&h, "orbita") && !h.pages.iter().flatten().any(|s| matches!(s.what, Thing::Folder { .. })));
     }
     #[test] fn what_is_kept_comes_back() { let h = Home::new(384.0, 832.0, vec![]); let s = h.save(); let mut g = Home::new(384.0, 832.0, vec![]); g.pages.clear(); g.load(&s).unwrap(); assert_eq!(g.save(), s); assert!(g.load("{}").is_none()); assert!(g.load("nonsense").is_none()); assert_eq!(g.save(), s); }

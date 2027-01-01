@@ -25,7 +25,7 @@ import org.json.JSONObject
 
 /** The apps that can be opened, and the one that is in front. */
 class Apps(private val sh: Shell) {
-    /** The apps of the system: their package, their name, their picture and the part of the App Gallery they stand in. */
+    /** The apps of ours, those that come with the phone and those of the Market: their package, their name, their picture and the part of the App Gallery they stand in. */
     private val ours = listOf(
         listOf("phone", "it.astraos.calls", "Phone", "phone", "talk"), listOf("mechat", "it.astraos.mechat", "MeChat", "mechat", "talk"), listOf("contacts", "it.astraos.contacts", "Contacts", "contacts", "talk"), listOf("email", "it.astraos.mail", "Mail", "email", "talk"),
         listOf("browser", "it.astraos.browser", "Planet", "browser", "tools"), listOf("camera", "it.astraos.camera", "Camera", "camera", "pictures"), listOf("photos", "it.astraos.photos", "Photos", "photos", "pictures"), listOf("music", "it.astraos.music", "Music", "music", "pictures"),
@@ -43,6 +43,8 @@ class Apps(private val sh: Shell) {
     }
     /** What only a SIM card has to say, and the page that shows files for other apps. */
     private val not = setOf("com.android.stk", "com.android.settings", Choose.PAGE)
+    /** What the system has only to open files with: no icon. */
+    private val mute = setOf("preview")
     private val at = HashMap<String, ComponentName>()
     private val back = HandlerThread("apps").apply { start() }.let { Handler(it.looper) }
     private var began = false
@@ -53,14 +55,13 @@ class Apps(private val sh: Shell) {
         // (all of them, before the code was typed after a start, too: what is missing here loses its place on the home screen)
         val pm = sh.packageManager; val v = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of((PackageManager.MATCH_DIRECT_BOOT_AWARE or PackageManager.MATCH_DIRECT_BOOT_UNAWARE).toLong())).filter { it.activityInfo.packageName != sh.packageName && it.activityInfo.packageName !in not }; val a = JSONArray(); val had = HashSet<String>()
         synchronized(at) { at.clear() }
-        for ((id, p) in ours) { val i = v.firstOrNull { it.activityInfo.packageName == p } ?: continue; val n = names[id] ?: continue; synchronized(at) { at[id] = ComponentName(i.activityInfo.packageName, i.activityInfo.name) }; had += i.activityInfo.packageName; a.put(JSONObject().put("id", id).put("name", n.first).put("icon", n.second).put("kind", n.third).put("system", true).put("ours", true)) }
+        for ((id, p) in ours) { val i = v.firstOrNull { it.activityInfo.packageName == p } ?: continue; val n = names[id] ?: continue; val own = i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0; if (own && id in mute) { had += p; continue }; synchronized(at) { at[id] = ComponentName(i.activityInfo.packageName, i.activityInfo.name) }; had += i.activityInfo.packageName; a.put(JSONObject().put("id", id).put("name", n.first).put("icon", n.second).put("kind", n.third).put("system", own).put("ours", true)) }
         for (i in v) { val p = i.activityInfo.packageName; if (p in had) continue; val id = "$p/${i.activityInfo.name}"; synchronized(at) { at[id] = ComponentName(p, i.activityInfo.name) }
             runCatching { sh.picture("app.$p", face(i.loadIcon(pm))) }
             a.put(JSONObject().put("id", id).put("name", plain(i.loadLabel(pm).toString())).put("icon", "plate:app.$p").put("kind", part(i.activityInfo.applicationInfo)).put("android", true).put("system", i.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)) }
         // (these are no apps of Android: they are parts of SysBoard)
         a.put(JSONObject().put("id", "settings").put("name", "Settings").put("icon", "settings").put("kind", "system").put("system", true).put("ours", true))
         a.put(JSONObject().put("id", "market").put("name", "Market").put("icon", "market").put("kind", "system").put("system", true).put("ours", true))
-        a.put(JSONObject().put("id", "miria").put("name", "Miria").put("icon", "miria").put("kind", "system").put("system", true).put("ours", true))
         sh.tell("apps", a.toString()); sh.shop.have()
     }
     /** The picture of an app up to its edges: the shape is SysBoard's. */
