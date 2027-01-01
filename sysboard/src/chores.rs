@@ -18,7 +18,7 @@ pub const WORD: u32 = 0x7b00;
 #[derive(Default)]
 pub struct Chores { next: f64, /// when to ask for the drivers that are being fetched
     pub drivers: f64, /// when to ask (again) whether FreeTNU stays
-    kernel: f64, told: String }
+    kernel: f64, asked: f64, told: String }
 
 /// Is there a graphics card that NVIDIA's own driver is for (since the GTX 750)?
 fn card() -> bool { std::fs::read_dir("/sys/bus/pci/devices").into_iter().flatten().flatten().any(|e| { let g = |k: &str| std::fs::read_to_string(e.path().join(k)).unwrap_or_default(); g("class").starts_with("0x03") && g("vendor").trim() == "0x10de" && u32::from_str_radix(g("device").trim().trim_start_matches("0x"), 16).is_ok_and(|d| d >= 0x1340) }) }
@@ -32,8 +32,12 @@ impl Board {
     /// FreeTNU runs on trial and has every part (crates/init/src/other.rs). Whether the picture is as it was only a person
     /// can say, after a minute with it; without an answer Linux comes back.
     fn kernel_asks(&mut self) {
-        if self.now < self.chores.kernel.max(60.0) || !std::path::Path::new("/run/astra/asks").exists() { return; } self.chores.kernel = self.now + 1200.0; let b = |t: String, on: bool, act: u32| ui::Item { title: t, on, act, ..Default::default() };
+        if self.now < self.chores.kernel.max(60.0) || self.lock.on { return; } self.chores.kernel = self.now + 2.0; let old = self.notes.list.iter().find(|e| e.app == "astra" && e.n.id == KEEP).map(|e| e.id);
+        if !std::path::Path::new("/run/astra/asks").exists() { if let Some(i) = old { self.notes.close(i); self.stale = true; } return; }
+        // (it stays until it is answered; put away, it comes back after five minutes)
+        if old.is_some_and(|i| self.notes.toasts.iter().any(|t| t.id == i && t.pane.shown)) || self.chores.asked > 0.0 && self.now < self.chores.asked + 300.0 { return; } self.chores.asked = self.now; let b = |t: String, on: bool, act: u32| ui::Item { title: t, on, act, ..Default::default() };
         self.add_note(None, "astra", wire::Note { id: KEEP, title: t("Does everything look right?"), text: t("This computer now runs on FreeTNU, astraOS' own kernel. Keep it if picture, sound and apps are as before."), symbol: "cpu.fill".into(), buttons: vec![b(t("Back to Linux"), false, BACK), b(t("Keep"), true, KEEP)], tap: KERNEL, ..Default::default() });
+        let (id, th, w) = (self.notes.list[0].id, self.theme, self.w); self.notes.sticky(id, th, w);
     }
     fn kernel_said(&mut self, stays: bool) { let tx = self.host.tx.clone(); self.host.job(move || { let r = crate::host::root(if stays { "kernel.keep" } else { "kernel.back" }, Value::Null); let _ = tx.send((0, if stays { 31 } else { 32 }, r)); crate::wake(); }); }
     /// It did not wake up the last time (astrad/src/sleep.rs).
