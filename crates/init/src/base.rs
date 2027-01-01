@@ -73,6 +73,12 @@ pub fn forget(r: &Path) { let g = r.join(".astra-gone"); let k = kept(r); if k.e
 pub fn alone(r: &Path) -> Res<()> {
     if of(r) != Some(FREETNU) || !other::runs() { return Err("FreeTNU does not run here".into()); } forget(r); for n in names(&r.join("boot")) { if ["vmlinuz-", "initrd.img-", "config-", "System.map-"].iter().any(|k| n.starts_with(k)) { let _ = fs::remove_file(r.join("boot").join(n)); } } sync(); crate::boot::without_linux(r)
 }
+/// How often a new version has started without anybody getting to see the desktop.
+const NEW: &str = "var/lib/astra/kernel/new";
+/// Only FreeTNU is here, and its new version has come to nothing three times: the one before is to come back.
+pub fn stuck(r: &Path) -> bool { if !only(r) || of(&r.join(".astra-old")) != Some(FREETNU) || next(r).is_some() { return false; } let n = text(r.join(NEW)).parse().unwrap_or(0) + 1; if n > 3 { let _ = fs::remove_file(r.join(NEW)); return true; } let _ = put(&r.join(NEW), &format!("{n}\n"), 0o644); sync(); false }
+/// The desktop is there, so it stays.
+pub fn stands(r: &Path) { let _ = fs::remove_file(r.join(NEW)); }
 /// Is there only FreeTNU on this computer?
 pub fn only(r: &Path) -> bool { of(r) == Some(FREETNU) && of(&kept(r)).is_none() && !names(&r.join("boot")).iter().any(|n| n.starts_with("vmlinuz-")) }
 /// For Settings: lines of `key value`.
@@ -96,7 +102,7 @@ mod tests {
     #[test] fn a_new_version_and_back() {
         let r = std::env::temp_dir().join(format!("astra-base-new-{}", std::process::id())); let _ = fs::remove_dir_all(&r); fs::create_dir_all(&r).unwrap(); sys(&r, FREETNU, "ada:x:1000:1000::/home/ada:/bin/bash\n"); fs::write(r.join("var/lib/astra/mine"), "1").unwrap(); let n = r.join(".astra-new"); sys(&n, FREETNU, ""); fs::write(n.join("usr/is"), "newer").unwrap(); fs::create_dir_all(n.join(other::HOME)).unwrap(); assert!(!due(&r, FREETNU)); ready(&r).unwrap();
         assert_eq!(home(&r), n.join(other::HOME)); assert!(due(&r, FREETNU)); turn(&r).unwrap(); assert_eq!((text(r.join("usr/is")), text(r.join(".astra-old/usr/is")), next(&r), of(&kept(&r)), due(&r, FREETNU)), ("newer".into(), "freetnu".into(), None, None, false)); assert!(text(r.join("etc/passwd")).contains("ada:") && r.join("var/lib/astra/mine").exists());
-        assert!(only(&r)); fs::write(r.join(".astra-old/back"), "").unwrap(); assert!(due(&r, FREETNU)); let _ = turn(&r); assert_eq!(text(r.join("usr/is")), "freetnu"); assert!(r.join("var/lib/astra/mine").exists() && !r.join(".astra-old").exists()); let _ = fs::remove_dir_all(&r);
+        assert!(only(&r)); assert_eq!([0; 4].map(|_| stuck(&r)), [false, false, false, true]); assert!(!stuck(&r)); stands(&r); assert!(!r.join(NEW).exists()); fs::write(r.join(".astra-old/back"), "").unwrap(); assert!(due(&r, FREETNU)); let _ = turn(&r); assert_eq!(text(r.join("usr/is")), "freetnu"); assert!(r.join("var/lib/astra/mine").exists() && !r.join(".astra-old").exists()); let _ = fs::remove_dir_all(&r);
     }
     /// The current goes after each of the steps: whoever starts next brings it to an end, and nothing is lost.
     #[test] fn a_power_cut() {

@@ -161,7 +161,8 @@ fn missing(before: &BTreeMap<String, u32>, now: &BTreeMap<String, u32>) -> Vec<S
 /// At the very start, as soon as the disk can be written.
 pub fn begun() {
     let root = Path::new("/"); let Some(k) = id(root) else { return }; let (w, _) = state(root, &k);
-    if runs() { if w != Word::Good { put(root, &k, Word::Tries, ""); } return; }
+    // (where there is only FreeTNU, a new version of it is not on trial against Linux: base::stuck looks after it)
+    if runs() { if w != Word::Good { put(root, &k, if crate::base::only(root) { Word::Good } else { Word::Tries }, ""); } return; }
     match w {
         // (the loader has done what it was told, and here is Linux all the same: it got stuck before it could say anything)
         Word::Asked if !told() => put(root, &k, Word::Bad, "start"), Word::Tries => put(root, &k, Word::Bad, "stop"),
@@ -182,7 +183,7 @@ pub fn watch() -> i32 {
     let root = Path::new("/"); let Some(k) = id(root) else { return 0 }; if Path::new("/run/astra-live").exists() { return 0; }
     if !runs() { let n = ask(root, &k); away(root); return n; }
     let there = || { while !Path::new(SEEN).exists() { std::thread::sleep(Duration::from_secs(2)); if Path::new("/run/astra-ends").exists() { return false; } } true };
-    match state(root, &k).0 { Word::Good => { if there() && chosen(root) && !waits(root) { count(root, 0); again(root); } return 0; } Word::Tries => {} _ => return 0 } crate::boot::kernel();
+    match state(root, &k).0 { Word::Good => { if !there() { return 0; } crate::base::stands(root); if chosen(root) && !waits(root) { count(root, 0); again(root); } return 0; } Word::Tries => {} _ => return 0 } crate::boot::kernel();
     // (a card for Wi-Fi may need a while until its firmware is there)
     let t = Instant::now(); let had = read(&text(root.join(KEEPS).join("had"))); let mut lost; loop { lost = missing(&had, &kinds()); if lost.is_empty() || t.elapsed().as_secs() > 45 { break; } std::thread::sleep(Duration::from_secs(3)); }
     if !lost.is_empty() { put(root, &k, Word::Bad, &lost.join(" ")); return 0; }

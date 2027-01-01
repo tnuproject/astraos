@@ -104,6 +104,8 @@ def dress(source):
     write("etc/group", "".join(":".join(l) + "\n" for l in g))
     people = [l.split(":")[0] for l in read("etc/passwd").splitlines()]; write("etc/shadow", "".join(f"{n}:!:{base.DAY}:0:99999:7:::\n" for n in people), 0o600)
     write("etc/fstab", "# written when astraOS changes its base\n")
+    # (the offline packages are on FreeTNU's own images only)
+    write("etc/tpkg/sources.list", re.sub(r"\n# Offline packages[^\n]*\nrepo local [^\n]*\n", "\n", read("etc/tpkg/sources.list")))
     write("etc/astra-update.conf", re.sub(r"(?m)^Channel=.*$", "Channel=freetnu", read("etc/astra-update.conf")))
     # what belongs to the system (an update installs what is new in this list), and what is only needed by it
     write("usr/share/freetnu/profiles/astra.profile", f"name=astraOS\nvariant_id=astra\npackages={' '.join(packages())}\n")
