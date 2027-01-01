@@ -175,6 +175,10 @@ fn addressed(n: &str) -> bool {
 /// Look at everything that can change by itself.
 /// Is someone looking at the networks? 1: at the list, 2: in the setup, where one is needed.
 pub static SEEK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// Somebody looks at the networks in Settings (which says so every few seconds).
+static LOOKS: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+pub fn looks() { *LOOKS.lock().unwrap() = Some(std::time::Instant::now()); }
+pub fn looked() -> bool { LOOKS.lock().unwrap().is_some_and(|l| l.elapsed().as_secs() < 10) }
 fn look(s: &mut Sys, slow: bool) {
     let num = |p: String| read(&p).parse::<f64>().ok();
     let (mut bat, mut chg) = (None, false);

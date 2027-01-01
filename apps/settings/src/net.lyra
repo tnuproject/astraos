@@ -19,7 +19,7 @@ component joinSheet() {
         sheet(close: { joining = none }, width: 360) { row { gap(); symbol("wifi-high", 36).color(.text2); gap() }; text(t("Password for “{}”", j.name), 15.5).weight(600).center(); field($j.pass, hint: "Password", secret: true, center: true, onEnter: ok).focus(); if j.wrong { text("Could not connect. Check the password.", 12.5).color(.red).center() }; row(gap: 8) { button("Cancel") { joining = none }.fillWidth(); button("Connect", style: .main, action: ok, disabled: j.busy).fillWidth() } }
 }
 component circleOn() { stack { gap() }.size(9, 9).round(4.5).background(#30d158) }
-every 4 { if page == "bluetooth" and win.id >= 0 { board.ask("bt.watch") } }
+every 4 { if page == "bluetooth" and win.id >= 0 { board.ask("bt.watch") } else if page == "wifi" and win.id >= 0 { board.ask("wifi.watch") } }
 /// When a page last looked. (It is drawn anew with each thing that is found: to look every time would never end.)
 state btAt = 0; state netAt = 0
 component bluetooth() { if now() - btAt > 5 { btAt = now(); spawn { board.ask("bt.watch") } }; leaf("Bluetooth", none) {

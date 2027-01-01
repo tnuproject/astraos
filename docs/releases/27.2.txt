@@ -7,3 +7,4 @@ Sharing the screen works with programs that take pictures only from the memory o
 One app at a time: the small windows at the side no longer hide each other. Linux apps open a new window from the Dock.
 Market: 86 new apps, and apps from Flathub install faster on slow disks.
 Sliders no longer make the sound stutter.
+Wi-Fi networks nearby appear within seconds when you open their page in Settings. While connected it could take minutes.
