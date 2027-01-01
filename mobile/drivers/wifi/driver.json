@@ -5,12 +5,21 @@
   "what": "Wi-Fi 7 of the FastConnect 7800 (kiwi_v2): two networks at once, a hotspot on two bands.",
   "use": [
     {
+      "layer": "any",
+      "when": {
+        "net": [
+          "wlan0"
+        ]
+      }
+    },
+    {
       "layer": "kiwi",
       "when": {
         "driver": [
           "kiwi_v2",
-          "cnss2",
-          "qca_cld3_kiwi_v2"
+          "qca_cld3_kiwi_v2",
+          "peach_v2",
+          "qca_cld3_peach_v2"
         ]
       }
     },
@@ -28,8 +37,8 @@
       "wlan0"
     ],
     "hal": [
-      "android.hardware.wifi.IWifi/default",
-      "android.hardware.wifi.supplicant.ISupplicant/default"
+      "android.hardware.wifi.IWifi/default|android.hardware.wifi@1.*::IWifi/default",
+      "android.hardware.wifi.supplicant.ISupplicant/default|android.hardware.wifi.supplicant@1.*::ISupplicant/default"
     ]
   },
   "gives": [

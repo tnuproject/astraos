@@ -7,8 +7,19 @@ astra_tar() {
     AT=/data/adb/astraos/oem.tar
     if [ -f "$AT" ] && [ ! -L "$AT" ] && [ ! -L "${AT%/*}" ] && [ "$(stat -c %u "$AT" 2>/dev/null)" = 0 ] && tar -xOf "$AT" oem.prop 2>/dev/null | grep -q '^ro\.astraos\.device=.'; then echo "$AT"; else echo "$STAGE/astraos_oem.tar"; fi
 }
+# Another phone than the one whose drivers were built in: it is looked at (probe.sh: its parts, nothing of its owner), and what
+# fits is chosen here, by the same program that chooses on a computer (crates/drivers). If that fails, Android's own values stay.
+astra_chosen() {
+    AD="$STAGE/astraos_drivers"; [ ! -L "$AD" ] && [ -f "$AD.tar" ] && [ ! -L "$AD.tar" ] || return 1; rm -rf "$AD"; mkdir -p "$AD" && $BB tar -xf "$AD.tar" -C "$AD" && chmod 755 "$AD/driver" || return 1
+    $BB timeout 40 sh "$AD/probe.sh" </dev/null > "$AD/report.txt" 2>/dev/null; mkdir -p "$STAGE/oem"; "$AD/driver" lay "$AD/drivers" "$AD/report.txt" "$STAGE/oem" && [ -s "$STAGE/oem/oem.prop" ]
+}
+astra_of() { tar -xOf "$1" oem.prop 2>/dev/null | sed -n 's/^ro.astraos.device=//p' | head -1; }
 astra_lay() {
-    mkdir -p "$STAGE/oem" && $BB tar -xf "$(astra_tar)" -C "$STAGE/oem" || { echo "astraOS: the drivers could not be laid down"; return 1; }
+    AT1=$(astra_tar); rm -f "$STAGE/oem/.chosen"
+    if [ "$AT1" = "$STAGE/astraos_oem.tar" ] && [ "$(astra_of "$AT1")" != "$(getprop ro.product.device)" ]; then
+        astra_chosen || { echo "astraOS: no drivers were chosen for $(getprop ro.product.device)"; mkdir -p "$STAGE/oem"; echo "ro.astraos.device=$(getprop ro.product.device)" > "$STAGE/oem/oem.prop"; }
+        touch "$STAGE/oem/.chosen"
+    else mkdir -p "$STAGE/oem" && $BB tar -xf "$AT1" -C "$STAGE/oem" || { echo "astraOS: the drivers could not be laid down"; return 1; }; fi
     find "$STAGE/oem" -type d -exec chmod 755 {} + ; find "$STAGE/oem" -type f -exec chmod 644 {} + ; chown -R 0:0 "$STAGE/oem"
     OEM_FILES="$OEM_FILES astraos"; echo "astraOS: drivers of $(sed -n 's/^ro.astraos.device=//p' "$STAGE/oem/oem.prop") laid at /oem"
     # (in memory: the storage of the phone may be of a kind that cannot be a layer)
@@ -21,9 +32,17 @@ astra_lay() {
         else for f in "$AO/$d"/*; do [ -f "$f" ] && [ -f "$GUEST_PRODUCT/$d/${f##*/}" ] && $BB mount --bind "$f" "$GUEST_PRODUCT/$d/${f##*/}"; done; echo "astraOS: product/$d: only what is there already"; fi
     done
 }
+# What astraOS itself says, and what fell over, for whoever looks for a fault with a cable: adb may read it from One UI as well
+# (the whole log of OneOS belongs to root). Two files of two megabytes, and nobody but root and adb can open them.
+astra_told() {
+    AL=/data/local/tmp/astraos_log; [ ! -L "$AL" ] || return 0
+    for p in $(pgrep -f "^logcat .*$AL/said" 2>/dev/null) $(pgrep -f "timeout 7200 logca[t] .*$AL/said" 2>/dev/null); do kill "$p" 2>/dev/null; done
+    rm -rf "$AL"; mkdir -p "$AL" && chown 0:2000 "$AL" && chmod 2750 "$AL" || return 0
+    $BB setsid $BB timeout 7200 logcat -b main,system,crash -v time -f "$AL/said.txt" -r 2048 -n 1 -s SysBoard:V Lyra:V myastra:V AndroidRuntime:E DEBUG:F </dev/null >/dev/null 2>&1 &
+}
 if astra_ours; then case "${ASTRA:-}" in
-    lay) astra_lay || true ;;
+    lay) astra_told || true; astra_lay || true ;;
     # only what is astraOS's own, one line each; the phone's names stay as they are
-    props) tar -xOf "$(astra_tar)" oem.prop 2>/dev/null | sed -n '/^ro\.astraos\.[a-z0-9_.]*=[^`$\\]*$/p' ;;
+    props) { if [ -f "$STAGE/oem/.chosen" ]; then cat "$STAGE/oem/oem.prop"; else tar -xOf "$(astra_tar)" oem.prop; fi; } 2>/dev/null | sed -n '/^ro\.astraos\.[a-z0-9_.]*=[^`$\\]*$/p' ;;
 esac; fi
 unset ASTRA

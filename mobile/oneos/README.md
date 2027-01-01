@@ -14,7 +14,8 @@ One UI's own kernel and drivers. This folder makes astraOS one of its systems. N
 folder, "Open a folder…" there lays all of it on the phone over the cable. OneOS then has nothing left to pick: `port.py` lets
 it take what the cable brought, and `astraos_oem.sh` takes the drivers that were chosen for just this phone.
 
-What it needs: the phone's One UI on Android 17, root (KernelSU), and One UI's lock screen without a code for the first try.
+What it needs: a phone of Samsung with One UI 9 (Android 17), root (KernelSU, or root until the next restart), and One UI's
+lock screen without a code for the first try. Which phones, and what is known of them: [docs/oneos-phones.md](../../docs/oneos-phones.md).
 
 **Not to be handed on.** Parts of OneOS's session scripts come from
 [OneLineage](https://github.com/WeWaffles/OneLineage), which has no licence; its author allowed OneOS to publish them, and

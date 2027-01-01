@@ -47,7 +47,7 @@ jobs:
         working-directory: ${{ runner.temp }}/oneos
       - name: one file with all of it
         run: |
-          B=$(ls -d $ANDROID_HOME/build-tools/37* | tail -1); N="astraOS-Mobile-$V-s24-ultra.apk"; mkdir -p keep around box/assets; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk t.apk; mv out/*.img.gz box/assets/astraos.img.gz
+          B=$(ls -d $ANDROID_HOME/build-tools/37* | tail -1); N="astraOS-Mobile-$V-galaxy.apk"; mkdir -p keep around box/assets; cp "$RUNNER_TEMP"/oneos/app-android/app/build/outputs/apk/full/debug/*.apk t.apk; mv out/*.img.gz box/assets/astraos.img.gz
           (cd box && zip -q -0 ../t.apk assets/astraos.img.gz); rm -r box; $B/zipalign -P 16 4 t.apk a.apk; rm t.apk; $B/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android --v4-signing-enabled false --out "$N" a.apk; rm a.apk
           $B/apksigner verify "$N"; ls -l "$N"; sha256sum "$N"; $B/aapt2 dump badging "$N" | grep -E "^package|^application-label:|^launchable"; python3 -I mobile/oneos/port.py card "$N" out/rom.json e3q keep/build.json
           openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -in "$N" -out "keep/$N.cms" mobile/oneos/try.pem

@@ -5,6 +5,14 @@
   "what": "How much is left, how long it lasts, how fast it charges, and when to slow down.",
   "use": [
     {
+      "layer": "any",
+      "when": {
+        "file": [
+          "/sys/class/power_supply/battery/capacity"
+        ]
+      }
+    },
+    {
       "layer": "samsung",
       "when": {
         "driver": [

@@ -5,6 +5,14 @@
   "what": "Paying, tags and cards: the NXP chip.",
   "use": [
     {
+      "layer": "any",
+      "when": {
+        "hal": [
+          "android.hardware.nfc*"
+        ]
+      }
+    },
+    {
       "layer": "nxp",
       "when": {
         "driver": [
@@ -25,10 +33,10 @@
   ],
   "needs": {
     "node": [
-      "/dev/pn547|/dev/sec-nfc"
+      "/dev/pn547|/dev/sec-nfc|/dev/st21nfc"
     ],
     "hal": [
-      "android.hardware.nfc.INfc/default"
+      "android.hardware.nfc.INfc/default|android.hardware.nfc@1.*::INfc/default"
     ]
   },
   "gives": [

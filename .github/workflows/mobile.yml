@@ -144,6 +144,12 @@ jobs:
       - run: |
           python3 mobile/drivers/drivers.py base drivers; cargo run -q -p drivers -- lay drivers crates/drivers/s24-ultra.txt oem; find oem -type f | sort
           mkdir -p out; mke2fs -q -F -t ext4 -b 4096 -m 0 -O ^has_journal,^metadata_csum,^64bit,^orphan_file -L oem -d oem out/drivers-e3q.img 8M; ls -l out
+      # all of them, with the program that chooses on the phone itself (mobile/oneos/astraos_oem.sh)
+      - if: matrix.cpu == 'arm64'
+        env: { CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld }
+        run: |
+          rustup target add aarch64-unknown-linux-musl; PATH="$PATH:$(dirname "$(find "$(rustc --print sysroot)" -name rust-lld | head -1)")" cargo build -q --release --locked -p drivers --target aarch64-unknown-linux-musl
+          mkdir box; cp -r drivers box/drivers; B=$(find target/aarch64-unknown-linux-musl/release -maxdepth 1 -type f -perm -u+x | head -1); cp "$B" box/driver; cp mobile/drivers/probe.sh box/; file box/driver; tar -C box --owner=0 --group=0 --sort=name --mtime=@0 -cf out/drivers.tar driver probe.sh drivers; rm -r box; ls -l out/drivers.tar
       - run: sh mobile/rom/sounds.sh apk/sounds
       - run: sudo env "PATH=$PATH" "JAVA_HOME=$JAVA_HOME" python3 mobile/rom/build.py ${{ matrix.cpu }} base apk out ${{ matrix.cpu == 'x86_64' && '--oem oem' || '' }} && sudo chown -R $USER out && sudo rm -rf out/work && ls -l out
       - if: matrix.cpu == 'arm64'

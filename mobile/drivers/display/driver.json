@@ -5,6 +5,15 @@
   "what": "The panel: where the camera is, how round its corners are, how bright it is in which light, 120 pictures a second.",
   "use": [
     {
+      "layer": "any",
+      "when": {
+        "hal": [
+          "android.hardware.graphics.composer*",
+          "vendor.qti.hardware.display.composer*"
+        ]
+      }
+    },
+    {
       "layer": "snapdragon",
       "when": {
         "driver": [
@@ -23,11 +32,8 @@
     }
   ],
   "needs": {
-    "node": [
-      "/dev/dri/card0"
-    ],
     "hal": [
-      "android.hardware.graphics.composer3.IComposer/default|vendor.qti.hardware.display.composer"
+      "android.hardware.graphics.composer3.IComposer/default|android.hardware.graphics.composer@2.*::IComposer/default|vendor.qti.hardware.display.composer*"
     ]
   },
   "gives": [

@@ -5,6 +5,14 @@
   "what": "The motor that answers the finger, in three strengths.",
   "use": [
     {
+      "layer": "any",
+      "when": {
+        "hal": [
+          "android.hardware.vibrator*"
+        ]
+      }
+    },
+    {
       "layer": "cs40l26",
       "when": {
         "driver": [
@@ -16,7 +24,7 @@
   ],
   "needs": {
     "hal": [
-      "android.hardware.vibrator.IVibrator/default"
+      "android.hardware.vibrator.IVibrator/default|android.hardware.vibrator@1.*::IVibrator/default"
     ]
   },
   "gives": [

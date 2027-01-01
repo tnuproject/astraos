@@ -5,6 +5,14 @@
   "what": "Speakers, receiver, microphones and the sockets, through the sound service of the phone (PAL/AGM).",
   "use": [
     {
+      "layer": "any",
+      "when": {
+        "node": [
+          "/dev/snd/controlC0"
+        ]
+      }
+    },
+    {
       "layer": "pal",
       "when": {
         "driver": [

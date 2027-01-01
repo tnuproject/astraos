@@ -5,10 +5,23 @@
   "what": "Calls, SMS and data through the radio service of the phone (rild), 5G and calls over it included.",
   "use": [
     {
-      "layer": "snapdragon-5g",
+      "layer": "any",
+      "when": {
+        "hal": [
+          "android.hardware.radio*"
+        ]
+      }
+    },
+    {
+      "layer": "5g",
       "when": {
         "soc": [
-          "SM8650"
+          "SM8*",
+          "SM7*",
+          "SM6475",
+          "s5e*",
+          "MT6877",
+          "MT6835"
         ]
       }
     },

@@ -14,12 +14,18 @@ import java.io.File
  */
 class AstraTest {
     private val image = Images.ASTRAOS
-    private val profile = Profiles.BUILT_IN.single()
+    private val profile = Profiles.BUILT_IN.single { it.codename == "e3q" }
     private val set = PackageSets.byId(profile.choice(image.id)!!.packageSetId)!!
 
     @Test fun oneSystemAndOnePhone() {
         assertEquals(listOf(image.id), profile.choices.map { it.imageId }); assertEquals(image.id, set.imageId); assertTrue(profile.enabled); assertEquals(image, Images.byId(image.id))
         assertFalse("root would refuse to hide what is not there", image.gmsHideable); assertEquals(emptyList<String>(), SessionEnv.validate(SessionEnv.generate(profile), image = image))
+    }
+
+    /** The other phones that may take it: each has astraOS alone, and what OneOS would start it with is in order. */
+    @Test fun everyPhoneOfTheList() {
+        val all = Profiles.BUILT_IN; assertTrue("${all.size} phones", all.size > 30); println("phones: ${all.size}: " + all.joinToString { it.codename })
+        for (p in all) { assertEquals(p.label, listOf(image.id), p.choices.map { it.imageId }); assertEquals(p.label, FormFactor.BAR, p.form); assertEquals(p.label, emptyList<String>(), SessionEnv.validate(SessionEnv.generate(p), image = image)) }
     }
 
     /** What the build has put into the app: each file that the lists name is there, under its sum. */

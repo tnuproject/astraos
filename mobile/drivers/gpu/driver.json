@@ -5,6 +5,14 @@
   "what": "The Adreno 7xx family, through the maker's own library on the phone (kgsl). Says how much glass the phone can draw, and what stays in memory.",
   "use": [
     {
+      "layer": "any",
+      "when": {
+        "gpu": [
+          "*"
+        ]
+      }
+    },
+    {
       "layer": "adreno7xx",
       "when": {
         "gpu": [
@@ -23,10 +31,7 @@
   ],
   "needs": {
     "node": [
-      "/dev/kgsl-3d0"
-    ],
-    "file": [
-      "/vendor/lib64/egl/libGLESv2_adreno.so|/vendor/lib64/egl/libGLES_adreno.so"
+      "/dev/kgsl-3d0|/dev/mali0|/dev/dri/card0"
     ]
   },
   "gives": [

@@ -98,7 +98,11 @@ def sets(top, img, gz, rom, oem, over):
     open(f"{A}/astraos_oem.sh", "w").write(open(f"{H}/astraos_oem.sh").read())
     Text(top, "switcher/assets/guest_prepare.sh").sub('\nif [ -n "$OEM_FILES" ]; then\n', '\n# astraOS: the drivers of this phone\n[ -f "$STAGE/astraos_oem.sh" ] && { ASTRA=lay; . "$STAGE/astraos_oem.sh"; }\nif [ -n "$OEM_FILES" ]; then\n').save()
     Text(top, "switcher/assets/guest_props.sh").sub('        for f in $ROOTPARTS; do\n            [ -f "$f" ]', '        [ -f "$STAGE/astraos_oem.sh" ] && { ASTRA=props; . "$STAGE/astraos_oem.sh"; }\n        for f in $ROOTPARTS; do\n            [ -f "$f" ]').save()
+    # ---- the words on the screen while one system goes and the other comes (they know a system by how its image is called; who is not in the list is "ColorOS 17")
+    Text(top, "switcher/assets/boot_status.sh").sub("lineage*) oneos_boot_name='LineageOS 24';;", "lineage*) oneos_boot_name='LineageOS 24';; astraos*) oneos_boot_name='astraOS';;").save()
     more = ["astraos_oem.sh", "astraos_oem.tar"]
+    # (and those of all phones, to choose from: astra_chosen there)
+    if os.path.exists("rom/drivers.tar"): shutil.copy("rom/drivers.tar", f"{A}/astraos_drivers.tar"); more.append("astraos_drivers.tar")
     # ---- the set: what make-overlays.sh made, of the files that the LineageOS set has too (plain Android as well)
     m = Text(top, CORE + "PackageSets.kt"); left = {"tethering_payload.img", "cellbroadcast_payload.img"}; guest = f"{A}/guest_manager.apk"; os.path.exists(guest) and open(f"{over}/OneOSGuest.apk", "wb").write(open(guest, "rb").read()); have = {n for n in os.listdir(over) if os.path.isfile(f"{over}/{n}")} - left
     root = Text(top, SH); known = re.search(r'^SET_LINEAGE="([^"]*)"$', root.t, re.M)[1].split(); more_ = ["libcameracompatbilityinfo_patched.so"]; known += [n for n in more_ if n in have]; names = [n for n in known if n in have]; print("of the LineageOS set, not made from our image:", [n for n in known if n not in have]); print("made, and in no list:", sorted(have - set(known)))
@@ -200,11 +204,13 @@ def place(apk):
     i = zipfile.ZipFile(apk).getinfo("assets/astraos.img.gz"); f = open(apk, "rb"); f.seek(i.header_offset); h = f.read(30); return i.header_offset + 30 + int.from_bytes(h[26:28], "little") + int.from_bytes(h[28:30], "little"), i.compress_size
 
 def only(top, dev):
-    """One system and one phone: what is left of OneOS's app is the way into astraOS and back. Nobody is told anything of
+    """One system, for the phones of Samsung that take it: what is left of OneOS's app is the way into astraOS and back. Nobody is told anything of
     the phone, and nothing comes from OneOS's servers that was not looked at here. Who made it stays written in "About"."""
     A = "app-android/app/src/full/"; SES = "app-android/app/src/full/kotlin/com/fahadali/oneos/session/"
     prof = BASE["phones"].get(dev) or sys.exit(f"OneOS has no profile for {dev}")
-    Text(top, CORE + "Profiles.kt").sub("aospOnA16: Boolean): List<PhoneProfile> = when {\n", f'aospOnA16: Boolean): List<PhoneProfile> = STABLE.filter {{ it.id == "{prof}" }}.map {{ it.copy(choices = listOf(ASTRAOS_CHOICE)) }}\n\n    private fun others(a17OnA16: Boolean, colorOsOnA16: Boolean, aospOnA16: Boolean): List<PhoneProfile> = when {{\n').save()
+        # Every phone of Samsung with One UI 9 that OneOS gives plain Android to (its LineageOS) gets astraOS, too: the same system and the
+    # same set of files, and the drivers are chosen there. Folding ones and tablets have screens that SysBoard does not know yet.
+    Text(top, CORE + "Profiles.kt").sub("aospOnA16: Boolean): List<PhoneProfile> = when {\n", f'aospOnA16: Boolean): List<PhoneProfile> = STABLE.filter {{ p -> p.id == "{prof}" || (p.form == FormFactor.BAR && p.enabled && p.choices.any {{ it.imageId == Images.ID_LINEAGE }}) }}.map {{ it.copy(choices = listOf(ASTRAOS_CHOICE.copy(tested = it.id == "{prof}"))) }}\n\n    private fun others(a17OnA16: Boolean, colorOsOnA16: Boolean, aospOnA16: Boolean): List<PhoneProfile> = when {{\n').save()
     # ---- the first page is the one with the one button; there is nothing to choose
     Text(top, UI + "EditionHome.kt").sub("        return Intent(a, LauncherActivity::class.java)\n", "        return null\n").save()
     y = Text(top, UI + "SystemsActivity.kt"); y.sub(r"        val entries = listOfNotNull\(\n(?:.*\n)*?        \)\n", "        val entries = listOf(CatalogEntry(Images.ASTRAOS.name, Images.ASTRAOS, R.drawable.os_astraos, available.any { it.id == Images.ID_ASTRAOS }))\n", rx=True)

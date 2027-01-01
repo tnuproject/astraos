@@ -5,6 +5,15 @@
   "what": "The reader under the glass: where it is, so that the light appears where the finger goes.",
   "use": [
     {
+      "layer": "any",
+      "when": {
+        "hal": [
+          "android.hardware.biometrics.fingerprint*",
+          "vendor.samsung.hardware.biometrics.fingerprint*"
+        ]
+      }
+    },
+    {
       "layer": "under-glass",
       "when": {
         "device": [
@@ -24,11 +33,8 @@
     }
   ],
   "needs": {
-    "node": [
-      "/dev/qbt2000_fd|/dev/esfp0|/dev/goodix_fp"
-    ],
     "hal": [
-      "android.hardware.biometrics.fingerprint.IFingerprint/default|vendor.samsung.hardware.biometrics.fingerprint"
+      "android.hardware.biometrics.fingerprint.IFingerprint/default|android.hardware.biometrics.fingerprint@2.*::IBiometricsFingerprint/default|vendor.samsung.hardware.biometrics.fingerprint*"
     ]
   },
   "gives": [
