@@ -182,16 +182,17 @@ class Shell : Application(), Choreographer.FrameCallback {
         val k = getSystemService(InputMethodManager::class.java); if (writes) { big.requestFocus(); big.post { k.showSoftInput(big, 0) } } else if (f and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0) k.hideSoftInputFromWindow(big.windowToken, 0)
     }
     val walls by lazy { Walls(this) }
+    val own by lazy { Own(this) }
     fun wall() = walls.show()
 
     /** What SysBoard wants done. */
     private fun act(what: String, with: String) { when {
         what.startsWith("set ") -> sys.set(what.substring(4), with.toDouble())
-        what == "pack" -> packs.act(with); what == "offer" -> Offers.did(this, with); what == "first" -> first.act(with); what == "beside" -> mine.act(with); what == "me" -> tell("leave", "null")
+        what == "pack" -> packs.act(with); what == "offer" -> Offers.did(this, with); what == "first" -> first.act(with); what == "beside" -> mine.act(with); what == "me" -> if (with == "pic") own.ask() else tell("leave", "null")
         what == "shop" -> shop.act(with); what == "deep" -> deep.act(with); what == "pen" -> pen(JSONObject(with)); what == "keys" -> { val a = JSONArray(with); if (a.getString(0) == "ear" && Keys.now == null) mind.dictate(a.getString(1)) else Keys.now?.act(a.getString(0), a.opt(1)) } what == "other" -> sys.leave()
         what == "shot" -> Shot.act(this, with); what == "cast" -> if (Reel.on) Reel.stop() else watch.cast(sys.told("cast")); what == "record" -> Reel.tap(this)
         what == "layout" -> store().edit().putString("layout", with).apply()
-        what == "look" -> { store().edit().putString("look", with).apply(); sys.look() }
+        what == "look" -> { store().edit().putString("look", with).apply(); sys.dress() }
         what in setOf("open", "close", "home", "note", "faces", "web", "file", "camera", "settings") -> apps.act(what, with)
         else -> sys.act(what, with)
     } }

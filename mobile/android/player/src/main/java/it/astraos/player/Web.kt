@@ -106,6 +106,7 @@ object Web {
     fun ours(x: Float, y: Float): Boolean { val k = ground?.resources?.displayMetrics?.density ?: return true; return keep.any { x >= it[0] * k && y >= it[1] * k && x <= (it[0] + it[2]) * k && y <= (it[1] + it[3]) * k } }
     fun seen(a: Activity, g: FrameLayout) { here = a; ground = g; tabs.values.forEach { it.ctx?.baseContext = a; (it.v?.parent as? ViewGroup)?.removeView(it.v) }; lay() }
     fun left(a: Activity) { if (here != a) return; tabs.values.forEach { t -> (t.v?.parent as? ViewGroup)?.removeView(t.v); t.ctx?.baseContext = Hands.app }; here = null; ground = null }
+    private const val ID = "id.astraos.it"
     private const val HERE = "app.invalid"
     /** What a book may do in our page: be seen, and nothing else. */
     private const val STILL = "default-src 'self' data: blob:; style-src 'self' 'unsafe-inline' data:; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
@@ -173,6 +174,19 @@ object Web {
     private var dress = ""
     @SuppressLint("RequiresFeature") private fun dress(v: WebView) { if (dress.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return; runCatching { WebViewCompat.addDocumentStartJavaScript(v, "(()=>{try{const s=new CSSStyleSheet();s.replaceSync(${JSONObject.quote(dress)});document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]}catch(e){}})()", setOf("*")) }.onFailure { Log.w("Lyra", "dress: $it") } }
 
+    /**
+     * "Continue with astraID" on a page: who is signed in on this phone need not write anything. The system asks (docs/astraid.md), and
+     * what comes of it goes back to the site as the page of our server sends it. Nothing: that page itself is to be shown.
+     */
+    private fun enter(u: Uri): WebResourceResponse? {
+        if (u.scheme != "https" || u.host != ID || u.path != "/enter" || u.isOpaque) return null; fun g(k: String) = u.getQueryParameter(k).orEmpty()
+        if (g("code_challenge_method") != "S256" || g("response_type") !in setOf("", "code") || g("prompt") in setOf("none", "login", "select_account") || g("redirect_uri").isEmpty()) return null
+        val o = JSONObject().put("state", g("state")).put("iss", "https://$ID")
+        try { o.put("code", Me.look(Hands.app, JSONObject().put("client", g("client_id")).put("to", g("redirect_uri")).put("proof", g("code_challenge")).put("nonce", g("nonce")).put("mail", "email" in g("scope").split(" ")))!!.getString("code")) }
+        catch (e: Exception) { Log.i("Lyra", "astraID: ${e.message}"); if (e.message != "They have said no") return null; o.put("error", "access_denied") }
+        fun js(s: String) = s.replace("<", "\\u003c").replace("\u2028", "").replace("\u2029", ""); val page = "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><script>const v=${js("$o")},to=${js(JSONObject.quote(g("redirect_uri")))};if(${g("response_mode") == "web_message"}&&opener){opener.postMessage({astra:'enter',...v},new URL(to).origin);close()}else{const u=new URL(to);for(const[k,x]of Object.entries(v))if(x)u.searchParams.set(k,x);location.replace(u)}</script>"
+        return WebResourceResponse("text/html", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store", "Referrer-Policy" to "no-referrer"), ByteArrayInputStream(page.toByteArray()))
+    }
     private fun make(t: Tab): WebView {
         val c = MutableContextWrapper(here ?: Hands.app); t.ctx = c; val v = Leaf(c, t); val s = v.settings; s.javaScriptEnabled = true; s.domStorageEnabled = true; s.useWideViewPort = true; s.loadWithOverviewMode = true; s.builtInZoomControls = true; s.displayZoomControls = false; s.setSupportMultipleWindows(true); s.javaScriptCanOpenWindowsAutomatically = false
         s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; s.allowFileAccess = false; s.allowContentAccess = false; s.mediaPlaybackRequiresUserGesture = true; s.setGeolocationEnabled(true); s.safeBrowsingEnabled = false; way(v, t); dress(v); if (t.quiet) { s.cacheMode = WebSettings.LOAD_NO_CACHE }
@@ -191,7 +205,7 @@ object Web {
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (!r.isForMainFrame) return; t.url = "${r.url}"; t.busy = 0; t.wrong = when (e.errorCode) { ERROR_HOST_LOOKUP -> "name"; ERROR_CONNECT, ERROR_IO -> "connect"; ERROR_TIMEOUT -> "time"; ERROR_FAILED_SSL_HANDSHAKE -> "safe"; else -> "other" }; lay(); news() }
             override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) { h.cancel(); if (e.url == t.url || host(e.url) == host(t.url)) { t.wrong = "safe"; t.bad = true; t.busy = 0; lay(); news() } }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { Log.w("Lyra", "a page has ended (${d.didCrash()})"); (v.parent as? ViewGroup)?.removeView(v); v.destroy(); t.v = null; t.busy = 0; t.wrong = "gone"; news(); return true }
-            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? { if (t.own && r.url.host == HERE) return mine(r.url.path ?: "", t.root); if (r.isForMainFrame || t.own) return null; val h = r.url.host ?: return null; if (!spies(h) || h.endsWith(".${host(t.url)}")) return null; t.kept++; return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) }
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? { if (r.isForMainFrame && !t.own && !t.quiet && r.method == "GET") enter(r.url)?.let { return it }; if (t.own && r.url.host == HERE) return mine(r.url.path ?: "", t.root); if (r.isForMainFrame || t.own) return null; val h = r.url.host ?: return null; if (!spies(h) || h.endsWith(".${host(t.url)}")) return null; t.kept++; return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) }
         }
         v.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(v: WebView, n: Int) { t.busy = if (n >= 100) 0 else maxOf(n, 10); news() }

@@ -125,7 +125,7 @@ impl Ui {
         self.now += dt as f64; self.turning(dt); self.busy = self.root.as_mut().is_some_and(|r| r.tick(dt)); let mut go = self.busy;
         if !self.warm.is_empty() { let mut l = std::mem::take(&mut self.warm); if let Some(r) = &mut self.root { l.retain(|w| r.find(w.0).is_some_and(|n| n.press.moving || n.press.goal() > 0.0)); if !l.is_empty() { self.dirty = true; } self.warm = l; } }
         if let Some(f) = &mut self.fly { go = true; if !f.k.tick(dt) || self.root.as_ref().and_then(|r| find(r, f.to)).is_none_or(|n| n.gone) { self.fly = None; } self.dirty = true; }
-        let a = gfx::assets::arrived(); if a != self.arrived { self.arrived = a; if self.waits { self.waits = false; if let Some(r) = &mut self.root { forget(r); } self.place(true); } }
+        let a = gfx::assets::arrived(); if a != self.arrived { self.arrived = a; if self.waits { self.waits = false; if let Some(r) = &mut self.root { forget(r); } self.place(true); } } else if self.waits && feel::hand() { /* (nobody rings on a phone when a picture has been read) */ later(0.08); }
         // what was written is told once the fingers rest
         let mut told = vec![]; if let Some(r) = &mut self.root { tell(r, &mut told); } for (a, s) in told { self.emit(a, Val::Str(s)); }
         let mut seen = vec![]; if let Some(r) = self.root.as_mut().filter(|r| r.shows) { shown(r, rect(0.0, 0.0, self.w, self.h), &mut seen); } for (a, v) in seen { self.emit(a, v); }
@@ -246,7 +246,7 @@ impl Ui {
             n.press.up(); n.gel.free(); hit = matches!(g, Grab::Tap(..)) && p.contains(&id); let pulled = if let (Grab::Tap(_, f), Kind::Toggle { on, .. }) = (g, &n.kind) { let dx = x - f[0]; if dx.abs() > 9.0 { Some((dx > 0.0) != *on) } else { None } } else { None };
             if let (Grab::Tap(..), true, false) = (g, pulled.unwrap_or(p.contains(&id)), n.gone) {
                 // (what gives way under the finger is felt; a row of a list is not)
-                if matches!(n.kind, Kind::Toggle { .. } | Kind::Check { .. }) { feel("medium"); } else if n.m.tap != 0 && felt_at(n).is_none() && n.m.press.is_some_and(|k| k < 0.976) { feel("light"); }
+                if matches!(n.kind, Kind::Toggle { .. } | Kind::Check { .. }) { feel("medium"); } else if n.m.tap != 0 && felt_at(n).is_none() && n.m.press.is_some_and(|k| k < 0.976 || k > 1.03) { feel("light"); }
                 match &mut n.kind { Kind::Toggle { on, act } | Kind::Check { on, act, .. } => { *on = !*on; out.push((*act, Val::Bool(*on))); n.val.set(*on as u8 as f32); } Kind::Text(t) if !t.links.is_empty() => linked = n.m.tap, _ => { if clicks == 2 && n.m.twice != 0 { out.push((n.m.twice, Val::None)); } else if n.m.tap != 0 { out.push((n.m.tap, Val::Pt(x - o[0], y - o[1]))); } } }
             }
         }

@@ -100,6 +100,12 @@ pub fn tab_bar(l: &[(String, String, bool, Act)], room: f32) -> View {
 pub fn nothing(sym: &str, s: &str, sub: &str) -> View { column().gap(8.0).align(Side::Center).spread(Spread::Center).fill().pad(30.0).add(symbol(sym, by(40.0, 52.0)).col(Tone::Text3)).add(text(s, by(15.0, 19.0)).weight(600).center()).add(text(sub, by(13.0, 15.5)).col(Tone::Text2).center().max_w(320.0)) }
 pub fn badge(s: &str) -> View { pile().pad2(6.0, 1.0).min_w(18.0).round(9.0).bg(Tone::Accent).add(text(s, 11.0).weight(600).col(Tone::OnAccent)) }
 pub fn avatar(src: &str, size: f32) -> View { if src.is_empty() { pile().size(size, size).round(size / 2.0).bg(if phone() { Fill::One(hex(0x8e8e93).into()) } else { Fill::Down(hex(0xa3a3ab).into(), hex(0x7b7b84).into()) }).add(symbol("user.fill", size * 0.55).col(white(1.0))) } else { cover(src).size(size, size).round(size / 2.0) } }
+/// "Continue with astraID": the same everywhere, dark on light and light on dark, so that one knows it again.
+pub fn astra_button(words: &str, dark: bool) -> View {
+    let (ground, ink) = if dark { (white(1.0), hex(0x0b0a12)) } else { (hex(0x0b0a12), white(1.0)) };
+    row().gap(10.0).h(50.0).pad2(18.0, 0.0).round(25.0).bg(ground).spread(Spread::Center).press(0.97).light()
+        .add(pile().size(26.0, 26.0).round(8.5).bg(hex(0xff0084)).add(symbol("astra", 20.0).col(white(1.0)))).add(text(words, 16.5).weight(600).lines(1).col(ink))
+}
 /// A question or a task on top of the window; what is below steps back.
 pub fn sheet(v: View, close: Act) -> View { sheet_below(v, close, 8.0) }
 /// The same, and on a phone it ends so far below the upper edge.

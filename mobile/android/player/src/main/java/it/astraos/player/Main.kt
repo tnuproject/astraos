@@ -1,5 +1,6 @@
 package it.astraos.player
 
+import it.astraos.feel.Feel
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -78,6 +79,7 @@ object Run : Choreographer.FrameCallback {
 
 open class Main : Activity() {
     private lateinit var pane: Pane; private var writes = false
+    private val felt by lazy { Feel(this) }
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Run.begin(this); Run.seen = this; pane = Pane(this); val g = Ground(this); g.addView(pane); setContentView(g); Web.seen(this, g); window.setDecorFitsSystemWindows(false); window.statusBarColor = 0; window.navigationBarColor = 0; if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; bars()
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
@@ -124,6 +126,7 @@ open class Main : Activity() {
         "open" -> Hands.open(with)
         "ground" -> { Run.ground = with; bars() }
         "edge" -> pane.mine(with == "yes")
+        "buzz" -> felt.now(with)
         "pen" -> pane.pen(org.json.JSONObject(with))
         "copy" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", with))
         "note" -> { val a = JSONArray(with); val m = getSystemService(NotificationManager::class.java); m.createNotificationChannel(NotificationChannel("app", applicationInfo.loadLabel(packageManager), NotificationManager.IMPORTANCE_DEFAULT)); m.notify(a.getInt(0), Notification.Builder(this, "app").setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(a.getString(1)).setContentText(a.getString(2)).setStyle(Notification.BigTextStyle().bigText(a.getString(2))).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, Main::class.java), PendingIntent.FLAG_IMMUTABLE)).build()) }

@@ -1,12 +1,11 @@
 package it.astraos.sysboard
 
+import it.astraos.feel.Feel
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.graphics.PixelFormat
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.provider.Settings
 import android.text.InputType
 import android.util.Log
@@ -88,9 +87,8 @@ class Keys : InputMethodService() {
         "hide" -> requestHideSelf(0); "settings" -> { requestHideSelf(0); sh.tell("page", "\"x>general>keyboard\"") }
         "key" -> key(v as String); "ear" -> sh.mind.dictate(v as String); "feel" -> feel(v as String); else -> Log.i(Shell.TAG, "the keyboard wants $what") } }
 
-    private val shake by lazy { getSystemService(Vibrator::class.java) }; private val audio by lazy { getSystemService(AudioManager::class.java) }
-    private val tick = VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK); private val click = VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
-    private fun feel(k: String) { val o = conf(sh); if (o.optBoolean("buzz", true)) shake.vibrate(if (k == "heavy" || k == "error") click else tick); if (o.optBoolean("sound", false)) when (k) { "key" -> AudioManager.FX_KEYPRESS_STANDARD; "delete" -> AudioManager.FX_KEYPRESS_DELETE; "return" -> AudioManager.FX_KEYPRESS_RETURN; "space" -> AudioManager.FX_KEYPRESS_SPACEBAR; else -> null }?.let { audio.playSoundEffect(it, -1f) } }
+    private val felt by lazy { Feel(this) }; private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private fun feel(k: String) { val o = conf(sh); if (o.optBoolean("buzz", true)) felt.now(k); if (o.optBoolean("sound", false)) when (k) { "key" -> AudioManager.FX_KEYPRESS_STANDARD; "delete" -> AudioManager.FX_KEYPRESS_DELETE; "return" -> AudioManager.FX_KEYPRESS_RETURN; "space" -> AudioManager.FX_KEYPRESS_SPACEBAR; else -> null }?.let { audio.playSoundEffect(it, -1f) } }
 }
 
 /** What it is drawn on. More than one finger writes. */

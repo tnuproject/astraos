@@ -61,7 +61,7 @@ microphone or the place, like a browser, says `"asks": "late"`: then it is asked
 | `"where"`, `[on: true, way: true]` | `where` | `[lat, lon, acc, head, speed, high, at]`, or `[no: "may"/"off"/"yet"]`; with `on` it goes on listening and tells `news("where")` |
 | `"place"` | `place` | the town, roughly |
 | `"sense"`, `[lat:, lon:]` | – | `[north, deg, x, y, tilt, flat, sure]`: where the phone points and how it lies; with a place the north of the maps |
-| `"buzz"`, `"strong"` | – | a small knock under the finger |
+| `"buzz"`, `"medium"` | – | a small knock under the finger: `"select"` (something passes by), `"soft"` (something lands), `"light"`, `"medium"`, `"rigid"` (it goes no further), `"heavy"` (it was held), `"success"`, `"warning"`, `"error"`. Buttons, switches, wheels, sliders and what is held knock by themselves; `.feels("medium")` says it of a view that is to be felt as soon as it is touched |
 | `"reads"`, `path` | – | the code in a picture: `"qr …"`, `"ean13 …"`, `"code128 …"`, `"code39 …"`, `"itf …"`, or `""`; a `Player` with a camera says it in `player.code` (squares) and `player.bars` |
 | `"bright"`, `true` | – | the screen as bright as it can be, until `false` |
 | `"people"`, `"people.keep"` | `people` | the contacts, and writing them |

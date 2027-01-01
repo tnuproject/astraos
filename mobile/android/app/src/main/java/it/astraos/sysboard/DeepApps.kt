@@ -25,7 +25,7 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
     fun leaf(p: String): Leaf? { val x = p.substringAfter(' ', ""); return when (p.substringBefore(' ')) { "apps" -> apps(); "app" -> app(x); "notes" -> notes(); "battery" -> battery(); "store" -> store(); "privacy" -> privacy(); "may" -> may(x); "defaults" -> defaults(); "role" -> role(x); "enter" -> enter(); "google" -> google(); "vpn" -> vpn(); "time" -> time(); else -> null } }
     fun did(p: String, id: String, x: String) { val a = p.substringAfter(' ', ""); val on = x == "1"; when (p.substringBefore(' ')) {
         "app" -> appDid(a, id, x, on); "notes" -> if (id == "shy") { Settings.Secure.putInt(r, Notices.SHY, if (on) 0 else 1); Notices.now?.all() } else { val q = x.substringBefore(' '); tellNotes(q, x.endsWith(" 1")) }; "battery" -> if (id == "saver") sh.sys.set("saver", if (on) 1.0 else 0.0) else Settings.Global.putInt(r, "adaptive_battery_management_enabled", if (on) 1 else 0)
-        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> sh.enter.drop(x); "vpn" -> vpnDid(id, x); "time" -> { day = x.toIntOrNull()?.coerceIn(0, 6) ?: 6 }; "google" -> { val then = { sh.tell("shop", "[\"anew\",0]"); fresh() }; if (id == "in") sh.main.post { sh.google.sign(then) } else if (id == "out") { sh.google.leave(); then() } }
+        "privacy" -> when (id) { "place" -> sh.first.act("place ${if (on) 1 else 0}"); "mic" -> hush(1, !on); "eye" -> hush(2, !on) }; "may" -> { val q = x.substringBefore(' '); allow(q, group(a), x.endsWith(" 1")) }; "role" -> give(a, id); "enter" -> if (id == "leave") sh.enter.leave(x) else sh.enter.drop(x); "vpn" -> vpnDid(id, x); "time" -> { day = x.toIntOrNull()?.coerceIn(0, 6) ?: 6 }; "google" -> { val then = { sh.tell("shop", "[\"anew\",0]"); fresh() }; if (id == "in") sh.main.post { sh.google.sign(then) } else if (id == "out") { sh.google.leave(); then() } }
     } }
 
     // ---- how long the phone is looked at, and what for
@@ -147,7 +147,8 @@ internal class DeepApps(private val sh: Shell, private val fresh: () -> Unit) {
 
     // ---- who knows whose phone it is (Enter.kt)
     private fun enter(): Leaf { val l = Leaf("Apps with your astraID"); val v = sh.enter.all().mapNotNull { k -> or(null) { one(k.pack) }?.let { k to it } }
-        l.group(foot = if (v.isEmpty()) "Apps that you sign in to with your astraID appear here." else "Apps that you remove here have to ask you again.") { if (v.isEmpty()) info("No apps yet", " "); for ((k, o) in v) app("ask", "drop ${o.pack}", o, "note" to if (k.mail) "Knows your name and address" else "Knows your name", "now" to "Remove", "red" to true) }; return l }
+        l.group(foot = if (v.isEmpty()) "Apps that you sign in to with your astraID appear here." else "Apps that you remove here have to ask you again.") { if (v.isEmpty()) info("No apps yet", " "); for ((k, o) in v) app("ask", "drop ${o.pack}", o, "note" to if (k.mail) "Knows your name and address" else "Knows your name", "now" to "Remove", "red" to true) }
+        val w = sh.enter.sites(); if (w.isNotEmpty()) l.group("Sites") { for (k in w) line("ask", "leave ${k.optString("client")}", k.optString("name"), "raw" to true, "sym" to "globe-simple.fill", "col" to 0x2f8bf0, "note" to k.optString("host"), "now" to "Remove", "red" to true) }; return l }
 
     /** The account of Google Play (Google.kt). */
     private var looked = false

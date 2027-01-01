@@ -139,12 +139,17 @@ object Me {
     private val AT = Uri.parse("content://it.astraos.sysboard.id")
     /** `w`: nothing (what is known already), or what to ask for: {mail, client, proof, nonce}. Then the person sees a question, unless they have said yes before. */
     fun look(c: Context, w: JSONObject? = null): JSONObject? {
-        if (w == null) return runCatching { c.contentResolver.call(AT, "who", null, null) }.getOrNull()?.getString("me")?.let(::JSONObject)
+        if (w == null) return runCatching { c.contentResolver.call(AT, "who", null, null) }.getOrNull()?.takeIf { it.containsKey("me") }?.let { read(c, it) }
         val said = java.util.concurrent.LinkedBlockingQueue<Pair<Int, Bundle>>(); val ear = object : ResultReceiver(null) { override fun onReceiveResult(n: Int, b: Bundle?) { said.put(n to (b ?: Bundle.EMPTY)) } }
         // (what goes to another process must be the class that both know)
         val p = Parcel.obtain(); ear.writeToParcel(p, 0); p.setDataPosition(0); val out = ResultReceiver.CREATOR.createFromParcel(p); p.recycle()
-        runCatching { c.contentResolver.call(AT, "ask", null, Bundle().apply { putParcelable("ear", out); putBoolean("mail", w.optBoolean("mail")); for (k in listOf("client", "proof", "nonce")) putString(k, w.optString(k)) }) }.getOrNull() ?: throw Exception("astraID is only on astraOS")
+        runCatching { c.contentResolver.call(AT, "ask", null, Bundle().apply { putParcelable("ear", out); putBoolean("mail", w.optBoolean("mail")); for (k in listOf("client", "proof", "nonce", "to")) putString(k, w.optString(k)) }) }.getOrNull() ?: throw Exception("astraID is only on astraOS")
         val (n, b) = said.poll(5, java.util.concurrent.TimeUnit.MINUTES) ?: throw Exception("Nobody has answered"); if (n != 1) throw Exception(b.getString("wrong") ?: "They have said no")
-        return JSONObject(b.getString("me") ?: "{}").apply { for (k in listOf("code", "to")) b.getString(k)?.let { put(k, it) } }
+        return read(c, b)
+    }
+    /** `face`: their picture, as a file of this app. */
+    private fun read(c: Context, b: Bundle) = JSONObject(b.getString("me") ?: "{}").apply {
+        for (k in listOf("code", "to")) b.getString(k)?.let { put(k, it) }
+        b.getByteArray("face")?.let { x -> val n = java.security.MessageDigest.getInstance("SHA-256").digest(x).take(6).joinToString("") { "%02x".format(it) }; val d = File(c.cacheDir, "me"); val f = File(d, "$n.jpg"); runCatching { if (!f.exists()) { d.mkdirs(); d.listFiles()?.forEach { it.delete() }; f.writeBytes(x) }; put("face", f.path) } }
     }
 }

@@ -363,6 +363,8 @@
         <!-- Google's own page for signing in (Google.kt) -->
         <activity android:name=".GoogleIn" android:exported="false" android:process=":google" android:excludeFromRecents="true" android:taskAffinity="it.astraos.google" android:launchMode="singleTask" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:enableOnBackInvokedCallback="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
         <service android:name=".Shot" android:exported="true" android:permission="android.permission.READ_FRAME_BUFFER" />
+        <!-- which photo is the picture of the astraID -->
+        <activity android:name=".Mug" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
         <!-- a picture from Photos for the wall -->
         <activity android:name=".Hang" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter android:priority="900">

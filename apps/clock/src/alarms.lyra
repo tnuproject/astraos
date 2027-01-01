@@ -52,7 +52,7 @@ component alarmList() {
 /// Hours, minutes, seconds on drums, as a finger turns them (on a phone): [[what it is, how many there are, its name, who hears of it], …]
 component drums(l) {
     stack { stack { gap() }.fillWidth().height(38).round(12).background(#ffffff14)
-        row(gap: 0) { gap(); for x in l { row(gap: 7) { drum(x[1], x[0], two: x[2] == "", row: 38, onChange: { v in try board.ask("buzz"); x[3](v) }).width(x[2] == "" ? 74 : 46); if x[2] != "" { text(x[2], 15).weight(600).lines(1, fit: true).width(42) } }; gap() } }.padding(6, 0) }
+        row(gap: 0) { gap(); for x in l { row(gap: 7) { drum(x[1], x[0], two: x[2] == "", row: 38, onChange: { v in x[3](v) }).width(x[2] == "" ? 74 : 46); if x[2] != "" { text(x[2], 15).weight(600).lines(1, fit: true).width(42) } }; gap() } }.padding(6, 0) }
 }
 component wheel_(v, top, change) {
     column(gap: 4, align: .center) {

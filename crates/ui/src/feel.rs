@@ -8,9 +8,11 @@ pub const KINDS: [&str; 9] = ["select", "soft", "light", "medium", "rigid", "hea
 thread_local! { static FELT: Cell<u8> = const { Cell::new(0) }; static MOTOR: Cell<bool> = const { Cell::new(false) }; }
 
 /// It happens now. Only on phones: nothing else has a motor.
-pub fn feel(k: &str) { if !crate::kit::phone() && !MOTOR.with(|m| m.get()) { return; } let n = KINDS.iter().position(|x| *x == k).map_or(0, |i| i as u8 + 1); FELT.with(|f| f.set(f.get().max(n))); }
+pub fn feel(k: &str) { if !hand() { return; } let n = KINDS.iter().position(|x| *x == k).map_or(0, |i| i as u8 + 1); FELT.with(|f| f.set(f.get().max(n))); }
 /// This thread draws for a phone although its controls are those of the desktop itself (SysBoard).
 pub fn here() { MOTOR.with(|m| m.set(true)); }
+/// Is this a phone? (Its controls, or those of SysBoard.)
+pub fn hand() -> bool { crate::kit::phone() || MOTOR.with(|m| m.get()) }
 /// What has come together since one asked last.
 pub fn felt() -> Option<&'static str> { let n = FELT.with(|f| f.replace(0)); KINDS.get((n as usize).wrapping_sub(1)).copied() }
 /// Words used before there were more of them.

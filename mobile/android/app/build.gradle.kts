@@ -20,6 +20,7 @@ android {
     lint { checkReleaseBuilds = false; abortOnError = false }
     packaging { resources.excludes += listOf("META-INF/{AL2.0,LGPL2.1,LICENSE*,NOTICE*,DEPENDENCIES,*.version}", "**/*.proto", "DebugProbesKt.bin") }
     androidResources { noCompress += listOf("ttf", "png", "txt") }
+    sourceSets["main"].java.srcDir("../feel")
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("astra"))
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

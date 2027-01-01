@@ -56,7 +56,7 @@ func move(id, t, h = none) { let e = events.find { it.id == id }; if e != none {
 state dials = false          // whether they are open
 component hourPill(h, m) { text(h.pad(2) + ":" + m.pad(2), 15.5).weight(550).digits().color(dials ? .onAccent : .text).padding(12, 7).round(11).background(dials ? .accent : .field).press(0.94).onTap { dials = not dials } }
 component hourDrums(h, m, hears) { stack { stack { gap() }.fillWidth().height(36).round(11).background(#ffffff14); row(gap: 0) { gap()
-    drum(24, h, two: true, row: 36, onChange: { v in try board.ask("buzz"); hears(v, none) }).width(84); gap(30); drum((0..12).map({ [id: it * 5, name: (it * 5).pad(2)] }), floor(m / 5) * 5, row: 36, onChange: { v in try board.ask("buzz"); hears(none, v) }).width(84); gap() } }.padding(12, 0).enter(.fade).exit(.fade) }
+    drum(24, h, two: true, row: 36, onChange: { v in hears(v, none) }).width(84); gap(30); drum((0..12).map({ [id: it * 5, name: (it * 5).pad(2)] }), floor(m / 5) * 5, row: 36, onChange: { v in hears(none, v) }).width(84); gap() } }.padding(12, 0).enter(.fade).exit(.fade) }
 component eventSheet() {
     let e = draft; let d = date(e.start())
     let put = { t in let x = date(t); e.y = x.year; e.mon = x.month; e.d = x.day }

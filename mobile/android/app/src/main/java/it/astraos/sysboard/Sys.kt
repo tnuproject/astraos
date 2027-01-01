@@ -1,5 +1,6 @@
 package it.astraos.sysboard
 
+import it.astraos.feel.Feel
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.app.UiModeManager
@@ -29,8 +30,6 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.os.UserManager
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.provider.Settings
 import android.telephony.ServiceState
 import android.telephony.SignalStrength
@@ -63,14 +62,14 @@ class Sys(private val sh: Shell) {
     fun dark() = when (get(UiModeManager::class.java)?.nightMode) { UiModeManager.MODE_NIGHT_NO -> false; UiModeManager.MODE_NIGHT_CUSTOM, UiModeManager.MODE_NIGHT_AUTO -> sh.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES; else -> true }
     fun begin() = sh.main.post {
         safe("night") { sh.night.begin() }
-        sh.tell("ambient", "${Doze.wanted(sh)}"); look()
+        sh.tell("ambient", "${Doze.wanted(sh)}"); dress()
         val f = IntentFilter(); listOf(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT, Intent.ACTION_USER_UNLOCKED, Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_CONFIGURATION_CHANGED, BluetoothAdapter.ACTION_STATE_CHANGED, "android.bluetooth.adapter.action.CONNECTION_STATE_CHANGED", WifiManager.WIFI_STATE_CHANGED_ACTION, WifiManager.RSSI_CHANGED_ACTION, "android.media.VOLUME_CHANGED_ACTION", PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, NfcAdapter.ACTION_ADAPTER_STATE_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED).forEach(f::addAction)
         sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = heard(i) }, f, Context.RECEIVER_EXPORTED)?.let(::heard)
         // (Android's own first start is not there: without this it thinks that the phone was never set up, and closes its settings)
         safe("set up") { if (Settings.Global.getInt(sh.contentResolver, Settings.Global.DEVICE_PROVISIONED, 0) == 0) { Settings.Global.putInt(sh.contentResolver, Settings.Global.DEVICE_PROVISIONED, 1); Settings.Secure.putInt(sh.contentResolver, "user_setup_complete", 1) } }
         // Android's own bar has nothing in it and cannot be pulled down: SysBoard's is there. (no expand, icons, alerts, ticker, system info, clock)
         safe("bars") { Hidden.call(sh.getSystemService("statusbar"), "disable", 0x10000 or 0x20000 or 0x40000 or 0x80000 or 0x100000 or 0x800000) }
-        safe("internet") { get(ConnectivityManager::class.java)!!.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() { override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) = say("online" to c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)); override fun onLost(n: Network) = say("online" to false) }) }
+        safe("internet") { get(ConnectivityManager::class.java)!!.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() { override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { val on = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET); say("online" to on); if (on) sh.own.look() }; override fun onLost(n: Network) = say("online" to false) }) }
         safe("beside") { sh.packageManager.getPackageInfo(OTHER, 0); say("other" to if (Build.MANUFACTURER.equals("samsung", true)) "One UI" else Build.MANUFACTURER) }
         // (ours comes with the button at once: Android's has to be there as soon)
         safe("at once") { Settings.Secure.putInt(sh.contentResolver, "lock_screen_lock_after_timeout", 0) }
@@ -107,8 +106,9 @@ class Sys(private val sh: Shell) {
         say("sky" to JSONObject().put("known", true).put("city", city).put("temp", Math.round(n.getDouble("temperature_2m"))).put("code", n.getInt("weather_code")).put("day", n.getInt("is_day") == 1).put("hi", Math.round(d.getJSONArray("temperature_2m_max").getDouble(0))).put("lo", Math.round(d.getJSONArray("temperature_2m_min").getDouble(0))).put("hours", hours)) } }
     private fun cell() = safe("sim") { val there = tel != null && tel.simState == TelephonyManager.SIM_STATE_READY; say("cell_there" to there, "carrier" to if (there) tel!!.networkOperatorName.orEmpty() else "", "cell" to (there && tel!!.isDataEnabled)) }
     fun time() { val c = Calendar.getInstance(); val l = Locale.getDefault(); val h = if (DateFormat.is24HourFormat(sh)) c[Calendar.HOUR_OF_DAY] else c[Calendar.HOUR].let { if (it == 0) 12 else it }; val f = c.clone() as Calendar; f[Calendar.DAY_OF_MONTH] = 1; say("time" to JSONArray(listOf(h, c[Calendar.MINUTE])), "date" to DateFormat.format(DateFormat.getBestDateTimePattern(l, "EEEEdMMMM"), c).toString(), "day" to c[Calendar.DAY_OF_MONTH], "weekday" to c.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, l).orEmpty(), "month" to JSONArray(listOf(f[Calendar.DAY_OF_WEEK] - 1, c.getActualMaximum(Calendar.DAY_OF_MONTH))), "title" to "${c.getDisplayName(Calendar.MONTH, Calendar.LONG_STANDALONE, l).orEmpty().replaceFirstChar { it.titlecase(l) }} ${c[Calendar.YEAR]}"); rest(); sky() }
+    private val feel by lazy { Feel(sh) }
     /** How the lock looks: SysBoard keeps it as one text (face.rs). What was chosen while there were only letters and colours is taken over. */
-    fun look() { val p = sh.store(); val f = p.getString("clock", "Poppins"); say("look" to (p.getString("look", null)?.let { JSONObject(it) } ?: JSONObject().put("font", f).put("heavy", p.getInt("clock $f", 600)).put("ink", p.getInt("clock ink", 0)))) }
+    fun dress() { val p = sh.store(); val f = p.getString("clock", "Poppins"); say("look" to (p.getString("look", null)?.let { JSONObject(it) } ?: JSONObject().put("font", f).put("heavy", p.getInt("clock $f", 600)).put("ink", p.getInt("clock ink", 0)))) }
     private var fed = false
     private fun heard(i: Intent) { when (i.action) {
         Intent.ACTION_BATTERY_CHANGED -> { low(i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1), i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0); say("battery" to i.getIntExtra(BatteryManager.EXTRA_LEVEL, 50) / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1).toFloat(), "charging" to (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0), "heat" to i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 250) / 10f,
@@ -155,7 +155,7 @@ class Sys(private val sh: Shell) {
         "media" -> media?.transportControls?.let { when (with) { "next" -> it.skipToNext(); "prev" -> it.skipToPrevious(); else -> if (media?.playbackState?.state == PlaybackState.STATE_PLAYING) it.pause() else it.play() } }
         "off" -> Hidden.call(power, "shutdown", false, "userrequested", false); "restart" -> { sh.watch.again = true; power.reboot(null) }
         "sleep" -> if (power.isInteractive) Hidden.call(power, "goToSleep", SystemClock.uptimeMillis())
-        "tick" -> get(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(when (with) { "heavy" -> VibrationEffect.EFFECT_HEAVY_CLICK; "error" -> VibrationEffect.EFFECT_DOUBLE_CLICK; else -> VibrationEffect.EFFECT_TICK }))
+        "tick" -> feel.now(with)
         "stream" -> { val (n, v) = with.split(" "); audio!!.setStreamVolume(n.toInt(), Math.round(v.toFloat() * audio.getStreamMaxVolume(n.toInt())), 0) }
         "sound" -> Sounds.play(sh, with)
         "back" -> back(); "code" -> code(with); "sos" -> help(with); "unlocked" -> { free = true; watch(); open() } "find" -> find(with); "drop" -> Notices.now?.drop(with.toInt()); "clear" -> Notices.now?.cancelAllNotifications()

@@ -2,7 +2,7 @@
 """A Market for the pretended phone (walk.sh): market.py ORBITA.apkg PORT. It has one app of astraOS, and what is in the same
 package once more as a plain app for Android; and it speaks for Google Play, too (Shop.kt, pretended): the same app in two parts
 (ORBITA.apkg.part, from app.sh). Not the server: only what the pages ask for."""
-import hashlib, http.server, json, os, struct, sys, urllib.parse
+import base64, hashlib, http.server, json, os, struct, sys, urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__)); f = open(sys.argv[1], "rb").read(); port = int(sys.argv[2])
 assert f[:6] == b"APKGP\n"; n = struct.unpack("<I", f[6:10])[0]; head = json.loads(f[10:10 + n]); m = head.get("manifest", head); key = f[-96:-64].hex()
 e = next(x for x in head["files"] if x["name"] == "app.apk"); apk = f[10 + n + e["at"]:][:e["len"]]
@@ -20,15 +20,23 @@ less = lambda o: {k: v for k, v in o.items() if k in ("id", "name", "by", "autho
 pages = {"/play/app/" + a["id"]: a for a in apps + games}; pages["/play/home"] = {"apps": [less(a) for a in apps], "games": [less(a) for a in games]}; pages["/play/updates"] = []; pages["/play/find"] = {"apps": [less(a) for a in apps]}; pages["/play/cat/games"] = {"apps": [less(a) for a in games]}
 pages["/play/files/it.astraos.orbita"] = [{"id": "it.astraos.orbita", "code": 1, "parts": [{"name": n, "url": base + u, "size": len(b), "sum": sha(b)} for n, u, b in [("base", "/orbita.apk", apk), ("config.xxhdpi", "/orbita.part", part)] if b]}]
 pages["/api/market/apps"] = [less(ours)]; pages["/api/droid/find"] = {"apps": [less(droid), less(bad)]}; pages["/api/droid/list/games"] = {"apps": [less(droid)]}
+# who it is, with a picture; and a site that lets people in with their astraID
+pages["/api/id/me"] = {"id": "anna", "name": "Anna", "mail": "anna@example.com", "face": "data:image/jpeg;base64," + base64.b64encode(open(os.path.join(HERE, "../../assets/faces/daisy.jpg"), "rb").read()).decode()}
+pages["/api/enter/site"] = {"name": "Bici", "home": base, "known": False}
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         p = urllib.parse.urlparse(self.path).path; b = None; kind = "application/json"
         if p == "/orbita.apkg": b, kind = f, "application/octet-stream"
         elif p == "/orbita.apk": b, kind = apk, "application/octet-stream"
         elif p == "/orbita.part": b, kind = part, "application/octet-stream"
+        elif p == "/back": b, kind = ("<title>Bici</title><h1>" + ("Ciao Anna" if "code=c0de" in self.path and "state=s1" in self.path else "Nobody") + "</h1>").encode(), "text/html"
         elif p.startswith("/pic/"): b, kind = open(os.path.join(HERE, "../../assets/icons/png", os.path.basename(p)), "rb").read(), "image/png"
         else: v = {"/api/market/home": {"first": [less(ours)], "new": [], "top": [less(ours)], "ours": []}, "/api/droid/home": {"first": [less(droid), less(bad)], "new": [less(droid)], "fresh": []}, "/api/market/app/" + ours["id"]: ours, "/api/droid/app/" + droid["id"]: droid, "/api/droid/app/" + bad["id"]: bad, "/api/market/updates": [], "/api/droid/updates": []}.get(p, pages.get(p)); b = None if v is None else json.dumps(v).encode()
         self.send_response(404 if b is None else 200); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(b or b""))); self.end_headers(); self.wfile.write(b or b"")
-    def do_POST(self): self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers()
+    def do_POST(self):
+        w = self.rfile.read(int(self.headers.get("Content-Length") or 0)); b = json.dumps({"code": "c0de"} if self.path == "/api/enter/yes" else {}).encode() if self.path in ("/api/enter/yes", "/api/id/me") else b""
+        if self.path == "/api/enter/yes": print("enter:", w.decode()[:300], flush=True)
+        self.send_response(200 if b else 404); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    do_PUT = do_POST
     def log_message(self, *a): print("asked:", self.path[:120], a[1] if len(a) > 1 else "", flush=True)
 print(m["id"], m["version"], key[:8], len(apk), flush=True); http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

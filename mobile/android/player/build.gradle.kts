@@ -17,6 +17,7 @@ android {
     // letters and the symbols once for all of them (mobile/rom/build.py). vlc: thin, and with libVLC (src/vlc). stream:
     // thin, and with ExoPlayer (src/stream), for what comes over the net in pieces: the player of the kit knows only some of it
     flavorDimensions += "kind"; productFlavors { create("whole") { dimension = "kind" }; create("thin") { dimension = "kind" }; create("vlc") { dimension = "kind"; ndk { abiFilters += listOf("arm64-v8a", "x86_64") } }; create("stream") { dimension = "kind" } }
+    sourceSets["main"].java.srcDir("../feel")
     sourceSets["main"].jniLibs.setSrcDirs(emptyList<String>())
     sourceSets["whole"].jniLibs.setSrcDirs(listOf("src/main/jniLibs")); sourceSets["whole"].assets.srcDir(layout.buildDirectory.dir("astra"))
 }

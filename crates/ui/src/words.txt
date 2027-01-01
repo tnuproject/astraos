@@ -53,6 +53,7 @@ symbol(name, size)	A symbol: "heart", "heart.fill", "heart.bold"
 image(name)	A picture of the app, of the web or of the disk
 photo(path)	A picture that fills its place
 appIcon(name, size)	The icon of an app; appIcon(size: 96) is that of this one
+astraButton(words)	"Continue with astraID", as it looks in every app; then .onTap { me = board.ask("me", [mail: true]) }
 avatar(name, size)	The round picture of a person
 tile(symbol, color, size)	A symbol on a coloured tile
 badge(text)	A small coloured mark

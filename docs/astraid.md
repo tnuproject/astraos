@@ -4,14 +4,18 @@ Who is signed in with an astraID on a phone with astraOS need not sign in once m
 system asks the person, once, with a question of its own that no app can draw over; and the app gets a name. It never sees the
 password, nor the account itself. MeChat, MyAstra and Market work this way, and so can yours.
 
-For pages in the net there is "Enter with astraID": the guide on <https://developer.astraos.it> tells about it. This is about apps.
+For pages in the net there is "Enter with astraID": the guide on <https://developer.astraos.it> tells about it. In the browser of a
+phone with astraOS nobody has to write anything there either: the system shows who is signed in, which site asks (its address too,
+as our server knows it) and what it gets to know. This is about apps.
 
 ## An app in Lyra
 
 ```swift
 let me = board.ask("me")                    // what may be known without a question: none if nobody has said yes yet
 let me = board.ask("me", [mail: true])      // asks, if it must. An error if they say no
-text(me.name)                               // me.mail too, if they have agreed to that
+text(me.name)                               // me.mail too, if they have agreed to that; me.face is their picture, a file
+
+astraButton().onTap { me = board.ask("me", [mail: true]) }      // "Continue with astraID", as it looks everywhere
 ```
 
 `[client: NUMBER, proof: P, nonce: N]` gives a `code` for your own server as well: see below.
@@ -22,7 +26,8 @@ text(me.name)                               // me.mail too, if they have agreed 
 val door = Uri.parse("content://it.astraos.sysboard.id")
 
 // what may be known without a question
-val me = contentResolver.call(door, "who", null, null)?.getString("me")          // {"name": "...", "mail": "..."}
+val b = contentResolver.call(door, "who", null, null); val me = b?.getString("me")          // {"name": "...", "mail": "..."}
+val face = b?.getByteArray("face")                                                          // their picture, a small JPEG, if they have one
 
 // asks the person
 val ear = object : ResultReceiver(Handler(Looper.getMainLooper())) {
@@ -54,7 +59,7 @@ A name is good for a greeting. Whom you let in is for your server to decide, fro
    `client_id`, `redirect_uri` (what stood in `to`) and `code_verifier` (the word).
 4. Check the `id_token`: a JWT signed with ES256, with the keys at `https://id.astraos.it/api/enter/keys`.
 
-People see in Settings, under their name, which apps they have let in, and can end it there. From then on the app gets no more
+People see in Settings, under their name, which apps and sites they have let in, and can end it there. From then on the app gets no more
 news of them.
 
 ## The Google account
