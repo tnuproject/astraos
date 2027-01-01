@@ -1,0 +1,11 @@
+Prompter = Gobbo
+New text = Nuovo testo
+Write or paste here what you want to say. = Scrivi o incolla qui quello che vuoi dire.
+Start = Inizia
+Words a minute = Parole al minuto
+Size = Grandezza
+{} words, about {} = {} parole, circa {}
+Open a text… = Apri un testo…
+Space: stop and go   ↑ ↓: speed   ← →: back and forward   Esc: close = Spazio: ferma e vai   ↑ ↓: velocità   ← →: indietro e avanti   Esc: chiudi
+Texts = Testi
+Close = Chiudi

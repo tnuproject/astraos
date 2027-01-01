@@ -1,0 +1,9 @@
+Fifteen = Il gioco del quindici
+Press a tile beside the gap, or use the arrows. A whole row can be pushed. = Premi una tessera accanto al vuoto, o usa le frecce. Si può spingere una riga intera.
+Best: {} = Record: {}
+A new record! = Un nuovo record!
+Play again = Gioca ancora
+New game = Nuova partita
+Game = Partita
+{} moves = {} mosse
+Solved! = Risolto!

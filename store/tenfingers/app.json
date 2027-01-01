@@ -1,0 +1,27 @@
+{
+  "id": "tenfingers",
+  "name": "Ten Fingers",
+  "names": {
+    "it": "Dieci dita",
+    "es": "Diez dedos",
+    "fr": "Dix doigts",
+    "de": "Zehn Finger",
+    "pt": "Dez dedos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "learn",
+  "about": "Learn to type without looking: lessons that add a few keys at a time, a keyboard that shows the right finger, tests on speed, and the letters you get wrong come back more often.",
+  "words": [
+    "typing",
+    "keyboard",
+    "wpm",
+    "speed",
+    "dattilografia",
+    "tastiera",
+    "practice"
+  ],
+  "allow": []
+}

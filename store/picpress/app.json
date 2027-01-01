@@ -1,0 +1,32 @@
+{
+  "id": "picpress",
+  "name": "Picture Press",
+  "names": {
+    "it": "Pressa foto",
+    "es": "Prensa de fotos",
+    "fr": "Presse-photo",
+    "de": "Bildpresse",
+    "pt": "Prensa de fotos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "media",
+  "about": "Make many pictures smaller, turn them, give them one look and another format in one go. Drop them in, choose a size, and read how much room you saved. The originals stay as they are.",
+  "words": [
+    "resize",
+    "compress",
+    "convert",
+    "jpg",
+    "png",
+    "webp",
+    "images",
+    "ridimensiona",
+    "foto",
+    "batch"
+  ],
+  "allow": [
+    "files"
+  ]
+}

@@ -1,0 +1,12 @@
+let MS = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21]
+var MK = []
+/// MD5, only because music servers of the Subsonic family ask for it at the door.
+func md5(b) {
+    bits_(); if MK.empty { for i in 0..64 { MK.add(floor(abs(sin(i + 1)) * 4294967296)) } }
+    let o = b.map({ it }); o.add(128); while o.count % 64 != 56 { o.add(0) }; let n = b.count * 8; for i in 0..8 { o.add(n % 256); n = floor(n / 256) }
+    let h = [1732584193, 4023233417, 2562383102, 271733878]; let all = 4294967296
+    for c in 0..(o.count / 64) { let m = []; for i in 0..16 { let k = c * 64 + i * 4; m.add(o[k] + o[k + 1] * 256 + o[k + 2] * 65536 + o[k + 3] * 16777216) }; let a = h[0]; let x = h[1]; let y = h[2]; let z = h[3]
+        for i in 0..64 { let r = floor(i / 16); let f = 0; let g = 0; if r == 0 { f = xor32(z, and32(x, xor32(y, z))); g = i } else if r == 1 { f = xor32(y, and32(z, xor32(x, y))); g = (5 * i + 1) % 16 } else if r == 2 { f = xor32(xor32(x, y), z); g = (3 * i + 5) % 16 } else { let nz = all - 1 - z; f = xor32(y, all - 1 - and32(all - 1 - x, all - 1 - nz)); g = (7 * i) % 16 }; let t_ = (a + f + MK[i] + m[g]) % all; a = z; z = y; y = x; x = (x + rol(t_, MS[r * 4 + i % 4])) % all }
+        h = [(h[0] + a) % all, (h[1] + x) % all, (h[2] + y) % all, (h[3] + z) % all] }
+    let out = []; for v in h { for i in 0..4 { out.add(v % 256); v = floor(v / 256) } }; return hexed(out)
+}

@@ -1,0 +1,9 @@
+Fifteen = El quince
+Press a tile beside the gap, or use the arrows. A whole row can be pushed. = Pulsa una ficha junto al hueco o usa las flechas. Se puede empujar toda una fila.
+Best: {} = Récord: {}
+A new record! = ¡Nuevo récord!
+Play again = Jugar otra vez
+New game = Nueva partida
+Game = Partida
+{} moves = {} movimientos
+Solved! = ¡Resuelto!

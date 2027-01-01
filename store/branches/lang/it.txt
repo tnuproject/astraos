@@ -1,0 +1,17 @@
+Branches = Mappe mentali
+Main idea = Idea principale
+New idea = Nuova idea
+New map = Nuova mappa
+Branch = Ramo
+Beside it = Accanto
+Fold = Chiudi il ramo
+Save as SVG… = Salva come SVG…
+Save as outline… = Salva come elenco…
+From an outline… = Da un elenco…
+Delete this map? = Eliminare questa mappa?
+Tab: a branch · Enter: one beside it · Double click: write = Tab: un ramo · Invio: uno accanto · Doppio clic: scrivi
+Centre = Centra
+Map = Mappa
+Undo = Annulla
+Redo = Ripeti
+Save = Salva

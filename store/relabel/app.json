@@ -1,0 +1,28 @@
+{
+  "id": "relabel",
+  "name": "Relabel",
+  "names": {
+    "it": "Rinomina",
+    "es": "Renombrar",
+    "fr": "Renommer",
+    "de": "Umbenennen",
+    "pt": "Renomear"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "Give many files a new name in one go: numbers, dates, replace, upper and lower case, add before or after. You see every new name before anything changes, and one click undoes it all.",
+  "words": [
+    "batch rename",
+    "bulk",
+    "files",
+    "rinominare",
+    "massa",
+    "organize"
+  ],
+  "allow": [
+    "files"
+  ]
+}

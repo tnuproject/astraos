@@ -1,0 +1,28 @@
+{
+  "id": "grooves",
+  "name": "Grooves",
+  "names": {
+    "it": "Batteria",
+    "es": "Batería",
+    "fr": "Batterie",
+    "de": "Schlagzeug",
+    "pt": "Bateria"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "create",
+  "about": "A drum machine: eight sounds, sixteen steps, soft and loud hits, swing and tempo, with rhythms to start from. Every sound is made on the spot. Save your beat as a sound file.",
+  "words": [
+    "drums",
+    "beat",
+    "drum machine",
+    "rhythm",
+    "sequencer",
+    "batteria",
+    "music",
+    "808"
+  ],
+  "allow": []
+}

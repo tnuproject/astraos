@@ -1,0 +1,15 @@
+Pendulum = Metronom
+Tap = Tippen
+Beats = Schläge
+Every beat = Jeder Schlag
+Halves = Achtel
+Triplets = Triolen
+Quarters = Sechzehntel
+Sound = Klang
+Wood = Holz
+Click = Klick
+Bell = Glocke
+Get faster = Schneller werden
++{} every {} measures = +{} alle {} Takte
+Up to {} = Bis {}
+Click a beat to change its accent = Auf einen Schlag klicken ändert die Betonung

@@ -1,0 +1,17 @@
+Wordbook = Dizionario
+Look up a word = Cerca una parola
+Words of today = Parole a caso
+Looked up = Cercate
+To remember = Da ricordare
+This word is not in the dictionary = Questa parola non c'è nel dizionario
+Did you mean = Forse cercavi
+Explained in = Spiegato in
+Text from Wiktionary, CC BY-SA = Testo da Wikizionario, CC BY-SA
+Every word has a story = Ogni parola ha una storia
+Remember this word = Ricorda questa parola
+Word = Parola
+Nothing came back = Nessuna risposta
+Open in the browser = Apri nel browser
+Remove = Rimuovi
+Copy = Copia
+The server answers  = Il server risponde 

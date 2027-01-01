@@ -1,0 +1,28 @@
+{
+  "id": "pipes",
+  "name": "Pipes",
+  "names": {
+    "it": "Tubi",
+    "es": "Tuberías",
+    "fr": "Tuyaux",
+    "de": "Rohre",
+    "pt": "Canos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Turn the pieces until the water reaches every house. A new net each time, always with a way.",
+  "words": [
+    "net",
+    "network",
+    "water",
+    "plumber",
+    "tubi",
+    "acqua",
+    "puzzle",
+    "Klempner"
+  ],
+  "allow": []
+}

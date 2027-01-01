@@ -1,0 +1,36 @@
+app "Coins"
+
+let SIGN = [eur: "€", usd: "$", gbp: "£", chf: "CHF", jpy: "¥", brl: "R$"]
+save money = "eur"; save fav = []; save mine = [:]; save list = []; save at_ = 0
+state tab = "all"; state now_ = none; state span = "7"; state line_ = []; state busy = false; state wrong = ""; state q = ""; state hand = none; state typed = ""
+var asked = 0
+
+on start { if money == "eur" and app.lang == "en" and list.empty { money = "usd" }; if not list.empty { now_ = list[0] }; load() }
+every 120 { load() }
+func api(p) { let r = http.get("https://api.coingecko.com/api/v3/" + p, wait: 20); if r.status == 429 { throw "Too many questions for now, wait a minute" }; if not r.ok { throw "The server answers " + r.status }; return r.text.json() }
+func load() { busy = true; try { list = api("coins/markets?vs_currency=" + money + "&per_page=100&sparkline=true&price_change_percentage=24h,7d").map({ [id: it.id, sym: it.symbol.upper(), name: it.name, art: it.image, price: it.current_price ?? 0, cap: it.market_cap ?? 0, rank: it.market_cap_rank ?? 0, vol: it.total_volume ?? 0, high: it.ath ?? 0, flow: it.circulating_supply ?? 0, day: it.price_change_percentage_24h_in_currency ?? 0, week: it.price_change_percentage_7d_in_currency ?? 0, line: (it.get("sparkline_in_7d") ?? [price: []]).price.chunks(6).map({ it[0] })] }); at_ = now(); wrong = ""; let k = now_ == none ? none : list.find({ it.id == now_.id }); let first = now_ == none; now_ = k ?? list[0]; if first { chart() } } catch e { wrong = e }; busy = false }
+func chart() { asked += 1; let n = asked; if now_ == none { return }; line_ = []; try { let r = api("coins/" + now_.id + "/market_chart?vs_currency=" + money + "&days=" + span); if n == asked { let l = r.prices; let k = max(1, floor(l.count / 260)); let o = []; for i, x in l { if i % k == 0 or i == l.count - 1 { o.add([x[0] / 1000, x[1]]) } }; line_ = o } } catch e { if n == asked { wrong = e } } }
+func pick(c) { now_ = c; chart() }
+func cash(v) { let s = SIGN.get(money, money); let a = abs(v); let w = a >= 1000 ? dots(round(v)) : a >= 1 ? str(round(v, to: 2)) : a >= 0.01 ? str(round(v, to: 4)) : str(round(v, to: 8)); return s + " " + w }
+func dots(v) { let s = str(floor(abs(v))); let o = ""; while s.count > 3 { o = (app.lang == "en" ? "," : ".") + s.slice(s.count - 3) + o; s = s.slice(0, s.count - 3) }; return (v < 0 ? "-" : "") + s + o }
+func big(v) { return v >= 1000000000 ? dots(round(v / 1000000000)) + " mld" : v >= 1000000 ? dots(round(v / 1000000)) + " mln" : dots(v) }
+func total() { let s = 0; for c in list { if mine.has(c.id) { s += mine[c.id] * c.price } }; return s }
+component change(v, z) { text((v >= 0 ? "+" : "") + round(v, to: 2) + " %", z).weight(650).digits().color(v >= 0 ? #28b06f : #e5484d) }
+component spark(l, w, h, up) { canvas(w, h) { if l.count > 1 { let lo = l.min(); let r = max(l.max() - lo, 0.0000000001); let d = ""; for i, x in l { d += (i == 0 ? "M" : "L") + round(i / (l.count - 1) * w, to: 1) + " " + round(2 + (1 - (x - lo) / r) * (h - 4), to: 1) }; path(d, up ? #28b06f : #e5484d, line: 1.8) } }.size(w, h) }
+component coin(c) { row(gap: 12) { photo(c.art).size(34, 34).round(17).clip(); column(gap: 1, align: .start) { text(c.name, 13.5).weight(650).lines(1); small(tab == "mine" and mine.has(c.id) ? mine[c.id] + " " + c.sym : c.sym).lines(1) }.fillWidth(); spark(c.line, 58, 24, c.week >= 0); column(gap: 1, align: .end) { text(cash(tab == "mine" and mine.has(c.id) ? c.price * mine[c.id] : c.price), 13).weight(650).digits(); change(c.day, 11.5) }.width(92) }.padding(11, 9).round(14).background(now_ != none and now_.id == c.id ? .field : .clear).hover(.hover).id(c.id).onTap { pick(c) } }
+component fact(name, v) { column(gap: 3, align: .start) { small(name); text(v, 14).weight(650).digits().lines(1) }.fillWidth().padding(14).background(.field).round(16) }
+window "Coins", width: 1060, height: 740, minWidth: 780, minHeight: 500 {
+    row(gap: 0, align: .fill) {
+        column(gap: 10, align: .fill) { gap(26); row(gap: 8) { search($q).fillWidth(); picker([eur: "EUR", usd: "USD", gbp: "GBP", chf: "CHF", jpy: "JPY", brl: "BRL"], money) { v in money = v; load(); chart() } }; segment([all: "Market", fav: "Favourites", mine: "What you hold"], tab) { v in tab = v }
+            if tab == "mine" { column(gap: 3, align: .start) { small("What you hold"); text(cash(total()), 28).weight(750).digits() }.fillWidth().padding(16).background(.card).round(18) }
+            let l = list.filter({ (tab == "all" or tab == "fav" and fav.has(it.id) or tab == "mine" and mine.has(it.id)) and (q == "" or it.name.like(q) or it.sym.like(q)) }); if l.empty { if busy { gap() } else { nothing(tab == "all" ? "cloud-slash" : tab == "fav" ? "star" : "wallet", tab == "all" ? "Nothing found" : "", tab == "mine" ? "Write how much you have of a coin to see what it is worth." : wrong) } } else { scroll { column(gap: 2, align: .fill) { for c in l { coin(c) } } }.fill().id(tab) }; row { if busy { ring(none, 13) }; small("Data by CoinGecko").onTap { app.open("https://www.coingecko.com") }; gap(); small(at_ > 0 ? when(at_, as: "time") : "") } }.padding(16).width(390)
+        if now_ != none { let c = now_; column(gap: 16, align: .fill) { gap(22); row(gap: 14) { photo(c.art).size(52, 52).round(26).clip(); column(gap: 1, align: .start) { text(c.name, 22).weight(750); small("#" + c.rank + " · " + c.sym) }; gap(); iconButton(fav.has(c.id) ? "star.fill" : "star", tip: "Favourites") { if fav.has(c.id) { fav.remove(c.id) } else { fav.add(c.id) } }; button(mine.has(c.id) ? mine[c.id] + " " + c.sym : "What you hold", style: .soft, symbol: "wallet") { hand = c; typed = mine.has(c.id) ? str(mine[c.id]) : "" } }
+            row(gap: 14, align: .end) { text(cash(c.price), 34).weight(750).digits(); if line_.count > 1 { change((line_.last[1] / line_.first[1] - 1) * 100, 16) }; gap() }
+            let w = win.width - 442; let h = max(150, win.height - 440); if line_.count > 1 { let v = line_.map({ it[1] }); let lo = v.min(); let r = max(v.max() - lo, 0.0000000001); let up = v.last >= v.first; let ink_ = up ? #28b06f : #e5484d; canvas(w, h) { let d = ""; for i, x in v { d += (i == 0 ? "M" : "L") + round(i / (v.count - 1) * w, to: 1) + " " + round(10 + (1 - (x - lo) / r) * (h - 20), to: 1) }; path(d + "L" + w + " " + h + "L0 " + h + "Z", ink_.fade(0.13)); path(d, ink_, line: 2.6) }.size(w, h) } else { stack { ring(none, 24) }.size(w, h) }
+            segment(["1": "1 day", "7": "1 week", "30": "1 month", "365": "1 year"], span) { v in span = v; chart() }
+            row(gap: 12) { fact("Market value", SIGN.get(money, "") + " " + big(c.cap)); fact("Volume of 24 hours", SIGN.get(money, "") + " " + big(c.vol)) }; row(gap: 12) { fact("All-time high", cash(c.high)); fact("In circulation", big(c.flow)) }; if wrong != "" { small(wrong) }; gap()
+        }.padding(26, 16).fill().background(.card) }
+    }
+    if hand != none { sheet(close: { hand = none }, width: 340) { heading(hand.name); small("Amount"); field($typed, hint: "0.5", onEnter: { put_() }).focus(); row { gap(); button("Cancel", style: .soft) { hand = none }; button("Save", style: .main) { put_() } } } }
+}
+func put_() { let v = typed.replace(",", ".").number(); if v == none or v <= 0 { mine.remove(hand.id) } else { mine[hand.id] = v }; hand = none }

@@ -1,0 +1,53 @@
+app "Gems"
+
+let N = 8; let LOOK = [["diamond.fill", "#2fc8ff", "#0a84ff"], ["heart.fill", "#ff6b8f", "#e0264f"], ["star.fill", "#ffd84a", "#ff9f0a"], ["hexagon.fill", "#6be28a", "#1f9d4d"], ["drop.fill", "#b79bff", "#7646e8"], ["triangle.fill", "#ffa45c", "#ec5a13"], ["circle.fill", "#f3f5fa", "#aab3c5"]]
+save best = [calm: 0, fast: 0]; save mode = "calm"
+state b = []; state sel = -1; state busy = false; state points = 0; state chain = 0; state left = 90; state over = false; state told = ""; state record = false; state hint = -1; state gen = 0
+var ids = 0; var from_ = -1
+
+on start { fresh() }
+every 1 { if mode == "fast" and not over and points > 0 { left -= 1; if left <= 0 { over = true; sel = -1; note_() } } }
+func note_() { if points > best[mode] { best[mode] = points; record = true } }
+func gem(k = none) { ids += 1; return [id: ids, k: k ?? random(0, 6), s: ""] }
+func fresh() { gen += 1; note_(); let l = []; for i in 0..64 { let g = gem(); while (i % N > 1 and l[i - 1].k == g.k and l[i - 2].k == g.k) or (i > 15 and l[i - 8].k == g.k and l[i - 16].k == g.k) { g.k = random(0, 6) }; l.add(g) }; b = l; points = 0; left = 90; over = false; record = false; sel = -1; busy = false; told = ""; chain = 0; if find_() < 0 { fresh() } }
+/// Rows of three or more: which places, and where a gem of power is made.
+func runs() {
+    let hit = [:]; let made = []; for v in [false, true] { for a in 0..N { let n = 1; for c in 1..(N + 1) { let i = v ? c * N + a : a * N + c; let p = v ? (c - 1) * N + a : a * N + c - 1; if c < N and b[i] != none and b[p] != none and b[i].k == b[p].k { n += 1 } else { if n >= 3 { for q in 0..n { hit[str(p - q * (v ? N : 1))] = true }; if n > 3 { made.add([p - (v ? N : 1), n > 4 ? "star" : v ? "col" : "row", b[p].k]) } }; n = 1 } } } }; return [hit.keys().map({ it.number() }), made]
+}
+func swap_ok(i, j) { b.swap(i, j); let ok = not runs()[0].empty; b.swap(i, j); return ok }
+func find_() { for i in 0..64 { if i % N < 7 and swap_ok(i, i + 1) { return i }; if i < 56 and swap_ok(i, i + N) { return i } }; return -1 }
+func try_(i, j) {
+    if busy or over { return }; busy = true; sel = -1; hint = -1; told = ""
+    spawn { let g = gen; b.swap(i, j); sleep(0.22); let star = b[i].s == "star" or b[j].s == "star"; if star { let k = b[i].s == "star" ? b[j].k : b[i].k; let l = [i, j]; for q, x in b { if x.k == k { l.add(q) } }; chain = 1; blow(l, []); fall_(g) } else if runs()[0].empty { b.swap(i, j); sleep(0.15); busy = false } else { chain = 0; fall_(g) } }
+}
+/// What is hit goes; a gem of power takes its row, its column or its colour along.
+func blow(l, made) {
+    let all = [:]; let q = l.copy(); while not q.empty { let i = q.pop(); if all.has(str(i)) or b[i] == none { continue }; all[str(i)] = true; let s = b[i].s; if s == "row" { for x in 0..N { q.add(floor(i / N) * N + x) } } else if s == "col" { for y in 0..N { q.add(y * N + i % N) } } else if s == "star" { let k = b[i].k; for x in 0..64 { if b[x] != none and b[x].k == k { q.add(x) } } } }
+    points += all.keys().count * 10 * max(1, chain); for k in all.keys() { b[k.number()] = none }; for m in made { let g = gem(m[2]); g.s = m[1]; b[m[0]] = g }
+}
+func fall_(g) {
+    while true {
+        let r = runs_or(); if not r[0].empty { chain += 1; blow(r[0], r[1]); if chain > 1 { told = t("Times {}", chain) }; sleep(0.2) }; if g != gen { return }
+        for x in 0..N { let w = 7; for y in [7, 6, 5, 4, 3, 2, 1, 0] { let v = b[y * N + x]; if v != none { if w != y { b[w * N + x] = v; b[y * N + x] = none }; w -= 1 } }; while w >= 0 { b[w * N + x] = gem(); w -= 1 } }
+        sleep(0.34); if g != gen { return }; if runs()[0].empty { break }
+    }
+    if find_() < 0 { told = t("No moves left: mixed anew"); while not runs()[0].empty or find_() < 0 { b = b.shuffled() } }; busy = false; if mode == "calm" and points > best.calm { best.calm = points; record = true }
+}
+func runs_or() { return b.has(none) ? [[], []] : runs() }
+func tap(i) { if busy or over { return }; if sel < 0 { sel = i } else if i == sel { sel = -1 } else if abs(i % N - sel % N) + abs(floor(i / N) - floor(sel / N)) == 1 { try_(sel, i) } else { sel = i } }
+func pull(d, z) { let x = floor(d.x / z); let y = floor(d.y / z); if d.start { from_ = x >= 0 and y >= 0 and x < N and y < N ? y * N + x : -1; return }; if from_ >= 0 and not busy and (abs(d.dx) > z * 0.4 or abs(d.dy) > z * 0.4) { let i = from_; from_ = -1; let j = abs(d.dx) > abs(d.dy) ? (d.dx > 0 ? (i % N < 7 ? i + 1 : -1) : i % N > 0 ? i - 1 : -1) : d.dy > 0 ? i + N : i - N; if j >= 0 and j < 64 { try_(i, j) } }; if d.end { from_ = -1 } }
+window "Gems", width: 640, height: 780, minWidth: 460, minHeight: 560 {
+    let z = floor(min(win.width - 50, win.height - 200) / N)
+    stack {
+        column(gap: 14, align: .center) {
+            gap(30); row(gap: 18) { column(gap: 0, align: .start) { small("Points"); text(points, 26).weight(700).digits().roll() }; column(gap: 0, align: .start) { small("Best"); text(max(best[mode], points), 26).weight(700).digits() }; gap(); segment([calm: "In your own time", fast: "90 seconds"], mode) { v in mode = v; fresh() } }.width(z * N)
+            if mode == "fast" { progress(left / 90).width(z * N) }
+            stack {
+                for i, g in b { if g != none { let l = LOOK[g.k]; stack { symbol(g.s == "star" ? "sparkle.fill" : l[0], z * 0.66).color(gradient(l[1], l[2])); if g.s == "row" { stack { gap() }.size(z * 0.7, 4).round(2).background(#ffffffd0) } else if g.s == "col" { stack { gap() }.size(4, z * 0.7).round(2).background(#ffffffd0) } }.size(z - 6, z - 6).round(z * 0.24).background(i == sel ? #ffffff40 : #ffffff10).border(i == hint ? .accent : .clear, 3).scale(i == sel ? 1.12 : 1).offset((i % N - 3.5) * z, (floor(i / N) - 3.5) * z).id("g" + g.id).enter(.down).exit(.zoom) } }
+            }.size(z * N, z * N).padding(8).background(gradient(#3b2a78, #1c1140)).round(24).shadow(26, 8).onDrag { d in pull([x: d.x - 8, y: d.y - 8, dx: d.dx, dy: d.dy, start: d.start, end: d.end], z) }.onTap { p in let x = floor((p.x - 8) / z); let y = floor((p.y - 8) / z); if x >= 0 and y >= 0 and x < N and y < N { tap(y * N + x) } }
+            row(gap: 12) { text(told, 16).weight(700).color(.accent); gap(); iconButton("lightbulb", tip: "Hint") { hint = find_() }.disabled(busy or over); button("New game", style: .soft) { fresh() } }.width(z * N); gap()
+        }.fill()
+        if over { column(gap: 12, align: .center) { symbol("timer.fill", 40).color(.accent); heading("Game over"); text(points, 42).weight(700).digits(); if record { small("A new record!") }; button("Play again", style: .main) { fresh() } }.padding(28).background(.window).round(24).shadow(40, 12).enter(.pop) }
+    }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command("Hint", symbol: "lightbulb", keys: "cmd+h", disabled: busy or over) { hint = find_() } }

@@ -1,0 +1,30 @@
+{
+  "id": "episodes",
+  "name": "Episodes",
+  "names": {
+    "it": "Episodi",
+    "es": "Episodios",
+    "fr": "Épisodes",
+    "de": "Folgen",
+    "pt": "Episódios"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "media",
+  "about": "Follow the series you watch: what airs today, what you have seen, what comes next, with a notice on the day. Data from TVmaze, CC BY-SA.",
+  "words": [
+    "tv",
+    "series",
+    "serie tv",
+    "shows",
+    "tvmaze",
+    "calendar",
+    "netflix",
+    "telefilm"
+  ],
+  "allow": [
+    "network"
+  ]
+}

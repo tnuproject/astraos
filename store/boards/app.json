@@ -1,0 +1,29 @@
+{
+  "id": "boards",
+  "name": "Boards",
+  "names": {
+    "it": "Bacheche",
+    "es": "Tableros",
+    "fr": "Tableaux",
+    "de": "Boards",
+    "pt": "Quadros"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "work",
+  "about": "Your projects as cards on boards: drag them from \"to do\" to \"done\", with checklists, colours, dates and a view of what is due. Everything stays on this computer.",
+  "words": [
+    "kanban",
+    "trello",
+    "projects",
+    "tasks",
+    "todo",
+    "cards",
+    "progetti",
+    "attività",
+    "tareas"
+  ],
+  "allow": []
+}

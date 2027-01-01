@@ -1,0 +1,30 @@
+{
+  "id": "roomy",
+  "name": "Roomy",
+  "names": {
+    "it": "Spazio",
+    "es": "Espacio",
+    "fr": "Espace",
+    "de": "Platz",
+    "pt": "Espaço"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "See what fills your disk: a map where every folder is as large as the room it takes, the biggest files, the old ones nobody opens, and the bin a click away.",
+  "words": [
+    "disk usage",
+    "space",
+    "clean",
+    "large files",
+    "ncdu",
+    "spazio disco",
+    "storage",
+    "cleanup"
+  ],
+  "allow": [
+    "files"
+  ]
+}

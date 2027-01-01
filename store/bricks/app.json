@@ -1,0 +1,26 @@
+{
+  "id": "bricks",
+  "name": "Bricks",
+  "names": {
+    "it": "Mattoncini",
+    "es": "Ladrillos",
+    "fr": "Briques",
+    "de": "Ziegel",
+    "pt": "Tijolos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "A ball, a paddle and a wall that has to go. Twelve walls, then it gets faster.",
+  "words": [
+    "breakout",
+    "arcade",
+    "ball",
+    "paddle",
+    "mattoncini",
+    "arkanoid"
+  ],
+  "allow": []
+}

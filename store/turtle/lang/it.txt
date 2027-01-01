@@ -1,0 +1,13 @@
+Turtle = Tartaruga
+Pyramid = Piramide
+Fort = Forte
+New game = Nuova partita
+Hint = Suggerimento
+{} tiles = {} tessere
+{} pairs free = {} coppie libere
+No pair is free = Nessuna coppia libera
+Mix what is left = Mescola quelle rimaste
+All gone! = Tutte via!
+Best: {} = Record: {}
+Game = Partita
+Undo = Annulla

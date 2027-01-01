@@ -1,0 +1,8 @@
+Echoes = Ecos
+Watch = Mira
+Your turn = Te toca
+Start = Empezar
+Round {} = Ronda {}
+You came to {} = Llegaste a {}
+Best: {} = Récord: {}
+Again = Otra vez

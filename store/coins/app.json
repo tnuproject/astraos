@@ -1,0 +1,30 @@
+{
+  "id": "coins",
+  "name": "Coins",
+  "names": {
+    "it": "Criptovalute",
+    "es": "Criptomonedas",
+    "fr": "Cryptomonnaies",
+    "de": "Kryptowährungen",
+    "pt": "Criptomoedas"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "Prices of the hundred largest cryptocurrencies, their charts, and what the amounts you write down are worth. It only shows: nothing can be bought or sent here. Data by CoinGecko.",
+  "words": [
+    "bitcoin",
+    "ethereum",
+    "crypto",
+    "cripto",
+    "coingecko",
+    "prices",
+    "prezzi",
+    "portfolio"
+  ],
+  "allow": [
+    "network"
+  ]
+}

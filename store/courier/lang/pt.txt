@@ -1,0 +1,20 @@
+Courier = Pedidos HTTP
+Send = Enviar
+New request = Novo pedido
+Body = Corpo
+Headers = Cabeçalhos
+Values = Valores
+Sent lately = Enviados há pouco
+Saved = Guardados
+One in each line: Name: value = Um por linha: Nome: valor
+One in each line: name = value. Write {{name}} where it should go. = Um por linha: nome = valor. Escreve {{nome}} onde deve ficar.
+Write an address and send = Escreve um endereço e envia
+Copy as curl = Copiar como curl
+Answer = Resposta
+Request = Pedido
+Save the answer… = Guardar a resposta…
+Nothing came back = Sem resposta
+Copied = Copiado
+Name = Nome
+Save = Guardar
+Copy = Copiar

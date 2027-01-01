@@ -1,0 +1,30 @@
+{
+  "id": "units",
+  "name": "Units",
+  "names": {
+    "it": "Unità di misura",
+    "es": "Unidades",
+    "fr": "Unités",
+    "de": "Einheiten",
+    "pt": "Unidades"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "Metres into feet, cups into millilitres, Fahrenheit into Celsius: write a number once and see it in every unit of the kind at the same time.",
+  "words": [
+    "converter",
+    "convertitore",
+    "conversor",
+    "metres",
+    "feet",
+    "inches",
+    "pounds",
+    "miles",
+    "temperature",
+    "misure"
+  ],
+  "allow": []
+}

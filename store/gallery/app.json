@@ -1,0 +1,31 @@
+{
+  "id": "gallery",
+  "name": "Museum",
+  "names": {
+    "it": "Museo",
+    "es": "Museo",
+    "fr": "Musée",
+    "de": "Museum",
+    "pt": "Museu"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "learn",
+  "about": "Thousands of masterpieces in the public domain from the Cleveland Museum of Art, to look at closely, to keep, to put on your desktop. Images CC0.",
+  "words": [
+    "art",
+    "paintings",
+    "museum",
+    "monet",
+    "van gogh",
+    "quadri",
+    "arte",
+    "pictures",
+    "wallpaper"
+  ],
+  "allow": [
+    "network"
+  ]
+}

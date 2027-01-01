@@ -1,0 +1,11 @@
+Sky Guard = Himmelswacht
+Left and right move, space shoots. The pointer works too. = Links und rechts bewegen, Leertaste schießt. Auch mit dem Zeiger.
+Wave {} = Welle {}
+Points = Punkte
+Best = Rekord
+Game over = Spiel vorbei
+A new record! = Neuer Rekord!
+Play again = Nochmal spielen
+Paused = Pausiert
+New game = Neues Spiel
+Game = Spiel

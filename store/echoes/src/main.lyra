@@ -1,0 +1,20 @@
+app "Echoes"
+
+let INKS = ["#1f9d6c", "#d93658", "#d9a91e", "#2565d6"]; let LIT = ["#6bffc4", "#ff93a8", "#fff08a", "#8cc2ff"]; let NOTES = [329.63, 440, 554.37, 659.25]
+save best = 0; save loud = true; state row_ = []; state at = 0; state lit = -1; state mode = "idle"; state party_ = 0; let decks = [Player(), Player(), Player(), Player(), Player()]; var turn = 0
+/// Five short sounds, made once.
+func sound_(i) { let f = files.path("app:n" + i + ".au"); if not files.exists(f) { let n = floor((i < 4 ? 0.42 : 0.7) * RATE); let o = []; for q in 0..n { let s = q / RATE; let e = min(1, q / 120) * exp(-s * 5) * min(1, (n - q) / 700); let a = 2 * pi * (i < 4 ? NOTES[i] : 110) * s; o.add((i < 4 ? 0.62 * sin(a) + 0.22 * sin(2 * a) + 0.1 * sin(3 * a) : (sin(a) > 0 ? 0.35 : -0.35)) * e) }; sound_file(f, sound_once(o)) }; return f }
+func play(i) { if loud { let p = decks[i]; p.load(sound_(i), 0) } }
+func flash(i, long) { lit = i; play(i); sleep(long); lit = -1 }
+func pace() { return max(0.17, 0.46 - row_.count * 0.018) }
+func begin_() { turn += 1; row_ = []; more() }
+func more() { let my = turn; mode = "watch"; row_ = row_ + [random(0, 3)]; at = 0; sleep(0.6); for c in row_ { if my != turn { return }; flash(c, pace()); sleep(pace() * 0.4) }; if my == turn { mode = "you" } }
+func tap(i) { if mode != "you" { return }; let my = turn; if row_[at] == i { at += 1; let done = at == row_.count; if done { mode = "watch"; if row_.count > best { best = row_.count } }; spawn { flash(i, 0.18); if done and my == turn { sleep(0.3); more() } } } else { mode = "over"; if row_.count - 1 >= best and best > 3 { party_ += 1 }; spawn { play(4); for q in 0..3 { lit = row_[at]; sleep(0.16); lit = -1; sleep(0.12) } } } }
+window "Echoes", width: 600, height: 700, minWidth: 440, minHeight: 540 {
+    let z = min(win.width - 50, win.height - 130)
+    column(gap: 0, align: .fill) { row(gap: 0) { gap(60); header("Echoes") { if best > 0 { small(t("Best: {}", best)).digits() }; tools { iconButton(loud ? "speaker-high" : "speaker-slash", tip: "Sound", on: loud) { loud = not loud } } } }
+        gap(); row { gap(); stack { canvas(z, z) { let c = z / 2; for i in 0..4 { let a = [1, 1.5, 0.5, 0][i] * pi + 0.035; let on = lit == i; let p = []; let ro = z * (on ? 0.485 : 0.47); let ri = z * 0.2; for q in 0..25 { let k = a + (pi / 2 - 0.07) * q / 24; p.add([c + cos(k) * ro, c + sin(k) * ro]) }; for q in 0..25 { let k = a + (pi / 2 - 0.07) * (24 - q) / 24; p.add([c + cos(k) * ri, c + sin(k) * ri]) }; shape(p, on ? LIT[i] : INKS[i]) } }.size(z, z).onTap { q in let x = q.x - z / 2; let y = q.y - z / 2; let r = sqrt(x * x + y * y) / z; if r > 0.17 and r < 0.49 { tap((y > 0 ? 2 : 0) + (x > 0 ? 1 : 0)) } }; column(gap: 7, align: .center) { if mode == "idle" { button("Start", style: .main, symbol: "play.fill") { spawn { begin_() } } } else if mode == "over" { text(t("You came to {}", row_.count - 1), 15).weight(700).center().lines(2).width(z * 0.28); button("Again", style: .main) { spawn { begin_() } } } else { text(row_.count, 50).weight(800).digits(); small(mode == "you" ? "Your turn" : "Watch") } } }.size(z, z); gap() }; gap()
+        row(gap: 6) { gap(); if mode == "you" or mode == "watch" { for i in 0..min(24, row_.count) { stack { gap() }.size(8, 8).round(4).background(i < at ? .accent : .field) } }; gap() }.height(36) }.focus().onKey("any") { k in let i = ["q", "w", "a", "s"].index(k) ?? ["1", "2", "3", "4"].index(k); if i != none { tap(i) } else if (k == "space" or k == " " or k == "enter") and (mode == "idle" or mode == "over") { spawn { begin_() } } }
+    if party_ > 0 { party("confetti", party_) }
+}
+on quit { for p in decks { p.stop() } }

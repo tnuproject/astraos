@@ -1,0 +1,12 @@
+Crates = Caixas
+Building a room… = A construir uma sala…
+Arrows move, Z takes a step back. = As setas movem, Z desfaz.
+Rooms solved: {} = Salas resolvidas: {}
+Another room = Outra sala
+Level {} = Nível {}
+Game = Jogo
+{} moves = {} jogadas
+Next level = Próximo nível
+Solved! = Resolvido!
+From the start = Do início
+Undo = Desfazer

@@ -1,0 +1,13 @@
+Gems = Gemas
+In your own time = Sem pressa
+90 seconds = 90 segundos
+No moves left: mixed anew = Sem jogadas: baralhadas
+Times {} = Vezes {}
+Points = Pontos
+Best = Recorde
+Game over = Fim de jogo
+A new record! = Novo recorde!
+Play again = Jogar de novo
+New game = Novo jogo
+Game = Jogo
+Hint = Dica

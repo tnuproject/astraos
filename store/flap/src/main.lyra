@@ -1,0 +1,37 @@
+app "Flap"
+
+let W = 520; let H = 640; let G = 560
+save best = 0; save games = 0
+state y = 280; state pipes = []; state points = 0; state on = false; state over = false; state record = false; state beat = 0
+var v = 0; var wait_ = 0
+
+func fresh() { y = 280; v = 0; pipes = []; points = 0; over = false; record = false; wait_ = 0; on = true; v = -7.2 }
+func flap() { if over { if wait_ > 24 { fresh() }; return }; if not on { fresh(); return }; v = -7.2 }
+func hole() { return max(138, 186 - points * 1.4) }
+func end_() { on = false; over = true; wait_ = 0; games += 1; if points > best { best = points; record = true } }
+every 0.016 {
+    beat += 1; if over { wait_ += 1; if y < G - 16 { v += 0.5; y = min(G - 16, y + v) } }
+    if on {
+        v = min(v + 0.42, 11); y += v; let s = 2.9 + min(points, 40) * 0.035; if pipes.empty or pipes.last.x < W - 215 { pipes.add([x: W + 40, y: random(70, floor(G - 90 - hole())), h: hole(), got: false]) }
+        for p in pipes { p.x -= s; if not p.got and p.x < 116 { p.got = true; points += 1 }; if p.x < 172 and p.x > 88 - 46 + 14 and (y - 15 < p.y or y + 15 > p.y + p.h) { end_(); break } }; if pipes.first.x < -80 { pipes.shift() }
+        if y > G - 16 { y = G - 16; end_() }; if y < -40 { y = -40; v = 0 }
+    } else if not over { y = 280 + sin(beat / 14) * 9 }
+}
+window "Flap", width: 560, height: 760, minWidth: 380, minHeight: 520 {
+    let k = min((win.width - 24) / W, (win.height - 60) / H); let night = floor(points / 15) % 2 == 1
+    column(gap: 0, align: .center) {
+        gap(40)
+        stack {
+            canvas(W * k, H * k) {
+                for i in 0..5 { let x = (i * 150 - (beat * 0.35) % 150 - 30); circle(x * k, 440 * k, 40 * k, #ffffff40); circle((x + 42) * k, 452 * k, 32 * k, #ffffff40); circle((x - 40) * k, 456 * k, 28 * k, #ffffff40) }
+                for p in pipes { let c = gradient(#8be04e, #4aa52a, kind: "across"); rect(p.x * k, -10 * k, 68 * k, (p.y + 10) * k, c); rect((p.x - 6) * k, (p.y - 26) * k, 80 * k, 26 * k, c, round: 6 * k); rect(p.x * k, (p.y + p.h) * k, 68 * k, (G - p.y - p.h) * k, c); rect((p.x - 6) * k, (p.y + p.h) * k, 80 * k, 26 * k, c, round: 6 * k) }
+                rect(0, G * k, W * k, (H - G) * k, #e2c98a); rect(0, G * k, W * k, 13 * k, #7cc242); for i in 0..15 { rect((i * 40 - (on or not over ? (beat * 2.9) % 40 : 0)) * k, G * k, 20 * k, 13 * k, #92d957) }
+                let a = max(-0.5, min(1.1, v / 11)); circle(128 * k, y * k, 19 * k, #ffd23f); circle((128 + cos(a) * 8 + sin(a) * 7) * k, (y + sin(a) * 8 - cos(a) * 7) * k, 7 * k, #ffffff); circle((130 + cos(a) * 9 + sin(a) * 7) * k, (y + sin(a) * 9 - cos(a) * 7) * k, 3.4 * k, #1d1d26); shape([[(128 + cos(a) * 16 - sin(a) * -4) * k, (y + sin(a) * 16 + cos(a) * -4) * k], [(128 + cos(a) * 32) * k, (y + sin(a) * 32 + 2) * k], [(128 + cos(a) * 15 - sin(a) * 8) * k, (y + sin(a) * 15 + cos(a) * 8) * k]], #ff7a2f); let w = over ? 4 : sin(beat / 2.2) * 9; shape([[106 * k, (y - 2) * k], [130 * k, (y + 1) * k], [108 * k, (y + 6 - w) * k]], #fff4c2)
+            }.size(W * k, H * k).background(night ? gradient(#1b2a5c, #6a4c93) : gradient(#58c4f5, #c9f0ff)).round(20).clip().rigid()
+            column(gap: 0, align: .center) { gap(40 * k); if on or over { text(points, 58).weight(800).color(#ffffff).digits() }; gap() }.height(H * k)
+            if not on { column(gap: 11, align: .center) { heading(over ? "Game over" : "Flap"); if over { row(gap: 26) { column(gap: 0, align: .center) { small("Points"); text(points, 26).weight(700).digits() }; column(gap: 0, align: .center) { small("Best"); text(best, 26).weight(700).digits() } }; if record { small("A new record!") } } else { small("Space, a click or the arrow up: that is all there is.").center() }; button(over ? "Play again" : "Play", style: .main) { fresh() } }.padding(22).width(260).background(.window).round(20).shadow(30, 10).offset(0, 40).enter(.pop).exit(.fade) }
+        }.size(W * k, H * k).onTap { flap() }
+        gap()
+    }.fill().focus().onKey("any") { k in if k in ["space", " ", "up", "enter"] { flap() } }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() } }

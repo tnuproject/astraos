@@ -1,0 +1,12 @@
+Crates = Casse
+Building a room… = Sto costruendo la stanza…
+Arrows move, Z takes a step back. = Le frecce muovono, Z torna indietro.
+Rooms solved: {} = Stanze risolte: {}
+Another room = Un'altra stanza
+Level {} = Livello {}
+Game = Partita
+{} moves = {} mosse
+Next level = Livello successivo
+Solved! = Risolto!
+From the start = Dall'inizio
+Undo = Annulla

@@ -43,7 +43,7 @@ func edge(m) {
     if m.k == "oval" { for i in 0..48 { o.add([(a[0] + b[0]) / 2 + cos(i * pi / 24) * abs(b[0] - a[0]) / 2, (a[1] + b[1]) / 2 + sin(i * pi / 24) * abs(b[1] - a[1]) / 2]) }; return o }
     for i in 0..(n + 1) { let t_ = i / n; let x = a[0] + (b[0] - a[0]) * t_; let y = a[1] + (b[1] - a[1]) * t_; if m.k == "box" { o.addAll([[x, a[1]], [x, b[1]], [a[0], y], [b[0], y]]) } else { o.add([x, y]) } }; return o
 }
-func ink(m) { return m.k == "marker" ? m.c + "/0.42" : m.c }
+func ink_(m) { return m.k == "marker" ? m.c + "/0.42" : m.c }
 func paper(s) { return s.paper == "night" ? "#1b1c24" : "#fdfcfa" }
 /// The sheet as SVG, for whoever wants it.
 func svg(s) {
@@ -62,7 +62,7 @@ component sheet_(s, w, live) {
         rect(0, 0, w, H * k, paper(s)); let g = s.paper == "night" ? "#ffffff/0.12" : "#1d1d26/0.13"
         if s.paper == "lines" { for i in 1..20 { rect(0, i * 50 * k, w, max(0.5, k * 1.6), g) } }
         if s.paper == "dots" and live { for y in 1..20 { for x in 1..32 { circle(x * 50 * k, y * 50 * k, max(0.7, 2.2 * k), g) } } }
-        for m in s.marks { path(m.d, ink(m), line: m.w, scale: k) }; if live and now_ != none { path(now_.d, ink(now_), line: now_.w, scale: k) }
+        for m in s.marks { path(m.d, ink_(m), line: m.w, scale: k) }; if live and now_ != none { path(now_.d, ink_(now_), line: now_.w, scale: k) }
     }
 }
 component bar() {

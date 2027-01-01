@@ -1,0 +1,16 @@
+Interpreter = Dolmetscher
+Write or paste a text = Schreibe oder füge einen Text ein
+Turn round = Tauschen
+Lately translated = Zuletzt übersetzt
+Other translations = Weitere Übersetzungen
+What you write is sent to MyMemory = Was du schreibst, geht an MyMemory
+Enough for today: MyMemory translates 5000 letters a day for free. = Genug für heute: MyMemory übersetzt 5000 Zeichen am Tag kostenlos.
+Clear the list = Liste leeren
+Paste = Einfügen
+Translation = Übersetzung
+Nothing came back = Keine Antwort
+Favourites = Favoriten
+Copied = Kopiert
+Remove = Entfernen
+Close = Schließen
+Copy = Kopieren

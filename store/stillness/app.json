@@ -1,0 +1,29 @@
+{
+  "id": "stillness",
+  "name": "Stillness",
+  "names": {
+    "it": "Quiete",
+    "es": "Calma",
+    "fr": "Calme",
+    "de": "Stille",
+    "pt": "Calma"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "Rain, waves, wind, a fan or plain noise to work, read or fall asleep by. Mix several, set how loud each is and when it all fades out. Made on your computer, nothing to download.",
+  "words": [
+    "white noise",
+    "sleep",
+    "rain",
+    "focus",
+    "relax",
+    "rumore bianco",
+    "pioggia",
+    "ambient",
+    "brown noise"
+  ],
+  "allow": []
+}

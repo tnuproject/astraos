@@ -1,0 +1,83 @@
+// The window of a social network: tabs, posts, conversations, people, writing. Where it all comes from says main.lyra.
+// A post: [id, url, name, handle, who, face, blocks, pics: [[small, large, about]], film, card: [url, title, about, picture], quote, time, talk, boosts, likes, boosted, liked, by, warn]
+save size = 14
+state tab = ""; state posts = []; state next_ = none; state busy = false; state wrong = ""; state q = ""; state people = []; state way = []; state writing = none; state words_ = ""; state sending = false; state look = none; state shown_ = [:]; state fresh_ = 0; state notes = []
+var asked = 0; var was = ""
+func begin() { go_([kind: "tab", id: FIRST_TAB]) }
+func at_() { return way.last }
+func go_(p, back = false) { if not back { if p.kind == "tab" or p.kind == "find" { way = [] }; way.add(p) }; way = way; posts = []; people = []; notes = []; next_ = none; load() }
+func back_() { if way.count > 1 { way.pop(); go_(way.last, back: true) } }
+func load(more = false) {
+    let p = at_(); asked += 1; let n = asked; busy = true; wrong = ""
+    try {
+        match p.kind {
+            "tab" { let r = src_tab(p.id, more ? next_ : none); if n == asked { if p.id == "notes" { notes = more ? notes + r[0] : r[0] } else { posts = join_(more ? posts : [], r[0]) }; next_ = r[1] } }
+            "find" { if not more { let w = src_people(p.id); if n == asked { people = w } }; let r = src_find(p.id, more ? next_ : none); if n == asked { posts = join_(more ? posts : [], r[0]); next_ = r[1] } }
+            "person" { if p.get("of") == none { let w = src_person(p.id); p.of = w; if n == asked { way = way } }; let r = src_posts(p.of, more ? next_ : none); if n == asked { posts = join_(more ? posts : [], r[0]); next_ = r[1] } }
+            "post" { if posts.empty { posts = [p.of] }; let r = src_thread(p.of); if n == asked { posts = r } }
+            else { }
+        }
+    } catch e { if n == asked { wrong = e } }; if n == asked { busy = false }
+}
+func join_(a, b) { let have = [:]; for x in a { have[x.key] = true }; return a + b.filter({ x in if have.has(x.key) { false } else { have[x.key] = true; true } }) }
+every 0.3 { if q != was { was = q; spawn { sleep(0.4); if q == was { if q.trim() == "" { if at_().kind == "find" { begin() } } else { go_([kind: "find", id: q.trim()]) } } } } }
+func like(p) { if not signed() { asking = true; return }; let on = p.liked != ""; p.likes += on ? -1 : 1; let old = p.liked; p.liked = on ? "" : "…"; posts = posts; try { p.liked = src_like(p, not on, old) } catch e { p.liked = old; p.likes += on ? 1 : -1; notify(app.name, e) }; posts = posts }
+func boost(p) { if not signed() { asking = true; return }; let on = p.boosted != ""; p.boosts += on ? -1 : 1; let old = p.boosted; p.boosted = on ? "" : "…"; posts = posts; try { p.boosted = src_boost(p, not on, old) } catch e { p.boosted = old; p.boosts += on ? 1 : -1; notify(app.name, e) }; posts = posts }
+func write_(p = none) { if not signed() { asking = true; return }; words_ = ""; writing = [to: p] }
+func send_() { if words_.trim() == "" or sending { return }; sending = true; try { src_write(words_, writing.to); writing = none; words_ = ""; load() } catch e { notify(app.name, e) }; sending = false }
+func many(n) { return n >= 1000000 ? round(n / 1000000, to: 1) + " M" : n >= 10000 ? round(n / 1000) + "k" : n >= 1000 ? round(n / 1000, to: 1) + "k" : str(n) }
+func follow_(p) { if not signed() { asking = true; return }; let old = p.follows; p.follows = old == "" ? "…" : ""; way = way; try { p.follows = src_follow(p, old == "", old) } catch e { p.follows = old; notify(app.name, e) }; way = way }
+state asking = false
+
+component act(sym, n, on, tint, do_) { row(gap: 5) { symbol(on ? sym + ".fill" : sym, 17).color(on ? tint : .text2); if n > 0 { text(many(n), 12).digits().color(on ? tint : .text2) } }.padding(8, 6).round(12).hover(.hover).press().onTap { do_() } }
+component gallery(p, wide) {
+    let l = p.pics; if l.count == 1 { photo(l[0][0]).size(wide, min(420, wide * (l[0][3] > 0 ? l[0][3] : 0.66))).round(16).clip().background(.field).tip(l[0][2]).onTap { look = [p, 0] } }
+    else if l.count > 1 { let w = (wide - 6) / 2; column(gap: 6) { for r, c in l.take(4).chunks(2) { row(gap: 6) { for i, x in c { photo(x[0]).size(c.count == 1 ? wide : w, 170).round(14).clip().background(.field).tip(x[2]).onTap { look = [p, r * 2 + i] } } } } } }
+}
+component post_card(p, main) {
+    let wide = min(560, win.width - 330) - (main ? 36 : 92); let hid = p.warn != "" and not shown_.has(p.key)
+    column(gap: 8, align: .fill) {
+        if p.by != "" { row(gap: 6) { symbol("repeat", 13).color(.text2); small(p.by).lines(1) }.padding(left: 32) }
+        row(gap: 12, align: .start) {
+            if not main { avatar_(p.face, 44).onTap { go_([kind: "person", id: p.who]) } }
+            column(gap: 8, align: .fill) {
+                row(gap: 10) { if main { avatar_(p.face, 48).onTap { go_([kind: "person", id: p.who]) } }; column(gap: 1, align: .start) { text(p.name, 14).weight(650).lines(1); small("@" + p.handle).lines(1) }.fillWidth().onTap { go_([kind: "person", id: p.who]) }; small(when(p.time)).tip(when(p.time, as: "full")) }
+                if hid { row(gap: 10) { symbol("warning", 16).color(.text2); text(p.warn).lines(3).fillWidth(); text("Show it").weight(600).color(.accent) }.padding(13).background(.field).round(14).onTap { shown_[p.key] = true } } else {
+                    blocks_view(p.blocks, wide, main ? size + 3 : size, link_); if not p.pics.empty { gallery(p, wide) }
+                    if p.film != "" { row(gap: 10) { symbol("play-circle.fill", 26).color(.accent); text("Video").weight(600).fillWidth(); symbol("arrow-square-out", 15).color(.text2) }.padding(14).background(.field).round(14).press().onTap { app.open(p.film) } }
+                    if p.card != none { row(gap: 12) { if p.card[3] != "" { photo(p.card[3]).size(76, 76).round(12).clip() }; column(gap: 3, align: .start) { text(p.card[1], 13).weight(650).lines(2); small(p.card[2]).lines(2); small(p.card[0].after("//").before("/")).color(.accent).lines(1) }.fillWidth() }.padding(10).background(.field).round(16).press(0.985).onTap { app.open(p.card[0]) } }
+                    if p.quote != none { column(gap: 6, align: .fill) { row(gap: 8) { avatar_(p.quote.face, 22); text(p.quote.name, 12.5).weight(650).lines(1); small("@" + p.quote.handle).lines(1) }; blocks_view(p.quote.blocks, wide - 30, size - 1, link_); if not p.quote.pics.empty { photo(p.quote.pics[0][0]).height(150).round(12).clip() } }.padding(13).border(.line, 1).round(16).onTap { go_([kind: "post", of: p.quote]) } }
+                }
+                row(gap: 14) { act("chat-circle", p.talk, false, .accent, { write_(p) }); act("repeat", p.boosts, p.boosted != "", #1f9d4d, { boost(p) }); act("heart", p.likes, p.liked != "", #ef3b6e, { like(p) }); gap(); iconButton("dots-three", tip: "More").menu { command("Copy the link", symbol: "link") { clip.set(p.url) }; command("Open in the browser", symbol: "globe") { app.open(p.url) } } }.padding(left: -8)
+            }.fillWidth()
+        }
+    }.padding(main ? 18 : 14).background(main ? .card : .clear).round(20).id(p.key).onTap { if not main { go_([kind: "post", of: p]) } }
+}
+component avatar_(u, z) { stack { symbol("user.fill", z * 0.5).color(.text3); if u != "" { photo(u).size(z, z) } }.size(z, z).round(z / 2).clip().background(.field) }
+component person_card(p) { row(gap: 12) { avatar_(p.face, 46); column(gap: 2, align: .start) { text(p.name).weight(650).lines(1); small("@" + p.handle).lines(1); if p.about != "" { small(p.about).lines(2) } }.fillWidth() }.padding(12).round(16).hover(.hover).id(p.id).onTap { go_([kind: "person", id: p.id, of: none]) } }
+component person_head(p) {
+    column(gap: 0, align: .fill) { stack { if p.banner != "" { photo(p.banner).fill() } }.height(170).background(gradient(app.accent, #20203a)); column(gap: 9, align: .start) { row { stack { avatar_(p.face, 92) }.padding(4).background(.window).round(50).offset(0, -46); gap(); button(p.follows != "" ? "Following" : "Follow", style: p.follows != "" ? .soft : .main) { follow_(p) }.disabled(p.me) }.height(52).fillWidth(); text(p.name, 23).weight(750); text("@" + p.handle).color(.text2); blocks_view(p.blocks, 500, 13.5, link_); row(gap: 18) { row(gap: 5) { text(many(p.fans)).weight(700); small("Followers") }; row(gap: 5) { text(many(p.friends)).weight(700); small("Following") }; row(gap: 5) { text(many(p.count)).weight(700); small("Posts") } } }.padding(18) }.background(.card).round(22).clip()
+}
+component note_row(n) { row(gap: 12, align: .start) { symbol([like: "heart.fill", boost: "repeat", follow: "user-plus.fill", talk: "chat-circle.fill"].get(n.kind, "bell.fill"), 19).color([like: #ef3b6e, boost: #1f9d4d].get(n.kind, .accent)); avatar_(n.face, 36); column(gap: 4, align: .fill) { row(gap: 8) { text(n.name).weight(650).lines(1); small(when(n.time)) }; if n.text != "" { small(n.text).lines(3) } }.fillWidth() }.padding(13).round(16).hover(.hover).id(n.id).onTap { if n.post != none { go_([kind: "post", of: n.post]) } else { go_([kind: "person", id: n.who]) } } }
+func link_(u) { if not src_link(u) { app.open(u) } }
+window "Bluesky", width: 900, height: 820, minWidth: 620, minHeight: 480 {
+    let p = at_()
+    stack {
+    split {
+        sidebar(210) { search($q); gap(6); for t_ in src_tabs() { sideItem(t_[1], symbol: t_[2], selected: p != none and p.kind == "tab" and p.id == t_[0]) { q = ""; was = ""; go_([kind: "tab", id: t_[0]]) } }; gap(); if signed() { button("New post", style: .main, symbol: "pencil-simple") { write_() }.fillWidth(); gap(4); row(gap: 10) { avatar_(me_face(), 34); column(gap: 0, align: .start) { text(me_name(), 13).weight(650).lines(1); small("@" + me_handle()).lines(1) }.fillWidth() }.padding(8).round(14).hover(.hover).menu { command("Profile", symbol: "user") { go_([kind: "person", id: me_id()]) }; command("Sign out", symbol: "sign-out", red: true) { leave_() } } } else { button("Sign in", style: .main) { asking = true }.fillWidth() } }
+        column(gap: 0, align: .fill) {
+            header(p == none ? "" : p.kind == "tab" ? src_tabs().find({ it[0] == p.id })[1] : p.kind == "find" ? "Result" : p.kind == "person" ? "Profile" : "Post") { tools { if way.count > 1 { iconButton("caret-left", tip: "Back") { back_() } }; iconButton("text-aa", tip: "Text size") { size = size >= 18 ? 12 : size + 1 }; iconButton("arrow-clockwise", tip: "Reload") { load() } } }
+            if busy { progress(none) }
+            if wrong != "" and posts.empty and people.empty { nothing("cloud-slash", "Nothing came back", wrong) { button("Try again") { load() } } } else { scroll { row { gap(); column(gap: 4, align: .fill) {
+                if p != none and p.kind == "person" and p.get("of") != none { person_head(p.of); gap(8) }; for w in people.take(5) { person_card(w) }; if not people.empty { divider() }
+                for n in notes { note_row(n) }; for x in posts { post_card(x, p.kind == "post" and x.key == p.of.key); divider() }
+                if posts.empty and people.empty and notes.empty and not busy { nothing("chat-circle", "Nothing found", "") }; if next_ != none and not busy { button("Load more", style: .soft) { load(more: true) }.onShow { load(more: true) } }; gap(30)
+            }.width(min(560, win.width - 330)).padding(0, 12); gap() } }.fill().id(p == none ? "" : p.kind + str(way.count) + (p.kind == "post" ? p.of.key : p.id)) }
+        }
+    }
+    if look != none { let l = look[0].pics; let i = look[1]; stack { stack { gap() }.fill().background(#000000e0).onTap { look = none }; image(l[i][1]).fit().size(win.width - 90, win.height - 130); column { row { gap(); iconButton("x", tip: "Close") { look = none } }.padding(14, 40); gap(); row(gap: 12) { gap(); if l.count > 1 { iconButton("caret-left") { look = [look[0], (i + l.count - 1) % l.count] }; text((i + 1) + "/" + l.count).color(#ffffff); iconButton("caret-right") { look = [look[0], (i + 1) % l.count] } }; gap() }; text(l[i][2]).color(#ffffffcc).lines(3).center().padding(20) } }.fill().enter(.fade).exit(.fade) }
+    }.fill()
+    if writing != none { sheet(close: { writing = none }, width: 460) { heading(writing.to == none ? "New post" : "Reply"); if writing.to != none { row(gap: 8) { avatar_(writing.to.face, 24); small("@" + writing.to.handle) } }; editor($words_).height(150).focus(); row(gap: 10) { small(LIMIT - words_.count).digits().color(words_.count > LIMIT ? .red : .text2); gap(); if sending { ring(none, 18) }; button("Cancel", style: .soft) { writing = none }; button(writing.to == none ? "Publish" : "Reply", style: .main) { send_() }.disabled(words_.trim() == "" or words_.count > LIMIT or sending) } } }
+    if asking { signin_view() }
+}
+menu "Post" { command("New post", symbol: "pencil-simple", keys: "cmd+n") { write_() }; command("Reload", symbol: "arrow-clockwise", keys: "cmd+r") { load() }; command("Back", symbol: "caret-left", keys: "cmd+left", disabled: way.count < 2) { back_() } }

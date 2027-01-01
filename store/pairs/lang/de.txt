@@ -1,0 +1,14 @@
+Pairs = Paare
+Players = Spieler
+Player {} = Spieler {}
+Alone = Allein
+All found in {} moves = Alle in {} Zügen gefunden
+Best: {} = Rekord: {}
+A new record! = Neuer Rekord!
+Play again = Nochmal spielen
+New game = Neues Spiel
+Game = Spiel
+{} moves = {} Züge
+A draw = Unentschieden
+Medium = Mittel
+Two players = Zwei Spieler

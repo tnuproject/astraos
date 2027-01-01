@@ -1,0 +1,27 @@
+{
+  "id": "compare",
+  "name": "Compare",
+  "names": {
+    "it": "Confronta testi",
+    "es": "Comparar textos",
+    "fr": "Comparer",
+    "de": "Vergleichen",
+    "pt": "Comparar textos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "develop",
+  "about": "Two texts or two files side by side: what was added, what was taken away and which words changed inside a line. Keep the changes as a patch.",
+  "words": [
+    "diff",
+    "merge",
+    "patch",
+    "text",
+    "files",
+    "differenze",
+    "developer"
+  ],
+  "allow": []
+}

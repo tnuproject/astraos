@@ -1,0 +1,13 @@
+Gems = Gemas
+In your own time = Sin prisa
+90 seconds = 90 segundos
+No moves left: mixed anew = Sin movimientos: mezcladas
+Times {} = Por {}
+Points = Puntos
+Best = Récord
+Game over = Fin de la partida
+A new record! = ¡Nuevo récord!
+Play again = Jugar otra vez
+New game = Nueva partida
+Game = Partida
+Hint = Pista

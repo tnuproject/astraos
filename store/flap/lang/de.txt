@@ -1,0 +1,8 @@
+Space, a click or the arrow up: that is all there is. = Leertaste, Klick oder Pfeil hoch: mehr gibt es nicht.
+Points = Punkte
+Best = Rekord
+Game over = Spiel vorbei
+A new record! = Neuer Rekord!
+Play again = Nochmal spielen
+New game = Neues Spiel
+Game = Spiel

@@ -1,0 +1,14 @@
+Pairs = Coppie
+Players = Giocatori
+Player {} = Giocatore {}
+Alone = Da solo
+All found in {} moves = Trovate tutte in {} mosse
+Best: {} = Record: {}
+A new record! = Un nuovo record!
+Play again = Gioca ancora
+New game = Nuova partita
+Game = Partita
+{} moves = {} mosse
+A draw = Pareggio
+Medium = Medio
+Two players = Due giocatori

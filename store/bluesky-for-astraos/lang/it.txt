@@ -1,0 +1,11 @@
+Your handle or e-mail = Il tuo nome utente o e-mail
+App password = Password per app
+Make one under Settings, Privacy and security, App passwords. Never your main password. = Creane una in Impostazioni, Privacy e sicurezza, Password per app. Mai la password principale.
+Open that page = Apri quella pagina
+Sign in = Accedi
+Following = Seguiti
+Notifications = Notifiche
+Discover = Scopri
+Sensitive content = Contenuto sensibile
+Sign in again = Accedi di nuovo
+The server answers  = Il server risponde 

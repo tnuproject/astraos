@@ -1,0 +1,13 @@
+Gems = Edelsteine
+In your own time = Ohne Eile
+90 seconds = 90 Sekunden
+No moves left: mixed anew = Keine Züge mehr: neu gemischt
+Times {} = Mal {}
+Points = Punkte
+Best = Rekord
+Game over = Spiel vorbei
+A new record! = Neuer Rekord!
+Play again = Nochmal spielen
+New game = Neues Spiel
+Game = Spiel
+Hint = Tipp

@@ -1,0 +1,34 @@
+{
+  "id": "benchtools",
+  "name": "Workbench",
+  "names": {
+    "it": "Attrezzi",
+    "es": "Banco",
+    "fr": "Établi",
+    "de": "Werkbank",
+    "pt": "Bancada"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "develop",
+  "about": "The little tools a developer opens twenty websites for: Base64, addresses, hashes, tokens, times, numbers, colours, identifiers, passwords and text, all in one place and nothing leaves your computer.",
+  "words": [
+    "base64",
+    "hash",
+    "md5",
+    "sha256",
+    "uuid",
+    "jwt",
+    "timestamp",
+    "url encode",
+    "hex",
+    "cidr",
+    "developer",
+    "lorem"
+  ],
+  "allow": [
+    "programs"
+  ]
+}

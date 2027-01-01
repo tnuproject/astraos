@@ -1,0 +1,27 @@
+{
+  "id": "elements",
+  "name": "Elements",
+  "names": {
+    "it": "Elementi",
+    "es": "Elementos",
+    "fr": "Éléments",
+    "de": "Elemente",
+    "pt": "Elementos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "learn",
+  "about": "The periodic table to walk through: weight, shells drawn, melting and boiling, a slider for the temperature that shows what is solid, liquid or gas, the weight of any formula, and a quiz.",
+  "words": [
+    "chemistry",
+    "periodic table",
+    "elements",
+    "tavola periodica",
+    "chimica",
+    "molecole",
+    "school"
+  ],
+  "allow": []
+}

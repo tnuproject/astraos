@@ -1,0 +1,29 @@
+{
+  "id": "palettes",
+  "name": "Palettes",
+  "names": {
+    "it": "Tavolozze",
+    "es": "Paletas",
+    "fr": "Palettes",
+    "de": "Farbpaletten",
+    "pt": "Paletas"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "create",
+  "about": "Colours that go together: spin new ones with the space bar, lock those you like, check that text can be read on them, and take them away as CSS, SVG or plain codes.",
+  "words": [
+    "colors",
+    "colours",
+    "colori",
+    "palette",
+    "contrast",
+    "design",
+    "hex",
+    "colores",
+    "farben"
+  ],
+  "allow": []
+}

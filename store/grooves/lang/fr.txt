@@ -1,0 +1,15 @@
+Grooves = Batterie
+Kick = Grosse caisse
+Snare = Caisse claire
+Closed hat = Charleston fermé
+Open hat = Charleston ouvert
+Low tom = Tom grave
+High tom = Tom aigu
+Cowbell = Cloche
+Rhythms = Rythmes
+Save as sound… = Enregistrer en audio…
+Click for a hit, click again for a loud one = Clic pour un coup, encore un pour un coup fort
+Beat = Rythme
+By chance = Au hasard
+Keep this one = Garder celui-ci
+My beats = Mes rythmes

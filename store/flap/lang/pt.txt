@@ -1,0 +1,8 @@
+Space, a click or the arrow up: that is all there is. = Espaço, um clique ou seta para cima: é só isso.
+Points = Pontos
+Best = Recorde
+Game over = Fim de jogo
+A new record! = Novo recorde!
+Play again = Jogar de novo
+New game = Novo jogo
+Game = Jogo

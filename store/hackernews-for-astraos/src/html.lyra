@@ -1,0 +1,55 @@
+// HTML as blocks of words: [kind: "text", bits: […]], and "head", "item", "quote", "code", "image", "table", "line".
+let ENTITIES = [amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", laquo: "«", raquo: "»", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", bull: "•", middot: "·", euro: "€", pound: "£", copy: "©", reg: "®", trade: "™", deg: "°", times: "×", divide: "÷", plusmn: "±", agrave: "à", egrave: "è", eacute: "é", igrave: "ì", ograve: "ò", ugrave: "ù", Egrave: "È", ccedil: "ç", ntilde: "ñ", ouml: "ö", uuml: "ü", auml: "ä", szlig: "ß", minus: "−", thinsp: " ", ensp: " ", emsp: " ", zwnj: "", zwj: "", shy: "", rarr: "→", larr: "←", sup2: "²", sup3: "³", frac12: "½", iexcl: "¡", iquest: "¿"]
+func hex4(n) { let d = "0123456789abcdef"; let o = ""; for k in [4096, 256, 16, 1] { let v = floor(n / k) % 16; o += d.slice(v, v + 1) }; return o }
+func uni(n) { if n == none or n < 9 or n > 1114111 or (n > 55295 and n < 57344) { return "" }; if n < 65536 { return ("\"\\u" + hex4(n) + "\"").json() }; let k = n - 65536; return ("\"\\u" + hex4(55296 + floor(k / 1024)) + "\\u" + hex4(56320 + k % 1024) + "\"").json() }
+func unhex(s) { let n = 0; for c in s.lower().letters() { let v = "0123456789abcdef".index(c); if v == none { return none }; n = n * 16 + v }; return n }
+func entities(s) {
+    if not s.has("&") { return s }; let o = ""; for i, p in s.split("&") { if i == 0 { o += p; continue }; let k = p.index(";"); if k == none or k > 10 { o += "&" + p; continue }; let n = p.slice(0, k); let r = p.slice(k + 1)
+        if n.starts("#x") or n.starts("#X") { o += uni(unhex(n.slice(2))) + r } else if n.starts("#") { o += uni(n.slice(1).number()) + r } else if ENTITIES.has(n) { o += ENTITIES[n] + r } else { o += "&" + p } }; return o
+}
+func attr(t, n) { let a = t.after(" " + n + "="); if a == "" { return "" }; let q = a.slice(0, 1); return entities(q == "\"" or q == "'" ? a.slice(1).before(q) : a.before(" ").before(">")) }
+/// Words without any marks.
+func bare(s) { let o = ""; for i, p in s.split("<") { o += i == 0 ? p : p.after(">") }; return entities(o).words().join(" ") }
+func link_to(base, u) { if u == "" or u.starts("http:") or u.starts("https:") or u.starts("mailto:") { return u }; if u.starts("//") { return "https:" + u }; let root = base.split("/").take(3).join("/"); if u.starts("/") { return root + u }; if u.starts("#") { return base.before("#") + u }; return base.before("?").beforeLast("/") + "/" + u }
+func html_blocks(s, base = "", skip = []) {
+    let out = []; let bits = []; let kind = "text"; let bold = 0; let ital = 0; let mono = 0; let strike = 0; let link = ""; let pre = false; let list = []; let off = none; let deep = 0; let table = none; let cell = false; let headed = false; let caption = false; let level = 2; let quote = 0; let ident = ""
+    for i, p in s.split("<") {
+        let words = p; let tag = ""; let name = ""
+        if i > 0 { if p.starts("!--") { let c = p.after("-->"); if c == "" { off = "!--"; continue }; words = c } else { tag = p.before(">"); words = p.after(">"); name = tag.words().first ?? ""; name = name.lower(); if name.ends("/") and name.count > 1 { name = name.slice(0, name.count - 1) } } }
+        if off != none { if off == "!--" { if p.has("-->") { off = none; words = p.after("-->"); name = "" } else { continue } } else { if name == off and not tag.ends("/") { deep += 1 } else if name == "/" + off { deep -= 1; if deep <= 0 { off = none; name = "" } }; if off != none { continue } } }
+        if name in ["script", "style", "noscript", "math", "svg", "template", "head", "select", "textarea", "nav"] and not tag.ends("/") { off = name; deep = 1; continue }
+        if not skip.empty and name != "" and not name.starts("/") and tag.has("class=") and not (name in ["img", "br", "hr", "input", "meta", "link", "source"]) { let c = attr(tag, "class"); let no = false; for k in skip { if c.has(k) { no = true } }; if no { off = name; deep = 1; continue } }
+        // a new block begins: what there is so far goes out
+        let new = name in ["p", "/p", "div", "/div", "section", "/section", "article", "/article", "ul", "ol", "/ul", "/ol", "li", "/li", "h1", "h2", "h3", "h4", "h5", "h6", "/h1", "/h2", "/h3", "/h4", "/h5", "/h6", "blockquote", "/blockquote", "pre", "/pre", "hr", "table", "/table", "figure", "/figure", "figcaption", "/figcaption", "dl", "/dl", "dt", "/dt", "dd", "/dd", "header", "/header", "footer", "/footer", "aside", "/aside", "center", "/center", "video", "iframe"]
+        if table != none { if name in ["td", "th", "tr", "/table", "caption", "/caption"] or (new and name != "table") { if cell and table.last != none and not bits.empty { let w = bits.map({ it.text }).join("").words().join(" "); if w != "" { let r = table.last; r[r.count - 1].text += (r.last.text == "" ? "" : "\n") + w } }; bits = [] } }
+        else if new and not bits.empty { let w = bits.map({ it.text }).join(""); if w.trim() != "" { if not pre { bits.first.text = bits.first.text.slice(bits.first.text.starts(" ") ? 1 : 0) }; if caption and not out.empty and out.last.kind == "image" { out.last.about = w.trim() } else { out.add([kind: quote > 0 and kind == "text" ? "quote" : kind, bits: bits, level: level, deep: max(0, list.count - 1), mark: kind == "item" and list.last != none ? (list.last[0] == "ol" ? list.last[1] + "." : "•") : "", id: ident]) } }; bits = [] }
+        match name {
+            "b", "strong", "th" { bold += 1 } "/b", "/strong", "/th" { bold = max(0, bold - 1) } "i", "em", "cite" { ital += 1 } "/i", "/em", "/cite" { ital = max(0, ital - 1) } "code", "tt", "kbd", "samp" { mono += 1 } "/code", "/tt", "/kbd", "/samp" { mono = max(0, mono - 1) } "s", "del", "strike" { strike += 1 } "/s", "/del", "/strike" { strike = max(0, strike - 1) }
+            "a" { link = link_to(base, attr(tag, "href")) } "/a" { link = "" } "br", "br/" { bits.add([text: "\n"]) }
+            "h1", "h2", "h3", "h4", "h5", "h6" { kind = "head"; level = name.slice(1).number(); ident = attr(tag, "id") } "/h1", "/h2", "/h3", "/h4", "/h5", "/h6" { kind = "text"; ident = "" }
+            "ul", "ol" { list.add([name, 0]) } "/ul", "/ol" { list.pop(); kind = "text" } "li" { kind = "item"; if list.last != none { list.last[1] += 1 } } "/li" { kind = "text" } "dt" { kind = "text"; bold = 1 } "/dt" { bold = 0 } "dd" { kind = "text" }
+            "blockquote" { quote += 1 } "/blockquote" { quote = max(0, quote - 1) } "pre" { pre = true; kind = "code"; mono += 1 } "/pre" { pre = false; kind = "text"; mono = max(0, mono - 1) } "hr", "hr/" { out.add([kind: "line"]) } "figcaption" { caption = true } "/figcaption" { caption = false }
+            "table" { if table == none { table = []; headed = attr(tag, "class").has("infobox") or attr(tag, "class").has("sinottico") or attr(tag, "class").has("taxobox") } } "tr" { if table != none { table.add([]) } } "td" { if table != none and table.last != none { cell = true; table.last.add([text: "", head: false]) } } "/td" { cell = false } "/table" { if table != none { let t = table.filter({ r in r.some({ it.text != "" }) }); if not t.empty { out.add([kind: "table", rows: t, info: headed]) } }; table = none; cell = false }
+            "img", "img/" {
+                let c = attr(tag, "class"); let u = attr(tag, "src"); if u == "" or u.starts("data:") { u = attr(tag, "data-src") }; let w = attr(tag, "width").number(); let h = attr(tag, "height").number()
+                if c.has("mwe-math") { let a = attr(tag, "alt"); if a.has("displaystyle") { a = a.after("displaystyle").trim(); a = a.slice(0, a.count - 1) }; bits.add([text: " " + a + " ", mono: true]) } else if u != "" and not u.starts("data:") and (w == none or w > 48) and (h == none or h > 40) { if table != none { if headed { out.add([kind: "image", src: link_to(base, u), about: "", w: w, h: h, info: true]) } } else { if not bits.empty and bits.map({ it.text }).join("").trim() != "" { out.add([kind: kind, bits: bits, level: level, deep: 0, mark: "", id: ""]) }; bits = []; out.add([kind: "image", src: link_to(base, u), about: attr(tag, "alt"), w: w, h: h, info: false]) } }
+            }
+            "iframe" { let u = attr(tag, "src"); if u != "" { out.add([kind: "text", bits: [[text: link_to(base, u), link: link_to(base, u)]], level: 2, deep: 0, mark: "", id: ""]) } }
+            else { }
+        }
+        if name == "th" and table != none and table.last != none { cell = true; table.last.add([text: "", head: true]) }; if name == "/th" { cell = false }
+        if words != "" { let w = entities(words); if not pre { let a = w.words().join(" "); if a == "" { w = bits.empty ? "" : " " } else { w = ((w.starts(" ") or w.starts("\n")) ? " " : "") + a + ((w.ends(" ") or w.ends("\n")) ? " " : "") } }; if w != "" and not (w == " " and not bits.empty and bits.last.text.ends(" ")) { bits.add([text: w, bold: bold > 0, italic: ital > 0, mono: mono > 0, strike: strike > 0, link: link]) } }
+    }
+    if not bits.empty and bits.map({ it.text }).join("").trim() != "" { out.add([kind: kind, bits: bits, level: level, deep: 0, mark: "", id: ""]) }; return out
+}
+/// Blocks as they are read: how wide the column is says how large pictures may be.
+component blocks_view(l, wide, size, go) {
+    for i, b in l {
+        if b.kind == "head" { rich(b.bits.map({ [text: it.text, bold: true, link: it.link] }), size: size + max(1, 9 - b.level * 2), onLink: go).padding(top: b.level < 3 ? 14 : 8).id("h" + b.id) }
+        else if b.kind == "text" { rich(b.bits, size: size, onLink: go).leading(1.5) } else if b.kind == "quote" { row(gap: 14, align: .fill) { stack { gap() }.width(3).round(2).background(.accent); rich(b.bits, size: size, onLink: go, color: .text2).leading(1.5).fillWidth() } }
+        else if b.kind == "item" { row(gap: 9, align: .start) { text(b.mark, size).color(.text2).width(b.mark.count > 1 ? 24 : 12).leading(1.5); rich(b.bits, size: size, onLink: go).leading(1.5).fillWidth() }.padding(left: 6 + b.deep * 22) }
+        else if b.kind == "code" { scroll(across: true) { rich(b.bits, size: size - 2).padding(14) }.background(.field).round(12) } else if b.kind == "line" { divider() }
+        else if b.kind == "image" and not b.info { let w = min(wide, (b.w ?? 520) * 1.5); let h = b.w != none and b.h != none and b.w > 0 ? min(620, w * b.h / b.w) : 320; column(gap: 6, align: .center) { image(b.src).fit().size(min(w, b.w != none and b.h != none and b.h > 0 ? h * b.w / b.h : w), h).round(12).clip().background(b.src.lower().has(".svg") or b.src.lower().has(".png") ? #f3f3f5 : .clear); if b.about != "" and b.about.count > 2 { small(b.about).center().lines(4) } } }
+        else if b.kind == "table" and not b.info { column(gap: 0, align: .fill) { for n, r in b.rows.take(60) { row(gap: 12, align: .start) { for c in r.take(8) { text(c.text, size - 2).weight(c.head ? 650 : 400).fillWidth() } }.padding(12, 8).background(n % 2 == 0 ? .field : .clear) } }.round(12).clip().border(.line, 1) }
+    }
+}

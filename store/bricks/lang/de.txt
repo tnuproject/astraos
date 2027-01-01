@@ -1,0 +1,11 @@
+Bricks = Ziegel
+Move with the pointer or the arrows. A click lets the ball go. = Bewege mit Zeiger oder Pfeilen. Ein Klick startet den Ball.
+Points = Punkte
+Level {} = Stufe {}
+Best = Rekord
+Game over = Spiel vorbei
+A new record! = Neuer Rekord!
+Play again = Nochmal spielen
+Paused = Pausiert
+New game = Neues Spiel
+Game = Spiel

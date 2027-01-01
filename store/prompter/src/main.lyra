@@ -1,0 +1,31 @@
+app "Prompter"
+
+save l = []; save cur = ""; save wpm = 130; save size = 52
+state on = false; state going = false; state at = 0; state wait_ = 0
+var old_ = 0
+on start { if l.empty { let id = uuid(); l = [[id: id, text: "", time: now()]]; cur = id } }
+func one() { return l.find({ it.id == cur }) ?? l[0] }
+func name_(x) { let n = x.text.trim().split("\n")[0].trim(); return n == "" ? t("New text") : n.slice(0, 60) }
+func words_(s) { return s.replace("\n", " ").split(" ").filter({ it != "" }) }
+/// Cut to lines that fit, so that every line takes the time its words take.
+func rows_(s, w, z) { let most = max(8, floor(w / (z * 0.53))); let o = []; for p in s.split("\n") { let line_ = ""; for x in p.split(" ") { if x == "" { continue }; if line_ != "" and line_.count + 1 + x.count > most { o.add(line_); line_ = x } else { line_ += (line_ == "" ? "" : " ") + x } }; if line_ != "" { o.add(line_) } else if p.trim() == "" and not o.empty and o.last != "" { o.add("") } }; return o }
+state lines_ = []; state spans = []; state long = 0
+func ready() { lines_ = rows_(one().text, win_ - 120, size); let s = 0; spans = [0]; for x in lines_ { s += x == "" ? 0.8 : max(0.6, x.split(" ").count) ; spans.add(s) }; long = s }
+var win_ = 1000
+/// How many lines have gone by after so many words.
+func line_at(w) { if spans.count < 2 { return 0 }; let i = 0; while i < spans.count - 2 and spans[i + 1] <= w { i += 1 }; return i + max(0, min(1, (w - spans[i]) / max(0.01, spans[i + 1] - spans[i]))) }
+func begin_() { ready(); if lines_.empty { return }; at = 0; on = true; going = false; app.stay(true); spawn { for i in [3, 2, 1] { wait_ = i; sleep(1); if not on { return } }; wait_ = 0; old_ = now(); going = true } }
+func end_() { on = false; going = false; wait_ = 0; app.stay(false) }
+every 0.016 { if going { let n = now(); at = min(long, at + (n - old_) * wpm / 60); old_ = n; if at >= long { going = false } } }
+func flip_() { old_ = now(); going = not going; if going and at >= long { at = 0 } }
+func jump(n) { let i = max(0, min(lines_.count - 1, floor(line_at(at)) + n)); at = spans[i]; old_ = now() }
+func left() { return clockText(ceil((long - at) * 60 / wpm)) }
+window "Prompter", width: 1000, height: 680, minWidth: 700, minHeight: 460 {
+    if on { let z = size * 1.42; let i = line_at(at); let mid = win.height * 0.4; stack { canvas(win.width, win.height) { rect(0, 0, win.width, win.height, #000000); for k, x in lines_ { let y = mid + (k - i) * z; if y > -z and y < win.height + z { let near = abs(k - i + 0.2) < 0.75; write(x, win.width / 2, y, size, color: near ? #ffffff : k < i ? "#ffffff50" : "#ffffffa8", align: .center, weight: 650) } }; shape([[16, mid - 13], [16, mid + 13], [38, mid]], "#ffd34d"); shape([[win.width - 16, mid - 13], [win.width - 16, mid + 13], [win.width - 38, mid]], "#ffd34d") }.size(win.width, win.height).scale(1); if wait_ > 0 { text(wait_, 190).weight(800).color("#ffd34d").digits() }; column(gap: 0) { gap(); progress(at / max(1, long)).padding(26, 5); row(gap: 14) { iconButton("x", tip: "Close") { end_() }; iconButton(going ? "pause.fill" : "play.fill") { flip_() }; text(left(), 14).weight(700).color(#ffffff).digits(); gap(); text(wpm + "", 14).weight(700).color(#ffffff).digits(); slider($wpm, from: 50, to: 260, step: 5).width(160); iconButton("text-aa", tip: "Size").menu { for s in [34, 42, 52, 64, 78, 94] { command(str(s), on: size == s) { let p = at / max(1, long); size = s; ready(); at = p * long } } } }.padding(26, 14) } }.fill().focus().onKey("any") { k in match k { "space", " " { flip_() } "escape" { end_() } "up" { wpm = min(260, wpm + 5) } "down" { wpm = max(50, wpm - 5) } "left" { jump(-1) } "right" { jump(1) } "f" { win.full(true) } else { } } } }
+    else { split { sidebar(236) { scroll { column(gap: 3, align: .fill) { for x in l.sortBy({ -it.time }) { column(gap: 1, align: .start) { text(name_(x), 13.5).weight(630).lines(1); small(full_day(x.time)).digits() }.padding(11, 8).fillWidth().round(13).background(cur == x.id ? .field : .clear).id(x.id).onTap { cur = x.id }.context { command("Delete", symbol: "trash", red: true) { l = l.filter({ it.id != x.id }); if l.empty { l = [[id: uuid(), text: "", time: now()]] }; if cur == x.id { cur = l[0].id } } } } } }.fill() }
+        column(gap: 0, align: .fill) { let x = one(); let n = words_(x.text).count; header(name_(x)) { tools { iconButton("folder-open", tip: "Open a text…") { let p = files.pick(kinds: ["txt", "md"]); if p != none { add_(files.read(p)) } }; iconButton("plus", tip: "New text") { add_("") } } }
+            editor(x.text, hint: "Write or paste here what you want to say.") { v in let q = one(); q.text = v; q.time = now(); l = l.map({ it }) }.id(cur).fill().padding(24, 10); row(gap: 14) { small(t("{} words, about {}", n, clockText(n * 60 / wpm))).digits(); gap(); small("Words a minute"); slider($wpm, from: 50, to: 260, step: 5).width(150); text(wpm, 14).weight(700).digits().width(30); button("Start", style: .main, symbol: "play.fill") { win_ = win.width; begin_() }.disabled(n == 0) }.padding(22, 13); small("Space: stop and go   ↑ ↓: speed   ← →: back and forward   Esc: close").center().fillWidth().padding(0, 8) } } }
+}
+func add_(s) { let id = uuid(); l = [[id: id, text: s, time: now()]] + l; cur = id }
+menu "Texts" { command("New text", symbol: "plus", keys: "cmd+n") { add_("") } }
+on quit { app.stay(false) }

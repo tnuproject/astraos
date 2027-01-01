@@ -1,0 +1,60 @@
+app "Bricks"
+
+let W = 640; let H = 480; let COLORS = ["#fa4d64", "#ff9430", "#ffc928", "#36c96b", "#28c8d8", "#3d7bfa", "#a45cf0"]
+let WALLS = ["1111111111/2222222222/3333333333/4444444444", "1.1.1.1.1./.2.2.2.2.2/3.3.3.3.3./.4.4.4.4.4/5.5.5.5.5.", "....11..../...2222.../..333333../.44444444./5555555555", "1111111111/1........1/1.333333.1/1.3....3.1/1.3.77.3.1/1.333333.1", "77..77..77/66..66..66/55..55..55/44..44..44/33..33..33", "..1....1../...1..1.../..222222../.22.22.22./3333333333/3.333333.3/3.3....3.3", "9999999999/1111111111/2222222222/3333333333", "1234567123/2345671234/3456712345/4567123456/5671234567", "11......11/1199..9911/.22....22./..33..33../...4444...", "9.9.9.9.9./1111111111/.9.9.9.9.9/5555555555/9.9.9.9.9.", "...1111.../..122221../.12333321./.12344321./.12333321./..122221../...1111...", "9999..9999/7777777777/6666666666/9999..9999/5555555555/4444444444"]
+save best = 0
+state bricks = []; state x = 320; state balls = []; state gifts = []; state wide = 0; state lives = 3; state points = 0; state level = 1; state held = true; state on = false; state over = false; state record = false
+var keyLeft = 0
+
+on start { build() }
+func build() {
+    bricks = []; let w = WALLS[(level - 1) % WALLS.count].split("/")
+    for r, l in w { for c, k in l.letters() { if k != "." { bricks.add([x: 10 + c * 62, y: 46 + r * 25, k: k == "9" ? 9 : k.number() - 1, n: k == "9" ? 2 : 1]) } } }; ready()
+}
+func ready() { balls = [[x: x, y: H - 44, dx: 0, dy: 0]]; gifts = []; held = true; wide = 0 }
+func fresh() { level = 1; lives = 3; points = 0; over = false; record = false; x = 320; build(); on = true }
+func pace() { return 5.2 + min(level, 20) * 0.28 }
+func go() { if over { fresh(); return }; on = true; if held { let a = -pi / 2 + (random() - 0.5) * 0.7; balls[0].dx = cos(a) * pace(); balls[0].dy = sin(a) * pace(); held = false } }
+func half() { return wide > 0 ? 66 : 44 }
+func to(a) { x = max(half() + 4, min(W - half() - 4, a)); if held { balls[0].x = x } }
+func hit(b) {
+    b.n -= 1; if b.n > 0 { return }; bricks.remove(b); points += b.k == 9 ? 30 : 10
+    if random() < 0.13 { gifts.add([x: b.x + 29, y: b.y, k: ["wide", "three", "life"][random() < 0.12 ? 2 : random(0, 1)]]) }
+}
+func step() {
+    if wide > 0 { wide -= 1 }
+    if keyLeft != 0 { to(x + keyLeft) ; keyLeft *= 0.86; if abs(keyLeft) < 1 { keyLeft = 0 } }
+    for b in balls.copy() {
+        b.x += b.dx; b.y += b.dy
+        if b.x < 8 { b.x = 8; b.dx = abs(b.dx) } else if b.x > W - 8 { b.x = W - 8; b.dx = -abs(b.dx) }; if b.y < 8 { b.y = 8; b.dy = abs(b.dy) }
+        for k in bricks { if b.x > k.x - 7 and b.x < k.x + 65 and b.y > k.y - 7 and b.y < k.y + 28 {
+            let ox = min(b.x - k.x + 7, k.x + 65 - b.x); let oy = min(b.y - k.y + 7, k.y + 28 - b.y)
+            if ox < oy { b.dx = b.x < k.x + 29 ? -abs(b.dx) : abs(b.dx) } else { b.dy = b.y < k.y + 10 ? -abs(b.dy) : abs(b.dy) }; hit(k); break
+        } }
+        if b.dy > 0 and b.y > H - 40 and b.y < H - 20 and abs(b.x - x) < half() + 8 { let a = -pi / 2 + (b.x - x) / half() * 1.05; b.dx = cos(a) * pace(); b.dy = sin(a) * pace(); b.y = H - 40 }
+        if b.y > H + 12 { balls.remove(b) }
+    }
+    for g in gifts.copy() { g.y += 2.4; if g.y > H - 40 and g.y < H - 14 and abs(g.x - x) < half() + 12 { gifts.remove(g); points += 25; if g.k == "life" { lives = min(lives + 1, 6) } else if g.k == "wide" { wide = 900 } else { let b = balls[0]; for d in [-0.5, 0.5] { let a = atan2(b.dy, b.dx) + d; balls.add([x: b.x, y: b.y, dx: cos(a) * pace(), dy: sin(a) * pace()]) } } } else if g.y > H + 20 { gifts.remove(g) } }
+    if bricks.empty { level += 1; points += 100; build(); return }
+    if balls.empty { lives -= 1; if lives <= 0 { over = true; on = false; if points > best { best = points; record = true }; balls = [[x: x, y: H - 44, dx: 0, dy: 0]] } else { ready() } }
+}
+every 0.016 { if on { if not held { step() } else if keyLeft != 0 { to(x + keyLeft); keyLeft *= 0.86; if abs(keyLeft) < 1 { keyLeft = 0 } } } }
+func key_(k) { match k { "left" { keyLeft = -15 } "right" { keyLeft = 15 } "space", " ", "enter", "up" { go() } "p", "escape" { if not over { on = not on } } else { } } }
+
+window "Bricks", width: 760, height: 660, minWidth: 560, minHeight: 500 {
+    let k = min((win.width - 40) / W, (win.height - 104) / H)
+    column(gap: 12, align: .center) {
+        gap(34)
+        row(gap: 22) { row(gap: 6) { small("Points"); text(points, 17).weight(650).digits().roll() }; row(gap: 6) { small("Best"); text(max(best, points), 17).weight(650).digits() }; gap(); text(t("Level {}", level), 13).weight(600); row(gap: 3) { for i in 0..lives { symbol("heart.fill", 15).color(#fa4d64) } }; iconButton(on ? "pause.fill" : "play.fill", tip: on ? "Pause" : "Continue") { if over { fresh() } else { on = not on } } }.width(W * k)
+        stack {
+            canvas(W * k, H * k) {
+                for b in bricks { let c = b.k == 9 ? (b.n == 2 ? #8e95a5 : #c3c8d2) : COLORS[b.k].color(); rect(b.x * k, b.y * k, 58 * k, 21 * k, c, round: 6 * k) }
+                for g in gifts { circle(g.x * k, g.y * k, 11 * k, g.k == "life" ? #fa4d64 : g.k == "wide" ? #3d7bfa : #36c96b); drawSymbol(g.k == "life" ? "heart.fill" : g.k == "wide" ? "arrows-horizontal.bold" : "circles-three.fill", (g.x - 7) * k, (g.y - 7) * k, 14 * k, color: #ffffff) }
+                rect((x - half()) * k, (H - 32) * k, half() * 2 * k, 13 * k, .accent, round: 7 * k); for b in balls { circle(b.x * k, b.y * k, 7.5 * k, .text) }
+            }.size(W * k, H * k).background(.field).round(16).clip().rigid().onMove { p in if on { to(p.x / k) } }.onTap { go() }
+            if not on { column(gap: 12, align: .center) { heading(over ? "Game over" : points == 0 ? "Bricks" : "Paused"); if over { text(points, 40).weight(700).digits(); if record { small("A new record!") } } else { small("Move with the pointer or the arrows. A click lets the ball go.").center() }; button(over ? "Play again" : points == 0 ? "Play" : "Continue", style: .main) { if over { fresh() } else { on = true } } }.padding(24).width(270).background(.window).round(20).shadow(30, 10).enter(.pop).exit(.fade) }
+        }
+        gap()
+    }.fill().focus().onKey("any") { k in key_(k) }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command(on ? "Pause" : "Continue", symbol: "pause", keys: "cmd+p", disabled: over) { on = not on } }

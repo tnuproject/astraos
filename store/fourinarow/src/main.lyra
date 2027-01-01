@@ -1,0 +1,52 @@
+app "Four in a Row"
+
+let C = 7; let R = 6
+save mode = "medium"; save score = [0, 0]; save first = 1
+state b = []; state turn = 1; state busy = false; state over = false; state line_ = []; state over_ = -1; state past = []; state cheer = 0; state gen = 0
+var lines = []
+
+on start {
+    for y in 0..R { for x in 0..C { for d in [[1, 0], [0, 1], [1, 1], [1, -1]] { let ex = x + d[0] * 3; let ey = y + d[1] * 3; if ex < C and ey >= 0 and ey < R { let l = []; for i in 0..4 { l.add((y + d[1] * i) * C + x + d[0] * i) }; lines.add(l) } } } }; fresh()
+}
+func fresh() { let n = []; for i in 0..42 { n.add(0) }; b = n; gen += 1; turn = 1; over = false; line_ = []; past = []; busy = false; if first == 2 and mode != "two" { turn = 2; reply() } }
+func foot(b, x) { let y = R - 1; while y >= 0 { if b[y * C + x] == 0 { return y * C + x }; y -= 1 }; return -1 }
+func made(b, p) { for l in lines { if b[l[0]] == p and b[l[1]] == p and b[l[2]] == p and b[l[3]] == p { return l } }; return none }
+/// Whether four run through i.
+func wins(b, i, p) {
+    let x = i % C; let y = floor(i / C)
+    for d in [[1, 0], [0, 1], [1, 1], [1, -1]] { let n = 1; for s in [1, -1] { let a = x + d[0] * s; let c = y + d[1] * s; while a >= 0 and a < C and c >= 0 and c < R and b[c * C + a] == p { n += 1; a += d[0] * s; c += d[1] * s } }; if n >= 4 { return true } }; return false
+}
+func worth(b, p) { let s = 0; for l in lines { let a = 0; let o = 0; for i in l { let v = b[i]; if v == p { a += 1 } else if v != 0 { o += 1 } }; if o == 0 { s += [0, 1, 5, 25, 0][a] } else if a == 0 { s -= [0, 1, 5, 25, 0][o] } }; return s }
+func look(b, p, deep, lo, hi) {
+    if deep == 0 { return worth(b, p) }; let a = lo; let any_ = false
+    for x in [3, 2, 4, 1, 5, 0, 6] { let i = foot(b, x); if i < 0 { continue }; any_ = true; b[i] = p; let v = wins(b, i, p) ? 10000 + deep : -look(b, 3 - p, deep - 1, -hi, -a); b[i] = 0; if v > a { a = v }; if a >= hi { return a } }; return any_ ? a : 0
+}
+func choose() {
+    let l = [3, 2, 4, 1, 5, 0, 6].filter({ foot(b, it) >= 0 }); let c = b.copy(); let deep = mode == "easy" ? 1 : mode == "medium" ? 3 : 6; let top = l[0]; let a = -100000
+    for x in l { let i = foot(c, x); c[i] = 2; let v = wins(c, i, 2) ? 20000 : -look(c, 1, deep, -100000, -a); c[i] = 0; if mode == "easy" { v += random(0, 14) }; if v > a { a = v; top = x }; sleep(0) }; return top
+}
+func drop(x) {
+    let i = foot(b, x); if i < 0 or over { return }; past.add([b.copy(), turn]); b[i] = turn; let l = made(b, turn)
+    if l != none { line_ = l; over = true; score[turn - 1] += 1; if turn == 1 or mode == "two" { cheer += 1 }; return }; if b.all({ it != 0 }) { over = true; return }; turn = 3 - turn
+}
+func reply() { busy = true; spawn { let g = gen; sleep(0.45); let x = choose(); if busy and g == gen { busy = false; drop(x) } } }
+func tap(x) { if busy or over or foot(b, x) < 0 { return }; drop(x); if not over and turn == 2 and mode != "two" { reply() } }
+func back() { if busy or past.empty { return }; let p = past.pop(); if mode != "two" and p[1] == 2 and not past.empty { p = past.pop() }; if over and not line_.empty { score[b[line_[0]] - 1] -= 1 }; b = p[0]; turn = p[1]; over = false; line_ = [] }
+let INK = [#0f2a8c, #fa4d64, #ffc928]
+component who(p, name) { row(gap: 10) { stack { gap() }.size(24, 24).round(12).background(INK[p]); column(gap: 0, align: .start) { small(name); text(score[p - 1], 20).weight(700).digits().roll() } }.padding(14, 8).round(14).background(turn == p and not over ? .card : .clear) }
+window "Four in a Row", width: 640, height: 720, minWidth: 460, minHeight: 540 {
+    let z = floor(min((win.width - 70) / C, (win.height - 230) / R))
+    stack {
+        column(gap: 14, align: .center) {
+            gap(30)
+            row(gap: 10) { who(1, mode == "two" ? "Red" : "You"); gap(); picker([easy: "Easy", medium: "Medium", hard: "Hard", two: "Two players"], mode) { v in mode = v; score = [0, 0]; fresh() }; gap(); who(2, mode == "two" ? "Yellow" : "Computer") }.width(z * C + 16)
+            row(gap: 0) { for x in 0..C { column(gap: 0) { for y in 0..R { let i = y * C + x
+                stack { stack { gap() }.size(z * 0.8, z * 0.8).round(z * 0.4).background("#0f2a8c/0.75"); if b[i] != 0 { stack { if line_.has(i) { stack { gap() }.size(z * 0.3, z * 0.3).round(z).background(#ffffff) } }.size(z * 0.8, z * 0.8).round(z * 0.4).background(INK[b[i]]).id("d" + i).enter(.down) } }.size(z, z)
+            } }.background(over_ == x and not over and not busy ? "#ffffff/0.12" : .clear).round(12).onTap { tap(x) }.onHover { o in over_ = o ? x : -1 } } }.padding(8).background(gradient(#3d7bfa, #2450d8)).round(22).shadow(26, 8)
+            row(gap: 12) { text(over ? (line_.empty ? "A draw" : mode == "two" ? (turn == 1 ? "Red" : "Yellow") : turn == 1 ? "You won!" : "You lost") : busy ? "Thinking…" : past.empty ? "Press a column, or 1 to 7." : mode == "two" ? (turn == 1 ? "Red" : "Yellow") : "Your turn", over ? 17 : 13).weight(over ? 700 : 400).color(over ? .text : .text2); gap(); iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.disabled(past.empty or busy); button(over ? "Play again" : "New game", style: over ? .main : .soft) { fresh() } }.width(z * C + 16)
+            gap()
+        }.fill().focus().onKey("any") { k in if k in ["1", "2", "3", "4", "5", "6", "7"] { tap(k.number() - 1) } }
+        if cheer > 0 and over { party("confetti", cheer) }
+    }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command("Undo", symbol: "arrow-counter-clockwise", keys: "cmd+z", disabled: past.empty or busy) { back() }; line(); command("The computer begins", on: first == 2, disabled: mode == "two") { first = 3 - first; fresh() } }

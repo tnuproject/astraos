@@ -1,0 +1,33 @@
+app "Exchange"
+
+let FLAGS = [EUR: "🇪🇺", USD: "🇺🇸", GBP: "🇬🇧", JPY: "🇯🇵", CHF: "🇨🇭", CNY: "🇨🇳", AUD: "🇦🇺", CAD: "🇨🇦", BRL: "🇧🇷", INR: "🇮🇳", KRW: "🇰🇷", MXN: "🇲🇽", PLN: "🇵🇱", SEK: "🇸🇪", NOK: "🇳🇴", DKK: "🇩🇰", CZK: "🇨🇿", HUF: "🇭🇺", RON: "🇷🇴", BGN: "🇧🇬", TRY: "🇹🇷", ILS: "🇮🇱", ZAR: "🇿🇦", SGD: "🇸🇬", HKD: "🇭🇰", NZD: "🇳🇿", THB: "🇹🇭", MYR: "🇲🇾", IDR: "🇮🇩", PHP: "🇵🇭", ISK: "🇮🇸"]
+save rates = [EUR: 1, USD: 1.0585]; save names = [EUR: "Euro", USD: "United States Dollar"]; save day = ""; save mine = ["EUR", "USD", "GBP", "CHF", "JPY"]; save base = "EUR"; save amount = "100"; save span = "year"
+state line_ = []; state other = "USD"; state busy = false; state wrong = ""; state adding = false; state q = ""; state at = none
+var asked = 0
+
+on start { other = mine.find({ it != base }) ?? "USD"; load(); chart() }
+func api(p) { return http.json("https://api.frankfurter.dev/v1/" + p, wait: 15) }
+func load() { busy = true; try { let r = api("latest"); r.rates["EUR"] = 1; rates = r.rates; day = r.date; names = api("currencies"); wrong = "" } catch e { wrong = e }; busy = false }
+func value() { return calc(amount) ?? 0 }
+/// "12,5 + 3*2" is worth something too.
+func calc(s) { let l = s.replace(" ", "").replace(",", "."); if l == "" { return 0 }; for o in ["+", "-", "*", "/"] { let i = l.lastIndex(o); if i != none and i > 0 { let a = calc(l.slice(0, i)); let b = calc(l.slice(i + 1)); if a == none or b == none { return none }; return o == "+" ? a + b : o == "-" ? a - b : o == "*" ? a * b : b == 0 ? none : a / b } }; return l.number() }
+func turn_(v, a, b) { return rates.has(a) and rates.has(b) ? v / rates[a] * rates[b] : 0 }
+func show_(v) { return v >= 1000 ? dots(round(v, to: 2)) : v >= 1 ? dots(round(v, to: 2)) : str(round(v, to: 5)) }
+func dots(v) { let i = floor(abs(v)); let c = round((abs(v) - i) * 100); if c == 100 { i += 1; c = 0 }; let s = str(i); let o = ""; while s.count > 3 { o = "." + s.slice(s.count - 3) + o; s = s.slice(0, s.count - 3) }; return (v < 0 ? "-" : "") + s + (app.lang == "en" ? o.replace(".", ",") : o) + (app.lang == "en" ? "." : ",") + str(c).pad(2, "0") }
+func chart() { asked += 1; let n = asked; if base == other { line_ = []; return }; let back = [month: 31, three: 92, year: 366, five: 1830][span]; let d = date(now() - back * 86400); try { let r = api(d.year + "-" + str(d.month).pad(2, "0") + "-" + str(d.day).pad(2, "0") + "..?base=" + base + "&symbols=" + other); if n == asked { let l = []; for k, v in r.rates { l.add([k, v[other]]) }; line_ = l } } catch e { if n == asked { line_ = []; wrong = e } } }
+component coin(c) { row(gap: 14) { text(FLAGS.get(c, "🏳️"), 30); column(gap: 1, align: .start) { text(c, 15).weight(700); small(names.get(c, c)).lines(1) }.width(150); gap(); if c == base { field($amount).size(20).width(170) } else { column(gap: 1, align: .end) { text(show_(turn_(value(), base, c)), 21).weight(700).digits(); small("1 " + base + " = " + round(turn_(1, base, c), to: 4) + " " + c).digits() } } }.padding(16, 11).background(c == other and c != base ? .field : .card).round(18).id(c).onTap { if c != base { other = c; chart() } }.onDouble { let v = turn_(value(), base, c); base = c; amount = str(round(v, to: 2)); other = mine.find({ it != base }) ?? "USD"; chart() }.context { command("Copy", symbol: "copy") { clip.set(str(round(turn_(value(), base, c), to: 2))) }; command("Remove", symbol: "trash", red: true, disabled: mine.count < 3 or c == base) { mine.remove(c) } } }
+window "Exchange", width: 1000, height: 660, minWidth: 740, minHeight: 460 {
+    row(gap: 0, align: .fill) {
+        column(gap: 10, align: .fill) { gap(26); scroll { column(gap: 10, align: .fill) { for c in mine { coin(c) } } }.fill(); button("Add a currency", style: .soft, symbol: "plus") { adding = true; q = "" }; row { if busy { ring(none, 14) }; small(day == "" ? "" : t("Rates of {}", when(time(day.slice(0, 4).number(), day.slice(5, 7).number(), day.slice(8, 10).number()), as: "date"))); gap(); if wrong != "" { small(wrong).lines(1) } } }.padding(20).width(470)
+        column(gap: 14, align: .fill) {
+            gap(26); row(gap: 10) { text(FLAGS.get(base, "") + " " + base + "  →  " + FLAGS.get(other, "") + " " + other, 18).weight(700); gap(); iconButton("arrows-left-right", tip: "Currency") { let v = turn_(value(), base, other); let o = base; base = other; other = o; amount = str(round(v, to: 2)); if not mine.has(base) { mine.add(base) }; chart() } }
+            let w = win.width - 520; let h = win.height - 300; let l = line_; if l.count > 1 { let v = l.map({ it[1] }); let lo = v.min(); let hi = v.max(); let r = max(hi - lo, hi * 0.0001); let px = { i in i / (l.count - 1) * w }; let py = { x in 14 + (1 - (x - lo) / r) * (h - 28) }; let up = v.last >= v.first; let c = up ? #28b06f : #e5484d; let i = at == none ? l.count - 1 : max(0, min(l.count - 1, round(at / w * (l.count - 1))))
+                row(gap: 12, align: .end) { text(round(v[i], to: 4), 34).weight(750).digits(); text((up ? "+" : "") + round((v[i] / v.first - 1) * 100, to: 2) + " %", 15).weight(650).color(v[i] >= v.first ? #28b06f : #e5484d).digits(); gap(); small(l[i][0]).digits() }
+                canvas(w, h) { let d = ""; for i, x in v { d += (i == 0 ? "M" : "L") + round(px(i), to: 1) + " " + round(py(x), to: 1) }; for k in 0..4 { rect(0, 14 + k * (h - 28) / 3, w, 1, .line) }; path(d + "L" + w + " " + h + "L0 " + h + "Z", c.fade(0.13)); path(d, c, line: 2.6); if at != none { rect(px(i), 0, 1.5, h, .text3); circle(px(i), py(v[i]), 6, c) } }.size(w, h).onMove { p in at = p.x }.onHover { o in if not o { at = none } }
+                row { small(t("Lowest {}", round(lo, to: 4))).digits(); gap(); small(t("Highest {}", round(hi, to: 4))).digits() } } else { gap() }
+            segment([month: "1 month", three: "3 months", year: "1 year", five: "5 years"], span) { v in span = v; chart() }; small("European Central Bank, working days about 16:00").center()
+        }.padding(20).fill().background(.card)
+    }
+    if adding { sheet(close: { adding = false }, width: 360) { heading("Add a currency"); search($q).focus(); scroll { column(gap: 2, align: .fill) { for k, v in names { if not mine.has(k) and (k.like(q) or v.like(q)) { row(gap: 12) { text(FLAGS.get(k, "🏳️"), 24); text(k).weight(700).width(44); small(v).lines(1).fillWidth() }.padding(10, 7).round(12).hover(.hover).id(k).onTap { mine.add(k); adding = false } } } } }.height(330) } }
+}
+menu "Currency" { command("Add a currency", symbol: "plus", keys: "cmd+n") { adding = true; q = "" }; command("Reload", symbol: "arrow-clockwise", keys: "cmd+r") { load(); chart() } }

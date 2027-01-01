@@ -1,0 +1,32 @@
+{
+  "id": "cosmos",
+  "name": "Cosmos",
+  "names": {
+    "it": "Cosmo",
+    "es": "Cosmos",
+    "fr": "Cosmos",
+    "de": "Kosmos",
+    "pt": "Cosmos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "learn",
+  "about": "The picture library of NASA to wander through: planets, launches, Earth from above, astronauts. Every picture can be kept and saved. Not affiliated with NASA.",
+  "words": [
+    "nasa",
+    "space",
+    "planets",
+    "moon",
+    "mars",
+    "spazio",
+    "luna",
+    "espacio",
+    "astronomy",
+    "wallpaper"
+  ],
+  "allow": [
+    "network"
+  ]
+}

@@ -1,0 +1,16 @@
+Sea Battle = Batalha naval
+Your fleet = A sua frota
+The other fleet = A frota adversária
+Mix the ships = Baralhar os navios
+Begin = Começar
+Press a ship to turn it, pull it to move it. = Prima um navio para o rodar, arraste para o mover.
+Your turn: pick a square in the other sea. = É a sua vez: escolha uma casa no mar adversário.
+Hit! = Acertou!
+Sunk! = Afundado!
+Water = Água
+Play again = Jogar de novo
+New game = Novo jogo
+Game = Jogo
+You won! = Ganhou!
+You lost = Perdeu
+Won = Ganhas

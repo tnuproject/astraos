@@ -1,0 +1,26 @@
+{
+  "id": "fifteen",
+  "name": "Fifteen",
+  "names": {
+    "it": "Il gioco del quindici",
+    "es": "El quince",
+    "fr": "Le taquin",
+    "de": "Schiebepuzzle",
+    "pt": "Quinze"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Slide the tiles into order. Three by three for a short break, five by five for a long one.",
+  "words": [
+    "15 puzzle",
+    "sliding",
+    "tiles",
+    "taquin",
+    "quindici",
+    "tessere"
+  ],
+  "allow": []
+}

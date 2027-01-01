@@ -1,0 +1,24 @@
+{
+  "id": "stackoverflow-for-astraos",
+  "name": "Stack Overflow (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "develop",
+  "about": "Questions and answers from Stack Overflow and its sister sites, easy to search and to copy from. Unofficial app, not affiliated with Stack Exchange Inc.; content under CC BY-SA.",
+  "words": [
+    "stackoverflow",
+    "stack exchange",
+    "programming",
+    "questions",
+    "answers",
+    "ask ubuntu",
+    "super user",
+    "codice"
+  ],
+  "allow": [
+    "network"
+  ]
+}

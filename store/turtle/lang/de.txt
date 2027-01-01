@@ -1,0 +1,13 @@
+Turtle = Schildkröte
+Pyramid = Pyramide
+Fort = Festung
+New game = Neues Spiel
+Hint = Tipp
+{} tiles = {} Steine
+{} pairs free = {} Paare frei
+No pair is free = Kein Paar frei
+Mix what is left = Rest mischen
+All gone! = Alles weg!
+Best: {} = Rekord: {}
+Game = Spiel
+Undo = Rückgängig

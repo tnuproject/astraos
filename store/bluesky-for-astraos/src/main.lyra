@@ -1,0 +1,59 @@
+app "Bluesky (for astraOS)"
+
+let NAME = "Bluesky"; let LIMIT = 300; let FIRST_TAB = "hot"; let HOT = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot"
+save me = none; save pds = "https://bsky.social"
+state name_ = ""; state pass = ""; state says = ""
+var token = ""; var again = ""
+
+on start { if me != none { again = secret.get("refresh") ?? ""; try { renew() } catch e { if again == "" { me = none } } }; begin() }
+every 3000 { if me != none { try { renew() } catch e { } } }
+func signed() { return me != none }
+func me_face() { return me.face }
+func me_name() { return me.name }
+func me_handle() { return me.handle }
+func me_id() { return me.id }
+func leave_() { let a = again; token = ""; again = ""; secret.set("refresh", ""); me = none; begin(); spawn { try { http.post(pds + "/xrpc/com.atproto.server.deleteSession", headers: ["Authorization": "Bearer " + a]) } catch e { } } }
+func renew() { if again == "" { throw "Sign in again" }; let r = http.post(pds + "/xrpc/com.atproto.server.refreshSession", headers: ["Authorization": "Bearer " + again], wait: 20); if not r.ok { if r.status == 400 or r.status == 401 { me = none; again = ""; secret.set("refresh", "") }; throw "Sign in again" }; let d = r.text.json(); token = d.accessJwt; again = d.refreshJwt; secret.set("refresh", again) }
+func ask(p, tries = 1) { let on = token != ""; let r = http.get((on ? pds : p.starts("app.bsky.feed.searchPosts") ? "https://api.bsky.app" : "https://public.api.bsky.app") + "/xrpc/" + p, headers: on ? ["Authorization": "Bearer " + token] : [:], wait: 20); if r.ok { return r.text.json() }; if on and tries > 0 and r.text.has("ExpiredToken") { renew(); return ask(p, 0) }; let e = none; try { e = r.text.json() } catch x { }; throw e != none and e.message != none ? e.message : "The server answers " + r.status }
+func tell(p, body, tries = 1) { let r = http.post(pds + "/xrpc/" + p, body: body, headers: ["Authorization": "Bearer " + token], wait: 20); if r.ok { return r.text == "" ? [:] : r.text.json() }; if tries > 0 and r.text.has("ExpiredToken") { renew(); return tell(p, body, 0) }; let e = none; try { e = r.text.json() } catch x { }; throw e != none and e.message != none ? e.message : "The server answers " + r.status }
+func bytes(s) { if s == "" { return 0 }; let b = s.base64(); return floor(b.count * 3 / 4) - (b.ends("==") ? 2 : b.ends("=") ? 1 : 0) }
+/// Links and names are told by places in bytes.
+func bits_of(s, facets) {
+    let f = (facets ?? []).filter({ it.index != none }).sortBy({ it.index.byteStart }); if f.empty { return [[kind: "text", bits: [[text: s]], level: 2, deep: 0, mark: "", id: ""]] }; let o = []; let at = 0; let w = ""; let i = 0; let l = s.letters(); let cur = none
+    for c in l { if cur == none and i < f.count and at >= f[i].index.byteStart { if w != "" { o.add([text: w]); w = "" }; cur = f[i] }; w += c; at += bytes(c); if cur != none and at >= cur.index.byteEnd { let x = cur.features[0]; o.add([text: w, link: x.get("uri") ?? (x.get("did") != none ? "https://bsky.app/profile/" + x.did : "https://bsky.app/hashtag/" + (x.get("tag") ?? ""))]); w = ""; cur = none; i += 1 } }
+    if w != "" { o.add([text: w]) }; return [[kind: "text", bits: o, level: 2, deep: 0, mark: "", id: ""]]
+}
+func web(p) { return "https://bsky.app/profile/" + p.author.handle + "/post/" + p.uri.afterLast("/") }
+func post_of(p, by = "", depth = 0, val = none) {
+    let r = val ?? p.record; let a = p.author; let e = p.embed ?? ((p.get("embeds") ?? []).first); let pics = []; let film = ""; let card = none; let qu = none; let m = e
+    if e != none and (e.get("$type") ?? "").has("recordWithMedia") { m = e.media; e = e.record }
+    if m != none { for i in m.get("images") ?? [] { let z = i.get("aspectRatio"); pics.add([i.thumb, i.fullsize, i.alt ?? "", z != none and z.width > 0 ? z.height / z.width : 0]) }; if m.get("external") != none { let x = m.external; card = [x.uri, x.title, x.description ?? "", x.get("thumb") ?? ""] }; if m.get("playlist") != none { film = web(p); if m.get("thumbnail") != none { let z = m.get("aspectRatio"); pics.add([m.thumbnail, m.thumbnail, m.get("alt") ?? "", z != none ? z.height / z.width : 0]) } } }
+    if depth == 0 and e != none and e.get("record") != none { let q = e.record; if q.get("record") != none and q.get("value") == none { q = q.record }; if q.get("value") != none and q.get("author") != none { qu = post_of(q, "", 1, q.value) } }
+    let v = p.get("viewer") ?? [:]; let labels = (p.get("labels") ?? []).map({ it.val }); return [key: p.uri + by, id: p.uri, cid: p.cid, url: web(p), name: (a.get("displayName") ?? "") == "" ? a.handle : a.displayName, handle: a.handle, who: a.did, face: a.get("avatar") ?? "", blocks: (r.text ?? "") == "" ? [] : bits_of(r.text, r.get("facets")), pics: pics, film: film, card: card, quote: qu, time: web_time(r.createdAt), talk: p.get("replyCount") ?? 0, boosts: p.get("repostCount") ?? 0, likes: p.get("likeCount") ?? 0, boosted: v.get("repost") ?? "", liked: v.get("like") ?? "", by: by, warn: labels.some({ it in ["porn", "sexual", "nudity", "graphic-media", "gore"] }) ? "Sensitive content" : "", root: r.get("reply") == none ? none : r.reply.root]
+}
+func feed_of(r) { return [r.feed.map({ x in post_of(x.post, x.get("reason") != none and x.reason.get("by") != none ? (x.reason.by.displayName ?? x.reason.by.handle) : "") }), r.get("cursor")] }
+func more_(n) { return "&limit=30" + (n == none ? "" : "&cursor=" + n.url()) }
+func src_tabs() { let l = [["hot", "Discover", "trend-up"]]; return signed() ? [["home", "Following", "house"], ["notes", "Notifications", "bell"]] + l : l }
+func src_tab(id, n) {
+    if id == "hot" { return feed_of(ask("app.bsky.feed.getFeed?feed=" + HOT.url() + more_(n))) }; if id == "home" { return feed_of(ask("app.bsky.feed.getTimeline?x=1" + more_(n))) }
+    let r = ask("app.bsky.notification.listNotifications?x=1" + more_(n)); return [r.notifications.map({ n in [id: n.uri, kind: [like: "like", repost: "boost", follow: "follow", reply: "talk", mention: "talk", quote: "talk"].get(n.reason, n.reason), name: (n.author.get("displayName") ?? "") == "" ? n.author.handle : n.author.displayName, face: n.author.get("avatar") ?? "", who: n.author.did, time: web_time(n.indexedAt), text: n.record.get("text") ?? "", post: n.record.get("text") == none ? none : post_of(n)] }), r.get("cursor")]
+}
+func person_of(a) { let v = a.get("viewer") ?? [:]; return [id: a.did, name: (a.get("displayName") ?? "") == "" ? a.handle : a.displayName, handle: a.handle, face: a.get("avatar") ?? "", banner: a.get("banner") ?? "", about: a.get("description") ?? "", blocks: (a.get("description") ?? "") == "" ? [] : bits_of(a.description, none), fans: a.get("followersCount") ?? 0, friends: a.get("followsCount") ?? 0, count: a.get("postsCount") ?? 0, follows: v.get("following") ?? "", me: me != none and me.id == a.did] }
+func src_people(w) { return ask("app.bsky.actor.searchActors?limit=5&q=" + w.url()).actors.map({ person_of(it) }) }
+func src_find(w, n) { let r = ask("app.bsky.feed.searchPosts?sort=top&q=" + w.url() + more_(n)); return [r.posts.map({ post_of(it) }), r.get("cursor")] }
+func src_person(id) { return person_of(ask("app.bsky.actor.getProfile?actor=" + id.url())) }
+func src_posts(p, n) { return feed_of(ask("app.bsky.feed.getAuthorFeed?filter=posts_no_replies&actor=" + p.id.url() + more_(n))) }
+func src_thread(p) { let t_ = ask("app.bsky.feed.getPostThread?depth=6&uri=" + p.id.url()).thread; let up = []; let x = t_.get("parent"); while x != none and x.get("post") != none { up.insert(0, post_of(x.post)); x = x.get("parent") }; let down = []; below(t_, down); return up + [p] + down }
+func below(x, o) { for r in x.get("replies") ?? [] { if r.get("post") != none and o.count < 200 { o.add(post_of(r.post)); below(r, o) } } }
+func stamp() { let d = date(now() - ahead(now())); return d.year + "-" + str(d.month).pad(2, "0") + "-" + str(d.day).pad(2, "0") + "T" + str(d.hour).pad(2, "0") + ":" + str(d.minute).pad(2, "0") + ":" + str(floor(d.second)).pad(2, "0") + ".000Z" }
+func make(kind, rec) { rec["$type"] = kind; rec["createdAt"] = stamp(); return tell("com.atproto.repo.createRecord", [repo: me.id, collection: kind, record: rec]).uri }
+func undo_(uri) { tell("com.atproto.repo.deleteRecord", [repo: me.id, collection: uri.after("at://").split("/")[1], rkey: uri.afterLast("/")]); return "" }
+func src_like(p, on, old) { return on ? make("app.bsky.feed.like", [subject: [uri: p.id, cid: p.cid]]) : undo_(old) }
+func src_boost(p, on, old) { return on ? make("app.bsky.feed.repost", [subject: [uri: p.id, cid: p.cid]]) : undo_(old) }
+func src_follow(p, on, old) { return on ? make("app.bsky.graph.follow", [subject: p.id]) : undo_(old) }
+/// Links and tags in what is written are marked, so that others can press them.
+func marks_in(w) { let o = []; let at = 0; for i, x in w.replace("\n", " ").split(" ") { let n = bytes(x); let f = none; if x.starts("https://") or x.starts("http://") { f = ["$type": "app.bsky.richtext.facet#link", uri: x] } else if x.starts("#") and x.count > 1 { f = ["$type": "app.bsky.richtext.facet#tag", tag: x.slice(1)] } else if x.starts("@") and x.has(".") { try { f = ["$type": "app.bsky.richtext.facet#mention", did: ask("com.atproto.identity.resolveHandle?handle=" + x.slice(1).url()).did] } catch e { } }; if f != none { o.add([index: [byteStart: at, byteEnd: at + n], features: [f]]) }; at += n + 1 }; return o }
+func src_write(w, to) { let r = [text: w, langs: [app.lang]]; let f = marks_in(w); if not f.empty { r.facets = f }; if to != none { let p = [uri: to.id, cid: to.cid]; r.reply = [parent: p, root: to.root ?? p] }; make("app.bsky.feed.post", r) }
+func src_link(u) { if u.starts("https://bsky.app/profile/") { let r = u.after("/profile/"); if not r.has("/") { go_([kind: "person", id: r]); return true } }; if u.starts("https://bsky.app/hashtag/") { go_([kind: "find", id: "#" + u.after("/hashtag/")]); return true }; return false }
+func enter_() { says = ""; try { let r = http.post("https://bsky.social/xrpc/com.atproto.server.createSession", body: [identifier: name_.trim().replace("@", name_.has(".") and name_.starts("@") ? "" : "@"), password: pass.trim()], wait: 20); if not r.ok { let e = r.text.json(); throw e.message ?? e.error }; let d = r.text.json(); token = d.accessJwt; again = d.refreshJwt; if d.get("didDoc") != none { let s = (d.didDoc.get("service") ?? []).find({ it.id == "#atproto_pds" }); if s != none { pds = s.serviceEndpoint } }; let p = ask("app.bsky.actor.getProfile?actor=" + d.did.url()); secret.set("refresh", again); me = [id: d.did, name: (p.get("displayName") ?? "") == "" ? p.handle : p.displayName, handle: p.handle, face: p.get("avatar") ?? ""]; asking = false; pass = ""; go_([kind: "tab", id: "home"]) } catch e { token = ""; says = e } }
+component signin_view() { sheet(close: { asking = false }, width: 420) { heading("Sign in"); field($name_, hint: "Your handle or e-mail").focus(); field($pass, hint: "App password", secret: true, onEnter: { enter_() }); small("Make one under Settings, Privacy and security, App passwords. Never your main password."); text("Open that page", 12).color(.accent).onTap { app.open("https://bsky.app/settings/app-passwords") }; if says != "" { small(says).color(.red) }; row { gap(); button("Cancel", style: .soft) { asking = false }; button("Sign in", style: .main) { enter_() }.disabled(name_ == "" or pass == "") } } }

@@ -1,0 +1,60 @@
+app "Reversi"
+
+let DIRS = [-9, -8, -7, -1, 1, 7, 8, 9]
+let WORTH = [120, -20, 20, 5, 5, 20, -20, 120, -20, -40, -5, -5, -5, -5, -40, -20, 20, -5, 15, 3, 3, 15, -5, 20, 5, -5, 3, 3, 3, 3, -5, 5, 5, -5, 3, 3, 3, 3, -5, 5, 20, -5, 15, 3, 3, 15, -5, 20, -20, -40, -5, -5, -5, -5, -40, -20, 120, -20, 20, 5, 5, 20, -20, 120]
+save mode = "medium"; save won = 0; save shown = true
+save b = []; save turn = 1; save last = -1
+state busy = false; state over = false; state told = ""; state past = []; state cheer = 0; state gen = 0
+
+on start { if b.count != 64 { fresh() } else { check_() } }
+func fresh() { let n = []; for i in 0..64 { n.add(0) }; n[27] = 2; n[36] = 2; n[28] = 1; n[35] = 1; b = n; turn = 1; last = -1; over = false; busy = false; told = ""; past = []; gen += 1 }
+/// What a piece of p at i would turn round.
+func takes(b, i, p) {
+    if b[i] != 0 { return [] }; let o = []; let q = 3 - p; let x = i % 8
+    for d in DIRS {
+        let j = i + d; let cx = x; let s = d == -9 or d == -1 or d == 7 ? -1 : d == -8 or d == 8 ? 0 : 1; cx += s; let l = []
+        while j >= 0 and j < 64 and cx >= 0 and cx < 8 and b[j] == q { l.add(j); j += d; cx += s }
+        if not l.empty and j >= 0 and j < 64 and cx >= 0 and cx < 8 and b[j] == p { o.addAll(l) }
+    }; return o
+}
+func moves(b, p) { let o = []; for i in 0..64 { if b[i] == 0 { let t = takes(b, i, p); if not t.empty { o.add([i, t]) } } }; return o }
+func put_(b, m, p) { let n = b.copy(); n[m[0]] = p; for j in m[1] { n[j] = p }; return n }
+func worth(b, p) { let s = 0; let n = 0; for i in 0..64 { let v = b[i]; if v != 0 { n += 1; s += v == p ? WORTH[i] : -WORTH[i] } }; if n > 54 { s = 0; for v in b { s += v == p ? 12 : v == 0 ? 0 : -12 } }; return s }
+func look(b, p, deep, lo, hi, passed = false) {
+    if deep == 0 { return worth(b, p) }; let l = moves(b, p); if l.empty { return passed ? worth(b, p) * 50 : -look(b, 3 - p, deep - 1, -hi, -lo, true) }
+    let a = lo; for m in l.sortBy({ -WORTH[it[0]] }) { let v = -look(put_(b, m, p), 3 - p, deep - 1, -hi, -a); if v > a { a = v }; if a >= hi { break } }; return a
+}
+func choose() {
+    let l = moves(b, 2); if mode == "easy" { return random() < 0.5 ? l.random() : l.sortBy({ -it[1].count })[0] }
+    let deep = mode == "hard" ? 4 : 2; let top = none; let a = -1000000; for m in l.shuffled().sortBy({ -WORTH[it[0]] }) { let v = -look(put_(b, m, 2), 1, deep, -1000000, -a); if v > a { a = v; top = m }; sleep(0) }; return top ?? l[0]
+}
+func count_(p) { return b.tally({ it == p }) }
+func check_() {
+    if moves(b, turn).empty { if moves(b, 3 - turn).empty { over = true; if mode != "two" and count_(1) > count_(2) { won += 1; cheer += 1 }; return }; told = mode == "two" or turn == 1 ? t("No move for you: it goes on") : ""; turn = 3 - turn }
+    if turn == 2 and mode != "two" { reply() }
+}
+func reply() { busy = true; spawn { let g = gen; sleep(0.55); let m = choose(); if g != gen { return }; b = put_(b, m, 2); last = m[0]; turn = 1; busy = false; check_() } }
+func tap(i) { if busy or over { return }; let t = takes(b, i, turn); if t.empty { return }; told = ""; past.add([b, turn, last]); b = put_(b, [i, t], turn); last = i; turn = 3 - turn; check_() }
+func back() { if busy or past.empty { return }; let p = past.pop(); b = p[0]; turn = p[1]; last = p[2]; over = false; told = "" }
+
+component side_(p, name) { row(gap: 10) { stack { gap() }.size(26, 26).round(13).background(p == 1 ? #15171c : #ffffff).border("#808080/0.5", 1); column(gap: 0, align: .start) { small(name); text(count_(p), 22).weight(700).digits().roll() } }.padding(14, 8).background(turn == p and not over ? .card : .clear).round(14) }
+window "Reversi", width: 620, height: 740, minWidth: 460, minHeight: 560 {
+    let z = floor(min(win.width - 60, win.height - 210) / 8); let can = shown and not busy and not over and (turn == 1 or mode == "two") ? moves(b, turn).map({ it[0] }) : []
+    stack {
+        column(gap: 14, align: .center) {
+            gap(30)
+            row(gap: 10) { side_(1, mode == "two" ? "Black" : "You"); gap(); picker([easy: "Easy", medium: "Medium", hard: "Hard", two: "Two players"], mode) { v in mode = v; if turn == 2 and v != "two" and not busy and not over { reply() } }; gap(); side_(2, mode == "two" ? "White" : "Computer") }.width(z * 8)
+            column(gap: 0) { for y in 0..8 { row(gap: 0) { for x in 0..8 { let i = y * 8 + x
+                stack {
+                    if b[i] != 0 { stack { gap() }.size(z * 0.8, z * 0.8).round(z * 0.4).background(b[i] == 1 ? gradient(#3a3e48, #0e0f13) : gradient(#ffffff, #d9dce3)).shadow(4, 2).enter(.pop) }
+                    else if can.has(i) { stack { gap() }.size(z * 0.22, z * 0.22).round(z).background("#ffffff/0.35") }
+                    if i == last { stack { gap() }.size(7, 7).round(4).background(.accent) }
+                }.size(z, z).border(#00000030, 0.5).onTap { tap(i) }
+            } } } }.background(gradient(#239a5e, #167347)).round(14).clip().shadow(24, 8)
+            row(gap: 12) { text(over ? (count_(1) == count_(2) ? "A draw" : mode == "two" ? (count_(1) > count_(2) ? "Black" : "White") : count_(1) > count_(2) ? "You won!" : "You lost") : told != "" ? told : busy ? "Thinking…" : last < 0 ? "Black begins. Close the other pieces in, and they become yours." : mode == "two" ? (turn == 1 ? "Black" : "White") : "Your turn", over ? 17 : 13).weight(over ? 700 : 400).color(over ? .text : .text2).lines(2); gap(); iconButton("arrow-counter-clockwise", tip: "Undo") { back() }.disabled(past.empty or busy); button(over ? "Play again" : "New game", style: over ? .main : .soft) { fresh() } }.width(z * 8)
+            gap()
+        }.fill()
+        if cheer > 0 and over { party("confetti", cheer) }
+    }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command("Undo", symbol: "arrow-counter-clockwise", keys: "cmd+z", disabled: past.empty or busy) { back() }; line(); command("Show the moves", on: shown) { shown = not shown } }

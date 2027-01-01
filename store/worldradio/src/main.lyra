@@ -1,0 +1,54 @@
+app "World Radio"
+
+let KINDS = ["pop", "rock", "jazz", "classical", "electronic", "dance", "hip hop", "news", "talk", "oldies", "80s", "90s", "ambient", "lounge", "metal", "country", "reggae", "blues", "soul", "latin", "indie", "techno", "house", "disco", "folk", "soundtrack"]
+save fav = []; save past = []; save volume = 90
+state list = []; state tab = "home"; state busy = false; state wrong = ""; state q = ""; state on_ = none; state lands = []; state title_ = ""; state ends = 0; state nowsong = ""
+let player = Player(); var host = "https://de1.api.radio-browser.info"; var asked = 0; var was = ""; var offset = 0; var last = ""
+let HERE = [it: "IT", en: "US", es: "ES", fr: "FR", de: "DE", pt: "PT"]
+
+on start { load("home") }
+every 0.3 { if q != was { was = q; spawn { sleep(0.35); if q == was { load(q.trim() == "" ? "home" : "search") } } } }
+every 1 { if on_ != none { let s = player.title; if s != "" and s != nowsong and not s.starts("http") { nowsong = s == on_.name ? "" : s; tell() }; if ends > 0 and now() > ends { ends = 0; stop() } } }
+func get_(p) { for h in [host, "https://all.api.radio-browser.info", "https://at1.api.radio-browser.info", "https://nl1.api.radio-browser.info"] { try { let r = http.json(h + p, wait: 14); host = h; return r } catch e { wrong = e } }; throw wrong }
+func station(x) { return [id: x.stationuuid, name: x.name.trim(), url: x.url_resolved == none or x.url_resolved == "" ? x.url : x.url_resolved, icon: (x.favicon ?? "").starts("http") ? x.favicon : "", tags: (x.tags ?? "").split(",").filter({ it.trim() != "" }).take(3).join(" · "), land: x.country ?? "", code: x.countrycode ?? "", rate: x.bitrate ?? 0, home: x.homepage ?? ""] }
+func load(to, name = "", more = false) {
+    tab = to; asked += 1; let n = asked; wrong = ""; if not more { offset = 0; list = [] }; if to == "fav" or to == "past" { title_ = to == "fav" ? "Favourites" : "Listened to lately"; busy = false; return }; busy = true
+    let tail = "&hidebroken=true&limit=80&offset=" + offset + "&order=clickcount&reverse=true"; if name != "" { last = name }
+    try {
+        if to == "lands" { title_ = "Countries"; if lands.empty { lands = get_("/json/countries?order=stationcount&reverse=true&hidebroken=true").filter({ it.name != "" }) } }
+        else { let p = ""; match to { "home" { title_ = "Your country"; p = "countrycode=" + HERE.get(app.lang, "US") } "world" { title_ = "Around the world"; p = "x=1" } "search" { title_ = "Result"; p = "name=" + q.trim().url() } "tag" { title_ = last.cap(); p = "tag=" + last.url() } "land" { title_ = last.split("|")[1]; p = "countrycode=" + last.split("|")[0] } else { } }
+            let r = get_("/json/stations/search?" + p + tail); if n == asked { let have = list.map({ it.id }); list = list + r.map({ station(it) }).filter({ it.url != "" and it.name != "" and not have.has(it.id) }) } }
+    } catch e { if n == asked { wrong = e } }; if n == asked { busy = false }
+}
+func tell() { if on_ != none { app.live("music", on_.name, nowsong == "" ? on_.land : nowsong, image: on_.icon, on: not player.paused) } }
+func play(s) { on_ = s; nowsong = ""; player.over = { on_ = on_ }; player.load(s.url); player.set("volume", volume); past.removeWhere({ it.id == s.id }); past.insert(0, s); past = past.take(40); tell(); spawn { try { http.get(host + "/json/url/" + s.id, wait: 10) } catch e { } } }
+func stop() { player.stop(); on_ = none; app.live(none) }
+func toggle_() { if on_ == none { return }; if player.paused { player.load(on_.url); player.set("volume", volume) } else { player.stop(); player.path = on_.url }; tell() }
+func loved(s) { return fav.some({ it.id == s.id }) }
+func love(s) { if loved(s) { fav.removeWhere({ it.id == s.id }) } else { fav.insert(0, s) } }
+func near(d) { let l = tab == "fav" ? fav : tab == "past" ? past : list; if l.empty { return }; let i = on_ == none ? 0 : l.findIndex({ it.id == on_.id }) ?? 0; play(l[(i + d + l.count) % l.count]) }
+component cover_(s, z) { stack { gradientbox(s.name, z); symbol("radio.fill", z * 0.42).color(#ffffffcc); if s.icon != "" { photo(s.icon).size(z, z) } }.size(z, z).round(z * 0.22).clip() }
+component gradientbox(n, z) { let h = 0; for c in n.letters().take(6) { h = (h * 31 + c.code()) % 360 }; stack { gap() }.size(z, z).background(gradient(hsv(h, 0.6, 0.85), hsv((h + 40) % 360, 0.75, 0.5))) }
+component card_(s) {
+    row(gap: 13) { cover_(s, 58); column(gap: 3, align: .start) { text(s.name, 14).weight(650).lines(1).color(on_ != none and on_.id == s.id ? .accent : .text); small(s.tags == "" ? s.land : s.tags).lines(1); small((s.code == "" ? "" : s.code + "  ") + (s.rate > 0 ? s.rate + " kbit/s" : "")).color(.text3).lines(1) }.fillWidth(); if on_ != none and on_.id == s.id { symbol(player.busy ? "circle-notch" : "speaker-high.fill", 17).color(.accent) } else if loved(s) { symbol("heart.fill", 14).color(.accent) } }
+        .padding(11).background(.card).round(18).press(0.98).id(s.id).onTap { if on_ != none and on_.id == s.id { toggle_() } else { play(s) } }.context { command(loved(s) ? "Remove from favourites" : "Add to favourites", symbol: "heart") { love(s) }; command("Website", symbol: "globe", disabled: s.home == "") { app.open(s.home) }; command("Copy the link", symbol: "link") { clip.set(s.url) } }
+}
+window "World Radio", width: 1040, height: 740, minWidth: 660, minHeight: 480 {
+    column(gap: 0, align: .fill) {
+        split {
+            sidebar(215) { search($q, hint: "Search stations"); gap(6); sideItem("Your country", symbol: "house", selected: tab == "home") { load("home") }; sideItem("Around the world", symbol: "globe-hemisphere-west", selected: tab == "world") { load("world") }; sideItem("Countries", symbol: "flag", selected: tab == "lands" or tab == "land") { load("lands") }; sideItem("Favourites", symbol: "heart", selected: tab == "fav", badge: fav.empty ? "" : str(fav.count)) { load("fav") }; sideItem("Listened to lately", symbol: "clock-counter-clockwise", selected: tab == "past") { load("past") }; section("Kinds"); scroll { column(gap: 1, align: .fill) { for k in KINDS { sideItem(k.cap(), symbol: "music-note-simple", selected: tab == "tag" and last == k) { load("tag", k) } } } }.fill() }
+            column(gap: 0, align: .fill) {
+                header(title_) { }; if busy { progress(none) }; let l = tab == "fav" ? fav : tab == "past" ? past : list
+                if tab == "lands" { scroll { grid(min: 200, gap: 10) { for c in lands { row(gap: 10) { text(c.name).weight(600).lines(1).fillWidth(); small(c.stationcount).digits() }.padding(14, 12).background(.card).round(14).press().onTap { load("land", c.iso_3166_1 + "|" + c.name) } } }.padding(18) }.fill() }
+                else if l.empty and not busy { nothing(wrong != "" ? "cloud-slash" : "radio", wrong != "" ? "Nothing came back" : "Nothing found", wrong) { if wrong != "" { button("Try again") { load(tab) } } } }
+                else { scroll { column(gap: 14, align: .fill) { grid(min: 280, gap: 12) { for s in l { card_(s) } }; if tab != "fav" and tab != "past" and l.count >= 40 { button("Load more", style: .soft) { offset += 80; load(tab, more: true) } } }.padding(18) }.fill().id(tab + last) }
+            }
+        }.fill()
+        if on_ != none { row(gap: 14) { cover_(on_, 50); column(gap: 3, align: .start) { text(on_.name, 14).weight(650).lines(1); small(player.wrong != "" ? player.wrong : player.busy or player.length == 0 and player.pos == 0 and not player.paused ? "Finding the station…" : nowsong == "" ? on_.land : nowsong).lines(1) }.fillWidth()
+            iconButton(loved(on_) ? "heart.fill" : "heart", tip: "Favourites") { love(on_) }; iconButton("skip-back.fill") { near(-1) }; stack { symbol(player.paused ? "play.fill" : "stop.fill", 19).color(#ffffff) }.size(44, 44).round(22).background(.accent).press().onTap { toggle_() }; iconButton("skip-forward.fill") { near(1) }
+            symbol("speaker-high", 16).color(.text2); slider(volume, from: 0, to: 100) { v in volume = v; player.set("volume", v) }.width(110); stack { symbol(ends > 0 ? "moon.fill" : "moon", 17).color(ends > 0 ? .accent : .text2) }.size(34, 34).tip("Sleep timer").menu { for m in [15, 30, 60, 90] { command(t("{} minutes", m), on: false) { ends = now() + m * 60 } }; line(); command("Off", on: ends == 0) { ends = 0 } }
+        }.padding(18, 12).background(.card).enter(.down).exit(.down) }
+    }
+}
+menu "Station" { command(player.paused ? "Play" : "Stop", symbol: "play", keys: "cmd+p", disabled: on_ == none) { toggle_() }; command("Next", symbol: "skip-forward", keys: "cmd+right") { near(1) }; command("Previous", symbol: "skip-back", keys: "cmd+left") { near(-1) }; line(); command("Favourites", symbol: "heart", keys: "cmd+d", disabled: on_ == none) { love(on_) } }
+on quit { app.live(none) }

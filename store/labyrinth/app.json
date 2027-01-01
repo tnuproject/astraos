@@ -1,0 +1,26 @@
+{
+  "id": "labyrinth",
+  "name": "Labyrinth",
+  "names": {
+    "it": "Labirinto",
+    "es": "Laberinto",
+    "fr": "Labyrinthe",
+    "de": "Labyrinth",
+    "pt": "Labirinto"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "A new maze every time, from a stroll to a real tangle. Walk with the arrows or the mouse, in the light or in the dark with a lantern, and race your own best time.",
+  "words": [
+    "maze",
+    "labirinto",
+    "puzzle",
+    "escape",
+    "path",
+    "lantern"
+  ],
+  "allow": []
+}

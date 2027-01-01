@@ -1,0 +1,29 @@
+{
+  "id": "hours",
+  "name": "Hours",
+  "names": {
+    "it": "Ore",
+    "es": "Horas",
+    "fr": "Heures",
+    "de": "Stunden",
+    "pt": "Horas"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "work",
+  "about": "Press play when you begin and stop when you end: how long each project takes, day by day, what it earns, and a table to send with the invoice.",
+  "words": [
+    "time tracker",
+    "work",
+    "projects",
+    "invoice",
+    "ore",
+    "lavoro",
+    "fatture",
+    "toggl",
+    "timesheet"
+  ],
+  "allow": []
+}

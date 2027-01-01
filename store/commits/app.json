@@ -1,0 +1,32 @@
+{
+  "id": "commits",
+  "name": "Commits",
+  "names": {
+    "it": "Commit",
+    "es": "Commits",
+    "fr": "Commits",
+    "de": "Commits",
+    "pt": "Commits"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "develop",
+  "about": "Git with pictures: what changed line by line, tick what belongs together, write why, send it. The whole history with its branches drawn, stashes, tags, pull, push and new branches.",
+  "words": [
+    "git",
+    "version control",
+    "github",
+    "diff",
+    "branch",
+    "commit",
+    "sourcetree",
+    "gitkraken",
+    "tower"
+  ],
+  "allow": [
+    "files",
+    "programs"
+  ]
+}

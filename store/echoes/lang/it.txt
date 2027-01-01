@@ -1,0 +1,8 @@
+Echoes = Echi
+Watch = Guarda
+Your turn = Tocca a te
+Start = Inizia
+Round {} = Turno {}
+You came to {} = Sei arrivato a {}
+Best: {} = Record: {}
+Again = Di nuovo

@@ -1,0 +1,27 @@
+{
+  "id": "rocks",
+  "name": "Space Rocks",
+  "names": {
+    "it": "Rocce spaziali",
+    "es": "Rocas espaciales",
+    "fr": "Rochers de l'espace",
+    "de": "Weltraumfelsen",
+    "pt": "Rochas espaciais"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Turn, push and shoot your way through a field of rocks. Drawn with lines, as it was in 1979.",
+  "words": [
+    "asteroids",
+    "arcade",
+    "shooter",
+    "ship",
+    "astronave",
+    "asteroidi",
+    "espacio"
+  ],
+  "allow": []
+}

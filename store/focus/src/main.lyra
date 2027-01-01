@@ -43,7 +43,7 @@ component bars() {
 }
 
 window "Focus", width: 860, height: 620, minWidth: 720, minHeight: 540 {
-    let z = floor(min(win.height - 246, win.width - 400, 420)); let today = days.get(key_(now()), 0)
+    let z = floor(min(win.height - 284, win.width - 400, 420)); let today = days.get(key_(now()), 0)
     row(gap: 0, align: .fill) {
         column(gap: 22, align: .center) {
             gap(44); segment([work: "Focus", rest: "Rest", long: "Long rest"], run.phase) { p in phase(p) }.width(300); gap()

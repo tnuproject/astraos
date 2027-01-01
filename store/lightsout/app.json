@@ -1,0 +1,27 @@
+{
+  "id": "lightsout",
+  "name": "Lights Out",
+  "names": {
+    "it": "Luci spente",
+    "es": "Luces fuera",
+    "fr": "Lumières éteintes",
+    "de": "Lichter aus",
+    "pt": "Luzes apagadas"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Every lamp also switches its neighbours. Put them all out in as few presses as you can.",
+  "words": [
+    "logic",
+    "lamps",
+    "puzzle",
+    "lampadine",
+    "luces",
+    "Lampen",
+    "interruttori"
+  ],
+  "allow": []
+}

@@ -1,0 +1,8 @@
+Last Balloon = Último globo
+Saved! = ¡Salvado!
+It was {} = Era {}
+Again = Otra vez
+A word for a friend = Una palabra para un amigo
+Only letters, at least three = Solo letras, al menos tres
+{} in a row = {} seguidas
+Game = Partida

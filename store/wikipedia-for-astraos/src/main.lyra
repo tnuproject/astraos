@@ -1,0 +1,88 @@
+app "Wikipedia (for astraOS)"
+
+let LANGS = [it: "Italiano", en: "English", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", nl: "Nederlands", pl: "Polski", sv: "Svenska", ru: "Русский", uk: "Українська", ja: "日本語", zh: "中文", ar: "العربية", tr: "Türkçe", cs: "Čeština", ro: "Română", hu: "Magyar", el: "Ελληνικά", ca: "Català", fi: "Suomi", da: "Dansk", ko: "한국어", he: "עברית", la: "Latina", scn: "Sicilianu", nap: "Napulitano", vec: "Vèneto"]
+let SKIP = ["reference", "navbox", "mw-editsection", "noprint", "metadata", "hatnote", "ambox", "avviso", "mw-empty-elt", "toc", "reflist", "references", "mw-references", "sistersitebox", "portal", "printfooter", "catlinks", "CdA", "vertical-navbox", "sidebar", "interprogetto", "locmap", "mw-kartographer", "nomobile", "bandeau", "shortdescription", "mw-indicators", "mwe-math-mathml"]
+save lang = ""; save size = 15; save marks = []; save past = []
+state page = none; state feed = none; state wrong = ""; state busy = false; state q = ""; state found = []; state way = []; state on_ = []; state side = "toc"; state jump = ""; state tongues = none
+var asked = 0; var going = 0
+
+on start { if lang == "" { lang = LANGS.has(app.lang) ? app.lang : "en" }; home_() }
+on open(l) { for u in l { if u.has(".wikipedia.org/wiki/") { lang = u.after("//").before("."); go(u.after("/wiki/").before("#").unurl()) } } }
+func api(s, l = none) { return http.json("https://" + (l ?? lang) + ".wikipedia.org/w/api.php?format=json&formatversion=2&" + s) }
+func home_() { page = none; found = []; q = ""; if feed != none and feed.lang == lang { return }; busy = true; wrong = ""; let n = lang; try { let d = date(now()); let f = http.json("https://" + lang + ".wikipedia.org/api/rest_v1/feed/featured/" + d.year + "/" + str(d.month).pad(2, "0") + "/" + str(d.day).pad(2, "0")); if n == lang { feed = [lang: n, of: f.tfa, read: ((f.mostread ?? [:]).articles ?? []).filter({ it.title != none }).take(12), picture: f.image, days: (f.onthisday ?? []).take(6), news: (f.news ?? []).take(4)] } } catch e { wrong = e }; busy = false }
+func seek_() { asked += 1; let n = asked; if q.trim() == "" { found = []; return }; sleep(0.25); if n != asked { return }; try { let r = api("action=query&generator=prefixsearch&gpslimit=12&prop=pageimages|description&piprop=thumbnail&pithumbsize=120&gpssearch=" + q.trim().url()); let l = ((r.query ?? [:]).pages ?? []).sortBy({ it.index }); if l.empty { let s = api("action=query&generator=search&gsrlimit=12&prop=pageimages|description&piprop=thumbnail&pithumbsize=120&gsrsearch=" + q.trim().url()); l = ((s.query ?? [:]).pages ?? []).sortBy({ it.index }) }; if n == asked { found = l } } catch e { if n == asked { found = [] } } }
+func go(title, back = true, l = none) {
+    if l != none { lang = l }; going += 1; let n = going; if back and page != none { way.add([page.title, page.lang]); on_ = [] }; found = []; q = ""; busy = true; wrong = ""; jump = ""; tongues = none
+    try {
+        let r = api("action=parse&prop=text|displaytitle|langlinks&redirects=1&disableeditsection=1&page=" + title.replace("_", " ").url()); if n != going { return }; if r.error != none { throw r.error.info }; let p = r.parse; let b = html_blocks(p.text, "https://" + lang + ".wikipedia.org/wiki/" + p.title.replace(" ", "_"), SKIP); if n != going { return }
+        // what comes last, like notes and links to other places, stays away
+        let cut = b.findIndex({ x in x.kind == "head" and x.level == 2 and x.bits.map({ it.text }).join("").trim().lower() in ["note", "references", "notes", "referencias", "références", "einzelnachweise", "referências", "notes et références", "altri progetti", "collegamenti esterni", "external links", "weblinks", "enlaces externos", "liens externes", "ligações externas"] })
+        if cut != none { b = b.take(cut) }; let info = b.find({ it.kind == "table" and it.info }); let pic = b.find({ it.kind == "image" and it.info })
+        page = [title: p.title, lang: lang, blocks: b, info: info, pic: pic, toc: b.filter({ it.kind == "head" and it.level < 4 and it.id != "" }).map({ x in [id: "h" + x.id, name: x.bits.map({ it.text }).join("").trim(), level: x.level] }), tongues: p.langlinks ?? []]
+        past.removeWhere({ it[0] == p.title and it[1] == lang }); past.insert(0, [p.title, lang, now()]); past = past.take(60)
+    } catch e { if n == going { wrong = e } }; if n == going { busy = false }
+}
+func link_(u) { if u.has(".wikipedia.org/wiki/") { let t_ = u.after("/wiki/").unurl(); if t_.starts(page.title.replace(" ", "_") + "#") { jump = "h" + t_.after("#"); return }; let n = t_.before("#").replace("_", " "); if n.lower().starts("file:") or n.has(":") and n.before(":") in ["File", "Immagine", "Special", "Speciale", "Aiuto", "Help", "Datei", "Fichier", "Archivo", "Ficheiro"] { app.open(u); return }; go(n, l: u.after("//").before(".")) } else { app.open(u) } }
+func back_() { if page == none { return }; if way.empty { on_.add([page.title, page.lang]); page = none; return }; let w = way.pop(); on_.add([page.title, page.lang]); go(w[0], back: false, l: w[1]) }
+func forth() { if on_.empty { return }; let w = on_.pop(); let keep_ = on_.copy(); go(w[0], l: w[1]); on_ = keep_ }
+func marked() { return page != none and marks.some({ it[0] == page.title and it[1] == page.lang }) }
+func mark_() { if page == none { return }; if marked() { marks.removeWhere({ it[0] == page.title and it[1] == page.lang }) } else { marks.insert(0, [page.title, page.lang, now()]) } }
+func dice() { try { let r = api("action=query&list=random&rnnamespace=0&rnlimit=1"); go(r.query.random[0].title) } catch e { wrong = e } }
+func address(p) { return "https://" + p.lang + ".wikipedia.org/wiki/" + p.title.replace(" ", "_").url() }
+
+component entry(a, z) { row(gap: 12) { let p = a.thumbnail; stack { if p != none { photo(p.source) } else { symbol("article", 20).color(.text3) } }.size(z, z).round(z * 0.24).clip().background(.field); column(gap: 2, align: .start) { text((a.title ?? "").replace("_", " "), 14).weight(600).lines(1); if a.description != none { small(a.description).lines(2) } }.fillWidth() }.padding(10, 8).round(14).hover(.hover).onTap { go(a.title) } }
+component big(a, name) { column(gap: 0, align: .fill) { if a.thumbnail != none { photo((a.originalimage ?? a.thumbnail).source).height(230) }; column(gap: 7, align: .start) { small(name).color(.accent).weight(650); text((a.titles ?? [:]).normalized ?? (a.title ?? "").replace("_", " "), 23).weight(700); text(a.extract ?? "").color(.text2).lines(5).leading(1.5) }.padding(20) }.background(.card).round(22).clip().press(0.985).onTap { go(a.title) } }
+component home_view(w) {
+    let two = w > 720
+    column(gap: 22, align: .fill) {
+        gap(6)
+        if feed == none { if wrong != "" { nothing("cloud-slash", "Nothing came back", wrong) { button("Try again") { home_() } } } else { stack { ring(none, 30) }.height(300) } } else {
+            if feed.of != none { big(feed.of, "Article of the day") }
+            if not feed.read.empty { column(gap: 8, align: .fill) { heading("Most read"); grid(columns: two ? 2 : 1, gap: 6) { for a in feed.read { entry(a, 48) } } } }
+            for n in feed.news { if n.story != none { column(gap: 8, align: .fill) { small("In the news").color(.accent).weight(650); text(bare(n.story), 15).leading(1.45); for a in (n.links ?? []).take(2) { entry(a, 44) } }.padding(18).background(.card).round(20) } }
+            if feed.picture != none { let i = feed.picture; column(gap: 0, align: .fill) { if i.thumbnail != none { photo(i.thumbnail.source).height(300) }; column(gap: 6, align: .start) { small("Picture of the day").color(.accent).weight(650); text(bare((i.description ?? [:]).text ?? i.title)).leading(1.45).lines(6) }.padding(18) }.background(.card).round(22).clip() }
+            if not feed.days.empty { column(gap: 10, align: .fill) { heading("On this day"); for d in feed.days { row(gap: 16, align: .start) { text(d.year, 17).weight(700).color(.accent).digits().width(56); column(gap: 4, align: .fill) { text(d.text).leading(1.45); if d.pages != none and not d.pages.empty { text((d.pages[0].titles ?? [:]).normalized ?? d.pages[0].title, 12).color(.accent).onTap { go(d.pages[0].title) } } }.fillWidth() }.padding(14, 10).background(.card).round(16) } } }
+        }; gap(24)
+    }.padding(left: 26, right: 26)
+}
+component article(w) {
+    let p = page; let wide = min(w - 60, 740)
+    row { gap(); column(gap: 15, align: .fill) {
+        gap(4); text(p.title, 32).weight(750)
+        if p.pic != none or p.info != none { row(gap: 18, align: .start) {
+            if p.pic != none { let r = p.pic.w != none and p.pic.h != none ? p.pic.h / p.pic.w : 1; image(p.pic.src).fit().size(210, min(320, 210 * r)).round(14).clip() }
+            if p.info != none { column(gap: 5, align: .fill) { for r in p.info.rows.filter({ it.count == 2 and it[1].text != "" and it[1].text.count < 160 }).take(9) { row(gap: 10, align: .start) { small(r[0].text).width(110); text(r[1].text, 12.5).lines(3).fillWidth() } } }.fillWidth() }
+        }.padding(16).background(.card).round(18) }
+        blocks_view(p.blocks, wide, size, link_); divider(); small("Text from Wikipedia, CC BY-SA 4.0"); gap(40)
+    }.width(wide); gap() }
+}
+window "Wikipedia", width: 1080, height: 780, minWidth: 700, minHeight: 480 {
+    let bar = 250
+    split {
+        sidebar(bar) {
+            search($q, hint: "Search Wikipedia") .id("seek")
+            gap(4); segment([toc: "Contents", saved: "Saved", past: "Lately read"], side) { v in side = v }; gap(4)
+            scroll { column(gap: 1, align: .fill) {
+                if side == "toc" { sideItem("Today", symbol: "sun-horizon", selected: page == none) { if page != none { way.add([page.title, page.lang]) }; home_() }; sideItem("Any article", symbol: "shuffle") { dice() }; if page != none { section(page.title); for h in page.toc { text(h.name, 13).lines(1).color(h.level < 3 ? .text : .text2).padding(left: h.level < 3 ? 12 : 26, top: 6, bottom: 6, right: 8).fillWidth().round(9).hover(.hover).onTap { jump = ""; sleep(0.01); jump = h.id } } } }
+                else { let l = side == "saved" ? marks : past; if l.empty { nothing(side == "saved" ? "bookmark-simple" : "clock-counter-clockwise", side == "saved" ? "Saved" : "Lately read", "") }; for m in l { row(gap: 8) { column(gap: 1, align: .start) { text(m[0], 13).lines(1); small(LANGS.get(m[1], m[1]) + " · " + when(m[2])).lines(1) }.fillWidth() }.padding(12, 7).round(10).hover(.hover).id(m[0] + m[1]).onTap { go(m[0], l: m[1]) }.context { command("Remove", symbol: "trash", red: true) { l.remove(m) } } } }
+            } }
+        }
+        column(gap: 0, align: .fill) {
+            header(page == none ? "Wikipedia" : page.title) { tools {
+                iconButton("caret-left", tip: "Back") { back_() }.disabled(page == none); iconButton("caret-right", tip: "Forward") { forth() }.disabled(on_.empty)
+                if page != none { iconButton("text-aa", tip: "Larger letters") { size = size >= 20 ? 13 : size + 1 }; iconButton(marked() ? "bookmark-simple.fill" : "bookmark-simple", tip: marked() ? "Remove from favourites" : "Save") { mark_() }; iconButton("translate", tip: "Other languages") { tongues = "" } ; iconButton("globe", tip: "Open in the browser") { app.open(address(page)) } }
+                picker(LANGS, lang) { v in lang = v; if page == none { feed = none; home_() } else { let o = page.tongues.find({ it.lang == v }); if o != none { go(o.title, l: v) } else { page = none; feed = none; home_() } } }
+            } }
+            if busy { progress(none).padding(0, 0) }
+            stack {
+                if page == none { scroll { home_view(win.width - bar) }.fill().id("home" + lang) } else if wrong != "" and not busy { nothing("cloud-slash", "Nothing came back", wrong) { button("Try again") { go(page.title, back: false) } } } else { scroll(to: jump) { article(win.width - bar) }.fill().id("page" + page.title) }
+                if q.trim() != "" { column(gap: 0, align: .fill) { row { gap(); scroll { column(gap: 2, align: .fill) { if found.empty { small("Nothing found").padding(18) }; for a in found { entry(a, 46) } }.padding(10) }.width(520).height(min(620, 26 + max(1, found.count) * 64)).background(.window).round(20).shadow(40, 14); gap() }.padding(top: 14); gap() }.enter(.fade).exit(.fade) }
+            }.fill()
+        }
+    }
+    if tongues != none and page != none { sheet(close: { tongues = none }, width: 380) { heading("Other languages"); field($tongues, hint: "Search").focus(); scroll { column(gap: 1, align: .fill) { for l in page.tongues.filter({ LANGS.get(it.lang, it.autonym ?? it.lang).like(tongues) or it.title.like(tongues) }).take(120) { row(gap: 10) { text(LANGS.get(l.lang, l.autonym ?? l.lang), 13).weight(600).width(120).lines(1); small(l.title).lines(1).fillWidth() }.padding(10, 8).round(10).hover(.hover).onTap { go(l.title, l: l.lang) } } } }.height(380) } }
+}
+var was = ""
+every 0.12 { if q != was { was = q; spawn { seek_() } } }
+menu "Article" { command("Today", symbol: "sun-horizon", keys: "cmd+shift+h") { home_() }; command("Any article", symbol: "shuffle", keys: "cmd+r") { dice() }; line(); command("Back", symbol: "caret-left", keys: "cmd+left") { back_() }; command("Forward", symbol: "caret-right", keys: "cmd+right", disabled: on_.empty) { forth() }; line(); command(marked() ? "Remove from favourites" : "Save", symbol: "bookmark-simple", keys: "cmd+d", disabled: page == none) { mark_() }; command("Copy the link", symbol: "link", disabled: page == none) { clip.set(address(page)) } }
+menu "View" { command("Larger letters", symbol: "plus", keys: "cmd++") { size = min(24, size + 1) }; command("Smaller letters", symbol: "minus", keys: "cmd+-") { size = max(11, size - 1) } }

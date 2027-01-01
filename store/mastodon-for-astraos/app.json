@@ -1,0 +1,22 @@
+{
+  "id": "mastodon-for-astraos",
+  "name": "Mastodon (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "internet",
+  "about": "The open social network in a window of its own. Look around any server without an account, or sign in to yours to post, answer, boost and follow. Unofficial app, not affiliated with Mastodon gGmbH.",
+  "words": [
+    "mastodon",
+    "fediverse",
+    "social",
+    "toot",
+    "fediverso",
+    "twitter"
+  ],
+  "allow": [
+    "network"
+  ]
+}

@@ -1,0 +1,26 @@
+app "Sleeps"
+
+let INKS = [["#ff9a3c", "#f0487a"], ["#5c7cff", "#8a3cf0"], ["#1fc8a5", "#1287c9"], ["#ffc93c", "#ff7a2f"], ["#ff6bb0", "#b13cf0"], ["#4ccf5e", "#12907a"], ["#4a5568", "#1a202c"], ["#38b6ff", "#3257e8"]]
+let SIGNS = ["heart", "cake", "airplane-tilt", "umbrella", "gift", "graduation-cap", "house", "baby", "music-notes", "trophy", "sun", "snowflake", "confetti", "briefcase", "car", "paw-print"]
+save l = [[id: "ny", name: "", year: 2027, month: 1, day: 1, each: true, warn: false, ink: 1, sign: "confetti"]]; state edit = none; state today = day_of(now()); state party_ = 0
+every 20 { let d = day_of(now()); if d != today { today = d } }
+/// The day that counts: for a yearly one the next.
+func next(x) { if not x.each { return time(x.year, x.month, x.day, 12, 0) }; let y = date(today).year; let a = time(y, x.month, min(x.day, monthDays(y, x.month)), 12, 0); return a >= today ? a : time(y + 1, x.month, min(x.day, monthDays(y + 1, x.month)), 12, 0) }
+func far(x) { return round((next(x) - today - 43200) / 86400) }
+func name_(x) { return x.name == "" ? t("New Year") : x.name }
+func due() { board.due(l.filter({ it.warn and far(it) > 0 }).map({ [id: it.id, at: next(it) - 86400 - 3 * 3600, title: name_(it), text: t("Tomorrow: {}", name_(it))] })) }
+func fresh() { let d = date(now() + 30 * 86400); edit = [id: "", name: "", year: d.year, month: d.month, day: d.day, each: false, warn: true, ink: random(0, INKS.count - 1), sign: "heart"] }
+func keep() { let e = edit.copy(); e.name = e.name.trim(); if e.name == "" and e.id != "ny" { e.name = t("New day") }; if e.id == "" { e.id = uuid(); l = l + [e] } else { l = l.map({ it.id == e.id ? e : it }) }; edit = none; due() }
+func more_(x) { let n = abs(far(x)); return n >= 730 ? t("{} years", dots(n / 365.2425, 1)) : n >= 14 ? t("{} weeks and {} days", floor(n / 7), n % 7) : full_day(next(x)) }
+window "Sleeps", width: 860, height: 640, minWidth: 420, minHeight: 420 {
+    column(gap: 0, align: .fill) { row(gap: 0) { gap(60); header("Sleeps") { tools { iconButton("plus", tip: "New day") { fresh() } } } }
+        if l.empty { column(gap: 14, align: .center) { gap(); symbol("calendar-heart", 58).color(.accent); title("What are you waiting for?"); button("New day", style: .main) { fresh() }; gap() }.fill() }
+        else { scroll { grid(min: 236, gap: 16) { for x in l.sortBy({ let n = far(it); n < 0 ? 1000000 - n : n }) { let n = far(x); column(gap: 3, align: .start) { row { symbol(x.sign + ".fill", 25).color("#ffffffd8"); gap(); if x.each { symbol("arrow-clockwise", 15).color("#ffffffa0") } }; gap(16); if n == 0 { text("Today!", 42).weight(800).color(#ffffff) } else { row(gap: 8, align: .end) { text(abs(n), 58).weight(800).color(#ffffff).digits(); text(n > 0 ? (n == 1 ? "day to go" : "days to go") : (n == -1 ? "day ago" : "days ago"), 14).weight(650).color("#ffffffc0").padding(bottom: 11) } }; text(name_(x), 18).weight(740).color(#ffffff).lines(1); text(more_(x), 12.5).color("#ffffffb0").lines(1) }.padding(19).fillWidth().background(gradient(INKS[x.ink][0], INKS[x.ink][1])).round(28).shadow(22, 8).press(0.98).id(x.id).onTap { if n == 0 { party_ += 1 } else { edit = x.copy() } }.context { command("Edit", symbol: "pencil-simple") { edit = x.copy() }; command("Delete", symbol: "trash", red: true) { l = l.filter({ it.id != x.id }); due() } } } }.padding(22, 10) }.fill() } }
+    if party_ > 0 { party("confetti", party_) }
+    if edit != none { sheet(close: { edit = none }, width: 400) { heading(edit.id == "" ? "New day" : name_(edit)); field(edit.name, hint: "What are you waiting for?", onChange: { v in edit.name = v }, onEnter: { keep() }).focus()
+        row(gap: 9) { picker((1..(monthDays(edit.year, edit.month) + 1)).map({ str(it) }), str(edit.day)) { v in edit.day = v.number() }; picker((1..13).map({ monthName(it) }), monthName(edit.month)) { v in for m in 1..13 { if monthName(m) == v { edit.month = m } }; edit.day = min(edit.day, monthDays(edit.year, edit.month)) }.fillWidth(); steps(edit.year, 1900, 2200, { v in edit.year = v; edit.day = min(edit.day, monthDays(v, edit.month)) }) }
+        row { text("Every year", 14).weight(600); gap(); toggle(edit.each) { v in edit.each = v } }; row { text("Remind me the day before", 14).weight(600); gap(); toggle(edit.warn) { v in edit.warn = v } }
+        row(gap: 9) { for i, c in INKS { stack { if edit.ink == i { symbol("check", 14).color(#ffffff) } }.size(33, 33).round(17).background(gradient(c[0], c[1])).id(i).press().onTap { edit.ink = i } } }; grid(columns: 8, gap: 7) { for s in SIGNS { stack { symbol(s + (edit.sign == s ? ".fill" : ""), 20).color(edit.sign == s ? .accent : .text2) }.height(36).fillWidth().round(11).background(edit.sign == s ? .field : .clear).id(s).press().onTap { edit.sign = s } } }
+        row { gap(); button("Cancel", style: .soft) { edit = none }; button("Save", style: .main) { keep() } } } }
+}
+menu "Day" { command("New day", symbol: "plus", keys: "cmd+n") { fresh() } }

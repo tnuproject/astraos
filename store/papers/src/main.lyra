@@ -1,0 +1,34 @@
+app "Papers"
+
+let FIELDS = ["cs.AI": ["Artificial intelligence", "brain"], "cs.LG": ["Machine learning", "graph"], "cs.CL": ["Language and computers", "chat-text"], "cs.CV": ["Computer vision", "eye"], "cs.OS": ["Operating systems", "cpu"], "cs.CR": ["Cryptography", "lock"], "cs.RO": ["Robotics", "robot"], "astro-ph*": ["Astrophysics", "planet"], "quant-ph": ["Quantum physics", "atom"], "hep-ex": ["Particles", "circles-three"], "math.NT": ["Number theory", "function"], "q-bio*": ["Biology", "dna"], "econ*": ["Economics", "chart-line"]]
+save marks = []; save field_ = "cs.AI"
+state list = []; state now_ = none; state busy = false; state wrong = ""; state q = ""; state page_ = 0; state all = 0; state kept_ = false
+var asked = 0; var was = ""
+
+on start { load() }
+every 0.3 { if q != was { was = q; spawn { sleep(0.8); if q == was { kept_ = false; load() } } } }
+func load(more = false) {
+    asked += 1; let n = asked; busy = true; wrong = ""; if more { page_ += 1 } else { page_ = 0; list = [] }
+    let w = q.trim() == "" ? "cat:" + field_ : q.trim().words().map({ "all:" + it.replace("\"", "").replace(":", "") }).join(" AND ")
+    try { let r = http.get("https://export.arxiv.org/api/query?max_results=30&start=" + page_ * 30 + "&sortBy=" + (q.trim() == "" ? "submittedDate" : "relevance") + "&sortOrder=descending&search_query=" + w.url(), wait: 30); if not r.ok { throw "The server answers " + r.status }; if n == asked { all = inside(r.text, "opensearch:totalResults").number() ?? 0; list = list + r.text.split("<entry").drop(1).map({ paper(it) }) } } catch e { if n == asked { wrong = e } }; if n == asked { busy = false }
+}
+func paper(e) { let id = inside(e, "id").afterLast("/abs/"); return [id: id, title: inside(e, "title").words().join(" "), by: e.split("<author").drop(1).map({ inside(it, "name") }), about: inside(e, "summary").words().join(" "), time: web_time(inside(e, "published")), kind: attr(tag_of(e, "arxiv:primary_category"), "term"), note: inside(e, "arxiv:comment").words().join(" "), pdf: "https://arxiv.org/pdf/" + id, url: "https://arxiv.org/abs/" + id] }
+func kept(p) { return marks.some({ it.id == p.id }) }
+func keep_(p) { if kept(p) { marks.removeWhere({ it.id == p.id }) } else { marks.insert(0, p) } }
+func bib(p) { let d = date(p.time); return "@misc{" + (p.by.first ?? "x").words().last.lower() + d.year + ",\n  title = {" + p.title + "},\n  author = {" + p.by.join(" and ") + "},\n  year = {" + d.year + "},\n  eprint = {" + p.id + "},\n  archivePrefix = {arXiv},\n  primaryClass = {" + p.kind + "}\n}" }
+func pdf_(p) { busy = true; try { files.make("app:pdf"); let to = files.path("app:pdf/" + p.id.replace("/", "_") + ".pdf"); if not files.exists(to) { http.save(p.pdf, to: to) }; app.open(to) } catch e { notify("Papers", e) }; busy = false }
+func grab(p) { let to = files.save(p.title.replace("/", "-").slice(0, 70) + ".pdf"); if to != none { try { http.save(p.pdf, to: to); notify(p.title, "Done") } catch e { notify(p.title, e) } } }
+func people(l) { return l.count > 4 ? l.take(3).join(", ") + " +" + (l.count - 3) : l.join(", ") }
+component piece(p) { column(gap: 5, align: .fill) { text(p.title, 13.5).weight(650).lines(3); small(people(p.by)).lines(1); row(gap: 8) { badge(p.kind); small(when(p.time)); gap(); if kept(p) { symbol("bookmark-simple.fill", 13).color(.accent) } } }.padding(13).round(15).background(now_ != none and now_.id == p.id ? .field : .clear).hover(.hover).id(p.id).onTap { now_ = p } }
+window "Papers", width: 1120, height: 760, minWidth: 760, minHeight: 460 {
+    split {
+        sidebar(225) { search($q, hint: "Search papers"); gap(6); sideItem("Reading list", symbol: "bookmark-simple", selected: kept_, badge: marks.empty ? "" : str(marks.count)) { kept_ = true }; gap(4); scroll { column(gap: 1, align: .fill) { for k, v in FIELDS { sideItem(v[0], symbol: v[1], selected: field_ == k and q == "" and not kept_) { field_ = k; q = ""; was = ""; kept_ = false; load() } } } }.fill() }
+        row(gap: 0, align: .fill) {
+            column(gap: 0, align: .fill) { header(kept_ ? "Reading list" : q != "" ? "Result" : FIELDS[field_][0]) { tools { iconButton("arrow-clockwise", tip: "Reload") { load() } } }; if busy { progress(none) }; let l = kept_ ? marks : list; if l.empty and not busy { nothing(wrong != "" ? "cloud-slash" : "file-text", wrong != "" ? "Nothing came back" : "Nothing found", wrong) } else { scroll { column(gap: 3, align: .fill) { for p in l { piece(p) }; if not kept_ and list.count < all { button("Load more", style: .soft) { load(more: true) } } }.padding(8) }.fill().id(field_ + kept_) } }.width(390)
+            stack { gap() }.width(1).fillHeight().background(.line)
+            column(gap: 0, align: .fill) { header("") { if now_ != none { tools { iconButton(kept(now_) ? "bookmark-simple.fill" : "bookmark-simple", tip: "Reading list") { keep_(now_) }; iconButton("quotes", tip: "Copy as BibTeX") { clip.set(bib(now_)); notify("Copied", now_.title) }; iconButton("download-simple", tip: "Save the PDF") { grab(now_) }; iconButton("globe", tip: "Open in the browser") { app.open(now_.url) } } } }
+                if now_ == none { nothing("file-text", "Papers", "Choose something on the left") } else { let p = now_; scroll { column(gap: 14, align: .fill) { text(p.title, 24).weight(750); text(p.by.join(", ")).color(.accent).lines(6); row(gap: 10) { badge(p.kind); small("arXiv:" + p.id); small(when(p.time, as: "date")) }; row(gap: 10) { button("Open the PDF", style: .main, symbol: "file-pdf") { pdf_(p) }; button("Save the PDF", style: .soft, symbol: "download-simple") { grab(p) } }; section("Abstract"); text(p.about, 14.5).leading(1.6); if p.note != "" { small(p.note) }; gap(20) }.padding(28, 8) }.fill().id("p" + p.id) } }.fillWidth()
+        }
+    }
+}
+menu "Paper" { command("Open the PDF", symbol: "file-pdf", keys: "cmd+o", disabled: now_ == none) { pdf_(now_) }; command("Reading list", symbol: "bookmark-simple", keys: "cmd+d", disabled: now_ == none) { keep_(now_) }; command("Copy as BibTeX", symbol: "quotes", keys: "cmd+shift+c", disabled: now_ == none) { clip.set(bib(now_)) } }

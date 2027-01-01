@@ -1,0 +1,11 @@
+Space Rocks = Rocce spaziali
+Left and right turn, up pushes, space shoots, down jumps somewhere else. = Sinistra e destra girano, su spinge, spazio spara, giù ti fa saltare altrove.
+Wave {} = Ondata {}
+Points = Punti
+Best = Record
+Game over = Fine della partita
+A new record! = Un nuovo record!
+Play again = Gioca ancora
+Paused = In pausa
+New game = Nuova partita
+Game = Partita

@@ -1,0 +1,17 @@
+Cells = Jeu de la vie
+Start = Démarrer
+Stop = Arrêter
+One step = Un pas
+Shapes = Formes
+Rule = Règle
+Generation = Génération
+Alive = Vivantes
+Speed = Vitesse
+By chance = Au hasard
+Glider = Planeur
+Glider gun = Canon à planeurs
+Spaceship = Vaisseau
+Acorn = Gland
+Pentadecathlon = Pentadécathlon
+World = Monde
+Draw some cells, or take a shape = Dessine des cellules ou choisis une forme

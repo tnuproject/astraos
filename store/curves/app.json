@@ -1,0 +1,31 @@
+{
+  "id": "curves",
+  "name": "Curves",
+  "names": {
+    "it": "Grafici",
+    "es": "Gráficas",
+    "fr": "Courbes",
+    "de": "Kurven",
+    "pt": "Gráficos"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "learn",
+  "about": "Write y = sin(x) and see it. Several functions at once, letters you move with a slider, circles and other shapes given by an equation, points where curves meet, and values under the pointer.",
+  "words": [
+    "graph",
+    "plot",
+    "function",
+    "math",
+    "desmos",
+    "geogebra",
+    "grafico",
+    "funzione",
+    "matematica"
+  ],
+  "allow": [
+    "files"
+  ]
+}

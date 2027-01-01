@@ -1,0 +1,16 @@
+Codes = Codici di accesso
+Add an account = Aggiungi un account
+Website or app = Sito o app
+Name or email = Nome o email
+Key = Chiave
+The key under the square code, or the address that begins with otpauth:// = La chiave sotto il codice quadrato, o l'indirizzo che inizia con otpauth://
+This key cannot be read = Questa chiave non si può leggere
+No codes yet = Ancora nessun codice
+Without this account you may no longer get in to that website. Remove it? = Senza questo account potresti non riuscire più a entrare in quel sito. Rimuoverlo?
+Copied = Copiato
+Show the key as a square code = Mostra la chiave come codice quadrato
+Scan it with another phone to have the same codes there. = Inquadralo con un altro telefono per avere lì gli stessi codici.
+Search an account = Cerca un account
+Add = Aggiungi
+Remove = Rimuovi
+Copy = Copia

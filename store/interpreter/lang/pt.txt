@@ -1,0 +1,16 @@
+Interpreter = Intérprete
+Write or paste a text = Escreve ou cola um texto
+Turn round = Inverter
+Lately translated = Traduzidos recentemente
+Other translations = Outras traduções
+What you write is sent to MyMemory = O que escreves é enviado ao MyMemory
+Enough for today: MyMemory translates 5000 letters a day for free. = Chega por hoje: o MyMemory traduz 5000 letras por dia grátis.
+Clear the list = Limpar a lista
+Paste = Colar
+Translation = Tradução
+Nothing came back = Sem resposta
+Favourites = Favoritos
+Copied = Copiado
+Remove = Remover
+Close = Fechar
+Copy = Copiar

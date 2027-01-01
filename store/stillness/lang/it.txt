@@ -1,0 +1,14 @@
+Stillness = Quiete
+Rain = Pioggia
+Waves = Onde
+Wind = Vento
+Fan = Ventilatore
+White noise = Rumore bianco
+Brown noise = Rumore marrone
+Fire = Fuoco
+Night = Notte
+Fades out in = Si spegne tra
+All quiet = Silenzio
+Click what you want to hear = Clicca quello che vuoi sentire
+{} minutes = {} minuti
+Off = No

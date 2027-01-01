@@ -1,0 +1,8 @@
+/// Which lines came and went: the longest common piece of both lists. Answers [how, left, right] with how "=", "-", "+".
+func diff_(a, b) {
+    let s = 0; while s < a.count and s < b.count and a[s] == b[s] { s += 1 }; let e = 0; while e < a.count - s and e < b.count - s and a[a.count - 1 - e] == b[b.count - 1 - e] { e += 1 }
+    let x = a.slice(s, a.count - e); let y = b.slice(s, b.count - e); let n = x.count; let m = y.count; let top = min(n + m, 1500); let v = [:]; v["1"] = 0; let trace = []; let done = -1
+    for d in 0..(top + 1) { let k = -d; let was = v.copy(); trace.add(was); while k <= d { let i = k == -d or k != d and v.get(str(k - 1), -1) < v.get(str(k + 1), -1) ? v[str(k + 1)] : v[str(k - 1)] + 1; let j = i - k; while i < n and j < m and x[i] == y[j] { i += 1; j += 1 }; v[str(k)] = i; if i >= n and j >= m { done = d; break }; k += 2 }; if done >= 0 { break } }
+    let mid = []; if done < 0 { for l in x { mid.add(["-", l, none]) }; for l in y { mid.add(["+", none, l]) } } else { let i = n; let j = m; let d = done; while d > 0 { let w = trace[d]; let k = i - j; let pk = k == -d or k != d and w.get(str(k - 1), -1) < w.get(str(k + 1), -1) ? k + 1 : k - 1; let pi_ = w[str(pk)]; let pj = pi_ - pk; while i > pi_ and j > pj { i -= 1; j -= 1; mid.add(["=", x[i], y[j]]) }; if i == pi_ { j -= 1; mid.add(["+", none, y[j]]) } else { i -= 1; mid.add(["-", x[i], none]) }; d -= 1 }; while i > 0 { i -= 1; mid.add(["=", x[i], x[i]]) }; mid = mid.reversed() }
+    return a.slice(0, s).map({ ["=", it, it] }) + mid + a.slice(a.count - e, a.count).map({ ["=", it, it] })
+}

@@ -1,0 +1,11 @@
+Lights Out = Luci spente
+It can be done in {} = Si può fare in {}
+Every lamp also switches those beside it. = Ogni lampada cambia anche quelle accanto.
+As good as it gets! = Meglio di così non si può!
+Level {} = Livello {}
+Game = Partita
+{} moves = {} mosse
+Next level = Livello successivo
+Solved! = Risolto!
+Hint = Aiuto
+From the start = Dall'inizio

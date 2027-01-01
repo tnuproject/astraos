@@ -1,0 +1,21 @@
+{
+  "id": "xkcd-for-astraos",
+  "name": "xkcd (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "media",
+  "about": "Randall Munroe's comics about science, computers and love: the newest, any by number, one by chance, and the words hidden under the picture. Unofficial app; comics by xkcd.com, CC BY-NC 2.5.",
+  "words": [
+    "xkcd",
+    "comics",
+    "science",
+    "fumetti",
+    "randall munroe"
+  ],
+  "allow": [
+    "network"
+  ]
+}

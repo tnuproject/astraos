@@ -1,0 +1,15 @@
+Pendulum = Metrónomo
+Tap = Toca
+Beats = Tiempos
+Every beat = Cada tiempo
+Halves = Corcheas
+Triplets = Tresillos
+Quarters = Semicorcheas
+Sound = Sonido
+Wood = Madera
+Click = Clic
+Bell = Campana
+Get faster = Acelerar
++{} every {} measures = +{} cada {} compases
+Up to {} = Hasta {}
+Click a beat to change its accent = Haz clic en un tiempo para cambiar su acento

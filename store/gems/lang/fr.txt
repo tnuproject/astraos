@@ -1,0 +1,12 @@
+Gems = Gemmes
+In your own time = Sans hâte
+90 seconds = 90 secondes
+No moves left: mixed anew = Plus de coups : mélangées
+Times {} = Fois {}
+Best = Record
+Game over = Partie terminée
+A new record! = Nouveau record !
+Play again = Rejouer
+New game = Nouvelle partie
+Game = Partie
+Hint = Indice

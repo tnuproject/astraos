@@ -1,0 +1,14 @@
+Stillness = Calma
+Rain = Chuva
+Waves = Ondas
+Wind = Vento
+Fan = Ventoinha
+White noise = Ruído branco
+Brown noise = Ruído castanho
+Fire = Fogo
+Night = Noite
+Fades out in = Desliga em
+All quiet = Silêncio
+Click what you want to hear = Clica no que queres ouvir
+{} minutes = {} minutos
+Off = Não

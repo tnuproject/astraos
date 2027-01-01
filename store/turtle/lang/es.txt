@@ -1,0 +1,13 @@
+Turtle = Tortuga
+Pyramid = Pirámide
+Fort = Fuerte
+New game = Partida nueva
+Hint = Pista
+{} tiles = {} fichas
+{} pairs free = {} parejas libres
+No pair is free = Ninguna pareja libre
+Mix what is left = Mezclar las que quedan
+All gone! = ¡Todas fuera!
+Best: {} = Récord: {}
+Game = Partida
+Undo = Deshacer

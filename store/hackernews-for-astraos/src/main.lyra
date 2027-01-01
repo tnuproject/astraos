@@ -1,0 +1,45 @@
+app "Hacker News (for astraOS)"
+
+let API = "https://hn.algolia.com/api/v1/"; let KINDS = [front: ["Front page", "flame", "search?tags=front_page&hitsPerPage=50"], new: ["New", "sparkle", "search_by_date?tags=story&hitsPerPage=50"], ask: ["Ask", "question", "search_by_date?tags=ask_hn&hitsPerPage=50&numericFilters=points%3E3"], show: ["Show", "presentation-chart", "search_by_date?tags=show_hn&hitsPerPage=50&numericFilters=points%3E3"], jobs: ["Jobs", "briefcase", "search_by_date?tags=job&hitsPerPage=50"]]
+save marks = []; save read = [:]; save size = 14
+state kind = "front"; state list = []; state now_ = none; state flat_ = []; state shut = [:]; state busy = false; state deep = false; state wrong = ""; state q = ""
+var asked = 0; var opened = 0; var was = ""
+
+on start { load() }
+every 0.3 { if q != was { was = q; spawn { sleep(0.3); if q == was { load() } } } }
+func load() { asked += 1; let n = asked; busy = true; wrong = ""; if kind == "saved" and q.trim() == "" { list = marks; busy = false; return }; try { let r = http.json(API + (q.trim() != "" ? "search?tags=story&hitsPerPage=50&query=" + q.trim().url() : KINDS[kind][2])); if n == asked { list = r.hits.map({ x in [id: x.objectID, title: x.title ?? "", url: x.url ?? "", by: x.author ?? "", points: x.points ?? 0, talk: x.num_comments ?? 0, time: x.created_at_i ?? 0, text: x.story_text ?? ""] }) } } catch e { if n == asked { wrong = e } }; if n == asked { busy = false } }
+func open_(s) { now_ = s; flat_ = []; shut = [:]; read[s.id] = true; opened += 1; let n = opened; deep = true; try { let r = http.json(API + "items/" + s.id); if n == opened { let o = []; walk(r.children ?? [], 0, o); flat_ = o; if (r.text ?? "") != "" and s.text == "" { s.text = r.text } } } catch e { if n == opened { wrong = e } }; if n == opened { deep = false } }
+/// The tree as a list; each knows how many hang below it.
+func walk(l, d, o) { let all = 0; for c in l { if c.text == none and (c.children ?? []).empty { continue }; let me = [id: str(c.id), by: c.author ?? "…", time: c.created_at_i ?? 0, blocks: html_blocks("<p>" + (c.text ?? "…")), deep: d, below: 0]; o.add(me); me.below = walk(c.children ?? [], d + 1, o); all += 1 + me.below }; return all }
+func host(u) { let h = u.after("//").before("/"); return h.starts("www.") ? h.slice(4) : h }
+func page(s) { return "https://news.ycombinator.com/item?id=" + s.id }
+func kept(s) { return marks.some({ it.id == s.id }) }
+func keep_(s) { if kept(s) { marks.removeWhere({ it.id == s.id }) } else { marks.insert(0, s) }; if kind == "saved" { load() } }
+func shown() { let o = []; let hide = 99; for c in flat_ { if c.deep <= hide { hide = 99; o.add(c); if shut.has(c.id) { hide = c.deep } } }; return o }
+component story(s, i) {
+    row(gap: 12, align: .start) { text(i + 1, 12).color(.text3).digits().width(20).padding(top: 3); column(gap: 4, align: .fill) { text(s.title, 13.5).weight(600).lines(3).color(read.has(s.id) and not (now_ != none and now_.id == s.id) ? .text2 : .text); if s.url != "" { small(host(s.url)).color(.accent).lines(1) }; row(gap: 10) { row(gap: 3) { symbol("arrow-fat-up", 12).color(.text2); small(s.points) }; row(gap: 3) { symbol("chat-circle", 12).color(.text2); small(s.talk) }; small(when(s.time)).lines(1) } }.fillWidth() }
+        .padding(12, 10).round(12).background(now_ != none and now_.id == s.id ? .field : .clear).hover(.hover).id(s.id).onTap { open_(s) }.context { command(kept(s) ? "Remove from favourites" : "Save", symbol: "bookmark-simple") { keep_(s) }; command("Copy the link", symbol: "link") { clip.set(s.url == "" ? page(s) : s.url) } }
+}
+component talk_(c) {
+    row(gap: 0, align: .fill) { for i in 0..min(c.deep, 9) { stack { gap() }.width(2).round(1).background(hsv((i * 47 + 20) % 360, 0.55, 0.85)).opacity(0.55).padding(right: 12) }
+        column(gap: 5, align: .fill) { row(gap: 8) { symbol(shut.has(c.id) ? "caret-right" : "caret-down", 11).color(.text3); text(c.by, 12).weight(650).color(now_.by == c.by ? .accent : .text); small(when(c.time)); if shut.has(c.id) and c.below > 0 { badge("+" + c.below) } }.onTap { if shut.has(c.id) { shut.remove(c.id) } else { shut[c.id] = true } }; if not shut.has(c.id) { column(gap: 8, align: .fill) { blocks_view(c.blocks, 480, size, { u in app.open(u) }) } } }.fillWidth() }.padding(0, 7).id(c.id)
+}
+window "Hacker News", width: 1120, height: 780, minWidth: 720, minHeight: 440 {
+    split {
+        sidebar(190) { search($q, hint: "Search stories"); gap(6); for k, v in KINDS { sideItem(v[0], symbol: v[1], selected: kind == k and q == "") { kind = k; q = ""; was = ""; load() } }; sideItem("Saved", symbol: "bookmark-simple", selected: kind == "saved" and q == "", badge: marks.empty ? "" : str(marks.count)) { kind = "saved"; q = ""; was = ""; load() } }
+        row(gap: 0, align: .fill) {
+        column(gap: 0, align: .fill) { header(q != "" ? "Result" : kind == "saved" ? "Saved" : KINDS[kind][0]) { tools { iconButton("arrow-clockwise", tip: "Reload") { load() } } }; if busy { progress(none) }; if wrong != "" and list.empty { nothing("cloud-slash", "Nothing came back", wrong) { button("Try again") { load() } } } else if list.empty and not busy { nothing("newspaper", "Nothing found", "") } else { scroll { column(gap: 2, align: .fill) { for i, s in list { story(s, i) } }.padding(8) }.fill() } }.width(370)
+        stack { gap() }.width(1).fillHeight().background(.line)
+        column(gap: 0, align: .fill) {
+            header("") { if now_ != none { tools { iconButton("text-aa", tip: "Text size") { size = size >= 18 ? 12 : size + 1 }; iconButton(kept(now_) ? "bookmark-simple.fill" : "bookmark-simple", tip: "Save") { keep_(now_) }; iconButton("globe", tip: "Open in the browser") { app.open(page(now_)) } } } }
+            if now_ == none { nothing("chat-circle-text", "Hacker News", "Choose something on the left") } else { scroll { column(gap: 10, align: .fill) {
+                text(now_.title, 23).weight(700); row(gap: 12) { small(t("{} points", now_.points)); small(now_.by).weight(650); small(when(now_.time)); small(t("{} comments", now_.talk)) }
+                if now_.url != "" { row(gap: 10) { symbol("arrow-square-out", 16).color(.accent); text(host(now_.url)).lines(1).fillWidth(); text("Read the page").weight(600).color(.accent) }.padding(14, 12).background(.field).round(14).press().onTap { app.open(now_.url) } }
+                if now_.text != "" { column(gap: 9, align: .fill) { blocks_view(html_blocks("<p>" + now_.text), 520, size, { u in app.open(u) }) }.padding(16).background(.card).round(16) }
+                divider(); if deep { row(gap: 10) { ring(none, 18); small("Loading…") }.padding(12) }; for c in shown() { talk_(c) }; gap(30)
+            }.padding(24, 6) }.fill().id("s" + now_.id) }
+        }.fillWidth()
+        }
+    }
+}
+menu "Story" { command("Reload", symbol: "arrow-clockwise", keys: "cmd+r") { load() }; command("Save", symbol: "bookmark-simple", keys: "cmd+d", disabled: now_ == none) { keep_(now_) }; command("Open in the browser", symbol: "globe", keys: "cmd+enter", disabled: now_ == none) { app.open(now_.url == "" ? page(now_) : now_.url) } }

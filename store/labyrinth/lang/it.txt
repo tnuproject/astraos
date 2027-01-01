@@ -1,0 +1,12 @@
+Labyrinth = Labirinto
+Small = Piccolo
+Middle = Medio
+Large = Grande
+Huge = Enorme
+In the dark = Al buio
+Show the way = Mostra la strada
+You are out! = Sei fuori!
+{} steps, {} needed = {} passi, ne bastavano {}
+Best: {} = Record: {}
+New maze = Nuovo labirinto
+Game = Partita

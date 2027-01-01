@@ -1,0 +1,13 @@
+Stillness = Stille
+Rain = Regen
+Waves = Wellen
+Fan = Ventilator
+White noise = Weißes Rauschen
+Brown noise = Braunes Rauschen
+Fire = Feuer
+Night = Nacht
+Fades out in = Endet in
+All quiet = Alles still
+Click what you want to hear = Klicke an, was du hören willst
+{} minutes = {} Minuten
+Off = Aus

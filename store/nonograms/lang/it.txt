@@ -1,0 +1,11 @@
+Nonograms = Nonogrammi
+Fill = Riempi
+Cross out = Segna vuoto
+Pull over several squares at once. The other button crosses out. = Trascina su più caselle insieme. L'altro tasto le segna vuote.
+Making a puzzle… = Sto preparando lo schema…
+A new record! = Un nuovo record!
+New game = Nuova partita
+Game = Partita
+Solved! = Risolto!
+Hint = Aiuto
+Undo = Annulla

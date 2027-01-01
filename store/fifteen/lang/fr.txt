@@ -1,0 +1,9 @@
+Fifteen = Le taquin
+Press a tile beside the gap, or use the arrows. A whole row can be pushed. = Touchez une pièce près du vide, ou les flèches. On peut pousser toute une ligne.
+Best: {} = Record : {}
+A new record! = Nouveau record !
+Play again = Rejouer
+New game = Nouvelle partie
+Game = Partie
+{} moves = {} coups
+Solved! = Résolu !

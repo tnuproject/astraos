@@ -1,0 +1,15 @@
+The newest = Der neueste
+One by chance = Ein zufälliger
+Number = Nummer
+What does it mean? = Was bedeutet das?
+Previous = Vorheriger
+Next = Nächster
+Loved = Favoriten
+Look through = Durchblättern
+Try again = Erneut versuchen
+Nothing came back = Keine Antwort
+Nothing found = Nichts gefunden
+Open in the browser = Im Browser öffnen
+Copy the link = Link kopieren
+Add to favourites = Zu Favoriten
+Remove = Entfernen

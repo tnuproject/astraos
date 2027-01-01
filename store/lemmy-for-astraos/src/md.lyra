@@ -1,0 +1,41 @@
+// Markdown as the same blocks that HTML becomes.
+func md_inline(s, base = "") {
+    let o = []; let bold = false; let ital = false; let strike = false; let w = ""; let l = s.letters(); let i = 0; let n = l.count
+    let put = { x in if x != "" { o.add([text: x, bold: bold, italic: ital, strike: strike]) } }
+    while i < n {
+        let c = l[i]
+        if c == "\\" and i + 1 < n { w += l[i + 1]; i += 2; continue }
+        if c == "`" { let j = i + 1; while j < n and l[j] != "`" { j += 1 }; if j < n { put(w); w = ""; o.add([text: l.slice(i + 1, j).join(""), mono: true]); i = j + 1; continue } }
+        if (c == "*" or c == "_") and (c == "*" or i == 0 or l[i - 1] in [" ", "(", "*", "\n"] or bold or ital) { if i + 1 < n and l[i + 1] == c { if bold or l.slice(i + 2).join("").has(c + c) { put(w); w = ""; bold = not bold; i += 2; continue } } else if ital or (i + 1 < n and l[i + 1] != " " and l.slice(i + 1).has(c)) { put(w); w = ""; ital = not ital; i += 1; continue } }
+        if c == "~" and i + 1 < n and l[i + 1] == "~" { put(w); w = ""; strike = not strike; i += 2; continue }
+        if c == "[" or (c == "!" and i + 1 < n and l[i + 1] == "[") { let at = c == "!" ? i + 2 : i + 1; let j = at; let deep = 0; while j < n and not (l[j] == "]" and deep == 0) { if l[j] == "[" { deep += 1 } else if l[j] == "]" { deep -= 1 }; j += 1 }; if j + 1 < n and l[j + 1] == "(" { let k = j + 2; let par = 0; while k < n and not (l[k] == ")" and par == 0) { if l[k] == "(" { par += 1 } else if l[k] == ")" { par -= 1 }; k += 1 }; if k < n { put(w); w = ""; let u = l.slice(j + 2, k).join("").trim().before(" ").replace("<", "").replace(">", ""); u = base == "" ? u : link_to(base, u); let t_ = l.slice(at, j).join(""); if c == "!" { o.add([picture: u, text: t_]) } else if t_.starts("![") { o.add([picture: link_to(base, t_.after("](").before(")").before(" ")), text: t_.after("![").before("]"), link: u]) } else { o.add([text: t_.replace("**", "").replace("`", ""), link: u, bold: bold]) }; i = k + 1; continue } } }
+        if c == "<" { let r = l.slice(i + 1, min(n, i + 400)).join(""); if r.starts("http") and r.has(">") { let u = r.before(">"); put(w); w = ""; o.add([text: u, link: u]); i += u.letters().count + 2; continue } }
+        if c == "h" and (w == "" or w.ends(" ") or w.ends("(") or w.ends("\n")) { let r = l.slice(i, min(n, i + 9)).join(""); if r.starts("https://") or r.starts("http://") { let j = i; while j < n and not (l[j] in [" ", "\n", ")", ">", "\""]) { j += 1 }; let u = l.slice(i, j).join(""); let e = u.slice(u.count - 1); if e in [".", ",", ";", ":"] { u = u.slice(0, u.count - 1); j -= 1 }; put(w); w = ""; o.add([text: u, link: u]); i = j; continue } }
+        w += c; i += 1
+    }
+    put(w); return o
+}
+func md_text(o, kind, bits, level = 2, deep = 0, mark = "", id = "") {
+    let l = []; for b in bits { if b.get("picture") != none { if not l.empty { o.add([kind: kind, bits: l, level: level, deep: deep, mark: mark, id: id]); l = [] }; if not (b.picture.has("shields.io") or b.picture.has("badge")) { o.add([kind: "image", src: b.picture, about: b.text, w: none, h: none, info: false]) } } else { if b.get("text") != none { b.text = entities(b.text) }; l.add(b) } }
+    if not l.empty and l.map({ it.text }).join("").trim() != "" { o.add([kind: kind, bits: l, level: level, deep: deep, mark: mark, id: id]) }
+}
+func md_blocks(s, base = "") {
+    let o = []; let para = []; let code = none; let table = none; let html = none
+    let l = s.replace("\r", "").split("\n"); l.add("")
+    for i, x in l {
+        let y = x.trim(); if code != none { if y.starts("```") or y.starts("~~~") { o.add([kind: "code", bits: [[text: code.join("\n"), mono: true]]]); code = none } else { code.add(x) }; continue }
+        if html != none { if y == "" { let h = html_blocks(html.join("\n"), base); if html.join("").has("```") { h = [] }; o.addAll(h.filter({ not (it.kind == "image" and (it.src.has("badge") or it.src.has("shields.io"))) })); html = none } else { html.add(x) }; continue }
+        let quote = y.starts(">"); let item = (y.starts("- ") or y.starts("* ") or y.starts("+ ")); let num = y.index(". "); let numbered = num != none and num > 0 and num < 4 and y.slice(0, num).number() != none
+        let tag = y.starts("<") and y.count > 2 and not y.starts("<http"); let fresh = y == "" or y.starts("#") or y.starts("```") or y.starts("~~~") or quote or item or numbered or y.starts("|") or tag or y in ["---", "***", "___"]
+        if fresh and not para.empty { md_text(o, "text", md_inline(para.join(" "), base)); para = [] }
+        if table != none and not y.starts("|") { if not table.empty { o.add([kind: "table", rows: table, info: false]) }; table = none }
+        if y == "" { continue }
+        if y.starts("```") or y.starts("~~~") { code = [] } else if y in ["---", "***", "___"] { o.add([kind: "line"]) }
+        else if y.starts("#") and y.has(" ") and y.before(" ").replace("#", "") == "" { let w = y.after(" ").trim(); md_text(o, "head", md_inline(w, base), level: min(6, y.before(" ").count), id: w.lower().replace(" ", "-")) }
+        else if quote { let w = y.slice(1).trim(); while w.starts(">") { w = w.slice(1).trim() }; if w != "" { let b = md_inline(w, base); if not o.empty and o.last.kind == "quote" and i > 0 and l[i - 1].trim().starts(">") { o.last.bits.add([text: "\n"]); o.last.bits.addAll(b.filter({ it.get("picture") == none })) } else { md_text(o, "quote", b) } } }
+        else if item or numbered { let d = 0; for c in x.letters() { if c == " " { d += 1 } else if c == "\t" { d += 2 } else { break } }; let w = item ? y.slice(2) : y.slice(num + 2); let m = item ? "•" : y.slice(0, num) + "."; if w.starts("[ ] ") { m = "☐"; w = w.slice(4) } else if w.lower().starts("[x] ") { m = "☑"; w = w.slice(4) }; md_text(o, "item", md_inline(w, base), deep: min(4, floor(d / 2)), mark: m) }
+        else if y.starts("|") { let c = y.split("|"); c = c.slice(1, y.ends("|") ? c.count - 1 : c.count).map({ it.trim() }); if table == none { table = [] }; if c.all({ it.replace("-", "").replace(":", "") == "" }) { for q in table { for z in q { z.head = true } } } else { table.add(c.map({ [text: md_inline(it, base).map({ it.text }).join(""), head: false] })) } }
+        else if tag { html = [x] } else { if x.ends("  ") { para.add(y + "\n") } else { para.add(y) } }
+    }
+    if code != none and not code.empty { o.add([kind: "code", bits: [[text: code.join("\n"), mono: true]]]) }; return o
+}

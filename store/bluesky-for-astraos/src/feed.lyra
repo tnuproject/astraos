@@ -1,0 +1,30 @@
+// RSS and Atom, and dates as the web writes them.
+let MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+/// "2026-12-31T08:00:00Z", "Thu, 31 Dec 2026 08:00:00 +0100": seconds since 1970. The clock of this place is taken off again.
+func web_time(s) {
+    if s == none or s == "" { return 0 }; let s = s.trim(); let y = 0; let m = 1; let d = 1; let c = "0:0:0"; let zone = ""
+    if s.slice(4, 5) == "-" { y = s.slice(0, 4).number(); m = s.slice(5, 7).number(); d = s.slice(8, 10).number(); let r = s.slice(11); c = r.slice(0, 8); zone = r.slice(8); if zone.starts(".") { let k = zone.index("Z") ?? zone.index("+") ?? zone.index("-") ?? zone.count; zone = zone.slice(k) } }
+    else { let w = (s.has(",") ? s.after(",") : s).words(); if w.count < 4 { return 0 }; d = w[0].number(); m = (MONTHS.index(w[1].lower().slice(0, 3)) ?? 0) + 1; y = w[2].number() ?? 1970; if y < 100 { y += 2000 }; c = w[3]; zone = w.count > 4 ? w[4] : "" }
+    if y == none or m == none or d == none { return 0 }; let p = c.split(":").map({ it.number() ?? 0 }); while p.count < 3 { p.add(0) }; let t = days_of(y, m, d) * 86400 + p[0] * 3600 + p[1] * 60 + p[2]
+    if zone.starts("+") or zone.starts("-") { let z = zone.slice(1).replace(":", ""); let q = (z.slice(0, 2).number() ?? 0) * 3600 + (z.slice(2, 4).number() ?? 0) * 60; t += zone.starts("+") ? -q : q } else if ["EST", "EDT", "CST", "PST", "PDT"].has(zone) { t += [EST: 5, EDT: 4, CST: 6, PST: 8, PDT: 7][zone] * 3600 }; return t
+}
+func days_of(y, m, d) { let a = m <= 2 ? y - 1 : y; let e = floor(a / 400); let o = a - e * 400; let n = floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1; return e * 146097 + o * 365 + floor(o / 4) - floor(o / 100) + n - 719468 }
+/// What is between <name …> and </name>, with its marks when they are part of it.
+func inside(s, name) {
+    let r = s; while true { let a = r.index("<" + name); if a == none { return "" }; let n = r.slice(a + name.count + 1, a + name.count + 2); r = r.slice(a + name.count + 1); if n == ">" or n == " " or n == "\n" { break } }
+    let head = r.before(">"); if head.ends("/") { return "" }; let b = r.after(">").before("</" + name + ">").trim(); if b.starts("<![CDATA[") { return b.after("<![CDATA[").beforeLast("]]>") }; return entities(b)
+}
+func tag_of(s, name) { let a = s.index("<" + name + " "); return a == none ? "" : s.slice(a + 1).before(">") }
+func feed_read(s, url) {
+    let atom = s.has("<feed") and not s.has("<rss"); let cut = atom ? "<entry" : "<item"; let l = s.split(cut); let head = l[0]; let out = []
+    if l.count < 2 and not s.has("<rss") and not atom and not s.has("<rdf") { throw "This is not a feed" }
+    for e in l.drop(1).take(80) {
+        let e = cut + e; let link = ""; if atom { for p in e.split("<link").drop(1) { let t = " " + p.before(">"); if link == "" or attr(t, "rel") == "alternate" { link = attr(t, "href") } } } else { link = inside(e, "link") }
+        let body = inside(e, "content:encoded"); if body == "" { body = inside(e, "content") }; let short_ = inside(e, "description"); if short_ == "" { short_ = inside(e, "summary") }; if body == "" { body = short_ }
+        let enc = tag_of(e, "enclosure"); let sound = attr(" " + enc, "type").has("audio") or attr(" " + enc, "url").lower().has(".mp3") ? attr(" " + enc, "url") : ""; let pic = attr(tag_of(e, "media:thumbnail"), "url"); if pic == "" { pic = attr(tag_of(e, "media:content"), "url"); if pic.lower().has(".mp4") or attr(tag_of(e, "media:content"), "medium") == "video" { pic = "" } }; if pic == "" { pic = attr(tag_of(e, "itunes:image"), "href") }; if pic == "" and attr(" " + enc, "type").has("image") { pic = attr(" " + enc, "url") }; if pic == "" and body.has("<img") { pic = attr(tag_of(body, "img"), "src") }; if pic.starts("data:") { pic = "" }
+        let id = inside(e, atom ? "id" : "guid"); let when_ = inside(e, "pubDate"); if when_ == "" { when_ = inside(e, "published") }; if when_ == "" { when_ = inside(e, "updated") }; if when_ == "" { when_ = inside(e, "dc:date") }
+        out.add([id: id == "" ? link : id, title: bare(inside(e, "title")), link: link_to(url, link), body: body, about: bare(short_ == "" ? body : short_).slice(0, 400), time: web_time(when_), by: bare(atom ? inside(inside(e, "author") + " ", "name") : inside(e, "dc:creator")), picture: pic == "" ? "" : link_to(url, pic), sound: sound, long: inside(e, "itunes:duration")])
+    }
+    let pic = attr(tag_of(head, "itunes:image"), "href"); if pic == "" { pic = inside(inside(head, "image"), "url") }; let at = ""; if not atom { at = inside(head, "link") } else { for p in head.split("<link").drop(1) { let t = " " + p.before(">"); if attr(t, "rel") != "self" { at = attr(t, "href") } } }
+    return [title: bare(inside(head, "title")), about: bare(inside(head, "description")), site: at, picture: pic, list: out]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "strongbox",
+  "name": "Password Maker",
+  "names": {
+    "it": "Crea password",
+    "es": "Crea contraseñas",
+    "fr": "Mots de passe",
+    "de": "Passwort-Generator",
+    "pt": "Criar palavras-passe"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "tools",
+  "about": "Passwords nobody guesses: letters and signs, words that are easy to remember, or plain numbers, with how long it would take to find them out.",
+  "words": [
+    "password",
+    "generator",
+    "passphrase",
+    "pin",
+    "security",
+    "sicurezza",
+    "contraseña"
+  ],
+  "allow": [
+    "programs"
+  ]
+}

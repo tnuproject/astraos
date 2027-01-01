@@ -1,0 +1,27 @@
+{
+  "id": "fivedice",
+  "name": "Five Dice",
+  "names": {
+    "it": "Cinque dadi",
+    "es": "Cinco dados",
+    "fr": "Cinq dés",
+    "de": "Fünf Würfel",
+    "pt": "Cinco dados"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Roll five dice three times, keep what helps and fill thirteen boxes: full house, straights, five of a kind. Alone for a record, or two to four people at one screen.",
+  "words": [
+    "yahtzee",
+    "yatzy",
+    "kniffel",
+    "dice",
+    "generala",
+    "dadi",
+    "poker dice"
+  ],
+  "allow": []
+}

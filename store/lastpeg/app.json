@@ -1,0 +1,27 @@
+{
+  "id": "lastpeg",
+  "name": "Last Peg",
+  "names": {
+    "it": "Ultimo piolo",
+    "es": "Última clavija",
+    "fr": "Dernier pion",
+    "de": "Letzter Stift",
+    "pt": "Último pino"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "games",
+  "about": "Jump over a peg and take it away, until only one is left, best in the middle. Five boards, undo as far as you like, and a hint that has really thought it through.",
+  "words": [
+    "peg solitaire",
+    "solitario",
+    "brainvita",
+    "pegs",
+    "puzzle",
+    "senku",
+    "solo noble"
+  ],
+  "allow": []
+}

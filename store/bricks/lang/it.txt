@@ -1,0 +1,11 @@
+Bricks = Mattoncini
+Move with the pointer or the arrows. A click lets the ball go. = Muovi con il puntatore o le frecce. Un clic lancia la pallina.
+Points = Punti
+Level {} = Livello {}
+Best = Record
+Game over = Fine della partita
+A new record! = Un nuovo record!
+Play again = Gioca ancora
+Paused = In pausa
+New game = Nuova partita
+Game = Partita

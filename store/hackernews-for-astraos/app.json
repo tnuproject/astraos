@@ -1,0 +1,22 @@
+{
+  "id": "hackernews-for-astraos",
+  "name": "Hacker News (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "internet",
+  "about": "What people who build things talk about: front page, ask, show, search and whole conversations, folded as you like. Unofficial app, not affiliated with Y Combinator.",
+  "words": [
+    "hacker news",
+    "hn",
+    "ycombinator",
+    "tech news",
+    "programming",
+    "notizie"
+  ],
+  "allow": [
+    "network"
+  ]
+}

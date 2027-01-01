@@ -1,0 +1,5 @@
+<svg width="344" height="344" viewBox="0 0 344 344" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id="g" x1="172" y1="0" x2="172" y2="344" gradientUnits="userSpaceOnUse"><stop stop-color="#ff6a3d"/><stop offset="1" stop-color="#d81e5b"/></linearGradient></defs>
+<rect width="344" height="344" rx="120" fill="url(#g)"/>
+<rect x="58" y="76" width="70" height="34" rx="10" fill="#fff"/><rect x="137" y="76" width="70" height="34" rx="10" fill="#fff" fill-opacity=".75"/><rect x="216" y="76" width="70" height="34" rx="10" fill="#fff"/><rect x="58" y="119" width="70" height="34" rx="10" fill="#fff" fill-opacity=".55"/><rect x="216" y="119" width="70" height="34" rx="10" fill="#fff" fill-opacity=".75"/><circle cx="178" cy="196" r="20" fill="#FFD84A"/><rect x="104" y="254" width="136" height="26" rx="13" fill="#fff"/>
+</svg>

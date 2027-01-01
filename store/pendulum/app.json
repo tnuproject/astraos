@@ -1,0 +1,27 @@
+{
+  "id": "pendulum",
+  "name": "Pendulum",
+  "names": {
+    "it": "Metronomo",
+    "es": "Metrónomo",
+    "fr": "Métronome",
+    "de": "Metronom",
+    "pt": "Metrónomo"
+  },
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "create",
+  "about": "A metronome that keeps time: 30 to 260 beats, any measure, halves and triplets, an accent where you want it, a tempo you can tap, and a practice that gets faster by itself.",
+  "words": [
+    "metronome",
+    "bpm",
+    "tempo",
+    "music",
+    "practice",
+    "metronomo",
+    "beat"
+  ],
+  "allow": []
+}

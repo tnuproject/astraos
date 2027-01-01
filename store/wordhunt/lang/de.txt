@@ -1,0 +1,9 @@
+Word Hunt = Wortsuche
+Small = Klein
+Middle = Mittel
+Large = Groß
+All found! = Alle gefunden!
+New game = Neues Spiel
+Hint = Tipp
+Best: {} = Rekord: {}
+Game = Spiel

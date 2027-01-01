@@ -1,0 +1,16 @@
+Sea Battle = Schiffe versenken
+Your fleet = Deine Flotte
+The other fleet = Die andere Flotte
+Mix the ships = Schiffe mischen
+Begin = Beginnen
+Press a ship to turn it, pull it to move it. = Tippe ein Schiff zum Drehen an, zieh es zum Verschieben.
+Your turn: pick a square in the other sea. = Du bist dran: wähle ein Feld im anderen Meer.
+Hit! = Treffer!
+Sunk! = Versenkt!
+Water = Wasser
+Play again = Nochmal spielen
+New game = Neues Spiel
+Game = Spiel
+You won! = Gewonnen!
+You lost = Verloren
+Won = Gewonnen

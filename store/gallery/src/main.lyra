@@ -1,0 +1,36 @@
+app "Museum"
+
+let ROOMS = [best: ["Masterpieces", "crown", "highlight=1"], imp: ["Impressionism", "sun-horizon", "department=Modern European Painting and Sculpture&type=Painting"], land: ["Landscapes", "mountains", "type=Painting&q=landscape"], port: ["Portraits", "user", "type=Painting&q=portrait"], japan: ["Japan", "fish", "department=Japanese Art&type=Print"], flow: ["Flowers", "flower", "type=Painting&q=flowers"], anim: ["Animals", "paw-print", "type=Painting&q=animal"], still: ["Still life", "orange-slice", "type=Painting&q=still life"], photo: ["Photographs", "camera", "type=Photograph"]]
+save marks = []
+state room = "best"; state list = []; state now_ = none; state busy = false; state wrong = ""; state q = ""; state page_ = 1; state more_ = false; state big = false
+var asked = 0; var was = ""
+
+on start { load() }
+every 0.3 { if q != was { was = q; spawn { sleep(0.45); if q == was { load() } } } }
+func load(more = false) {
+    asked += 1; let n = asked; wrong = ""; if room == "mine" and q == "" { busy = false; more_ = false; list = marks; return }; busy = true; if more { page_ += 1 } else { page_ = 1; list = [] }
+    let w = q.trim() != "" ? "q=" + q.trim().url() : ROOMS.get(room, ROOMS.best)[2].replace(" ", "%20")
+    try { let r = http.json("https://openaccess-api.clevelandart.org/api/artworks/?has_image=1&cc0=1&limit=36&skip=" + (page_ - 1) * 36 + "&" + w + "&fields=id,title,creation_date,creators,technique,measurements,description,wall_description,culture,images,url", wait: 25)
+        if n == asked { list = list + r.data.filter({ it.get("images") != none and it.images.get("web") != none }).map({ x in let i = x.images; let c = (x.get("creators") ?? []).first; [id: x.id, title: x.title, by: c == none ? t("Unknown artist") : c.description.before(" ("), date: x.get("creation_date") ?? "", what: x.get("technique") ?? "", size: x.get("measurements") ?? "", about: x.get("description") ?? x.get("wall_description") ?? "", land: ((x.get("culture") ?? []).first ?? "").before(","), img: i.web.url, full: i.get("print") == none ? i.web.url : i.print.url, r: (num(i.web.height) ?? 1) / (num(i.web.width) ?? 1), url: x.url] }); more_ = r.info.total > page_ * 36 } } catch e { if n == asked { wrong = e } }; if n == asked { busy = false }
+}
+func pic(p, w) { return w > 1000 ? p.full : p.img }
+func kept(p) { return marks.some({ it.id == p.id }) }
+func keep_(p) { if kept(p) { marks.removeWhere({ it.id == p.id }) } else { marks.insert(0, p) }; if room == "mine" and q == "" { list = marks } }
+func near(d) { if now_ == none or list.empty { return }; let i = list.findIndex({ it.id == now_.id }) ?? 0; now_ = list[(i + d + list.count) % list.count] }
+func grab(p) { let to = files.save(p.title.replace("/", "-").slice(0, 60) + ".jpg"); if to != none { try { http.save(pic(p, 1686), to: to); notify(p.title, "Done") } catch e { notify(p.title, e) } } }
+/// Columns of pictures, each new one where there is most room.
+func columns_(n) { let c = []; let h = []; for i in 0..n { c.add([]); h.add(0) }; for p in list { let k = 0; for i in 0..n { if h[i] < h[k] - 0.01 { k = i } }; c[k].add(p); h[k] += p.r + 0.28 }; return c }
+window "Museum", width: 1100, height: 800, minWidth: 640, minHeight: 480 {
+    split {
+        sidebar(205) { search($q, hint: "Search works, artists, themes"); gap(6); for k, v in ROOMS { sideItem(v[0], symbol: v[1], selected: room == k and q == "") { room = k; q = ""; was = ""; now_ = none; load() } }; section("Your collection"); sideItem("Favourites", symbol: "heart", selected: room == "mine" and q == "", badge: marks.empty ? "" : str(marks.count)) { room = "mine"; q = ""; was = ""; now_ = none; load() }; gap(); small("Cleveland Museum of Art · CC0").padding(8).onTap { app.open("https://www.clevelandart.org") } }
+        column(gap: 0, align: .fill) {
+            header(now_ != none ? now_.title : q != "" ? "Result" : room == "mine" ? "Your collection" : ROOMS[room][0]) { if now_ != none { tools { iconButton("arrow-left", tip: "Previous") { near(-1) }; iconButton("arrow-right", tip: "Next") { near(1) }; iconButton(kept(now_) ? "heart.fill" : "heart", tip: "Favourites") { keep_(now_) }; iconButton("download-simple", tip: "Save the picture") { grab(now_) }; iconButton("arrows-out", tip: "Larger") { big = not big }; iconButton("x", tip: "Close") { now_ = none; big = false } } } }
+            if busy { progress(none) }
+            if now_ != none { let p = now_; let w = win.width - 205; let h = win.height - 60; let iw = big ? w : w - 330; let z = min((iw - 60) / 1, (h - 60) / p.r); row(gap: 0, align: .fill) { stack { image(pic(p, 843)).fit().size(z, z * p.r).shadow(50, 20).id("i" + p.id).enter(.fade) }.size(iw, h).background(#141416).onTap { big = not big }
+                if not big { scroll { column(gap: 13, align: .fill) { text(p.title, 24).weight(750); text(p.by, 15).weight(600).color(.accent).onTap { q = p.by; now_ = none }; small([p.date, p.land].filter({ it != "" }).join(" · ")); divider(); if p.what != "" { section("Technique"); text(p.what) }; if p.size != "" { section("Size"); text(p.size).lines(5) }; if p.about != "" { divider(); blocks_view(html_blocks(p.about), 280, 13, { u in app.open(link_to("https://www.clevelandart.org/", u)) }) }; gap(20) }.padding(24) }.width(330).fillHeight() } }.fill() }
+            else if list.empty and not busy { nothing(wrong != "" ? "cloud-slash" : "frame-corners", wrong != "" ? "Nothing came back" : "Nothing found", wrong) { if wrong != "" { button("Try again") { load() } } } }
+            else { let n = max(2, floor((win.width - 240) / 230)); let cw = floor((win.width - 205 - 40 - (n - 1) * 16) / n); scroll { column(gap: 18, align: .fill) { row(gap: 16, align: .start) { for c in columns_(n) { column(gap: 18, align: .start) { for p in c { column(gap: 7, align: .start) { photo(pic(p, 400)).size(cw, min(560, cw * p.r)).round(14).clip().background(.field); text(p.title, 13).weight(650).lines(2).width(cw); small(p.by).lines(1).width(cw) }.press(0.98).id(p.id).onTap { now_ = p } } } } }; if more_ { button("Another room", style: .soft) { load(more: true) } } }.padding(20) }.fill().id(room + q) }
+        }
+    }.focus().onKey("any") { k in if now_ != none { match k { "left" { near(-1) } "right" { near(1) } "escape" { now_ = none; big = false } else { } } } }
+}
+menu "Work" { command("Favourites", symbol: "heart", keys: "cmd+d", disabled: now_ == none) { keep_(now_) }; command("Save the picture", symbol: "download-simple", keys: "cmd+s", disabled: now_ == none) { grab(now_) }; command("Previous", symbol: "arrow-left", disabled: now_ == none) { near(-1) }; command("Next", symbol: "arrow-right", disabled: now_ == none) { near(1) } }

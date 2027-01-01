@@ -1,0 +1,37 @@
+app "Pipes"
+
+let D = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+save size = 7; save wrap = false; save cells = []; save spin = []; save moves = 0; save solved = 0
+state wet = []; state done = false; state cheer = 0
+// a cell is [up, right, down, left], and the tap is in the middle
+
+on start { if cells.count != size * size { fresh() } else { flow() } }
+func near(i, d) { let x = i % size + D[d][0]; let y = floor(i / size) + D[d][1]; if wrap { return ((y + size) % size) * size + (x + size) % size }; return x < 0 or y < 0 or x >= size or y >= size ? -1 : y * size + x }
+func mid() { return floor(size / 2) * size + floor(size / 2) }
+func fresh() {
+    let n = size * size; let c = []; for i in 0..n { c.add([0, 0, 0, 0]) }; let in_ = [:]; in_[str(mid())] = true; let edge = []; for d in 0..4 { edge.add([mid(), d]) }
+    while not edge.empty { let k = random(0, edge.count - 1); let e = edge[k]; edge.swap(k, edge.count - 1); edge.pop(); let j = near(e[0], e[1]); if j < 0 or in_.has(str(j)) or c[e[0]].sum() >= 3 { continue }; c[e[0]][e[1]] = 1; c[j][(e[1] + 2) % 4] = 1; in_[str(j)] = true; for d in 0..4 { edge.add([j, d]) } }
+    if in_.count < n { fresh(); return }
+    let s = []; for i in 0..n { let r = random(0, 3); let q = c[i]; for k in 0..r { q = [q[3], q[0], q[1], q[2]] }; c[i] = q; s.add(0) }; cells = c; spin = s; moves = 0; done = false; flow()
+}
+func flow() { let n = size * size; let w = []; for i in 0..n { w.add(false) }; let q = [mid()]; w[mid()] = true; while not q.empty { let i = q.pop(); for d in 0..4 { if cells[i][d] == 1 { let j = near(i, d); if j >= 0 and not w[j] and cells[j][(d + 2) % 4] == 1 { w[j] = true; q.add(j) } } } }; wet = w; if w.all({ it }) and not done { done = true; if moves > 0 { solved += 1; cheer += 1 } } }
+func turn(i, back = false) { if done { return }; let q = cells[i]; cells[i] = back ? [q[1], q[2], q[3], q[0]] : [q[3], q[0], q[1], q[2]]; spin[i] += back ? -1 : 1; moves += 1; flow() }
+component piece(i, z) {
+    let c = cells[i]; let on = wet[i] == true; let ink = on ? #2aa5ff : #8b93a3; let w = z * 0.24; let m = z / 2; let one = c.sum() == 1
+    canvas(z, z) {
+        rect(1, 1, z - 2, z - 2, .field, round: z * 0.16); if c[0] == 1 { rect(m - w / 2, 0, w, m, ink) }; if c[1] == 1 { rect(m, m - w / 2, m, w, ink) }; if c[2] == 1 { rect(m - w / 2, m, w, m, ink) }; if c[3] == 1 { rect(0, m - w / 2, m, w, ink) }; circle(m, m, w / 2, ink)
+        if i == mid() { circle(m, m, z * 0.3, #ffb020); drawSymbol("drop.fill", m - z * 0.17, m - z * 0.17, z * 0.34, color: #ffffff) } else if one { rect(m - z * 0.24, m - z * 0.24, z * 0.48, z * 0.48, on ? #1f7fe0 : #6b7280, round: z * 0.13); drawSymbol("house.fill", m - z * 0.15, m - z * 0.15, z * 0.3, color: #ffffff) }
+    }.size(z, z)
+}
+window "Pipes", width: 680, height: 740, minWidth: 440, minHeight: 540 {
+    let z = floor(min(win.width - 50, win.height - 190) / size)
+    stack {
+        column(gap: 14, align: .center) {
+            gap(30); row(gap: 12) { segment(["5": "5 × 5", "7": "7 × 7", "9": "9 × 9", "11": "11 × 11"], str(size)) { v in size = v.number(); fresh() }; gap(); small(t("{} moves", moves)); button(done ? "Play again" : "New game", style: done ? .main : .soft) { fresh() } }.width(z * size)
+            if cells.count == size * size and wet.count == cells.count { column(gap: 0) { for y in 0..size { row(gap: 0) { for x in 0..size { let i = y * size + x; stack { piece(i, z) }.size(z, z).press(0.88).id("c" + i).onTap { turn(i) }.onAlt { turn(i, true) } } } } }.round(16).clip().shadow(20, 6) }
+            row(gap: 12) { if done { symbol("check-circle.fill", 22).color(#36c96b); text("Solved!", 16).weight(700) } else { small("Press a piece to turn it. The other button turns it back.").fillWidth() }; gap(); small(t("{} of {} have water", wet.tally({ it }), size * size)) }.width(z * size); gap()
+        }.fill()
+        if cheer > 0 and done { party("confetti", cheer) }
+    }
+}
+menu "Game" { command("New game", symbol: "plus", keys: "cmd+n") { fresh() }; command("Edges are open", on: wrap) { wrap = not wrap; fresh() } }

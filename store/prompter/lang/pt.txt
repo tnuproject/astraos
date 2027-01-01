@@ -1,0 +1,11 @@
+Prompter = Teleponto
+New text = Novo texto
+Write or paste here what you want to say. = Escreve ou cola aqui o que queres dizer.
+Start = Começar
+Words a minute = Palavras por minuto
+Size = Tamanho
+{} words, about {} = {} palavras, cerca de {}
+Open a text… = Abrir um texto…
+Space: stop and go   ↑ ↓: speed   ← →: back and forward   Esc: close = Espaço: parar e seguir   ↑ ↓: velocidade   ← →: atrás e à frente   Esc: fechar
+Texts = Textos
+Close = Fechar

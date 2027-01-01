@@ -1,0 +1,14 @@
+Exchange = Wechselkurse
+Add a currency = Währung hinzufügen
+Rates of {} = Kurse vom {}
+1 month = 1 Monat
+1 year = 1 Jahr
+5 years = 5 Jahre
+3 months = 3 Monate
+Highest {} = Höchstwert {}
+Lowest {} = Tiefstwert {}
+European Central Bank, working days about 16:00 = Europäische Zentralbank, werktags gegen 16 Uhr
+Currency = Währung
+Reload = Neu laden
+Remove = Entfernen
+Copy = Kopieren

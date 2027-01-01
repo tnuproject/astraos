@@ -1,0 +1,16 @@
+Roomy = Spazio
+Map = Mappa
+Largest files = File più grandi
+Not touched for a year = Fermi da un anno
+Choose a folder… = Scegli una cartella…
+Looking… = Sto guardando…
+Small things = Cose piccole
+Show in Files = Mostra in File
+Put {} in the bin? = Mettere {} nel cestino?
+You can take it back from the bin until you empty it. = Puoi riprenderlo dal cestino finché non lo svuoti.
+{} files = {} file
+Look = Guarda
+Moved to the bin = Spostato nel cestino
+Move to the bin = Metti nel cestino
+Up = Su
+Nothing found = Nessun risultato

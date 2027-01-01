@@ -1,0 +1,48 @@
+app "Earthquakes"
+
+save area = "world"; save span = "day"; save least = 2.5; save tellme = false; save told = 0; save tellfrom = 5; save order = "time"
+state list = []; state now_ = none; state busy = false; state wrong = ""; state c = [lon: 12.5, lat: 20]; state z = 1.6; state at = 0
+var asked = 0; var grab = none; var aim = none
+
+let AREAS = [world: ["World", 12.5, 20, 1.6], europe: ["Europe", 14, 46, 3.6], italy: ["Italy", 12.6, 42.2, 5.4]]
+on start { at = now(); view_(); load() }
+every 120 { load() }
+func view_() { let a = AREAS[area]; aim = [lon: a[1], lat: a[2], z: a[3]] }
+func load() {
+    asked += 1; let n = asked; busy = true; wrong = ""; let secs = [hour: 3600, day: 86400, week: 604800, month: 2592000][span]
+    try {
+        let l = []; if area == "world" { l = http.json("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/" + (span == "month" and least < 2.5 ? "2.5" : least < 1 ? "all" : least < 2.5 ? "1.0" : least < 4.5 ? "2.5" : "4.5") + "_" + span + ".geojson", wait: 25).features.map({ f in [id: f.id, mag: f.properties.mag ?? 0, place: f.properties.place ?? "", time: f.properties.time / 1000, lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], deep: f.geometry.coordinates[2] ?? 0, url: f.properties.url] }) }
+        else { let b = area == "italy" ? [35, 47.6, 6, 19] : [33, 72, -26, 46]; let s = date(now() - secs - ahead(now())); let two = { x in str(floor(x)).pad(2, "0") }; l = http.json("https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=1500&minlat=" + b[0] + "&maxlat=" + b[1] + "&minlon=" + b[2] + "&maxlon=" + b[3] + "&minmag=" + least + "&start=" + s.year + "-" + two(s.month) + "-" + two(s.day) + "T" + two(s.hour) + ":" + two(s.minute) + ":00", wait: 25).features.map({ f in let p = f.properties; [id: p.unid, mag: p.mag, place: p.flynn_region.lower().words().map({ it.cap() }).join(" "), time: iso(p.time), lon: p.lon, lat: p.lat, deep: abs(p.depth ?? 0), url: "https://www.seismicportal.eu/eventdetails.html?unid=" + p.unid] }) }
+        if n == asked { list = l.filter({ it.mag >= least }); at = now(); warn() }
+    } catch e { if n == asked { wrong = e } }; if n == asked { busy = false }
+}
+func iso(s) { let d = s.slice(0, 10).split("-").map({ it.number() }); let c = s.slice(11, 19).split(":").map({ it.number() }); let t_ = time(d[0], d[1], d[2], c[0], c[1]) + (c[2] ?? 0); return t_ + ahead(t_) }
+func warn() { if not tellme { return }; for q in list.filter({ it.mag >= tellfrom and it.time > max(told, now() - 7200) }).take(3) { notify(t("Earthquake of magnitude {}", round(q.mag, to: 1)), q.place + " · " + when(q.time)) }; told = now() }
+func tint(m) { return m >= 6 ? #e01e37 : m >= 4.5 ? #ff6b2c : m >= 3 ? #f5a623 : #3fa66b }
+func wx(lon, z) { return (lon + 180) / 360 * 256 * pow(2, z) }
+func wy(lat, z) { let s = sin(max(-85.05, min(85.05, lat)) * pi / 180); return (0.5 - ln((1 + s) / (1 - s)) / (4 * pi)) * 256 * pow(2, z) }
+func lon_(x, z) { return x / 256 / pow(2, z) * 360 - 180 }
+func lat_(y, z) { let n = pi - 2 * pi * y / 256 / pow(2, z); return atan(sinh(n)) * 180 / pi }
+every 0.016 { if aim != none { let k = 0.14; let a = wx(aim.lon, z); let b = wx(c.lon, z); let e = wy(aim.lat, z); let f = wy(c.lat, z); let d = abs(aim.z - z); c = [lon: lon_(b + (a - b) * k, z), lat: lat_(f + (e - f) * k, z)]; z += (aim.z - z) * k; if d < 0.01 and abs(a - b) < 0.6 and abs(e - f) < 0.6 { aim = none } } }
+func shown() { return order == "time" ? list.sortBy({ -it.time }) : list.sortBy({ -it.mag }) }
+component quake(q) { row(gap: 13) { stack { text(round(q.mag, to: 1), 16).weight(750).digits().color(#ffffff) }.size(50, 44).round(14).background(tint(q.mag)); column(gap: 2, align: .start) { text(q.place, 13.5).weight(600).lines(2); small(when(q.time) + " · " + t("{} km deep", round(q.deep))).lines(1) }.fillWidth() }.padding(10).round(16).background(now_ != none and now_.id == q.id ? .field : .clear).hover(.hover).id(q.id).onTap { now_ = q; aim = [lon: q.lon, lat: q.lat, z: max(z, area == "world" ? 4.5 : 7)] } }
+window "Earthquakes", width: 1080, height: 740, minWidth: 720, minHeight: 460 {
+    let w = win.width - 350; let h = win.height
+    split {
+        sidebar(350) {
+            row(gap: 8) { heading("Earthquakes"); gap(); if busy { ring(none, 16) }; iconButton("arrow-clockwise", tip: "Reload") { load() }; iconButton(tellme ? "bell.fill" : "bell", tip: "Notices").menu { for m in [3, 4, 5, 6] { command(t("Tell me about each from {} up", m), on: tellme and tellfrom == m) { tellme = true; tellfrom = m; told = now(); app.stay(true) } }; line(); command("Off", on: not tellme) { tellme = false; app.stay(false) } } }
+            segment([world: "World", europe: "Europe", italy: "Italy"], area) { v in area = v; now_ = none; list = []; view_(); load() }
+            row(gap: 8) { picker([hour: "Last hour", day: "Last day", week: "Last week", month: "Last month"], span) { v in span = v; load() }; picker(["0": "All strengths", "2": "2+", "2.5": "2.5+", "4": "4+", "5": "5+", "6": "6+"], str(least)) { v in least = v.number(); load() }; gap(); iconButton(order == "time" ? "clock" : "sort-descending", tip: order == "time" ? "Latest" : "Strongest") { order = order == "time" ? "mag" : "time" } }
+            small(t("{} earthquakes", list.count)); if list.empty and not busy { nothing(wrong != "" ? "cloud-slash" : "check-circle", wrong != "" ? "Nothing came back" : "Nothing found", wrong) } else { scroll { column(gap: 3, align: .fill) { for q in shown().take(300) { quake(q) } } }.fill() }
+        }
+        stack {
+            let k = max(1, min(12, round(z))); let s = pow(2, z - k); let side = 256 * s; let ox = wx(c.lon, z) - w / 2; let oy = wy(c.lat, z) - h / 2; let n = pow(2, k)
+            canvas(w, h) {
+                for y in floor(oy / side)..(floor((oy + h) / side) + 1) { if y >= 0 and y < n { for x in floor(ox / side)..(floor((ox + w) / side) + 1) { drawImage("https://tile.openstreetmap.org/" + k + "/" + (((x % n) + n) % n) + "/" + y + ".png", x * side - ox, y * side - oy, side + 0.6, side + 0.6) } } }
+                rect(0, 0, w, h, app.dark ? #0b0d1866 : #ffffff33); let full_ = 256 * pow(2, z)
+                for q in shown().reversed() { let x = wx(q.lon, z) - ox; if x < -20 { x += full_ } else if x > w + 20 { x -= full_ }; let y = wy(q.lat, z) - oy; let r = 3 + pow(max(0.5, q.mag), 1.55) * 1.05; let on = now_ != none and now_.id == q.id; circle(x, y, r, tint(q.mag).fade(on ? 0.9 : 0.5)); arc(x, y, r, from: 0, to: 1, width: on ? 3 : 1.4, color: on ? #ffffff : tint(q.mag)) }
+            }.size(w, h).background(#aad3df).rigid().onDrag { d in aim = none; if d.start { grab = [wx(c.lon, z), wy(c.lat, z)] }; if grab != none { c = [lon: lon_(grab[0] - d.dx, z), lat: lat_(grab[1] - d.dy, z)] }; if d.end { grab = none } }.onWheel { d in aim = none; let m = max(1, min(12, z - max(-0.5, min(0.5, d.dy / 160)))); let lx = lon_(wx(c.lon, z) + d.x - w / 2, z); let ly = lat_(wy(c.lat, z) + d.y - h / 2, z); z = m; c = [lon: lon_(wx(lx, m) - d.x + w / 2, m), lat: lat_(wy(ly, m) - d.y + h / 2, m)] }.onTap { p in let best = none; let far = 26; for q in list { let d = sqrt(pow(wx(q.lon, z) - ox - p.x, 2) + pow(wy(q.lat, z) - oy - p.y, 2)); if d < far { far = d; best = q } }; now_ = best }
+            column { gap(); row(align: .end) { small("© OpenStreetMap · USGS · EMSC").color(#333333).padding(8, 3).background(#ffffffd0).round(8); gap(); if now_ != none { let q = now_; column(gap: 7, align: .start) { row(gap: 10) { text(round(q.mag, to: 1), 30).weight(800).color(tint(q.mag)).digits(); text(q.place, 15).weight(650).lines(3).width(200) }; small(when(q.time, as: "full")); small(t("{} km deep", round(q.deep)) + " · " + round(q.lat, to: 2) + ", " + round(q.lon, to: 2)); text("Open in the browser", 12).color(.accent).onTap { app.open(q.url) } }.padding(18).background(.window).round(20).shadow(30, 10).enter(.pop) } } }.padding(16).fill()
+        }.fill().clip()
+    }
+}

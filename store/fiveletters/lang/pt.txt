@@ -1,0 +1,15 @@
+Five Letters = Cinco letras
+The word of today = A palavra de hoje
+Another word = Outra palavra
+It takes five letters = São precisas cinco letras
+It was {} = Era {}
+Found in {} = Encontrada em {}
+Tomorrow there is a new one = Amanhã há outra
+Played = Jogadas
+In a row = Seguidas
+Copy the result = Copiar o resultado
+Green: right place. Yellow: in the word, elsewhere. = Verde: lugar certo. Amarelo: está noutro sítio.
+Best = Recorde
+Game = Jogo
+Won = Ganhas
+Copied = Copiado

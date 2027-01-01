@@ -1,0 +1,23 @@
+{
+  "id": "github-for-astraos",
+  "name": "GitHub (for astraOS)",
+  "names": {},
+  "version": "1.0",
+  "system": "27.1.3",
+  "author": "astraOS",
+  "icon": "icon.svg",
+  "category": "develop",
+  "about": "Find projects, read their pages and code, follow issues and releases, download them. No account needed; a token of yours raises the limits and shows your own. Unofficial app, not affiliated with GitHub, Inc.",
+  "words": [
+    "github",
+    "git",
+    "code",
+    "repositories",
+    "open source",
+    "programming",
+    "codice"
+  ],
+  "allow": [
+    "network"
+  ]
+}
