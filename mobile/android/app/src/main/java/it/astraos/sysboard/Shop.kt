@@ -82,7 +82,7 @@ class Shop(private val sh: Shell) {
         for ((k, v) in sh.store().all) { if (!k.startsWith("pack ") || v !is String) continue; val p = v.split("\n").getOrNull(1) ?: continue; val i = info(p) ?: continue; mine += p; o.put("ours:${k.substring(5)}", JSONObject().put("version", i.versionName ?: "").put("home", sh.apps.idOf(p) ?: "")) }
         // those that came with the system are here, too. Newer ones come from here only when the same hand has signed them, and nobody takes them away
         for (i in pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))) { val id = i.packageName.removePrefix("it.astraos."); if (i.packageName in mine || id == i.packageName || '.' in id || id in BOARD || (i.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM == 0) continue
-            mine += i.packageName; o.put("ours:$id", JSONObject().put("version", i.versionName ?: "").put("home", sh.apps.idOf(i.packageName) ?: "").put("fixed", true).put("kept", !ours(i.packageName))) }
+            mine += i.packageName; o.put("ours:$id", JSONObject().put("version", i.versionName ?: "").put("home", sh.apps.idOf(i.packageName) ?: "").put("fixed", true).put("kept", !byUs(i.packageName))) }
         for (i in pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))) { if (i.packageName in mine || (i.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0) continue; val from = runCatching { pm.getInstallSourceInfo(i.packageName).installingPackageName }.getOrNull()
             // (an app of ours that nobody wrote down, because it was here before SysBoard was: `app.NAME`, and a player in it)
             if (i.packageName.startsWith("app.") && '.' !in i.packageName.substring(4) && runCatching { pm.getPackageInfo(i.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong())).activities.orEmpty().any { it.name.startsWith("it.astraos.player.") } }.getOrDefault(false)) { o.put("ours:${i.packageName.substring(4)}", JSONObject().put("version", i.versionName ?: "").put("home", sh.apps.idOf(i.packageName) ?: "")); continue }
@@ -91,7 +91,7 @@ class Shop(private val sh: Shell) {
     }.onFailure { Log.w(Shell.TAG, "market: $it") } } }
     @Volatile private var last = JSONObject()
     /** Signed by whoever signs what is in the Market: then one from there takes its place. A trial system is signed by nobody in particular. */
-    private fun ours(p: String) = sh.packageManager.hasSigningCertificate(p, MAKER.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), PackageManager.CERT_INPUT_SHA256)
+    private fun byUs(p: String) = sh.packageManager.hasSigningCertificate(p, MAKER.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), PackageManager.CERT_INPUT_SHA256)
 
     // ---- fetching
     private fun get(o: JSONObject, at: String) {
@@ -129,7 +129,7 @@ class Shop(private val sh: Shell) {
     private fun lay(apks: List<File>, id: String, code: Long, at: String, key: String, kind: String, library: Boolean = false) {
         val pm = sh.packageManager; val i = apks.firstNotNullOfOrNull { f -> pm.getPackageArchiveInfo(f.path, PackageManager.PackageInfoFlags.of(0)) } ?: throw Wrong("This app is damaged."); val p = i.packageName
         if (key.isEmpty() && (p != id || i.longVersionCode != code)) throw Wrong("The download could not be verified. Try again.")
-        if (p == sh.packageName || (info(p)?.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 && !(key.isNotEmpty() && p == "it.astraos.$id" && id !in BOARD && ours(p))) throw Wrong("This app uses the name of a system app and will not be opened.")
+        if (p == sh.packageName || (info(p)?.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 && !(key.isNotEmpty() && p == "it.astraos.$id" && id !in BOARD && byUs(p))) throw Wrong("This app uses the name of a system app and will not be opened.")
         if (key.isNotEmpty()) made(id)?.let { if (it[0] != key && info(it.getOrElse(1) { "" }) != null) throw Wrong("An app with this name from another developer is already installed. Remove it first.") }
         val pi = pm.packageInstaller; val n = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setAppPackageName(p); setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED); setInstallReason(PackageManager.INSTALL_REASON_USER); setInstallerPackageName(sh.packageName); setSize(apks.sumOf { it.length() }) })
         val r = wait(n) { to -> pi.openSession(n).use { s -> apks.forEachIndexed { k, apk -> s.openWrite("app$k", 0, apk.length()).use { w -> apk.inputStream().use { it.copyTo(w) }; s.fsync(w) } }; s.commit(to) } }
