@@ -245,7 +245,9 @@ impl Phone {
     /// The screen went dark, or came on, without us: what Android says about it is never an order back to it (it may have changed its mind since).
     pub fn slept(&mut self, on: bool) { if on { self.lock(); self.awake.set(0.0); } else { self.awake.set(1.0); } }
     /// Is there a text to be written now (so that the keyboard has to be there)?
-    pub fn writes(&self) -> bool { if let Some(s) = &self.setup { return !self.locked && s.writes(); } self.miria.goal() > 0.5 || matches!(self.top(), Some(Over::Search | Over::Drawer | Over::Reply)) && self.top().is_some_and(|o| self.pans[o as usize].ui.focus != 0) || self.shop_writes() }
+    pub fn writes(&self) -> bool { if let Some(s) = &self.setup { return !self.locked && s.writes(); } self.miria.goal() > 0.5 && self.miria_ui.ui.focus != 0 || matches!(self.top(), Some(Over::Search | Over::Drawer | Over::Reply)) && self.top().is_some_and(|o| self.pans[o as usize].ui.focus != 0) || self.shop_writes() }
+    /// The keyboard was sent away: nobody writes until a field is touched.
+    pub fn hushed(&mut self) { if let Some(s) = &mut self.setup { s.pan.ui.unfocus(); return; } if self.miria.goal() > 0.5 { self.miria_ui.ui.unfocus(); return; } if let Some(o) = self.top() { self.pans[o as usize].ui.unfocus(); return; } if self.mine() { self.own_ui().ui.unfocus(); } }
     /// The field one writes in, for the keyboard.
     pub fn pen(&mut self) -> Option<ui::Pen> { if !self.writes() { return None; } if let Some(s) = &mut self.setup { return s.pan.ui.pen(); } if self.miria.goal() > 0.5 { return self.miria_ui.ui.pen(); } if let Some(o) = self.top() { return self.pans[o as usize].ui.pen(); } if self.in_shop() { self.shop.pans.borrow_mut().last_mut().and_then(|p| p.ui.pen()) } else { self.set_ui.borrow_mut().ui.pen() } }
     fn shop_writes(&self) -> bool { self.top().is_none() && !self.locked && self.mine() && self.cards.goal() < 0.5 && if self.in_shop() { self.shop.pans.borrow().last().is_some_and(|p| p.ui.focus != 0) } else { self.set_ui.borrow().ui.focus != 0 } }

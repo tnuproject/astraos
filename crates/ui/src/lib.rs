@@ -48,7 +48,8 @@ enum Grab { None, Term(u32), Tap(u32, [f32; 2]), Slide(u32), Segment(u32), Edit(
 
 pub struct Ui { /// written in the letters of the desktop itself (`gfx::Letters`)
     /// what is pressed, or swings back from it, and where the finger is
-    warm: Vec<(u32, [f32; 2])>, pub round: bool, rest: f32, met: u32, known: Vec<u64>, pub root: Option<Node>, pub w: f32, pub h: f32, pub theme: Theme, pub out: Vec<Out>, ids: u32, hover: Vec<u32>, grab: Grab, pub focus: u32, /// another window is in front: nobody writes here, and no caret is seen
+    warm: Vec<(u32, [f32; 2])>, pub round: bool, rest: f32, met: u32, known: Vec<u64>, pub root: Option<Node>, pub w: f32, pub h: f32, pub theme: Theme, pub out: Vec<Out>, ids: u32, hover: Vec<u32>, grab: Grab, pub focus: u32, /// on a phone: the keyboard was sent away, so no field takes the focus by itself until one is touched
+    hushed: bool, /// another window is in front: nobody writes here, and no caret is seen
     pub back: bool, ring: bool, pub mouse: Option<[f32; 2]>, now: f64, last: (f64, [f32; 2], u8), pub dirty: bool, still: f32, tipped: bool, pan: Option<u32>, speed: Speed, arrived: u32, waits: bool, /// something is moving
     pub busy: bool, /// the button here (in the window) is a menu just now, as far as this says: it is missing that much
     /// where a thick slider stood when a finger came down on it (on a phone it follows the finger, and does not jump to it)
@@ -90,7 +91,7 @@ fn blink(t: f32) -> (f32, Option<f32>) {
 
 impl Ui {
     pub fn new(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, gfx::Letters::now()) }
-    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { slid: [0.0; 2], follows: theme.phone.is_some(), lent: None, warm: vec![], round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, slow: false, sheet: None, turn: None, fly: None, swiped: None } }
+    fn with(w: f32, h: f32, theme: Theme, round: bool) -> Ui { let theme = Theme { quiet: !round, ..theme }; Ui { slid: [0.0; 2], follows: theme.phone.is_some(), lent: None, warm: vec![], round, rest: 0.0, met: 0, known: vec![], root: None, w, h, theme, out: vec![], ids: 0, hover: vec![], grab: Grab::None, focus: 0, hushed: false, back: false, ring: false, mouse: None, now: 0.0, last: (-9.0, [0.0; 2], 0), dirty: true, still: 0.0, tipped: false, pan: None, speed: Speed::default(), arrived: 0, waits: false, busy: false, menued: false, seen: false, fit: [0; 2], beat: 0.0, lit: 1.0, pen: None, open: None, rises: false, slow: false, sheet: None, turn: None, fly: None, swiped: None } }
     /// For windows and apps, whatever the letters around are.
     pub fn plain(w: f32, h: f32, theme: Theme) -> Ui { Ui::with(w, h, theme, false) }
     pub fn set(&mut self, v: View) { let _l = gfx::Letters::round(self.round); let mut was = vec![]; if let Some(r) = &self.root { r.flyers([0.0; 2], &mut was); }
@@ -120,10 +121,14 @@ impl Ui {
         fn new(n: &Node, after: u32, known: &[u64]) -> Option<u32> { if n.gone { return None; } if n.m.focus && !(n.m.key != 0 && known.contains(&n.m.key)) { let i = writes(n).unwrap_or(n.id); if i.max(n.id) > after { return Some(i); } } n.kids.iter().rev().find_map(|k| new(k, after, known)) }
         fn keys(n: &Node, v: &mut Vec<u64>) { if n.gone { return; } if n.m.focus && n.m.key != 0 { v.push(n.m.key); } for k in &n.kids { keys(k, v); } }
         let mut now = vec![]; if let Some(r) = &self.root { keys(r, &mut now); } let known = std::mem::replace(&mut self.known, now);
-        let after = std::mem::replace(&mut self.met, self.ids); if let Some(i) = self.root.as_ref().and_then(|r| new(r, after, &known)) { self.focus = i; self.reveal(i); return; }
+        let after = std::mem::replace(&mut self.met, self.ids); if let Some(i) = self.root.as_ref().and_then(|r| new(r, after, &known)) { self.hushed = false; self.focus = i; self.reveal(i); return; } if self.hushed && self.focus == 0 { return; }
         let there = self.root.as_mut().is_some_and(|r| r.find(self.focus).is_some_and(|n| !n.gone && matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. }))) || self.root.as_ref().and_then(|r| find(r, true)).is_none() && self.focus != 0 && self.root.as_mut().is_some_and(|r| r.find(self.focus).is_some_and(|n| !n.gone)); if !there { self.focus = self.root.as_ref().and_then(|r| find(r, true)).unwrap_or(0); }
     }
-    pub fn focus_key(&mut self, key: u64) { fn f(n: &Node, k: u64) -> Option<u32> { if n.m.key == k && !n.gone { return Some(writes(n).unwrap_or(n.id)); } n.kids.iter().find_map(|c| f(c, k)) } if let Some(i) = self.root.as_ref().and_then(|r| f(r, key)) { self.focus = i; self.reveal(i); self.dirty = true; } }
+    /// Nobody writes any more, until a field is touched again.
+    pub fn unfocus(&mut self) { if self.focus != 0 { self.blur(); self.focus = 0; self.dirty = true; } self.hushed = true; }
+    /// A page that moves under the finger sends the keyboard away; not the one that writes line after line into a small field, which scrolls by itself.
+    fn hushes(&mut self, id: u32) { let f = self.focus; if f == 0 || !kit::phone() { return; } let Some(r) = &self.root else { return }; let stays = find(r, f).is_none_or(|n| !matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. }) || id == f && !matches!(n.kind, Kind::Editor { grow: 0, .. })); if !stays { self.unfocus(); } }
+    pub fn focus_key(&mut self, key: u64) { fn f(n: &Node, k: u64) -> Option<u32> { if n.m.key == k && !n.gone { return Some(writes(n).unwrap_or(n.id)); } n.kids.iter().find_map(|c| f(c, k)) } if let Some(i) = self.root.as_ref().and_then(|r| f(r, key)) { self.hushed = false; self.focus = i; self.reveal(i); self.dirty = true; } }
 
     /// Let time pass. true: it has to be drawn.
     pub fn tick(&mut self, dt: f32) -> bool { let _l = gfx::Letters::round(self.round);
@@ -212,7 +217,7 @@ impl Ui {
             if n.m.pull != 0 { if n.m.tap != 0 { n.press.down(); warm(&mut self.warm, id, x, y); } self.grab = Grab::Pull(id, [x, y]); self.pull(id, [x, y], x, y, 0); if self.focus != 0 { focus = self.focus; } break; }
             if n.m.tap != 0 || n.m.twice != 0 || !n.m.menu.is_empty() || n.m.drag.is_some() { if !n.m.bar { n.press.down(); warm(&mut self.warm, id, x, y); } if let Some(k) = felt_at(n) { feel(k); } self.grab = Grab::Tap(id, [x, y]); if !n.m.menu.is_empty() { feel("light"); let m = n.m.menu.clone(); self.out.push(Out::Menu(m, w, false)); } if self.focus != 0 { focus = self.focus; } break; }
         }
-        if focus != self.focus { self.blur(); self.focus = focus; } self.dirty = true;
+        if focus != 0 { self.hushed = false; } if focus != self.focus { self.blur(); self.focus = focus; } self.dirty = true;
     }
     /// The menu of a text field: for what is chosen, or for the word that was hit.
     fn text_menu(&mut self, id: u32, x: f32, y: f32) {
@@ -290,7 +295,7 @@ impl Ui {
     pub fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32, step: bool) -> bool { let _l = gfx::Letters::round(self.round);
         if !step && self.pulls(x, y, dx, dy) { return true; }
         if self.pan.is_none() { let p = self.path(x, y); let at = self.root.as_ref().and_then(|r| p.iter().rev().find_map(|i| find(r, *i).filter(|n| n.m.wheel != 0).and_then(|n| r.where_is(*i).map(|w| (n.m.wheel, w))))); if let Some((a, w)) = at { self.emit(a, Val::Pull([x - w.x, y - w.y, dx, dy], 1)); return true; } }
-        let across = dx.abs() > dy.abs(); let d = if across { dx } else { dy }; let id = match self.pan { Some(i) if !step => Some(i), _ => { self.speed.reset(); self.scroller(x, y, across, d).or_else(|| if step { self.scroller(x, y, true, d) } else { None }) } }; let Some(id) = id else { return false }; if !step { self.pan = Some(id); }
+        let across = dx.abs() > dy.abs(); let d = if across { dx } else { dy }; let id = match self.pan { Some(i) if !step => Some(i), _ => { self.speed.reset(); self.scroller(x, y, across, d).or_else(|| if step { self.scroller(x, y, true, d) } else { None }) } }; let Some(id) = id else { return false }; if !step { if self.pan.is_none() && !across { self.hushes(id); } self.pan = Some(id); }
         self.dirty = true; let now = self.now as f32; let s = &mut self.speed; let p = s.get(now); let _ = p; self.last.0 = -9.0;
         let term = self.root.as_mut().and_then(|r| r.find(id)).and_then(|n| if let Kind::Term { act, size, .. } = &n.kind { Some((*act, term_cell(*size)[1])) } else { None }); if let Some((a, h)) = term { self.rest += d / h; let k = self.rest.trunc(); if k != 0.0 { self.rest -= k; self.emit(a, Val::Num(-k as f64)); } return true; }
         if let Some(n) = self.root.as_mut().and_then(|r| r.find(id)) { match &mut n.ex { Ex::Scroll(s) => { s.own = true; if step { s.s.wheel(d); } else { s.s.drag(d); let at = s.sp; let _ = at; s.sp.add(now, s.s.at, 0.0); } } Ex::Edit(e) => { let most = (e.height + if matches!(n.kind, Kind::Editor { grow: 1.., .. }) || e.height <= n.r.h + 1.0 { 0.0 } else { 40.0 } - n.r.h).max(0.0); let g = [(e.scroll.to[0] + if step { 0.0 } else { dx }).max(0.0), (e.scroll.to[1] + dy).clamp(0.0, most)]; if step { e.scroll.go(g) } else { e.scroll.jump(g) } e.blink = 0.06; } _ => {} } }
@@ -509,6 +514,12 @@ mod tests {
     use super::*;
     /// The tabs of Terminal: the window is moved by them, and a press without a pull chooses one.
     /// A message goes to the right with the finger and comes back; only from so far on it is answered, and nothing else there hears of it.
+    /// A page that moves under the finger sends the keyboard away, and a field that wants the focus by itself gets it back only when it is touched.
+    #[test] fn a_page_that_moves_ends_the_writing() {
+        crate::kit::for_phones(true); let v = || { let mut l = column().fill_w().add(field("", "Name", 3).fill_w().h(44.0).focus().key("name")); for i in 0..40 { l = l.add(text(format!("{i}"), 15.0).h(40.0)); } pile().fill().add(scroll(l).fill()) }; let mut u = Ui::new(384.0, 500.0, Theme { phone: Some(gfx::hex(0)), ..Theme::default() });
+        u.set(v()); u.tick(0.016); assert!(u.writes()); assert!(u.wheel(190.0, 300.0, 4.0, 2.0, false) || u.writes()); u.wheel_end(); u.wheel(190.0, 300.0, 0.0, 12.0, false); u.wheel_end(); assert!(!u.writes()); u.set(v()); u.tick(0.016); assert!(!u.writes(), "it comes back by itself");
+        u.wheel(190.0, 300.0, 0.0, -60.0, false); u.wheel_end(); for _ in 0..90 { u.tick(0.016); } u.down(60.0, 20.0, 1, false); u.up(60.0, 20.0); assert!(u.writes()); u.set(v()); assert!(u.writes()); u.unfocus(); assert!(!u.writes());
+    }
     #[test] fn a_message_is_answered() { fn run(u: &mut Ui, s: f32) { for _ in 0..(s * 120.0) as usize { u.tick(1.0 / 120.0); } } crate::kit::for_phones(true); let _ = crate::feel::felt();
         let mut u = Ui::new(384.0, 800.0, Theme { phone: Some(gfx::hex(0)), ..Theme::default() }); u.set(pile().fill().add(row().h(50.0).fill_w().tap(7).swipes(9))); run(&mut u, 1.0); u.out.clear();
         assert!(!u.swipe(100.0, 600.0, 30.0)); assert!(u.swipe(100.0, 410.0, 30.0) || u.swipe(100.0, 25.0, 30.0)); u.swipe_end(true); assert!(u.out.is_empty()); run(&mut u, 2.0);

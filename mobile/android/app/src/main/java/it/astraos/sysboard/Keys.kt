@@ -21,14 +21,16 @@ class Keys : InputMethodService() {
     companion object { var now: Keys? = null; private const val Web = "it.astraos.browser"; private const val SITE = "it.astraos.site"
         /** How it is wished to be: `Conf` in keys.rs. */
         fun conf(sh: Shell): JSONObject { val o = runCatching { JSONObject(Settings.Secure.getString(sh.contentResolver, "astra_keys") ?: "{}") }.getOrElse { JSONObject() }; if (!o.has("langs")) o.put("langs", JSONArray(listOf(sh.language().substringBefore('-'), "en").distinct())); return o }
-        fun set(sh: Shell, k: String, v: Any) { val o = conf(sh).put(k, v); Settings.Secure.putString(sh.contentResolver, "astra_keys", o.toString()); sh.keys("conf", o.toString()); now?.high() }
+        /** As it was read last: a key does not read it again. */
+        private var wish: JSONObject? = null
+        fun set(sh: Shell, k: String, v: Any) { val o = conf(sh).put(k, v); wish = null; Settings.Secure.putString(sh.contentResolver, "astra_keys", o.toString()); sh.keys("conf", o.toString()); now?.high() }
     }
     private val sh get() = Shell.now!!
     private var pane: KeyPane? = null; private var info: EditorInfo? = null; private var some = false; private var plain = false
     private val clips by lazy { getSystemService(ClipboardManager::class.java) }
     private val copied = ClipboardManager.OnPrimaryClipChangedListener { runCatching { val c = clips.primaryClip ?: return@runCatching; if (c.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) != true && c.itemCount > 0) c.getItemAt(0).text?.toString()?.let { if (it.isNotBlank()) sh.keys("copy", JSONObject.quote(it.take(20000))) } } }
 
-    override fun onCreate() { super.onCreate(); now = this; window.window?.setDecorFitsSystemWindows(false); clips.addPrimaryClipChangedListener(copied) }
+    override fun onCreate() { super.onCreate(); now = this; window.window?.let { w -> w.setDecorFitsSystemWindows(false); w.attributes = w.attributes.apply { preferredRefreshRate = 120f } }; clips.addPrimaryClipChangedListener(copied) }
     override fun onDestroy() { clips.removePrimaryClipChangedListener(copied); now = null; super.onDestroy() }
     override fun onEvaluateFullscreenMode() = false
     override fun onEvaluateInputViewShown(): Boolean { super.onEvaluateInputViewShown(); return true }
@@ -55,7 +57,9 @@ class Keys : InputMethodService() {
     override fun onFinishInputView(done: Boolean) { super.onFinishInputView(done); ask(); role = ""; sh.keys("end", "null"); sh.mind.hush(); sh.typing(false) }
     private fun before() = runCatching { currentInputConnection?.getTextBeforeCursor(60, 0)?.toString() }.getOrNull()
     // (what we did ourselves comes back a moment later: only what is still different then was somebody else)
-    private val look = Runnable { before()?.let { sh.keys("text", JSONObject.quote(it)) }; hold() }
+    // (the app is asked on another thread: one that is slow to answer does not keep the next key waiting)
+    private val asks = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val look = Runnable { asks.execute { before()?.let { s -> sh.main.post { sh.keys("text", JSONObject.quote(s)) } }; if (role.isNotEmpty()) sh.main.post { hold() } } }
     private fun soon() { sh.main.removeCallbacks(look); sh.main.postDelayed(look, 120) }
     override fun onUpdateSelection(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int) { super.onUpdateSelection(a, b, c, d, e, f); some = c != d; soon() }
 
@@ -84,11 +88,11 @@ class Keys : InputMethodService() {
         "erase" -> if (some) { c?.commitText("", 1); some = false } else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         "enter" -> { hold(); val i = info; val k = i?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0; if (i != null && i.actionId != 0 && i.actionLabel != null) c?.performEditorAction(i.actionId) else if (i != null && i.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && k > EditorInfo.IME_ACTION_NONE) c?.performEditorAction(k) else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
         "move" -> { val n = v as Int; repeat(abs(n)) { sendDownUpKeyEvents(if (n < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; soon() }
-        "hide" -> requestHideSelf(0); "settings" -> { requestHideSelf(0); sh.tell("page", "\"x>general>keyboard\"") }
+        "hide" -> { requestHideSelf(0); if (info?.packageName == packageName) sh.tell("hushed", "null") } "settings" -> { requestHideSelf(0); sh.tell("page", "\"x>general>keyboard\"") }
         "key" -> key(v as String); "ear" -> sh.mind.dictate(v as String); "feel" -> feel(v as String); else -> Log.i(Shell.TAG, "the keyboard wants $what") } }
 
     private val felt by lazy { Feel(this) }; private val audio by lazy { getSystemService(AudioManager::class.java) }
-    private fun feel(k: String) { val o = conf(sh); if (o.optBoolean("buzz", true)) felt.now(k); if (o.optBoolean("sound", false)) when (k) { "key" -> AudioManager.FX_KEYPRESS_STANDARD; "delete" -> AudioManager.FX_KEYPRESS_DELETE; "return" -> AudioManager.FX_KEYPRESS_RETURN; "space" -> AudioManager.FX_KEYPRESS_SPACEBAR; else -> null }?.let { audio.playSoundEffect(it, -1f) } }
+    private fun feel(k: String) { val o = wish ?: conf(sh).also { wish = it }; if (o.optBoolean("buzz", true)) felt.now(k); if (o.optBoolean("sound", false)) when (k) { "key" -> AudioManager.FX_KEYPRESS_STANDARD; "delete" -> AudioManager.FX_KEYPRESS_DELETE; "return" -> AudioManager.FX_KEYPRESS_RETURN; "space" -> AudioManager.FX_KEYPRESS_SPACEBAR; else -> null }?.let { audio.playSoundEffect(it, -1f) } }
 }
 
 /** What it is drawn on. More than one finger writes. */

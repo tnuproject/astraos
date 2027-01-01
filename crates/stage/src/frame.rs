@@ -36,7 +36,9 @@ enum Grab { None, Ui, Sheet, Toast(usize), Light(u8), List, Finger }
 pub struct Frame {
     pub n: u32, pub spec: Spec, pub gen_: u32, /// done with a view that has gone since
     pub early: Vec<(ui::Event, u32)>, pub ready: bool, pub ui: Ui, pub menu: Menus, pub theme: Theme, pub w: f32, pub h: f32, pub scale: f32, pub active: Anim, pub dirty: bool, pub full: bool, /// nothing under what the app draws: something else is seen there
-    pub clear: bool, /// the app has menus
+    pub clear: bool, /// so much of the lower edge is covered by the keyboard of a phone
+    pub keys: f32, /// which pictures of films have been seen: they change in place
+    films: u64, /// the app has menus
     pub menus: bool, /// the lights and the menu are drawn here, not by the system
     own: bool, sheets: Vec<Sheet>, toasts: Vec<Toast>, hot: Anim, held: Anim, light: u8, list: Anim, grab: Grab, mouse: [f32; 2], rend: Renderer, pub img: Arc<Image>, pub want: Vec<Want>, pub answers: Vec<(u32, Value)>, pub commands: Vec<u32>, /// the button that opens the menu was clicked
     pub asked: bool, last: (f64, [f32; 2]), now: f64, /// the screen of a phone: what is pressed there is pressed by a finger, and what lies there moves with it
@@ -49,7 +51,7 @@ const COLORS: [(u32, &str); 3] = [(0xe0635c, "x.bold"), (0xd8a53f, "minus.bold")
 
 impl Frame {
     pub fn new(n: u32, spec: Spec, theme: Theme, own: bool) -> Frame {
-        let (w, h) = (spec.w, spec.h); let q = || Anim::at(0.0).with(Spring::QUICK); Frame { n, gen_: 0, early: vec![], ready: false, ui: Ui::new(w, h, theme), menu: Menus::default(), theme, w, h, scale: 1.0, active: Anim::at(1.0).with(Spring::SMOOTH), dirty: true, full: false, clear: false, menus: false, own: own && !spec.bare, spec, sheets: vec![], toasts: vec![], hot: q(), held: q(), light: 9, list: q(), grab: Grab::None, mouse: [-9.0; 2], rend: Renderer::fast(), img: Image::new(8, 8), want: vec![], answers: vec![], commands: vec![], asked: false, last: (-9.0, [0.0; 2]), now: 0.0, glass: None, finger: (0, 0.0, [0.0; 2], [0.0; 2]) }
+        let (w, h) = (spec.w, spec.h); let q = || Anim::at(0.0).with(Spring::QUICK); Frame { n, keys: 0.0, films: 0, gen_: 0, early: vec![], ready: false, ui: Ui::new(w, h, theme), menu: Menus::default(), theme, w, h, scale: 1.0, active: Anim::at(1.0).with(Spring::SMOOTH), dirty: true, full: false, clear: false, menus: false, own: own && !spec.bare, spec, sheets: vec![], toasts: vec![], hot: q(), held: q(), light: 9, list: q(), grab: Grab::None, mouse: [-9.0; 2], rend: Renderer::fast(), img: Image::new(8, 8), want: vec![], answers: vec![], commands: vec![], asked: false, last: (-9.0, [0.0; 2]), now: 0.0, glass: None, finger: (0, 0.0, [0.0; 2], [0.0; 2]) }
     }
     pub fn show(&mut self, v: View, g: u32) { let was = self.gen_; for o in std::mem::take(&mut self.ui.out) { match o { ui::Out::Event(e) => self.early.push((e, was)), o => self.ui.out.push(o) } } self.gen_ = g; self.ui.set(v); self.ready = true; self.dirty = true; }
     /// Whether something else is seen through this window (`clear`).
@@ -145,8 +147,23 @@ impl Frame {
         for i in 0..self.toasts.len() { let r = self.place(&self.toasts[i]); let t = &mut self.toasts[i]; c.with(|c| { c.fade(t.at.val().clamp(0.0, 1.0)); c.shift(r.x, r.y); t.ui.draw(c, None); }); c.fluid = false; }
         for s in &mut self.sheets { let k = s.open.val(); c.fill(all, 0.0, black(0.42 * k.clamp(0.0, 1.0))); let r = s.r; c.with(|c| { c.fade((k * 1.3).clamp(0.0, 1.0)); c.zoom(0.88 + 0.12 * k, r.cx(), r.cy()); c.shift(r.x, r.y); s.ui.draw(c, None); }); c.fluid = false; }
         self.ui.lent = self.menu.lent(); self.menu.draw(&mut c);
+        // (the keyboard of a phone is glass: what it covers of this app is blurred here)
+        if self.keys > 1.0 { let n = self.keys; c.glass(rect(0.0, self.h - n, self.w, n), [30.0, 30.0, 0.0, 0.0], gfx::Look { blur: 30.0, sat: 1.6, gain: 1.0, tint: gfx::white(0.0) }); }
         if self.own && !self.full { c.ring(all, 0.0, 1.0, if th.dark { white(0.12) } else { black(0.16) }); }
-        self.rend.draw(&c.list, &self.img, &[], false)
+        // (a film, or what a camera sees, is drawn over in place: its name alone does not tell that it went on)
+        let also = gfx::assets::films(&mut self.films); self.rend.draw(&c.list, &self.img, &also, false)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// What a camera sees comes again and again in the same picture: each time it is drawn anew, and nothing else is.
+    #[test] fn a_film_goes_on() {
+        let spec = Spec { title: String::new(), w: 200.0, h: 300.0, min_w: 0.0, min_h: 0.0, fixed: false, bare: true, remember: false, key: String::new() }; let mut f = Frame::new(1, spec, Theme::default(), false);
+        let all = rect(0.0, 0.0, 64.0, 48.0); let i = Image::from(64, 48, vec![0xff00_00ff; 64 * 48]); let next = || gfx::assets::set_live("test-eye", Some(gfx::assets::Live { w: 64.0, h: 48.0, layers: vec![(i.clone(), all, all)] }));
+        next(); f.ui.set(ui::pile().fill().add(ui::image("live:test-eye").size(64.0, 48.0))); f.paint(); assert!(f.paint().is_empty(), "nothing is new");
+        for _ in 0..3 { next(); let r = f.paint(); assert!(!r.is_empty(), "it stands still"); assert!(r.0.iter().all(|r| r.w() <= 80 && r.h() <= 64), "{r:?}"); }
+        gfx::assets::set_live("test-eye", None);
     }
 }
 #[allow(unused)]

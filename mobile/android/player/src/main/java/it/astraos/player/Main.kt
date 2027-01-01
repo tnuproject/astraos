@@ -135,10 +135,12 @@ open class Main : Activity() {
 
 @SuppressLint("ViewConstructor")
 class Pane(private val m: Main) : SurfaceView(m), SurfaceHolder.Callback {
-    private var edge = IntArray(4)
+    private var edge = IntArray(4); private var keys = false
     init {
         holder.setFormat(android.graphics.PixelFormat.RGBA_8888); holder.addCallback(this); isFocusable = true; isFocusableInTouchMode = true; defaultFocusHighlightEnabled = false
-        setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); edge = intArrayOf(s.left, s.top, s.right, s.bottom); Web.edges(edge); size(); i }
+        setOnApplyWindowInsetsListener { _, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); edge = intArrayOf(s.left, s.top, s.right, s.bottom); Web.edges(edge); size()
+            // (the keyboard was sent away by its own arrow, or by the gesture back: nobody writes then, until a field is touched again)
+            val there = i.isVisible(WindowInsets.Type.ime()); if (keys && !there && writes) Run.does { Engine.tell("hushed", "") }; keys = there; i }
     }
     /** A page of the app goes back with the finger: then the left edge of the screen is the app's (who heeds it: Sides.kt in SysBoard; elsewhere Android's own gesture stays). */
     private var mine = false; private val ours by lazy { runCatching { context.packageManager.getPackageInfo("it.astraos.sysboard", 0) }.isSuccess }

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 /// does) and the most frequent one from here on.
 #[derive(Clone, Copy, Default)] struct Node { c: char, kid: u32, next: u32, f: u8, top: u8 }
 /// Of a language: all its words.
-pub struct Words { n: Vec<Node>, /// how often one came after another, as this person writes
+#[derive(Clone)] pub struct Words { n: Vec<Node>, /// how often one came after another, as this person writes
     pairs: HashMap<String, Vec<(String, u32)>>, own: HashMap<String, u32>, pub lang: String }
 /// A letter that was hit, and how far (in keys) the finger was from other ones.
 pub struct Hit<'a> { pub c: char, pub far: &'a dyn Fn(char) -> f32 }

@@ -16,6 +16,8 @@ const AWAY: [f32; 4] = [22.0, 40.0, 66.0, 22.0];
 static EDGES: std::sync::Mutex<[f32; 4]> = std::sync::Mutex::new([0.0; 4]);
 /// What of the screen is not for the app: left, top, right, bottom. Said by who shows it, before the size.
 pub fn edges(e: [f32; 4]) { *EDGES.lock().unwrap() = e; }
+/// How much of the lower edge the keyboard covers.
+pub fn keyed() -> f32 { let n = EDGES.lock().unwrap()[3]; if n > 150.0 { n } else { 0.0 } }
 
 /// The screen in a window of that size.
 pub fn glass(w: f32, h: f32) -> gfx::Rect { gfx::rect(AWAY[0] + EDGE, AWAY[1] + EDGE, w - AWAY[0] - AWAY[2] - 2.0 * EDGE, h - AWAY[1] - AWAY[3] - 2.0 * EDGE) }

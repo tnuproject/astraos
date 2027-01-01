@@ -2,7 +2,7 @@
 //! of the system and knows nothing of Android: `Keys.kt` says what is being written in and does what comes out of `out`.
 use crate::hand::{Hangul, Table};
 use crate::pic::*;
-use crate::words::{bare, cased, Hit, Words};
+use crate::words::{Guess, bare, cased, Hit, Words};
 use gfx::{black, hex, rect, white, Align, Color, Rec, Rect};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -11,7 +11,7 @@ use tongue::t;
 
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Page { Letters, Signs, More, Number, Phone, Emoji, Copied }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Shift { Off, Once, Lock }
-#[derive(Clone, PartialEq, Debug)] enum What { Text(String), Shift, Del, Enter, Space, Go(Page), Emoji, Globe, Mic, Tab(usize) }
+#[derive(Clone, PartialEq, Debug)] enum What { Text(String), Shift, Del, Enter, Space, Go(Page), Emoji, Globe, Away, Tab(usize) }
 struct Key { what: What, label: String, sym: &'static str, /// where it is drawn, and all of the place that is meant for it
     r: Rect, area: Rect, /// 0: a letter, 1: one of the others, 2: with colour, 3: without a ground
     kind: u8, down: Anim, more: Vec<String>, hint: String }
@@ -62,11 +62,28 @@ pub struct Keys {
     pub offers: Vec<[String; 3]>, /// the languages to choose from lie over the keys
     langs: Anim, named: f32, turn: Anim, /// it comes up, row after row; whether it is there
     rise: Anim, here: bool, now: f32, pub out: Vec<Value>, store: Option<std::path::PathBuf>, unsaved: f32, /// which page lies there, and how many keys it has
-    laid: (Page, usize), pub dirty: bool }
+    laid: (Page, usize), pub dirty: bool, /// who looks for words beside the one who draws (`aside`), and whether an answer is still to come
+    mind: Option<Mind>, waits: bool }
+
+/// Looking for a word takes longer than a picture may: it has a thread of its own, with the words once more.
+struct Mind { to: std::sync::mpsc::Sender<Ask>, from: std::sync::mpsc::Receiver<(u32, Vec<Guess>)>, n: u32 }
+type Hits = Vec<(char, [f32; 2])>;
+enum Ask { Words(Words), Learn(String, String, bool), /// number, what was touched, where the letters are, and the word before
+    Guess(u32, Hits, Hits, String) }
+/// All that is known for it: in keys, not in points.
+fn look(w: &Words, hits: &Hits, at: &Hits, prev: &str) -> Vec<Guess> {
+    let at: std::collections::HashMap<char, [f32; 2]> = at.iter().copied().collect(); let far: Vec<_> = hits.iter().map(|(_, a)| { let (a, at) = (*a, &at); move |o: char| at.get(&o).map_or(3.0, |p| (p[0] - a[0]).hypot(p[1] - a[1])) }).collect();
+    let hits: Vec<Hit> = hits.iter().zip(&far).map(|(x, d)| Hit { c: x.0, far: d }).collect(); w.guess(&hits, prev, 5)
+}
+impl Mind {
+    fn new(w: Words) -> Mind { let (to, asked) = std::sync::mpsc::channel(); let (tell, from) = std::sync::mpsc::channel(); let _ = to.send(Ask::Words(w)); std::thread::spawn(move || { let mut w = Words::empty("");
+        // (who writes quickly has written on before there is an answer: only the last question counts)
+        while let Ok(a) = asked.recv() { let mut last = None; for a in std::iter::once(a).chain(asked.try_iter()) { match a { Ask::Words(x) => w = x, Ask::Learn(p, x, s) => w.learn(&p, &x, s), Ask::Guess(n, h, at, p) => last = Some((n, h, at, p)) } } if let Some((n, h, at, p)) = last { if tell.send((n, look(&w, &h, &at, &p))).is_err() { return; } } } }); Mind { to, from, n: 0 } }
+}
 
 impl Keys {
     pub fn new(w: f32, scale: f32) -> Keys {
-        let mut k = Keys { w, wide: w > 560.0, scale, dark: true, flat: false, over: false, conf: Conf::default(), lang: 0, words: Words::empty(""), coming: None, table: None, hangul: Hangul::default(), field: Field { guess: true, learn: true, caps: 1, ..Default::default() }, page: Page::Letters, laid: (Page::Letters, 0), shift: Shift::Off, shifted: -9.0, keys: vec![], taps: vec![], tips: vec![], pick: None, think: true, before: String::new(), word: String::new(), hits: vec![], undo: None, kept: HashSet::new(), spaced: false, drawn: false, last_space: -9.0, pre: String::new(), shown: Scroller::default(), list: Scroller::default(), recent: vec![], seek: None, sides: Speed::default(), copied: vec![], fresh: -99.0, ear: Ear::Off, offers: vec![], langs: Anim::at(0.0).with(Spring::new(0.34, 0.8)), named: -9.0, turn: Anim::at(1.0).with(Spring::new(0.3, 0.86)), rise: Anim::at(1.0).with(Spring::new(0.5, 0.62)), here: false, now: 0.0, out: vec![], store: None, unsaved: 0.0, dirty: true };
+        let mut k = Keys { mind: None, waits: false, w, wide: w > 560.0, scale, dark: true, flat: false, over: false, conf: Conf::default(), lang: 0, words: Words::empty(""), coming: None, table: None, hangul: Hangul::default(), field: Field { guess: true, learn: true, caps: 1, ..Default::default() }, page: Page::Letters, laid: (Page::Letters, 0), shift: Shift::Off, shifted: -9.0, keys: vec![], taps: vec![], tips: vec![], pick: None, think: true, before: String::new(), word: String::new(), hits: vec![], undo: None, kept: HashSet::new(), spaced: false, drawn: false, last_space: -9.0, pre: String::new(), shown: Scroller::default(), list: Scroller::default(), recent: vec![], seek: None, sides: Speed::default(), copied: vec![], fresh: -99.0, ear: Ear::Off, offers: vec![], langs: Anim::at(0.0).with(Spring::new(0.34, 0.8)), named: -9.0, turn: Anim::at(1.0).with(Spring::new(0.3, 0.86)), rise: Anim::at(1.0).with(Spring::new(0.5, 0.62)), here: false, now: 0.0, out: vec![], store: None, unsaved: 0.0, dirty: true };
         k.conf.langs = vec![tongue::which().split('-').next().unwrap_or("en").into()]; if k.conf.langs[0] != "en" { k.conf.langs.push("en".into()); } k.lay(); k
     }
     /// Where what was learned is kept (nothing of it leaves the phone).
@@ -81,6 +98,8 @@ impl Keys {
         let l = self.lang().to_string(); if self.words.lang == l { return; } self.save(); let own = self.store.as_ref().map(|d| d.join(format!("{l}.json"))); let (tx, rx) = std::sync::mpsc::channel(); self.words = Words::empty(&l); self.table = None; self.coming = Some(rx); let secret = self.field.kind == Kind::Secret; let _ = secret;
         std::thread::spawn(move || { let mut w = Words::load(&l); if let Some(v) = own.and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()) { w.remember(&v); } let t = Table::load(&l); let _ = tx.send((l, w, t)); });
     }
+    /// From now on words are looked for on a thread of its own.
+    pub fn aside(&mut self) { self.mind = Some(Mind::new(self.words.clone())); }
     /// Until the words are there (for tests, and to look at).
     pub fn wait(&mut self) { if let Some(r) = self.coming.take() { if let Ok((_, w, t)) = r.recv() { self.words = w; self.table = t; self.think = true; self.lay(); } } }
     fn save(&mut self) { self.unsaved = 0.0; let Some(d) = &self.store else { return }; let put = |n: String, v: Value| { let t = d.join(format!("{n}.new")); if std::fs::write(&t, v.to_string()).is_ok() { let _ = std::fs::rename(t, d.join(n)); } }; if !self.words.lang.is_empty() && self.coming.is_none() { put(format!("{}.json", self.words.lang), self.words.learned()); } put("used.json".into(), json!({ "recent": self.recent, "lang": self.lang() })); }
@@ -120,7 +139,7 @@ impl Keys {
             let y = self.high() - self.foot() - p + 4.0; let e = 50.0; add(What::Go(Page::Letters), "ABC", "", rect(side + 3.0, y + 5.0, e - 4.0, 40.0), rect(0.0, y, side + e, p), 1, vec![], ""); add(What::Del, "", "backspace.bold", rect(w - side - e + 1.0, y + 5.0, e - 4.0, 40.0), rect(w - side - e, y, side + e, p), 1, vec![], "");
             if page == Page::Emoji { let u = (inner - 2.0 * e) / TABS.len() as f32; for (i, t) in TABS.iter().enumerate() { let x = side + e + u * i as f32; add(What::Tab(i), "", t.1, rect(x, y + 9.0, u, 32.0), rect(x, y, u, p), 3, vec![], ""); } }
         }
-        let f = self.foot(); let y = self.high() - f; let z = 44.0; if self.conf.langs.len() > 1 || true { add(What::Globe, "", "globe.bold", rect(side + 6.0, y, z, f.min(38.0)), rect(0.0, y, side + 74.0, f), 3, vec![], ""); } add(What::Mic, "", "microphone.bold", rect(w - side - 6.0 - z, y, z, f.min(38.0)), rect(w - side - 74.0, y, side + 74.0, f), 3, vec![], "");
+        let f = self.foot(); let y = self.high() - f; let z = 44.0; if self.conf.langs.len() > 1 || true { add(What::Globe, "", "globe.bold", rect(side + 6.0, y, z, f.min(38.0)), rect(0.0, y, side + 74.0, f), 3, vec![], ""); } add(What::Away, "", "caret-down.bold", rect(w - side - 6.0 - z, y, z, f.min(38.0)), rect(w - side - 74.0, y, side + 74.0, f), 3, vec![], "");
         // a finger that lies on a key of the page that is gone writes nothing any more
         let same = self.laid == (page, v.len()); self.laid = (page, v.len()); if !same { for t in &mut self.taps { if t.key.take().is_some() { t.mode = Mode::Over; } } }
         self.keys = v; self.dirty = true;
@@ -153,20 +172,29 @@ impl Keys {
     fn guesses(&self) -> bool { self.field.guess && self.conf.tips && !matches!(self.field.kind, Kind::Secret | Kind::Number | Kind::Phone | Kind::Mail | Kind::Web) && self.seek.is_none() }
     fn prev(&self) -> String { let b = self.before.strip_suffix(self.word.as_str()).unwrap_or(&self.before); let b = b.trim_end_matches(' '); if b.ends_with(['.', '!', '?', '\n', ',', ':', ';']) { return String::new(); } b.chars().rev().take_while(|c| wordy(*c)).collect::<Vec<_>>().into_iter().rev().collect() }
     /// What is offered now.
-    fn think(&mut self) {
-        self.think = false; self.tips.clear(); self.dirty = true; if !self.guesses() || self.drawn { return; } let prev = self.prev();
-        if self.word.is_empty() { if !self.before.is_empty() && !self.before.ends_with([' ', '\n']) { return; } let mut l = self.words.after(&prev, 3); if prev.is_empty() { for w in first(self.lang()) { if l.len() < 3 && !w.is_empty() && !l.iter().any(|x| x.to_lowercase() == w.to_lowercase()) { l.push(w.into()); } } } let up = self.shift != Shift::Off; self.tips = l.into_iter().map(|w| Tip { word: if up { cased(&w, "Aa") } else { w }, fix: false, raw: false }).collect(); return; }
-        let u = self.unit(); let w = self.word.clone(); let f: Vec<(char, [f32; 2])> = w.chars().zip(self.hits.iter().copied()).collect(); if f.len() > 24 { return; } let far: Vec<_> = f.iter().map(|(_, at)| { let a = [at[0] / u, at[1] / u]; let k = &*self; move |o: char| k.place(o).map_or(3.0, |p| (p[0] - a[0]).hypot(p[1] - a[1])) }).collect();
-        let hits: Vec<Hit> = f.iter().zip(&far).map(|(x, d)| Hit { c: x.0, far: d }).collect(); let g = self.words.guess(&hits, &prev, 5); let f = self.words.knows(&w); let up = w.chars().skip(1).any(char::is_uppercase) && w.chars().any(char::is_lowercase); let odd = up || w.chars().count() < 2 && !matches!(w.as_str(), "e" | "i" | "E") || self.kept.contains(&w.to_lowercase());
+    fn think(&mut self) { self.waits = false; if let Some((h, at, prev)) = self.ponder() { let g = look(&self.words, &h, &at, &prev); self.settle(g); } }
+    /// The same beside everything else: what was offered stays until there is something new.
+    fn wonder(&mut self) { self.waits = false; let Some((h, at, prev)) = self.ponder() else { return }; if let Some(m) = &mut self.mind { m.n = m.n.wrapping_add(1); self.waits = m.to.send(Ask::Guess(m.n, h, at, prev)).is_ok(); } }
+    /// What has to be looked for: what was touched, where the letters are, and the word before. None: what is offered is known without that.
+    fn ponder(&mut self) -> Option<(Hits, Hits, String)> {
+        self.think = false; self.dirty = true; if !self.guesses() || self.drawn { self.tips.clear(); return None; } let prev = self.prev();
+        if self.word.is_empty() { self.tips.clear(); if !self.before.is_empty() && !self.before.ends_with([' ', '\n']) { return None; } let mut l = self.words.after(&prev, 3); if prev.is_empty() { for w in first(self.lang()) { if l.len() < 3 && !w.is_empty() && !l.iter().any(|x| x.to_lowercase() == w.to_lowercase()) { l.push(w.into()); } } } let up = self.shift != Shift::Off; self.tips = l.into_iter().map(|w| Tip { word: if up { cased(&w, "Aa") } else { w }, fix: false, raw: false }).collect(); return None; }
+        let u = self.unit(); let f: Hits = self.word.chars().zip(self.hits.iter().map(|a| [a[0] / u, a[1] / u])).collect(); if f.len() > 24 { self.tips.clear(); return None; }
+        // (the first key of a letter counts, as for `place`)
+        let mut at: Hits = vec![]; for k in self.keys.iter().filter(|k| k.kind == 0) { if let What::Text(s) = &k.what { let mut i = s.chars(); if let (Some(c), None) = (i.next(), i.next()) { let c = bare(c.to_lowercase().next().unwrap_or(c)); if !at.iter().any(|a| a.0 == c) { at.push((c, [k.r.cx() / u, k.r.cy() / u])); } } } } Some((f, at, prev))
+    }
+    /// What was found is offered.
+    fn settle(&mut self, g: Vec<Guess>) {
+        self.tips.clear(); self.dirty = true; let w = self.word.clone(); let f = self.words.knows(&w); let up = w.chars().skip(1).any(char::is_uppercase) && w.chars().any(char::is_lowercase); let odd = up || w.chars().count() < 2 && !matches!(w.as_str(), "e" | "i" | "E") || self.kept.contains(&w.to_lowercase());
         // (what is a word is only changed for one that is written the same but for an accent and far more frequent)
         let mine = if f > 0 { -(f as f32) * 0.14 - 8.0 } else { 2.0 }; let same = |x: &str| x == w || cased(x, &w) == w; let best = g.iter().find(|g| !g.more && !same(&g.word)); let first_ok = g.first().is_none_or(|g| !same(&g.word)); let fix = self.conf.fix && !odd && first_ok && best.is_some_and(|b| b.score + if f > 0 { 5.0 } else { 1.0 } < mine && (f == 0 || b.cost < 0.3));
         let mut l: Vec<Tip> = vec![]; if f == 0 || fix { l.push(Tip { word: w.clone(), fix: false, raw: true }); } if fix { l.push(Tip { word: cased(&best.unwrap().word, &w), fix: true, raw: false }); }
         for g in &g { let x = cased(&g.word, &w); if l.len() < 3 && x != w && !l.iter().any(|t| t.word == x) { l.push(Tip { word: x, fix: false, raw: false }); } } if l.len() == 3 && !fix && l[0].raw { } self.tips = l;
     }
     /// The word is over: it is put right if it has to be, and learned.
-    fn finish(&mut self) { if self.word.is_empty() { return; } if self.think { self.think(); } let (typed, prev) = (std::mem::take(&mut self.word), self.prev_of()); self.hits.clear(); let fix = self.tips.iter().find(|t| t.fix).map(|t| t.word.clone()); let w = if let Some(f) = fix.filter(|_| !self.drawn) { self.put(typed.chars().count(), &f); self.undo = Some((typed, f.clone())); f } else { typed }; self.learn(&prev, &w, false); self.drawn = false; self.think = true; }
+    fn finish(&mut self) { if self.word.is_empty() { return; } if self.think || self.waits { self.think(); } let (typed, prev) = (std::mem::take(&mut self.word), self.prev_of()); self.hits.clear(); let fix = self.tips.iter().find(|t| t.fix).map(|t| t.word.clone()); let w = if let Some(f) = fix.filter(|_| !self.drawn) { self.put(typed.chars().count(), &f); self.undo = Some((typed, f.clone())); f } else { typed }; self.learn(&prev, &w, false); self.drawn = false; self.think = true; }
     fn prev_of(&self) -> String { let w: String = self.before.chars().rev().take_while(|c| wordy(*c)).collect(); let b = &self.before[..self.before.len() - w.len()]; let b = b.trim_end_matches(' '); if b.ends_with(['.', '!', '?', '\n', ',', ':', ';']) { return String::new(); } b.chars().rev().take_while(|c| wordy(*c)).collect::<Vec<_>>().into_iter().rev().collect() }
-    fn learn(&mut self, prev: &str, w: &str, sure: bool) { if self.field.learn && self.guesses() && !w.is_empty() && self.coming.is_none() { self.words.learn(prev, w, sure); if self.unsaved == 0.0 { self.unsaved = self.now.max(0.01); } } }
+    fn learn(&mut self, prev: &str, w: &str, sure: bool) { if self.field.learn && self.guesses() && !w.is_empty() && self.coming.is_none() { self.words.learn(prev, w, sure); if let Some(m) = &self.mind { let _ = m.to.send(Ask::Learn(prev.into(), w.into(), sure)); } if self.unsaved == 0.0 { self.unsaved = self.now.max(0.01); } } }
     fn shift_auto(&mut self) { if self.shift == Shift::Lock { return; } let b = self.before.trim_end_matches([' ', '"', '(', '«', '“', '\'']); let start = b.is_empty() || b.ends_with('\n') || self.before.len() > b.len() && b.ends_with(['.', '!', '?', '…']); let on = self.conf.caps && !matches!(self.lang(), "ko" | "zh" | "ja") && matches!(self.field.kind, Kind::Text) && self.seek.is_none() && match self.field.caps { 0 => false, 1 => start, 2 => self.before.is_empty() || self.before.ends_with([' ', '\n', '-']), _ => true }; let to = if on { Shift::Once } else { Shift::Off }; if to != self.shift { self.shift = to; self.lay(); } }
 
     /// A sign was pressed, at this place.
@@ -241,7 +269,7 @@ impl Keys {
     pub fn up(&mut self, id: i32, x: f32, y: f32) {
         let Some(k) = self.taps.iter().position(|t| t.id == id) else { return }; let t = self.taps.remove(k); self.dirty = true; if let Some(i) = t.key { if i >= self.keys.len() { return; } self.keys[i].down.set(0.0); }
         match t.mode {
-            Mode::Key => if let Some(i) = t.key { let w = self.keys[i].what.clone(); match w { What::Text(s) => { let was = self.page; self.write(&s, t.at); if s == "'" && was == Page::Signs { self.page = Page::Letters; self.lay(); } } What::Space => self.space(), What::Enter => self.enter(), What::Globe => { let n = self.conf.langs.len(); if n > 1 { self.turn_to(self.lang + 1); } else { self.langs.set(1.0); } } What::Mic => if self.ear == Ear::Off { self.finish(); self.say("ear", json!("on")); } else { self.say("ear", json!("enough")); }, _ => {} } }
+            Mode::Key => if let Some(i) = t.key { let w = self.keys[i].what.clone(); match w { What::Text(s) => { let was = self.page; self.write(&s, t.at); if s == "'" && was == Page::Signs { self.page = Page::Letters; self.lay(); } } What::Space => self.space(), What::Enter => self.enter(), What::Globe => { let n = self.conf.langs.len(); if n > 1 { self.turn_to(self.lang + 1); } else { self.langs.set(1.0); } } What::Away => if self.ear == Ear::Off { self.say("hide", Value::Null); } else { self.say("ear", json!("enough")); }, _ => {} } }
             Mode::Slide => if let Some(What::Text(s)) = t.key.map(|i| self.keys[i].what.clone()) { self.write(&s, t.at); self.page = Page::Letters; self.lay(); self.shift_auto(); }
             Mode::More(j) => if let Some(s) = t.key.and_then(|i| self.keys[i].more.get(j).cloned()) { let u = t.key.map(|i| self.keys[i].r).unwrap_or_default(); self.write(&s, [u.cx(), u.cy()]); }
             Mode::Draw => self.drew(&t.path),
@@ -259,7 +287,7 @@ impl Keys {
     fn prev_of_end(&self) -> String { let b = self.before.trim_end_matches(' '); b.chars().rev().take_while(|c| wordy(*c)).collect::<Vec<_>>().into_iter().rev().collect() }
 
     // ---- the bar over the keys, and the lists
-    /// What lies in the bar: the place, and what it is. 0..: words, 100: emoji looked for, 101: what was copied, 102: put it, 103: away with the keyboard, 104: away with the search; 1000..: a sign of the list.
+    /// What lies in the bar: the place, and what it is. 0..: words, 100: emoji looked for, 101: what was copied, 102: put it, 103: say it instead, 104: away with the search; 1000..: a sign of the list.
     fn bar_at(&self, x: f32, y: f32) -> Option<usize> {
         if self.page == Page::Copied { return self.cards().into_iter().find(|c| c.1.shift(0.0, -self.list.at).has(x, y) && y > self.top()).map(|c| 1000 + c.0).or((y < self.top() && x > self.w - 60.0).then_some(105)); }
         if self.page == Page::Emoji && self.seek.is_none() { if y < self.top() { return Some(100); } return self.cells(y - 1.0, y + 1.0).into_iter().find(|c| c.1.has(x, y)).map(|c| 1000 + c.0); }
@@ -267,7 +295,7 @@ impl Keys {
     }
     fn spots(&self) -> Vec<(usize, Rect)> {
         let (w, h) = (self.w, self.top()); if self.seek.is_some() || !self.pre.is_empty() { let mut x = if self.seek.is_some() { 128.0 } else { 12.0 } - self.shown.at; let mut v = vec![]; if self.seek.is_some() { v.push((104, rect(0.0, 0.0, 120.0, h))); } for (i, s) in self.row().iter().enumerate() { let u = (word_w(s, 21.0) + 22.0).max(42.0); if x + u > if self.seek.is_some() { 124.0 } else { 0.0 } && x < w { v.push((i, rect(x, 0.0, u, h))); } x += u; } return v; }
-        if self.offering() { let n = self.offers.len().min(2); let u = (w - 54.0) / n as f32; let mut v: Vec<_> = (0..n).map(|i| (i, rect(u * i as f32, 0.0, u, h))).collect(); v.push((103, rect(w - 54.0, 0.0, 48.0, h))); return v; }
+        if self.offering() { let n = self.offers.len().min(2); let u = w / n as f32; return (0..n).map(|i| (i, rect(u * i as f32, 0.0, u, h))).collect(); }
         let n = self.tips.len(); if n > 0 { let u = w / n.max(3) as f32; let x0 = (w - u * n as f32) / 2.0; return (0..n).map(|i| (i, rect(x0 + u * i as f32, 0.0, u, h))).collect(); }
         let mut v = vec![(100, rect(6.0, 0.0, 48.0, h)), (101, rect(56.0, 0.0, 48.0, h)), (103, rect(w - 54.0, 0.0, 48.0, h))]; if self.chip() { v.push((102, rect(110.0, 5.0, w - 172.0, h - 10.0))); } v
     }
@@ -279,7 +307,7 @@ impl Keys {
     fn press(&mut self, i: usize) { match i {
         100 => { self.finish(); self.seek = Some(String::new()); self.page = Page::Letters; self.shift = Shift::Off; self.shown = Scroller::default(); self.lay(); }
         101 => { self.finish(); self.page = Page::Copied; self.list = Scroller::default(); self.turn.snap(0.0); self.turn.set(1.0); self.lay(); } 102 => if let Some(s) = self.copied.first().cloned() { self.finish(); self.put(0, &s); self.fresh = -99.0; self.again(); },
-        103 => self.say("hide", Value::Null), 104 => { self.seek = None; self.page = Page::Emoji; self.lay(); } 105 => { self.copied.clear(); self.dirty = true; }
+        103 => { self.finish(); self.say("ear", json!("on")); } 104 => { self.seek = None; self.page = Page::Emoji; self.lay(); } 105 => { self.copied.clear(); self.dirty = true; }
         i if i >= 1000 => if self.page == Page::Copied { if let Some(s) = self.copied.get(i - 1000).cloned() { self.finish(); self.put(0, &s); self.page = Page::Letters; self.lay(); self.again(); } } else if let Some(s) = self.all().get(i - 1000).map(|s| s.1.clone()) { self.emoji(&s); }, i => self.take(i) } }
     /// The signs of the list one after the other: their part, and themselves.
     fn all(&self) -> Vec<(usize, String)> { self.recent.iter().map(|r| (0, r.clone())).chain(signs().iter().map(|s| (s.group, s.sign.to_string()))).collect() }
@@ -298,38 +326,41 @@ impl Keys {
 
     /// Time passes: what is held repeats itself, springs move. Whether something is still to be drawn.
     pub fn tick(&mut self, dt: f32) -> bool {
-        self.now += dt; if let Some(r) = &self.coming { match r.try_recv() { Ok((l, w, t)) => { self.coming = None; if l == self.lang() { self.words = w; self.table = t; self.think = true; self.lay(); } } Err(std::sync::mpsc::TryRecvError::Disconnected) => self.coming = None, _ => {} } }
-        if self.think { self.think(); } let mut m = self.coming.is_some();
+        self.now += dt; if let Some(r) = &self.coming { match r.try_recv() { Ok((l, w, t)) => { self.coming = None; if l == self.lang() { if let Some(m) = &self.mind { let _ = m.to.send(Ask::Words(w.clone())); } self.words = w; self.table = t; self.think = true; self.lay(); } } Err(std::sync::mpsc::TryRecvError::Disconnected) => self.coming = None, _ => {} } }
+        if self.think { if self.mind.is_some() { self.wonder(); } else { self.think(); } } if self.waits { let new = self.mind.as_ref().and_then(|m| m.from.try_iter().filter(|a| a.0 == m.n).last()); if let Some((_, g)) = new { self.waits = false; self.settle(g); } } let mut m = self.coming.is_some() || self.waits;
         for k in 0..self.taps.len() { let (id, mode, began, again, times, key) = { let t = &self.taps[k]; (t.id, t.mode, t.began, t.again, t.times, t.key) }; let _ = id; let Some(i) = key.filter(|i| *i < self.keys.len()) else { m |= mode == Mode::Draw; continue }; m = true; if mode != Mode::Key { continue; }
             match self.keys[i].what { What::Del if again > 0.0 && self.now >= again => { let whole = times > 14; self.delete(whole); self.feel("delete"); let t = &mut self.taps[k]; t.times += 1; t.again = self.now + if whole { 0.16 } else { 0.055 }; }
                 What::Text(_) if self.now - began > 0.36 && !self.keys[i].more.is_empty() => { let j = 0; self.taps[k].mode = Mode::More(j); self.feel("heavy"); }
                 What::Space if self.now - began > 0.34 => { self.finish(); self.undo = None; let t = &mut self.taps[k]; t.mode = Mode::Caret(0); t.from[0] = t.at[0]; self.keys[i].down.set(0.0); self.feel("heavy"); }
                 What::Globe if self.now - began > 0.34 => { self.taps[k].mode = Mode::Lang; self.langs.set(1.0); self.feel("heavy"); } _ => {} } }
-        for k in &mut self.keys { m |= k.down.tick(dt); } m |= self.langs.tick(dt) | self.turn.tick(dt) | self.rise.tick(dt); let (a, b) = self.list_size(); if matches!(self.page, Page::Emoji | Page::Copied) { self.list.bounds(a, b); m |= self.list.tick(dt); }
+        // (a key goes down with the finger at once, and comes back softly)
+        for k in &mut self.keys { k.down.spring = if k.down.goal() > 0.5 { Spring::new(0.07, 1.0) } else { Spring::new(0.30, 0.66) }; m |= k.down.tick(dt); } m |= self.langs.tick(dt) | self.turn.tick(dt) | self.rise.tick(dt); let (a, b) = self.list_size(); if matches!(self.page, Page::Emoji | Page::Copied) { self.list.bounds(a, b); m |= self.list.tick(dt); }
         if self.seek.is_some() || !self.pre.is_empty() { let w: f32 = self.row().iter().map(|s| (word_w(s, 21.0) + 22.0).max(42.0)).sum(); let x = if self.seek.is_some() { 128.0 } else { 12.0 }; self.shown.bounds(w + 12.0, self.w - x); m |= self.shown.tick(dt); }
         if self.unsaved > 0.0 && self.now - self.unsaved > 8.0 { self.save(); } m |= self.ear != Ear::Off || self.now - self.named < 1.6; let d = m || self.dirty; self.dirty = false; d
     }
 
     // ---- how it looks
+    /// How much of it is there as it comes up.
+    pub fn there(&self) -> f32 { self.rise.val().clamp(0.0, 1.0) }
     fn ink(&self) -> Color { if self.dark { white(0.96) } else { hex(0x101014) } }
     /// What a key is made of: one plain colour over the glass; those that write are the brightest.
     fn ground(&self, kind: u8) -> Color { match (kind, self.dark) { (0, true) => white(0.24), (0, false) => white(1.0), (1, true) => white(0.11), (1, false) => hex(0x858da0).with_a(0.32), (2, _) => hex(TINT), (4, _) => white(0.94), _ => white(0.0) } }
     pub fn draw(&mut self, c: &mut Rec) {
         let (w, h) = (self.w, self.high()); let all = rect(0.0, 0.0, w, h + 30.0); let rad = 30.0; let rise = 1.0 - self.rise.val(); let ink = self.ink(); let dark = self.dark;
         // the ground: what is behind it is blurred by the system, here is only its colour
-        if self.over { c.glass(all, [rad, rad, 0.0, 0.0], gfx::Look { blur: 34.0, sat: 1.7, gain: 1.0, tint: white(0.0) }); } { let (g, a) = if dark { (hex(0x141416), 0.58) } else { (hex(0xd1d3d9), 0.66) }; c.fill4(all, [rad, rad, 0.0, 0.0], g.with_a(if self.flat { 1.0 } else { a })); }
+        if self.over { c.glass(all, [rad, rad, 0.0, 0.0], gfx::Look { blur: 34.0, sat: 1.7, gain: 1.0, tint: white(0.0) }); } { let (g, a) = if dark { (hex(0x26262a), 0.60) } else { (hex(0xd1d3d9), 0.66) }; c.fill4(all, [rad, rad, 0.0, 0.0], g.with_a(if self.flat { 1.0 } else { a })); }
         c.ring4(rect(-1.0, 0.0, w + 2.0, h + 40.0), [rad, rad, 0.0, 0.0], 0.7, white(if dark { 0.14 } else { 0.5 }));
         let turn = self.turn.val(); let list = matches!(self.page, Page::Emoji | Page::Copied) && self.seek.is_none();
         c.with(|c| { c.clip_round(rect(0.0, 0.0, w, h), [rad, rad, 0.0, 0.0]); c.shift(0.0, rise * 14.0); if list { self.list_draw(c, ink); } else { self.bar_draw(c, ink); } });
         let hears = self.ear != Ear::Off; let caret = self.taps.iter().any(|t| matches!(t.mode, Mode::Caret(_))); let dim = if caret { 0.0 } else { 1.0 };
         // the keys: those beside the one that is pressed make room
-        let hot: Vec<[f32; 3]> = self.keys.iter().filter(|k| k.down.val().abs() > 0.02 && !matches!(k.what, What::Globe | What::Mic)).map(|k| [k.r.cx(), k.r.cy(), k.down.val().clamp(-0.4, 1.2)]).collect();
+        let hot: Vec<[f32; 3]> = self.keys.iter().filter(|k| k.down.val().abs() > 0.02 && !matches!(k.what, What::Globe | What::Away)).map(|k| [k.r.cx(), k.r.cy(), k.down.val().clamp(-0.4, 1.2)]).collect();
         for k in &self.keys {
-            let d = k.down.val().clamp(-0.3, 1.2); let foot = matches!(k.what, What::Globe | What::Mic); let r = k.r; let on = matches!(&k.what, What::Tab(g) if self.tab_now() == *g);
+            let d = k.down.val().clamp(-0.3, 1.2); let foot = matches!(k.what, What::Globe | What::Away); let r = k.r; let on = matches!(&k.what, What::Tab(g) if self.tab_now() == *g);
             if hears && !foot { continue; } c.with(|c| { let mut by = [0.0f32, rise * (22.0 + 15.0 * ((r.y - self.top()) / self.pitch()).max(0.0))]; for [x, y, d] in &hot { let (dx, dy) = (r.cx() - x, r.cy() - y); let l = dx.hypot(dy); if l > 3.0 && !foot { let q = 3.4 * d * (-l / 44.0).exp() / l; by[0] += dx * q; by[1] += dy * q; } } c.shift(by[0], by[1]); if !foot && turn < 0.999 { c.fade(0.35 + 0.65 * turn.clamp(0.0, 1.0)); c.zoom(0.985 + 0.015 * turn, w / 2.0, h / 2.0); } c.zoom(1.0 - 0.075 * d, r.cx(), r.cy()); let rad = if k.kind == 3 { r.h / 2.0 } else if self.wide { 9.0 } else { 12.5 };
                 if k.kind != 3 { if !dark && k.kind == 0 { c.shadow(r, rad, 1.5, 1.0, black(0.28), false); } c.fill(r, rad, self.ground(k.kind)); if d > 0.01 { c.fill(r, rad, if dark { white(0.24 * d) } else { black(0.10 * d) }); } } else if d > 0.01 || on { c.fill(r.mid(r.w.min(34.0), 32.0), 12.0, ink.with_a(0.14 * d.max(on as u8 as f32))); }
                 if !foot { c.fade(dim); } let col = match k.kind { 2 => white(1.0), 4 => hex(0x101014), 3 => ink.with_a(if on { 1.0 } else { 0.62 }), _ => ink };
-                if !k.sym.is_empty() { let z = if k.kind == 3 && !foot { 18.0 } else { 23.0 }; let s = if matches!(k.what, What::Mic) && hears { "stop.fill" } else { k.sym }; c.symbol(s, r.mid(z, z), if matches!(k.what, What::Mic) && hears { hex(0xff453a) } else { col }); }
+                if !k.sym.is_empty() { let z = if k.kind == 3 && !foot { 18.0 } else { 23.0 }; let s = if matches!(k.what, What::Away) && hears { "stop.fill" } else { k.sym }; c.symbol(s, r.mid(z, z), if matches!(k.what, What::Away) && hears { hex(0xff453a) } else { col }); }
                 else if k.what == What::Space { let s = if !k.label.is_empty() { k.label.clone() } else { LANGS.iter().find(|l| l.0 == self.lang()).map_or("", |l| l.1).to_string() }; let a = 0.42 + 0.5 * ramp(1.4 - (self.now - self.named), 0.0, 0.5); word(c, &s, 14.0, 500, Align::Center, rect(r.x, r.cy() - 9.5, r.w, 20.0), ink.with_a(a)); }
                 else { let long = k.label.chars().count() > 1; let pad = matches!(self.page, Page::Number | Page::Phone); let z = if long { 16.0 } else if pad { 26.0 } else if self.wide { 20.0 } else { 24.0 }; let lift = if pad && !k.hint.is_empty() { 7.0 } else { 0.0 }; word(c, &k.label, z, if long { 500 } else { 400 }, Align::Center, rect(r.x - 8.0, r.cy() - z * 0.7 - lift, r.w + 16.0, z * 1.4), col); if !k.hint.is_empty() { if pad { word(c, &k.hint, 10.5, 600, Align::Center, rect(r.x, r.cy() + 9.0, r.w, 14.0), ink.with_a(0.5)); } else { word(c, &k.hint, 9.5, 500, Align::End, rect(r.x, r.y + 2.0, r.w - 4.5, 12.0), ink.with_a(0.42)); } } }
             });
@@ -351,7 +382,7 @@ impl Keys {
             else if let Some(p) = &self.table { word(c, &p.plain(&self.pre), 11.5, 600, Align::Start, rect(18.0, 3.0, self.w - 36.0, 14.0), hex(TINT)); } return; }
         if self.offering() { for (i, o) in self.offers.iter().take(2).enumerate() { let Some(r) = at(i) else { continue }; let r = r.inset2(4.0, 5.0); c.fill(r, 14.0, ink.with_a(if self.pick == Some(i) { 0.2 } else { 0.1 })); c.symbol(if o[0] == "new" { "sparkle.fill" } else { "key.fill" }, rect(r.x + 11.0, r.cy() - 9.0, 18.0, 18.0), hex(TINT)); let two = !o[2].is_empty(); word(c, &o[1], if two { 14.0 } else { 15.0 }, 600, Align::Start, rect(r.x + 37.0, r.cy() - if two { 16.5 } else { 10.0 }, r.w - 45.0, 20.0), ink); if two { word(c, &o[2], 11.5, 450, Align::Start, rect(r.x + 37.0, r.cy() + 1.0, r.w - 45.0, 16.0), ink.with_a(0.6)); } } if let Some(r) = at(103) { pressed(c, 103, r); c.symbol("caret-down.bold", rect(r.cx() - 11.0, y - 11.0, 22.0, 22.0), ink.with_a(0.62)); } return; }
         let n = self.tips.len(); for (i, t) in self.tips.iter().enumerate() { let Some(r) = at(i) else { continue }; pressed(c, i, r); if t.fix { let q = r.inset2(5.0, 7.0); c.fill(q, q.h / 2.0, self.ground(1)); } let s = if t.raw { format!("“{}”", t.word) } else { t.word.clone() }; let mut z = 17.0; while word_w(&s, z) > r.w - 14.0 && z > 11.0 { z -= 1.0; } word(c, &s, z, if t.fix { 600 } else { 450 }, Align::Center, rect(r.x + 4.0, y - z * 0.72, r.w - 8.0, z * 1.5), ink.with_a(if t.raw { 0.75 } else { 1.0 })); if i + 1 < n { c.fill(rect(r.right() - 0.5, y - 10.0, 1.0, 20.0), 0.5, ink.with_a(0.14)); } }
-        if n == 0 { for (k, s) in [(100, "smiley.bold"), (101, "clipboard-text.bold"), (103, "caret-down.bold")] { if let Some(r) = at(k) { pressed(c, k, r); c.symbol(s, rect(r.cx() - 11.0, y - 11.0, 22.0, 22.0), ink.with_a(0.62)); } } if let Some(r) = at(102) { c.fill(r, r.h / 2.0, ink.with_a(if self.pick == Some(102) { 0.2 } else { 0.1 })); c.symbol("clipboard-text.bold", rect(r.x + 12.0, r.cy() - 8.0, 16.0, 16.0), ink.with_a(0.7)); let s = self.copied[0].split_whitespace().collect::<Vec<_>>().join(" "); word(c, &s, 14.0, 500, Align::Start, rect(r.x + 36.0, r.cy() - 9.5, r.w - 50.0, 20.0), ink); } }
+        if n == 0 { for (k, s) in [(100, "smiley.bold"), (101, "clipboard-text.bold"), (103, "microphone.bold")] { if let Some(r) = at(k) { pressed(c, k, r); c.symbol(s, rect(r.cx() - 11.0, y - 11.0, 22.0, 22.0), ink.with_a(0.62)); } } if let Some(r) = at(102) { c.fill(r, r.h / 2.0, ink.with_a(if self.pick == Some(102) { 0.2 } else { 0.1 })); c.symbol("clipboard-text.bold", rect(r.x + 12.0, r.cy() - 8.0, 16.0, 16.0), ink.with_a(0.7)); let s = self.copied[0].split_whitespace().collect::<Vec<_>>().join(" "); word(c, &s, 14.0, 500, Align::Start, rect(r.x + 36.0, r.cy() - 9.5, r.w - 50.0, 20.0), ink); } }
     }
     fn list_draw(&mut self, c: &mut Rec, ink: Color) {
         let (w, top) = (self.w, self.top()); let low = self.high() - self.foot() - self.pitch() + 4.0; let see = rect(0.0, top, w, low - top);
@@ -375,7 +406,7 @@ fn found(q: &str) -> Vec<String> { let q = wits::plain(q.trim()); if q.is_empty(
 
 impl Keys {
     /// Presses the key with this on it, for tests and scripts: a letter, or shift, del, space, enter, 123, abc, emoji, globe.
-    pub fn hit_key(&mut self, s: &str) -> bool { let i = self.keys.iter().position(|k| match &k.what { What::Text(x) => x == s || x.to_lowercase() == s, What::Shift => s == "shift", What::Del => s == "del", What::Space => s == "space" || s == " ", What::Enter => s == "enter", What::Go(Page::Signs) => s == "123", What::Go(Page::More) => s == "#+=", What::Go(Page::Letters) => s == "abc", What::Emoji => s == "emoji", What::Globe => s == "globe", What::Mic => s == "mic", _ => false }); let Some(i) = i else { return false }; let r = self.keys[i].r; self.down(1, r.cx(), r.cy()); self.tick(0.03); self.up(1, r.cx(), r.cy()); self.tick(0.03); true }
+    pub fn hit_key(&mut self, s: &str) -> bool { let i = self.keys.iter().position(|k| match &k.what { What::Text(x) => x == s || x.to_lowercase() == s, What::Shift => s == "shift", What::Del => s == "del", What::Space => s == "space" || s == " ", What::Enter => s == "enter", What::Go(Page::Signs) => s == "123", What::Go(Page::More) => s == "#+=", What::Go(Page::Letters) => s == "abc", What::Emoji => s == "emoji", What::Globe => s == "globe", What::Away => s == "away", _ => false }); let Some(i) = i else { return false }; let r = self.keys[i].r; self.down(1, r.cx(), r.cy()); self.tick(0.03); self.up(1, r.cx(), r.cy()); self.tick(0.03); true }
     pub fn key_at(&self, s: &str) -> Option<[f32; 2]> { self.keys.iter().find(|k| matches!(&k.what, What::Text(x) if x.to_lowercase() == s) || s == "space" && k.what == What::Space).map(|k| [k.r.cx(), k.r.cy()]) }
     pub fn tip(&mut self, i: usize) { self.take(i); }
     pub fn seen(&self) -> Vec<String> { self.tips.iter().map(|t| format!("{}{}", t.word, if t.fix { "!" } else { "" })).collect() }
