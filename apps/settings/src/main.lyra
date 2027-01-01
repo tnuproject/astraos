@@ -30,7 +30,7 @@ let PAGES = [
     [id: "apps", name: "Apps", symbol: "squares-four.fill", color: "blue", words: "remove open with default developer linux root sudo administrator amministratore administrador administrateur"],
 ]
 /// Pages that are reached from another one.
-let INSIDE = [active: "general", about: "general", update: "general", storage: "general", drivers: "general", language: "general", time: "general", place: "general", developer: "apps", openers: "apps", users: "account", finger: "account", widgets: "dock"]
+let INSIDE = [active: "general", about: "general", update: "general", storage: "general", drivers: "general", kernel: "general", language: "general", time: "general", place: "general", developer: "apps", openers: "apps", users: "account", finger: "account", widgets: "dock"]
 
 func put(k, v) { conf[k] = v; board.ask("set", [k: k, v: v]) }
 func ask() { if page in ["active", "developer", "id"] { device = try board.ask("device") ?? device }; if page == "developer" { idLook(); if id.me != none and things == none { spawn { things_() } } }; if page == "id" { idLook(); if id.me != none and things == none and device.state == "active" { spawn { things_() } } }; if page in ["account", "active"] { idLook() }; sys = board.ask("sys"); if conf.empty { conf = board.ask("conf") } }
