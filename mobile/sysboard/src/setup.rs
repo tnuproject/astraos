@@ -168,7 +168,7 @@ impl Setup {
     }
     /// `back`: what lies behind (the wallpaper) is drawn already.
     pub fn draw(&mut self, c: &mut Rec, w: f32, h: f32) {
-        let l = self.leave.val().clamp(0.0, 1.0); let k = self.card.val().clamp(0.0, 1.0); veil(c, rect(0.0, 0.0, w, h), k * (1.0 - l), 0.58);
+        let l = self.leave.val().clamp(0.0, 1.0); let k = self.card.val().clamp(0.0, 1.0); veil(c, rect(0.0, 0.0, w, h), k * (1.0 - l), if self.pale { 0.8 } else { 0.58 });
         c.with(|c| { c.shift(0.0, if self.only { l * h * 0.35 } else { -l * h * 0.5 }); c.fade(1.0 - ramp(l, 0.0, 0.6));
             if k < 0.98 { let per = 3.2; let n = (self.t / per) as usize; let q = self.t % per; let a = soft(ramp(q, 0.0, 0.7)) * (1.0 - soft(ramp(q, per - 0.6, per))); let first = LANGS.iter().position(|x| x.0 == self.lang).unwrap_or(0); let hi = LANGS.iter().filter(|x| x.0 != "es-419").cycle().nth(if n == 0 { first.min(5) } else { first.min(5) + n }).map_or("Hello", |x| x.2); c.with(|c| { c.fade((1.0 - k * 1.6).clamp(0.0, 1.0) * a); c.shift(0.0, -k * 60.0 + (1.0 - soft(ramp(q, 0.0, 0.9))) * 14.0); word(c, hi, 60.0, 600, Align::Center, rect(0.0, h * 0.36, w, 84.0), crate::home::ink(self.pale, 1.0)); }); }
             let x = self.shake.val(); c.shift(x, 0.0); self.pan.draw(c); });
