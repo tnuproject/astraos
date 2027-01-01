@@ -7,8 +7,10 @@
 //! again after that. If it does not get as far as a person who works at the
 //! screen, or if something is missing that was there with Linux (`kinds`), it
 //! stays with Linux, and Settings says why. Only when all is well does the
-//! computer start with FreeTNU from then on. Who wants the one or the other can
-//! say so in Settings; Linux can always be started.
+//! computer start with FreeTNU from then on. And then too each start of it is
+//! asked for by the one before, once somebody was at the screen: after one that
+//! got stuck Linux comes by itself, and after three of them it stays. Who wants
+//! the one or the other can say so in Settings; Linux can always be started.
 use crate::{say, text};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -48,15 +50,15 @@ pub fn id(root: &Path) -> Option<String> { let t = text(root.join(HOME).join("ve
 pub fn runs() -> bool { text("/proc/sys/kernel/osrelease").ends_with("-freetnu") }
 fn wish(root: &Path) -> String { text(root.join(KEEPS).join("want")) }
 
-/// What the boot loader starts by itself, as long as nobody chooses.
-pub fn first(root: &Path) -> bool { let Some(k) = id(root) else { return false }; !waits(root) && wish(root) != "linux" && state(root, &k).0 == Word::Good }
+/// What the boot loader starts by itself, as long as nobody chooses: FreeTNU only where it cannot be told each time.
+pub fn first(root: &Path) -> bool { let Some(k) = id(root) else { return false }; !tellable() && !waits(root) && wish(root) != "linux" && state(root, &k).0 == Word::Good }
 /// Something is to be done by the small first system, which belongs to Linux.
 fn waits(root: &Path) -> bool { root.join(".astra-old/back").exists() || root.join(".astra-next").exists() }
 /// The next start shows the choice: this computer's firmware cannot be told to start something once.
 const MENU: &str = "menu";
 pub fn by_menu(root: &Path) -> bool { id(root).is_some_and(|k| state(root, &k) == (Word::Asked, MENU.to_string())) }
 /// The entry of the boot loader.
-pub fn entry(root: &str, more: &str) -> String { format!("\n/{NAME}\n    protocol: limine\n    path: boot():/boot/astra/freetnu\n    module_path: boot():/boot/astra/start.splash\n    cmdline: root=PARTUUID={root} init=/sbin/init net=down quiet splash vt=off panic=30 {}\n", more.trim()) }
+pub fn entry(root: &str, more: &str) -> String { format!("\n/{NAME}\n    protocol: limine\n    path: boot():/boot/astra/freetnu\n    module_path: boot():/boot/astra/start.splash\n    cmdline: root=PARTUUID={root} init=/sbin/init parts=/{HOME} net=down quiet splash vt=off panic=30 {}\n", more.trim()) }
 /// The settings of the boot loader with a choice that can be seen for some seconds: for computers whose
 /// firmware cannot be told to start something once.
 pub fn shown(c: &str) -> String { c.replacen("timeout: 0", "timeout: 5\ndefault_entry: 2", 1).replace("interface_branding:", "interface_branding: astraOS").replace("term_foreground: 000000", "term_foreground: aaaaaa").replace("term_foreground_bright: 000000", "term_foreground_bright: ffffff").replace(";000000\nterm_palette_bright", ";aaaaaa\nterm_palette_bright") }
@@ -64,9 +66,11 @@ pub fn shown(c: &str) -> String { c.replacen("timeout: 0", "timeout: 5\ndefault_
 // ------------------------------------------------------------------ the boot loader
 
 fn var(name: &str) -> Option<Vec<u8>> { fs::read(format!("{VARS}/{name}-{LOADER}")).ok().filter(|b| b.len() > 4).map(|b| b[4..].to_vec()) }
+/// Can the boot loader be told to start something once?
+fn tellable() -> bool { var("LoaderFeatures").and_then(|b| Some(u64::from_le_bytes(b.get(..8)?.try_into().ok()?))).is_some_and(|f| f & 8 != 0) }
 /// The next start, and only that, is with FreeTNU. False: this computer's loader cannot be told.
 fn once() -> bool {
-    if var("LoaderFeatures").and_then(|b| Some(u64::from_le_bytes(b.get(..8)?.try_into().ok()?))).is_none_or(|f| f & 8 == 0) { return false; }
+    if !tellable() { return false; }
     let p = format!("{VARS}/LoaderEntryOneShot-{LOADER}"); forget(); let mut b = 7u32.to_le_bytes().to_vec(); b.extend(ID.encode_utf16().chain([0]).flat_map(|c| c.to_le_bytes()));
     match fs::write(&p, &b) { Ok(()) => fs::read(&p).is_ok_and(|r| r == b), Err(e) => { say(&format!("the boot loader cannot be told anything: {e}")); false } }
 }
@@ -75,6 +79,15 @@ fn forget() {
     // (Linux guards the variables it does not know against being removed: FS_IOC_SETFLAGS)
     let none: libc::c_long = 0; unsafe { libc::ioctl(f.as_raw_fd(), 0x4008_6602 as _, &none); } drop(f); let _ = fs::remove_file(p);
 }
+
+fn told() -> bool { Path::new(&format!("{VARS}/LoaderEntryOneShot-{LOADER}")).exists() }
+/// How many starts of it were asked for since the last that went well.
+const ASKED: &str = "asked";
+const MOST: u32 = 3;
+fn asked(root: &Path) -> u32 { text(root.join(KEEPS).join(ASKED)).parse().unwrap_or(0) }
+fn count(root: &Path, n: u32) { let _ = fs::write(root.join(KEEPS).join(ASKED), format!("{n}\n")); }
+/// It is known to be good: the next start is with it again.
+fn again(root: &Path) { if tellable() && !told() && once() { count(root, asked(root) + 1); } }
 
 // ------------------------------------------------------------------ does it suit this computer?
 
@@ -92,8 +105,8 @@ pub fn lacks(parts: &[Part], devices: &str) -> Option<(&'static str, String)> {
         let have = if p.usb { &usb } else { &pci }.contains(p.id.as_str()); let own = p.id.starts_with("1af4:"); let no = |k: &'static str| (!have && !own).then(|| (k, format!("{} {}", p.driver, p.id)));
         if p.usb { return match p.driver.as_str() { "hub" | "usb" | "usbfs" | "usbhid" | "usb-storage" | "uas" | "btusb" | "snd-usb-audio" | "uvcvideo" | "usblp" | "xpad" | "cdc_ether" | "cdc_ncm" | "cdc_subset" | "rndis_host" | "cdc_acm" | "cdc_mbim" | "qmi_wwan" | "cdc_wdm" => None, _ if p.class == 0xe0 || p.class == 8 || p.class == 3 || p.class == 1 || p.class == 14 => None, _ => no("usb") }; }
         match (p.class >> 8, p.class & 255) {
-            // (AMD's have not been seen at work on a real card: who wants can try)
-            (3, _) if p.id.starts_with("1002:") => Some(("graphics", format!("{} {}", p.driver, p.id))), (3, _) if p.driver == "nouveau" => None, (3, _) => no("graphics"),
+            // (those of AMD and NVIDIA have not been seen at work on a real card: who wants can try)
+            (3, _) if p.id.starts_with("1002:") || p.id.starts_with("10de:") => Some(("graphics", format!("{} {}", p.driver, p.id))), (3, _) => no("graphics"),
             (2, 0x80) => no("wifi"), (2, _) => no("network"), (0x0d, _) => no("modem"), (4, 3) => None, (4, 1) => no("sound"), (4, _) => no("camera"),
             (1, 1 | 6 | 8) => None, (1, 4) if ["ahci", "vmd"].contains(&p.driver.as_str()) => None, (1, _) => no("disk"), _ => None,
         }
@@ -137,8 +150,9 @@ pub fn begun() {
     if runs() { if w != Word::Good { put(root, &k, Word::Tries, ""); } return; }
     match w {
         // (the loader has done what it was told, and here is Linux all the same: it got stuck before it could say anything)
-        Word::Asked if !Path::new(&format!("{VARS}/LoaderEntryOneShot-{LOADER}")).exists() => put(root, &k, Word::Bad, "start"), Word::Tries => put(root, &k, Word::Bad, "stop"),
-        // (it was good, and Linux runs: somebody has chosen it in the loader, for this once)
+        Word::Asked if !told() => put(root, &k, Word::Bad, "start"), Word::Tries => put(root, &k, Word::Bad, "stop"),
+        // (it was good, and Linux runs: it got stuck, or somebody has chosen Linux in the loader, for this once)
+        Word::Good if !told() && asked(root) >= MOST => put(root, &k, Word::Bad, "stop"),
         _ => {}
     }
 }
@@ -148,17 +162,24 @@ pub fn ended() { let root = Path::new("/"); if let Some(k) = id(root).filter(|_|
 pub fn watch() -> i32 {
     let root = Path::new("/"); let Some(k) = id(root) else { return 0 }; if Path::new("/run/astra-live").exists() { return 0; }
     if !runs() { return ask(root, &k); }
-    if state(root, &k).0 != Word::Tries { return 0; } crate::boot::kernel();
+    let there = || { while !Path::new(SEEN).exists() { std::thread::sleep(Duration::from_secs(2)); if Path::new("/run/astra-ends").exists() { return false; } } true };
+    match state(root, &k).0 { Word::Good => { if there() && wish(root) != "linux" && !waits(root) { count(root, 0); again(root); } return 0; } Word::Tries => {} _ => return 0 } crate::boot::kernel();
     // (a card for Wi-Fi may need a while until its firmware is there)
     let t = Instant::now(); let had = read(&text(root.join(KEEPS).join("had"))); let mut lost; loop { lost = missing(&had, &kinds()); if lost.is_empty() || t.elapsed().as_secs() > 45 { break; } std::thread::sleep(Duration::from_secs(3)); }
     if !lost.is_empty() { put(root, &k, Word::Bad, &lost.join(" ")); return 0; }
-    while !Path::new(SEEN).exists() { std::thread::sleep(Duration::from_secs(2)); if Path::new("/run/astra-ends").exists() { return 0; } }
-    put(root, &k, Word::Good, ""); crate::boot::kernel()
+    if !there() { return 0; } put(root, &k, Word::Good, ""); count(root, 0); if wish(root) != "linux" && !waits(root) { again(root); } crate::boot::kernel()
 }
 /// With Linux, on a system that is up: remembers what works, and has FreeTNU started the next time if it may be.
 pub fn ask(root: &Path, k: &str) -> i32 {
     let (w, _) = state(root, k); let d = root.join(KEEPS); let _ = fs::create_dir_all(&d); let _ = fs::write(d.join("had"), write(&kinds())); let fit = suits(root); let _ = fs::write(d.join("suits"), match &fit { Ok(()) => "yes\n".into(), Err((a, b)) => format!("{a}\n{b}\n") });
-    if waits(root) || !matches!(w, Word::New | Word::Again) || match wish(root).as_str() { "linux" => true, "freetnu" => false, _ => fit.is_err() } { return 0; }
+    if waits(root) || !matches!(w, Word::New | Word::Again | Word::Good) || match wish(root).as_str() { "linux" => true, "freetnu" => false, _ => fit.is_err() } { return 0; }
+    if w == Word::Good { again(root); return 0; } tries(root, k)
+}
+/// An update has brought another kernel while FreeTNU runs: that is on trial like the first.
+pub fn renewed(root: &Path, k: &str) -> i32 { if !waits(root) && wish(root) != "linux" && matches!(state(root, k).0, Word::New | Word::Again) { tries(root, k) } else { 0 } }
+/// The small first system, which belongs to Linux, has something to do at the next start.
+pub fn stands_back(root: &Path) { if waits(root) && told() { forget(); } }
+fn tries(root: &Path, k: &str) -> i32 {
     if once() { put(root, k, Word::Asked, ""); return 0; }
     // (no such loader: the choice is shown for some seconds, until it is known that it works)
     put(root, k, Word::Asked, MENU); match crate::boot::lay(root) { Ok(()) => 0, Err(e) => { say(&e); put(root, k, Word::New, ""); 1 } }

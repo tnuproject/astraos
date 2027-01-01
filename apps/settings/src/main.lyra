@@ -70,7 +70,7 @@ component shown() {
     match page {
         "account" { account() } "id" { astraid() } "users" { users() } "finger" { fingers() } "wifi" { wifi() } "net" { network() } "bluetooth" { bluetooth() } "notifications" { notes() } "sound" { sounds() } "look" { looks() } "wallpaper" { wallpaper() } "lock" { lockPage() }
         "dock" { dock() } "widgets" { widgets() } "display" { display() } "battery" { battery() } "keyboard" { keyboard() } "access" { access() } "usage" { usage() } "pointer" { pointer() } "miria" { miria() } "apps" { appsPage() } "openers" { openers() } "developer" { developer() }
-        "active" { active() } "about" { about() } "update" { update() } "storage" { storage() } "drivers" { drivers() } "language" { language() } "time" { clock() } "place" { place() } else { general() }
+        "active" { active() } "about" { about() } "update" { update() } "storage" { storage() } "drivers" { drivers() } "kernel" { kernel() } "language" { language() } "time" { clock() } "place" { place() } else { general() }
     }
 }
 /// A page: its name, the way back, and what is in it.

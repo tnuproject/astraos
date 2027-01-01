@@ -23,7 +23,7 @@ fn about(c: &Value) -> String {
     match c["size"].as_f64() { Some(n) if n > 0.0 => format!("{what} {}", tf("Download: {}", &size(n))), _ => what }
 }
 /// While trying things out (ASTRA_DEMO_DRIVERS: what astrad would say).
-pub fn demo_root(d: &str) -> Option<Value> { match d { "drivers" => Some(demo()), "drivers.state" => Some(demo()["work"].clone()), _ => None } }
+pub fn demo_root(d: &str) -> Option<Value> { match d { "drivers" => Some(demo()), "drivers.state" => Some(demo()["work"].clone()), "kernel" => Some(serde_json::json!({ "runs": "linux", "version": "1.0.0", "state": "asked", "why": "", "want": "auto", "suits": "yes" })), _ => None } }
 pub fn demo() -> Value {
     std::env::var("ASTRA_DEMO_DRIVERS").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({ "parts": [{ "kind": "graphics", "name": "Intel Graphics (Tiger Lake)", "id": "8086:9a49", "state": "good" }, { "kind": "graphics", "name": "NVIDIA GeForce RTX 3050", "id": "10de:25a2", "state": "idle", "can": { "pack": "nvidia-driver", "on": false, "best": true, "size": 521000000 } }, { "kind": "wifi", "name": "Intel Wi-Fi", "id": "8086:a0f0", "state": "good" }, { "kind": "ethernet", "name": "Realtek Ethernet", "id": "10ec:8168", "state": "good" }, { "kind": "sound", "name": "Intel Audio", "id": "8086:a0c8", "state": "good" }],
         "more": [{ "pack": "printing", "name": "Printers and Scanners", "about": "Finds printers and scanners on USB and in the network and sets them up.", "size": 36000000, "on": false }], "work": { "left": [], "failed": {}, "done": [] } }))

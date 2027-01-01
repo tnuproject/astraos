@@ -60,7 +60,7 @@ def packages():
 def licences():
     """Everything in the system that is not ours, and under what terms."""
     o = ["astraOS contains programs by many others. This is what they are called, who", "keeps them and under which licence they are. Their sources:", f"{SITE}/licences", ""]
-    o += ["The programs of Debian: /usr/share/doc/NAME/copyright on each computer, and", "https://sources.debian.org for what they are made from. The kernel is Linux", "(GPL-2.0), as Debian builds it.", ""]
+    o += ["The programs of Debian: /usr/share/doc/NAME/copyright on each computer, and", "https://sources.debian.org for what they are made from. The kernel is Linux", "(GPL-2.0), as Debian builds it.", "", "The other kernel, FreeTNU (BSD-2-Clause), its drivers and the firmware that goes with", "them: /usr/share/doc/astraos/freetnu, https://github.com/tnuproject/freetnu", ""]
     r = subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline", "--locked", "--filter-platform", ARCH + "-unknown-linux-musl"], capture_output=True, text=True, cwd=ROOT)
     if r.returncode: sys.exit("cargo metadata: " + r.stderr.strip()[-400:])
     import json
@@ -129,6 +129,7 @@ def deb():
     write("usr/lib/os-release", f'NAME="astraOS"\nID=astraos\nID_LIKE=debian\nVERSION="{VERSION}"\nVERSION_ID={VERSION}\nVERSION_CODENAME=trixie\nPRETTY_NAME="astraOS {VERSION}"\nVARIANT_ID=astra\nHOME_URL="{SITE}"\nSUPPORT_URL="{SITE}"\nBUG_REPORT_URL="{SOURCE}/issues"\nBUILD_ID={time.strftime("%Y%m%d")}\n')
     write("etc/astra-update.conf", UPDATES); write("etc/astra-update/keys/astraos.pub", open(ROOT + "/assets/release/astraos.pub").read())
     write("usr/share/doc/astraos/LICENCES.txt", licences()); write("usr/share/doc/astraos/copyright", f"astraOS\nCopyright 2026 ryzen's tech!\nLicence: GPL-3.0-or-later (/usr/share/common-licenses/GPL-3)\nSources: {SOURCE}\nWhat it is made with: LICENCES.txt beside this file\n")
+    if PC: freetnu()
     # the package itself
     size = sum(os.lstat(os.path.join(d, f)).st_size for d, _, l in os.walk(STAGE) for f in l) >> 10; etc = sorted(os.path.relpath(os.path.join(d, f), STAGE) for d, _, l in os.walk(path("etc")) for f in l)
     write("DEBIAN/control", f"""Package: astraos
@@ -151,6 +152,17 @@ Description: astraOS
     write("DEBIAN/conffiles", "".join(f"/{f}\n" for f in etc))
     for n in ["preinst", "postinst", "triggers"]: write("DEBIAN/" + n, open(f"{HERE}/debian/{n}").read(), 0o644 if n == "triggers" else 0o755)
     to = f"{OUT}/astraos_{VERSION}_{DEB}.deb"; subprocess.run(["dpkg-deb", "--root-owner-group", "-Zzstd", "-z15", "--build", STAGE, to], check=True, stdout=subprocess.DEVNULL); print(f"{to} ({os.path.getsize(to) >> 20} MiB)")
+
+def freetnu():
+    """The kernel of FreeTNU with its drivers, beside Linux (crates/init/src/other.rs)."""
+    f = f"{ROOT}/build/freetnu.tar.zst"; home = "System/Library/Astra/freetnu/"
+    if not os.path.exists(f): sys.exit("There is no kernel of FreeTNU: sh tools/freetnu.sh")
+    with subprocess.Popen(["zstd", "-dc", "--long=27", f], stdout=subprocess.PIPE) as z, tarfile.open(fileobj=z.stdout, mode="r|") as t:
+        for m in t:
+            to = {"tnu-btd": "System/Core/tnu-btd"}.get(m.name) or ("usr/share/doc/astraos/freetnu/" + m.name.removeprefix("licences/") if m.name.startswith("licences/") else home + m.name)
+            if m.name.startswith("/") or ".." in m.name.split("/"): sys.exit(f"{f}: {m.name}?")
+            if m.issym(): link(m.linkname, to)
+            elif m.isfile(): write(to, t.extractfile(m).read(), 0o755 if m.name == "tnu-btd" else 0o644)
 
 def chooser(to):
     """what asks for the system where there are several (startup/startup.c)"""

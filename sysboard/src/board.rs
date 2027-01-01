@@ -209,12 +209,15 @@ impl Board {
     fn to_front(&mut self, id: &str) -> bool {
         let mine: Vec<u32> = self.wins.iter().filter(|w| w.app == id && !w.dying).map(|w| w.id).collect(); let Some(l) = mine.last() else { return false }; for i in &mine { if let Some(w) = self.win(*i) { if w.min { w.min = false; w.down.set_with(0.0, Spring::new(0.66, 1.0)); } } } self.raise(*l); true
     }
-    pub fn open_app(&mut self, id: &str) {
+    /// Who opens an app sees the screen. That counts like a password that was typed (astrad/src/card.rs): with an account
+    /// that is opened by itself nobody types one.
+    fn somebody(&mut self) { if self.idle < 3.0 && !self.host.demo && self.setup.is_none() { static ONCE: std::sync::Once = std::sync::Once::new(); ONCE.call_once(|| { std::thread::spawn(|| { let _ = crate::host::root("screen", "seen".into()); }); }); } }
+    pub fn open_app(&mut self, id: &str) { self.somebody();
         if id == "petal" { return self.petal_open(vec![]); } self.close_panels(); if self.to_front(id) { return; }
         if let Some(c) = self.clients.by_app(id) { self.clients.send(c, &ToApp::Reopen); return; }
         let Some(a) = self.apps.get(id).cloned() else { self.said.push(format!("open {id}")); self.dock.bounce(id); return }; self.dock.bounce(id); self.conf.launched.retain(|x| x != id); self.conf.launched.insert(0, id.into()); self.conf.launched.truncate(24); self.clients.launch(&a, &[], &self.conf); self.stale = true;
     }
-    pub fn start_with(&mut self, id: &str, what: &str) { if id == "petal" { return self.petal_open(vec![what.into()]); } self.close_panels(); if let Some(c) = self.clients.by_app(id) { self.clients.send(c, &ToApp::Files(vec![what.into()])); if let Some(w) = self.wins.iter().rev().find(|w| w.app == id && !w.dying).map(|w| w.id) { self.raise(w); } } else if let Some(a) = self.apps.get(id).cloned() { self.dock.bounce(id); self.clients.launch(&a, &[what.into()], &self.conf); } }
+    pub fn start_with(&mut self, id: &str, what: &str) { self.somebody(); if id == "petal" { return self.petal_open(vec![what.into()]); } self.close_panels(); if let Some(c) = self.clients.by_app(id) { self.clients.send(c, &ToApp::Files(vec![what.into()])); if let Some(w) = self.wins.iter().rev().find(|w| w.app == id && !w.dying).map(|w| w.id) { self.raise(w); } } else if let Some(a) = self.apps.get(id).cloned() { self.dock.bounce(id); self.clients.launch(&a, &[what.into()], &self.conf); } }
     pub fn open_file(&mut self, f: &str) {
         if f.starts_with("http:") || f.starts_with("https:") { let a = self.apps.opens("http", self.conf.openers.get("http").map(|s| s.as_str())).and_then(|a| self.apps.get(a)).cloned(); if let Some(a) = a { self.to_front(&a.id); self.dock.bounce(&a.id); self.clients.launch(&a, &[f.into()], &self.conf); } return; }
         // (a page of our Market on the web; it may only show, not install)

@@ -89,6 +89,8 @@ fn hosts(t: &str, name: &str) -> Option<String> {
 /// on the disk before, so that one that stops the computer does so once. (rootfs/etc/bootd/scripts of FreeTNU.)
 fn its_drivers() {
     let k = text("/proc/sys/kernel/osrelease"); let d = Path::new("/var/lib/astra/kernel"); let _ = std::fs::create_dir_all(d); let basic = Path::new("/run/astra-graphics-basic").exists();
+    // (it starts the drivers of AMD's cards only where that is written; who has got as far as this wants it)
+    let choice = Path::new("/etc/gfx.conf"); if !choice.exists() { let _ = std::fs::write(choice, "# which graphics drivers FreeTNU's kernel starts besides those it is sure of (made by astraOS)\namdgpu=on\nradeon=on\n"); }
     for (n, to, what) in [("acpi", "/sys/firmware/acpi/aml", "1\n"), ("graphics", "/proc/sys/kernel/kmod_load", "@gfx\n"), ("wireless", "/proc/sys/kernel/kmod_load", "@wlan\n")] {
         if n == "graphics" && basic || !Path::new(to).exists() { continue; } let m = d.join(format!("starts-{n}")); if text(&m) == k { say(&format!("{n}: the start before this one stopped here; the driver stays off")); if n == "graphics" { let _ = std::fs::write("/run/astra-graphics-basic", ""); } continue; }
         if std::fs::write(&m, format!("{k}\n")).is_err() { continue; } unsafe { libc::sync(); } write(to, what); let _ = std::fs::remove_file(&m); unsafe { libc::sync(); }

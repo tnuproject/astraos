@@ -104,7 +104,8 @@ fn apply(file: Option<&String>, yes: bool) -> Res<()> {
     unsafe { libc::sync(); } step(100, "Finished"); println!("astraOS {} is installed: it starts with the next restart. “sudo astra-update rollback” takes it back.", os("VERSION_ID")); Ok(())
 }
 fn before() -> Option<String> { let v = text("/.astra-old/info").lines().find_map(|l| l.strip_prefix("version=")).unwrap_or("").trim().to_string(); (Path::new("/.astra-old/usr").is_dir() && !v.is_empty()).then_some(v) }
-fn back() -> Res<()> { std::fs::write("/.astra-old/back", "").map_err(|e| format!("/.astra-old: {e}"))?; unsafe { libc::sync(); } Ok(()) }
+/// (What puts it back is the small first system, and that belongs to Linux: the next start is with that.)
+fn back() -> Res<()> { std::fs::write("/.astra-old/back", "").map_err(|e| format!("/.astra-old: {e}"))?; let _ = Command::new("/System/Core/astra-init").arg("kernel").status(); unsafe { libc::sync(); } Ok(()) }
 fn check() -> Res<()> {
     let p = has("--porcelain"); if p { println!("current={}\nname={}\nvariant={}\nchannel={}", os("VERSION_ID"), os("PRETTY_NAME"), os("VARIANT_ID"), conf("Channel")); }
     let (n, all) = match brought() { Some((_, n)) => (n, 0), None => match server() { Ok((n, ..)) => { let s = n.size; (n, s) } Err(e) => { if p { println!("error={e}"); } return Err(e); } } };

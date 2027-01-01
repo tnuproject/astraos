@@ -1,5 +1,5 @@
-component general() { leaf("General", none) {
-    group { more("About this computer", "info.fill", hue.grey, "about"); more("Updates", "arrows-clockwise.bold", hue.green, "update", sys.version ?? ""); more("Drivers", "circuitry.fill", hue.indigo, "drivers"); more("Activation", "seal-check.fill", hue.green, "active"); more("Storage", "hard-drives.fill", hue.grey, "storage", sys.disk == none ? "" : t("{} free", (sys.disk[1] - sys.disk[0]).bytes())) }
+component general() { if core == none { spawn { coreAsk() } }; leaf("General", none) {
+    group { more("About this computer", "info.fill", hue.grey, "about"); more("Updates", "arrows-clockwise.bold", hue.green, "update", sys.version ?? ""); more("Drivers", "circuitry.fill", hue.indigo, "drivers"); if core?.version != none { more("Kernel", "cpu.fill", hue.violet, "kernel", core.runs == "freetnu" ? "FreeTNU" : "Linux") }; more("Activation", "seal-check.fill", hue.green, "active"); more("Storage", "hard-drives.fill", hue.grey, "storage", sys.disk == none ? "" : t("{} free", (sys.disk[1] - sys.disk[0]).bytes())) }
     group { more("Language & Region", "globe-hemisphere-west.fill", hue.blue, "language"); more("Date & Time", "clock.fill", hue.blue, "time"); more("Location", "map-pin.fill", hue.blue, "place", conf.location ? "On" : "Off") }
     group {
         setting("Sleep", symbol: "moon.fill", color: hue.indigo) { button("Sleep") { board.ask("power", "sleep") } }
@@ -34,6 +34,40 @@ component drivers() { if parts == none { spawn { partsAsk() } }; leaf("Drivers",
     } }
     if driving?.restart == true { group { setting("Restart the computer to use the new driver", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
     if not (parts?.parts ?? []).empty { group("Found in this computer") { for p in parts.parts { setting(p.name, symbol: SIGN[p.kind] ?? "cpu.fill", color: hue.grey, sub: STATES[p.state] ?? "") { symbol(p.state == "good" ? "check-circle.fill" : p.state in ["basic", "idle"] ? "minus-circle.fill" : "warning-circle.fill", 17).color(p.state == "good" ? hue.green : p.state in ["basic", "idle"] ? .text3 : hue.orange) } } } }
+} }
+
+// ---- the two kernels
+state core = none
+func coreAsk() { core = try board.root("kernel", none) ?? [:] }
+every 5 { if page == "kernel" and win.id >= 0 { spawn { coreAsk() } } }
+let PARTS = [graphics: "Graphics", wifi: "Wi-Fi", network: "Network", sound: "Sound", microphone: "Microphone", bluetooth: "Bluetooth", battery: "Battery", camera: "Camera", touch: "Touchscreen", disk: "Disk", usb: "USB", modem: "Mobile data"]
+/// What there is to say of FreeTNU here: a sentence, a sign, a colour.
+func coreSays() {
+    let it_ = core.state; let w = (core.why ?? "").split(" ").filter { it != "" }; let s = (core.suits ?? "").split(" "); let rest = s.slice(1, s.count).join(" ")
+    if core.want == "linux" { return [t("Linux starts, because you chose it."), "check-circle.fill", hue.grey] }
+    if it_ == "good" { return [t("FreeTNU works on this computer."), "check-circle.fill", hue.green] }
+    if it_ == "asked" { return [t("FreeTNU is tried with the next start. If it gets stuck, turn the computer off and on again: Linux then starts."), "hourglass.fill", hue.blue] }
+    if it_ == "tries" { return [t("FreeTNU is being tried. It stays if everything works that worked with Linux."), "hourglass.fill", hue.blue] }
+    if it_ == "bad" and (core.why == "start" or core.why == "stop") { return [t("FreeTNU did not finish starting, so Linux starts."), "warning-circle.fill", hue.orange] }
+    if it_ == "bad" { return [t("With FreeTNU this was missing: {}. So Linux starts.", w.map({ t(PARTS[it] ?? it) }).join(", ")), "warning-circle.fill", hue.orange] }
+    if s[0] == "graphics" { return [t("FreeTNU's driver for this graphics card has not been tried on a real one yet, so Linux starts."), "minus-circle.fill", .text3] }
+    if s[0] == "nvidia" or s[0] == "module" { return [t("{} only works with Linux, so Linux starts.", s[0] == "nvidia" ? t("NVIDIA's own driver") : rest), "minus-circle.fill", .text3] }
+    if s[0] == "memory" { return [t("FreeTNU needs more memory than this computer has, so Linux starts."), "minus-circle.fill", .text3] }
+    if s[0] == "files" { return [t("FreeTNU cannot write to {}, so Linux starts.", rest), "minus-circle.fill", .text3] }
+    if s[0] != "" and s[0] != "yes" { return [t("FreeTNU has no driver for a part of this computer ({}), so Linux starts.", t(PARTS[s[0]] ?? s[0])), "minus-circle.fill", .text3] }
+    return [t("FreeTNU is tried with one of the next starts."), "hourglass.fill", hue.blue] }
+func corePick(v) { if v == core.want { return }; if v == "freetnu" and core.state != "good" and not confirm("Start with FreeTNU?", "It is tried once. If the screen stays dark, turn the computer off and on again: Linux then starts.", yes: "Try It") { coreAsk(); return }
+    admin("kernel.want", [to: v], "To choose the kernel."); coreAsk() }
+component kernel() { if core == none { spawn { coreAsk() } }; leaf("Kernel", "general") {
+    intro("The kernel runs the parts of the computer. astraOS has two: FreeTNU, its own, and Linux. Apps, settings and files are the same with both.")
+    if core?.version != none { let says = coreSays()
+        group {
+            setting("Start with", symbol: "power.bold", color: hue.violet) { picker([[id: "auto", name: "Automatic"], [id: "freetnu", name: "FreeTNU"], [id: "linux", name: "Linux"]], core.want) { v in spawn { corePick(v) } } }
+            setting("Running now", symbol: "cpu.fill", color: hue.grey) { small(core.runs == "freetnu" ? "FreeTNU" : "Linux") }
+        }
+        group { setting(says[0]) { symbol(says[1], 17).color(says[2]) } }
+        if core.state == "asked" and core.runs == "linux" { group { setting("Restart the computer to try FreeTNU", symbol: "arrow-clockwise.bold", color: hue.orange) { button("Restart…") { power("restart") } } } }
+    }
 } }
 
 state newName = none; state licences = ""; state drawn = none
