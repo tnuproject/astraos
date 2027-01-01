@@ -60,7 +60,7 @@ fn chosen(root: &Path) -> bool { wish(root) == "freetnu" }
 /// What the boot loader starts by itself, as long as nobody chooses: FreeTNU only where it cannot be told each time.
 pub fn first(root: &Path) -> bool { let Some(k) = id(root) else { return false }; !tellable() && !waits(root) && chosen(root) && state(root, &k).0 == Word::Good }
 /// Something is to be done by the small first system, which belongs to Linux.
-fn waits(root: &Path) -> bool { root.join(".astra-old/back").exists() || root.join(".astra-next").exists() && crate::base::next(root) != Some(crate::base::FREETNU) }
+fn waits(root: &Path) -> bool { root.join(".astra-old/back").exists() && crate::base::of(root) != Some(crate::base::FREETNU) || root.join(".astra-next").exists() && crate::base::next(root) != Some(crate::base::FREETNU) }
 /// The next start shows the choice: this computer's firmware cannot be told to start something once.
 const MENU: &str = "menu";
 pub fn by_menu(root: &Path) -> bool { id(root).is_some_and(|k| state(root, &k) == (Word::Asked, MENU.to_string())) }

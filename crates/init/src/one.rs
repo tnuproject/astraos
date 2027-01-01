@@ -73,7 +73,7 @@ fn preparing() {
     if !live { ground::other::begun(); ground::about::write(Path::new("/"), &ground::about::Base::now(Path::new("/"))); ground::nets::free(Path::new("/")); } if ground::other::runs() { its_drivers(); }
     nodes(&text(format!("/lib/modules/{}/modules.devname", text("/proc/sys/kernel/osrelease").trim())), Path::new("/dev"));
     // (FreeTNU makes the files in /dev itself, with their rights)
-    if Path::new("/usr/lib/systemd/systemd-udevd").exists() { let _ = std::fs::create_dir_all("/run/udev"); run(&["/usr/lib/systemd/systemd-udevd", "--daemon"], 20); run(&["udevadm", "trigger", "--type=subsystems", "--action=add"], 20); run(&["udevadm", "trigger", "--type=devices", "--action=add"], 20); } splash::tell("42");
+    if Path::new("/usr/lib/systemd/systemd-udevd").exists() { let _ = std::fs::create_dir_all("/run/udev"); run(&["/usr/lib/systemd/systemd-udevd", "--daemon"], 20); run(&["udevadm", "trigger", "--type=subsystems", "--action=add"], 20); run(&["udevadm", "trigger", "--type=devices", "--action=add"], 20); } else { ground::links::make(); } splash::tell("42");
     for d in ["/usr/lib/modules-load.d", "/etc/modules-load.d"] { for f in std::fs::read_dir(d).into_iter().flatten().flatten() { modules(&text(f.path())); } } modules(&text("/etc/modules")); calls();
     std::thread::spawn(|| { run(&["sysctl", "--system", "-q"], 20); swap(); }); up("lo"); run(&["systemd-tmpfiles", "--create", "--remove", "--boot", "--exclude-prefix=/dev"], 40); splash::tell("48");
 }

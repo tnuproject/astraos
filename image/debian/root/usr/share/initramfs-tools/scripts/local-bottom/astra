@@ -1,7 +1,8 @@
 #!/bin/sh
 # An update that has been laid down becomes the system, or the one of before comes back.
 case $1 in prereqs) exit 0;; esac
-[ -d "$rootmnt/.astra-next" ] || [ -e "$rootmnt/.astra-old/back" ] || exit 0
+# (or it was the system of FreeTNU that ran last, and Debian takes its place again)
+[ -d "$rootmnt/.astra-next" ] || [ -d "$rootmnt/.astra-other" ] || [ -e "$rootmnt/.astra-old/back" ] || exit 0
 modprobe -a -q loop squashfs vfat nls_cp437 nls_ascii nls_iso8859-1
 /usr/sbin/astra-init move "$rootmnt"
 exit 0

@@ -24,21 +24,25 @@ pub fn kept(r: &Path) -> PathBuf { r.join(".astra-other") }
 
 /// What the system is made of that lies at `r` (none: there is none).
 pub fn of(r: &Path) -> Option<&'static str> { if r.join("usr/bin/dpkg").exists() { Some(DEBIAN) } else if r.join("usr/share/freetnu/profiles/astra.profile").exists() { Some(FREETNU) } else { None } }
+/// Its version of astraOS.
+pub fn version(r: &Path) -> String { text(r.join("etc/os-release")).lines().find_map(|l| l.strip_prefix("VERSION_ID=")).unwrap_or("").trim_matches('"').to_string() }
 /// What has been laid down for the next start, if it is whole.
 pub fn next(r: &Path) -> Option<&'static str> { let n = r.join(".astra-next"); if !n.join("whole").exists() { return None; } match text(n.join("base")).as_str() { DEBIAN => Some(DEBIAN), FREETNU => Some(FREETNU), _ => None } }
 pub fn full(r: &Path) -> Option<String> { Some(text(r.join(FULL))).filter(|t| t == "keep" || t == "remove") }
 pub fn set_full(r: &Path, how: Option<&str>) -> Res<()> { let f = r.join(FULL); match how { Some(h) => put(&f, &format!("{h}\n"), 0o644), None => { let _ = fs::remove_file(f); Ok(()) } } }
 
+/// The version before of FreeTNU's system comes back with the next start.
+fn returns(r: &Path) -> bool { r.join(".astra-old/back").exists() && of(r) == Some(FREETNU) && of(&r.join(".astra-old")) == Some(FREETNU) }
 /// Where the kernel of FreeTNU is that starts next, and what belongs to it: in the system that will be there then.
 pub fn home(r: &Path) -> PathBuf {
-    let at = |p: PathBuf| p.join(other::HOME); if next(r) == Some(FREETNU) { return at(r.join(".astra-new")); } if of(r) != Some(FREETNU) && full(r).is_some() && of(&kept(r)) == Some(FREETNU) { return at(kept(r)); } at(r.into())
+    let at = |p: PathBuf| p.join(other::HOME); if next(r) == Some(FREETNU) { return at(r.join(".astra-new")); } if returns(r) { return at(r.join(".astra-old")); } if of(r) != Some(FREETNU) && full(r).is_some() && of(&kept(r)) == Some(FREETNU) { return at(kept(r)); } at(r.into())
 }
 /// Is the system that lies there to change places, now that `kernel` starts? (freetnu, or debian for Linux)
 pub fn due(r: &Path, kernel: &str) -> bool {
     // (a change that a power cut stopped goes on, whichever kernel comes)
     if aside(r).exists() && next(r).is_some() { return true; }
     // (a new version of FreeTNU's system, or the one before it again)
-    if of(r) == Some(kernel) { return kernel == FREETNU && (next(r) == Some(FREETNU) || r.join(".astra-old/back").exists() && of(&r.join(".astra-old")) == Some(FREETNU)); }
+    if of(r) == Some(kernel) { return kernel == FREETNU && (next(r) == Some(FREETNU) || returns(r)); }
     if next(r) == Some(kernel) { return true; } of(&kept(r)) == Some(kernel) && (kernel == DEBIAN || full(r).is_some() && other::wish(r) == FREETNU)
 }
 /// The system that lies at the top and the one that waits change places.

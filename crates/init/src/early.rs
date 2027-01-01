@@ -138,6 +138,10 @@ pub fn moves(root: &str) -> i32 {
 pub fn lay(from: &Path, r: &Path, tell: &mut dyn FnMut(f64)) -> Res<()> {
     let new = r.join(".astra-new"); gone(&new); let all = tree::size(from).max(1); let mut last = 0; let mut step = |n: u64| { let p = (n * 200 / all).min(200); if p != last { last = p; tell(p as f64 / 200.0); } }; tree::Copy::new(&mut step, &|_: &Path| false).all(from, &new).map_err(bad("The disk could not be written"))?; settle(r, &new)
 }
+/// The system of Debian out of the image of a disc, for a computer on which there is only FreeTNU. It comes to lie in /.astra-new.
+pub fn disc(file: &Path, r: &Path, tell: &mut dyn FnMut(f64)) -> Res<()> {
+    let (d, at) = ("/run/astra/disc", "/run/astra/next"); let r_ = over(file, d, "iso9660").and_then(|_| over(&Path::new(d).join(FILE), at, "squashfs")).and_then(|_| lay(Path::new(at), r, tell)); umount(at, true); umount(d, true); r_
+}
 /// The trees change places, by their names; nothing is copied, and after a power cut it goes on.
 pub fn exchange(r: &Path) -> Res<()> { change_all(r, &r.join(".astra-old")) }
 /// The same, and what was there comes to lie in `old`.
@@ -167,7 +171,11 @@ pub fn settle(r: &Path, new: &Path) -> Res<()> {
     // (what was written for the other system, and would only disturb here)
     for n in ["sudoers.d/wheel", "sudoers.d/freetnu"] { gone(&b.join(n)); } for (n, t) in networks(&t(&a, "wlan.conf"), &t(&a, "network.conf")) { put(&b.join("NetworkManager/system-connections").join(n), &t, 0o600)?; }
     // programs of the system that somebody had added: their names, so that they are fetched for the new one
-    let base = text(r.join("usr/share/freetnu/profiles/astra.profile")); let had = added(&r.join("var/tpkg/installed"), &base.lines().filter_map(|l| l.strip_prefix("packages=")).flat_map(str::split_whitespace).collect::<Vec<_>>()); if !had.is_empty() { put(&new.join("var/lib/astra-had"), &(had.join("\n") + "\n"), 0o644)?; } Ok(())
+    let list = |t: &str| -> Vec<String> { t.lines().filter_map(|l| l.strip_prefix("packages=")).flat_map(str::split_whitespace).map(String::from).collect() }; let base = list(&text(r.join("usr/share/freetnu/profiles/astra.profile"))); let mut had = added(&r.join("var/tpkg/installed"), &base.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+    // (those of Debian are called otherwise with FreeTNU; what was still waiting to be fetched waits there too)
+    let free = crate::base::of(new) == Some(crate::base::FREETNU); if crate::base::of(r) == Some(crate::base::DEBIAN) && free { had.extend(crate::twins::asked(&t(&r.join("var/lib/dpkg"), "status"), &t(&r.join("var/lib/apt"), "extended_states"))); }
+    had.extend(text(r.join("var/lib/astra-had")).lines().map(String::from)); let there = list(&text(new.join("usr/share/freetnu/profiles/astra.profile"))); let there: Vec<&str> = there.iter().map(|s| s.as_str()).collect(); let had = if crate::base::of(r).is_some() && crate::base::of(new).is_some() { crate::twins::all(&had, free, &there) } else { had };
+    if !had.is_empty() { put(&new.join("var/lib/astra-had"), &(had.join("\n") + "\n"), 0o644)?; } Ok(())
 }
 /// What is installed there and neither one of `base` nor needed by one of them or by another
 /// program. What is only left over from an older version (a library, a driver) is nobody's wish.

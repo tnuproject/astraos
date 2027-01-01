@@ -1,6 +1,8 @@
 //! What the start of astraOS is made of, also for the program that installs it.
 pub mod about;
 pub mod base;
+pub mod links;
+pub mod twins;
 pub mod boot;
 pub mod early;
 pub mod nets;
