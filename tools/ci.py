@@ -21,7 +21,10 @@ def tree():
 def fresh():
     was = json.loads(TREE.read_text()) if TREE.exists() else {}; now = tree(); same = [n for n in now if was.get(n) == now[n]]
     moved = {n for n in was.keys() | now.keys() if was.get(n) != now.get(n)}; new = {str(p) for n in moved for p in pathlib.PurePath(n).parents}
-    for n in same: os.utime(n, (OLD, OLD), **({"follow_symlinks": False} if os.utime in os.supports_follow_symlinks else {}))
+    for n in same:
+        # (a submodule that was not fetched, or a link that Windows does not know, has no time of its own)
+        try: os.utime(n, (OLD, OLD), **({"follow_symlinks": False} if os.utime in os.supports_follow_symlinks else {}))
+        except OSError: pass
     # (a folder is as old as it was only if nothing in it has changed: build scripts look at that)
     for d in {str(p) for n in now for p in pathlib.PurePath(n).parents} - new: os.utime(d, (OLD, OLD))
     print(f"{len(same)} of {len(now)} files are as they were" + (": " + ", ".join(sorted(moved)[:8]) if was else ""))

@@ -193,9 +193,9 @@ pub fn drivers(s: &Sys, h: f32, a: &mut Acts) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] fn a_few_letters_lead_to_the_page() {
-        tongue::set("en"); let p = |w: &str| found(w).first().map(|x| x[3].clone()).unwrap_or_default(); assert_eq!(p("wi"), "page:x>wifi"); assert_eq!(p("night"), "page:x>display"); assert_eq!(p("RINGT"), "page:x>sound>tone ring"); assert_eq!(p("developers"), "page:x>general>tools"); assert!(found("w").is_empty() && found("qqq").is_empty());
+    #[test] fn a_few_letters_lead_to_the_page() { tongue::within("en", || {
+        let p = |w: &str| found(w).first().map(|x| x[3].clone()).unwrap_or_default(); assert_eq!(p("wi"), "page:x>wifi"); assert_eq!(p("night"), "page:x>display"); assert_eq!(p("RINGT"), "page:x>sound>tone ring"); assert_eq!(p("developers"), "page:x>general>tools"); assert!(found("w").is_empty() && found("qqq").is_empty());
         // what begins with it stands before what has it somewhere, and each is there once
         assert_eq!(found("text").iter().map(|x| x[0].as_str()).collect::<Vec<_>>()[..2], ["Text size", "Text with more contrast"]); for (i, a) in THERE.iter().enumerate() { assert!(!THERE[..i].iter().any(|b| b.0 == a.0), "{} twice", a.0); }
-    }
+    }); }
 }

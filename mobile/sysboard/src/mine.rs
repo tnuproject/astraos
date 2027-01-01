@@ -91,5 +91,5 @@ fn comes(p: &Drop, a: &mut Acts) -> View {
 }
 #[cfg(test)]
 mod tests { use super::*;
-    #[test] fn sizes_as_people_say_them() { tongue::set("en"); assert_eq!(size(900), "1 kB"); assert_eq!(size(12_345_678), "12.3 MB"); assert_eq!(size(2_500_000_000), "2.5 GB"); }
+    #[test] fn sizes_as_people_say_them() { tongue::within("en", || { assert_eq!(size(900), "1 kB"); assert_eq!(size(12_345_678), "12.3 MB"); assert_eq!(size(2_500_000_000), "2.5 GB"); }); }
 }
