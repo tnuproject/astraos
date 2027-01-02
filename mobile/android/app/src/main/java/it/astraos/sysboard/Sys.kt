@@ -184,19 +184,23 @@ class Sys(private val sh: Shell) {
     /** Which fingers and faces there are: asked for whenever the lock is, for they may have come or gone. */
     private fun bodies() = safe("fingers and faces") { val touch = sh.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT); val face = faced(); val f = if (touch) runCatching { spot() }.getOrDefault(listOf(0.0, 0.0, 0.0)) else listOf(0.0, 0.0, 0.0)
         val on = touch && Hidden.call(get(android.hardware.fingerprint.FingerprintManager::class.java), "hasEnrolledFingerprints") == true; val seen = face && Hidden.call(sh.getSystemService("face"), "hasEnrolledTemplates", 0) == true
-        val now = "sensors: finger $touch at $f learnt $on, face $face learnt $seen"; if (now != known) { known = now; Log.i(Shell.TAG, now) }; say("finger" to on, "face" to seen, "face_there" to face, "finger_spot" to org.json.JSONArray(f)) }
+        // (after a start Android wants the code first: until then the lock asks for neither)
+        val may = Hidden.call(locks, "isBiometricAllowedForUser", 0) != false
+        val now = "sensors: finger $touch at $f learnt $on, face $face learnt $seen, they count $may"; if (now != known) { known = now; Log.i(Shell.TAG, now) }; say("finger" to (on && may), "face" to (seen && may), "face_there" to face, "finger_spot" to org.json.JSONArray(f)) }
     fun lock() { helps(); bodies(); val k = get(KeyguardManager::class.java)!!; say("code" to k.isDeviceSecure, "digits" to ((Hidden.call(locks, "getPinLength", 0) as? Int)?.takeIf { it in 4..16 } ?: 6)) }
     /** Is this the code of the phone? Not on the main thread. A wrong one counts, as everywhere. */
     fun right(c: String): Boolean { val pin = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c); val r = Hidden.call(locks, "checkCredential", pin, 0, null); val ok = r as? Boolean ?: (r != null && Hidden.call(r, "isMatched") == true); if (!ok) Hidden.call(locks, "reportFailedPasswordAttempt", 0); return ok }
     private fun code(c: String) { Thread {
         // (yes or no in older ones; since Android 17 QPR2 an answer that also knows how long the next one has to wait)
         val pin = Hidden.static("com.android.internal.widget.LockscreenCredential", "createPin", c); val r = Hidden.call(locks, "checkCredential", pin, 0, null); val ok = r as? Boolean ?: (r != null && Hidden.call(r, "isMatched") == true); val wait = if (ok || r == null || r is Boolean || Hidden.call(r, "hasTimeout") != true) 0L else (Hidden.call(r, "getTimeout") as? java.time.Duration)?.seconds ?: 0L
-        if (ok) trusted() else Hidden.call(locks, "reportFailedPasswordAttempt", 0); sh.tell("answer", ok.toString())
+        // (after a start, or days without the code, Android trusts nothing but the code, and waits for the lock to say that it was there)
+        if (ok) { Hidden.call(locks, "userPresent", 0); trusted(); bodies() } else Hidden.call(locks, "reportFailedPasswordAttempt", 0); sh.tell("answer", ok.toString())
         for (s in wait downTo 1L) { say("hold" to s); Thread.sleep(1000) }; if (wait > 0) say("hold" to 0)
     }.start() }
     /** The code was right: Android has to know that the phone is open, else it stops every app at once. The trust comes first, since it
-     *  counts only if it is there when the right code is told; then it is waited for, for the keyguard goes away only after it. */
-    private fun trusted() { val k = get(KeyguardManager::class.java)!!; for (n in 0..2) { Trust.now?.let { t -> sh.main.post { t.yes() } }; Thread.sleep(40L + 80 * n); Hidden.call(locks, "reportSuccessfulPasswordAttempt", 0); for (i in 0..15) { if (!k.isDeviceLocked) return; Thread.sleep(20) } }; Log.w(Shell.TAG, "the code is right, and Android keeps the phone locked") }
+     *  counts only if it is there when the right code is told; then it is waited for, for the keyguard goes away only after it. After a start
+     *  the part that says it (Trust) comes only now: it is asked for some more times. */
+    private fun trusted() { val k = get(KeyguardManager::class.java)!!; for (n in 0..4) { Trust.now?.let { t -> sh.main.post { t.yes() } }; Thread.sleep(40L + 80 * n); Hidden.call(locks, "reportSuccessfulPasswordAttempt", 0); for (i in 0..15) { if (!k.isDeviceLocked) return; Thread.sleep(20) } }; Log.w(Shell.TAG, "the code is right, and Android keeps the phone locked (trust ${Trust.now != null}, wants ${Hidden.call(locks, "getStrongAuthForUser", 0)})") }
     private fun guard(what: String, vararg with: Any?) = Hidden.call(Hidden.static("android.view.WindowManagerGlobal", "getWindowManagerService"), what, *with)
     private fun open() { guard("dismissKeyguard", null, null) }
     /** The screen is dark: our lock lies over everything, and that of Android has to be there as well, without the trust that the code gave it.

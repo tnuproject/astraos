@@ -20,6 +20,15 @@ known() { a shell setprop vendor.fingerprint.virtual.enrollment_hit "$1"; a shel
 # (dark and lit again, Android has to be locked as well: else it looks for no finger and no face)
 shut() { a shell dumpsys trust | grep -q "deviceLocked=1" || echo "walk: Android is open below our lock ($1)"; }
 opens() { for i in 1 2 3 4 5 6; do sleep 1; a shell dumpsys trust | grep -q "deviceLocked=0" && { echo "$1 opens the phone:$(a shell dumpsys activity activities | grep -m1 -o "KeyguardShowing=[a-z]*")"; return; }; done; echo "walk: $1 does not open the phone"; }
+# everything above the kernel starts again, as it does when a phone changes over from One UI; or the whole phone ("reboot")
+again() { was=$(a shell pidof it.astraos.sysboard | tr -d '\r'); a shell setprop sys.boot_completed 0
+  if [ "$1" = reboot ]; then a reboot; sleep 20; else a shell "stop; sleep 2; start"; sleep 8; fi
+  for i in $(seq 60); do ./bin/adb connect 0.0.0.0:6520 >/dev/null 2>&1; [ "$(a shell getprop sys.boot_completed 2>/dev/null </dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+  [ "$1" != reboot ] || { a root >/dev/null 2>&1; sleep 3; ./bin/adb connect 0.0.0.0:6520 >/dev/null 2>&1; a shell setprop log.tag.SysBoard DEBUG; }
+  for i in $(seq 40); do is=$(a shell pidof it.astraos.sysboard </dev/null | tr -d '\r'); [ -n "$is" ] && [ "$is" != "$was" ] && break; sleep 2; done; sleep 12; }
+# then Android wants the code before anything else, and only the lock says that it was there: one try has to be enough
+first() { a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3; echo "$1: $(a shell dumpsys trust | grep -m1 -o "strongAuthRequired=[x0-9a-f]*")"; shut "$1"; n "02g-$1"; drag 192 700 192 200 180 2; n "02h-$1"; digits 280419 317
+  for i in 1 2 3 4 5 6 7 8; do sleep 1; a shell dumpsys trust | grep -q "deviceLocked=0" && { echo "$1: the code opens the phone"; n "02i-$1"; return; }; done; echo "walk: THE CODE DOES NOT OPEN THE PHONE ($1)"; n "02i-$1"; a shell dumpsys trust | head -14; a logcat -d -s SysBoard | tail -12; }
 next() { tap 192 771 0.2; }; skip() { tap 325 75 0.2; }
 # on with it if that was learnt (the button is only there then), else without it: what comes after is still to be seen
 learnt() { if a logcat -d -s SysBoard | grep -a "sensors:" | tail -1 | grep -q "$2 learnt true"; then [ "$1" != "the finger" ] || PAD=251; next; else echo "walk: $1 was not learnt"; skip; fi; }
@@ -41,6 +50,7 @@ a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 2; n 02-l
 # the finger, and then the face, open it too
 known 1 0; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 3; n 02c-ring; shut "finger"; finger; opens "the finger"; n 02d-finger; unlock
 known 0 1; a shell input keyevent 223; sleep 2; a shell input keyevent 224; sleep 1; n 02e-face; opens "the face"; n 02f-face; known 0 0; unlock; n 03-home; a shell dumpsys trust | head -12
+again; first restarted
 # (Android has to know it too, else it stops every app that is opened)
 a shell dumpsys activity activities | grep -m1 ResumedActivity
 a shell cmd overlay lookup android android:dimen/system_gestures_distance_threshold; drag 300 10 300 600 250; n 04-control; drag 50 260 50 260 900; sleep 1; n 04b-tile; tap 192 770 1; drag 262 400 262 400 900; sleep 1; n 04c-light; tap 20 770 1; drag 192 820 192 400 150; drag 80 10 80 600 250; n 05-notes; drag 192 820 192 400 150

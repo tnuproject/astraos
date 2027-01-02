@@ -38,7 +38,7 @@ astra_told() {
     AL=/data/local/tmp/astraos_log; [ ! -L "$AL" ] || return 0
     for p in $(pgrep -f "^logcat .*$AL/said" 2>/dev/null) $(pgrep -f "timeout 7200 logca[t] .*$AL/said" 2>/dev/null); do kill "$p" 2>/dev/null; done
     rm -rf "$AL"; mkdir -p "$AL" && chown 0:2000 "$AL" && chmod 2750 "$AL" || return 0
-    $BB setsid $BB timeout 7200 logcat -b main,system,crash -v time -f "$AL/said.txt" -r 2048 -n 1 -s SysBoard:V Lyra:V myastra:V AndroidRuntime:E DEBUG:F </dev/null >/dev/null 2>&1 &
+    $BB setsid $BB timeout 7200 logcat -b main,system,crash,events -v time -f "$AL/said.txt" -r 2048 -n 1 -s SysBoard:V Lyra:V myastra:V AndroidRuntime:E DEBUG:F am_kill:I am_anr:I </dev/null >/dev/null 2>&1 &
 }
 if astra_ours; then case "${ASTRA:-}" in
     lay) astra_told || true; astra_lay || true ;;
