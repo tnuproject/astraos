@@ -44,6 +44,8 @@ impl Clients {
     pub fn by_app(&self, a: &str) -> Option<u32> { self.all.iter().find(|x| x.app == a).map(|x| x.id) }
     pub fn apps(&self) -> Vec<String> { self.all.iter().filter(|x| x.seen).map(|x| x.app.clone()).collect() }
     pub fn badge(&self, a: &str) -> String { self.all.iter().find(|x| x.app == a).map_or(String::new(), |x| x.badge.clone()) }
+    /// The app at the other end.
+    pub fn app(&self, c: u32) -> String { self.all.iter().find(|x| x.id == c).map_or(String::new(), |x| x.app.clone()) }
     pub fn menus(&self, c: u32) -> &[wire::Menu] { self.all.iter().find(|x| x.id == c).map_or(&[], |x| &x.menus) }
     /// What plays, in our programs and in the others: it gets the player and the
     /// media keys. Of two it is the one that was started last.
@@ -135,7 +137,7 @@ fn words(s: &str) -> Vec<String> { let mut v = vec![]; let mut w = String::new()
 impl Board {
     /// Something a program said.
     pub fn client(&mut self, c: u32, m: ToBoard) {
-        self.dirty = true; let find = |b: &Board, n: u32| b.wins.iter().position(|w| w.owner == Owner::Client(c, n) && !w.dying); let app = self.clients.all.iter().find(|x| x.id == c).map_or(String::new(), |x| x.app.clone());
+        self.dirty = true; let find = |b: &Board, n: u32| b.wins.iter().position(|w| w.owner == Owner::Client(c, n) && !w.dying); let app = self.clients.app(c);
         match m {
             ToBoard::Hello { app, pid, name, icon } => { if self.apps.get(&app).is_none() || self.apps.guests.iter().any(|g| g.id == app) { self.apps.guest(&app, name, icon); } self.clients.starting.retain(|s| s.0 != app); if let Some(x) = self.clients.all.iter_mut().find(|x| x.id == c) { x.app = app; if x.pid == 0 { x.pid = pid; } } self.stale = true; }
             ToBoard::Open { win, spec } => { let id = self.new_win(Owner::Client(c, win), &app, spec); if let Some(x) = self.clients.all.iter_mut().find(|x| x.id == c) { x.seen = true; } let w = self.win(id).unwrap(); let (rw, rh, sp) = (w.r.w, w.r.h, w.spec.clone()); if (rw, rh) != (sp.w, sp.h) { self.clients.send(c, &ToApp::Size { win, w: rw, h: rh }); } }
@@ -146,7 +148,7 @@ impl Board {
             ToBoard::Notify(n) => self.add_note(Some(c), &app, n), ToBoard::Copy(s) => self.copy(s), ToBoard::Launch { app: to, files } => {
                 // (our window for a program of the machine asks for the program itself)
                 if to == app && files.is_empty() { if let Some(a) = self.apps.get(&to).filter(|a| !a.exec.is_empty()).cloned() { self.dock.bounce(&to); self.clients.launch(&a, &[], &self.conf); return; } }
-                let app = to; if app == "petal" { self.petal_open(files); return; } if files.is_empty() { self.open_app(&app); } else if app.is_empty() { for f in files { self.open_file(&f); } } else if let Some(x) = self.clients.by_app(&app) { self.clients.send(x, &ToApp::Files(files)); self.open_app(&app); } else if let Some(a) = self.apps.get(&app).cloned() { if files[0] != "--window" { self.dock.bounce(&app); } self.clients.launch(&a, &files, &self.conf); } }
+                let from = app; let app = to; if app == "petal" { self.petal_open(files); return; } if files.is_empty() { self.open_app(&app); } else if app.is_empty() { for f in files { self.open_from(&from, &f); } } else if let Some(x) = self.clients.by_app(&app) { self.clients.send(x, &ToApp::Files(files)); self.open_app(&app); } else if let Some(a) = self.apps.get(&app).cloned() { if files[0] != "--window" { self.dock.bounce(&app); } self.clients.launch(&a, &files, &self.conf); } }
             ToBoard::Ask { id, what, with } => self.ask(c, id, &what, with), ToBoard::Bye => { for w in &mut self.wins { if matches!(w.owner, Owner::Client(x, _) if x == c) { w.close(); } } self.refocus(); self.stale = true; }
         }
     }

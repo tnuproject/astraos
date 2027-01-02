@@ -218,9 +218,11 @@ impl Board {
         let Some(a) = self.apps.get(id).cloned() else { self.said.push(format!("open {id}")); self.dock.bounce(id); return }; self.dock.bounce(id); self.conf.launched.retain(|x| x != id); self.conf.launched.insert(0, id.into()); self.conf.launched.truncate(24); self.clients.launch(&a, &[], &self.conf); self.stale = true;
     }
     pub fn start_with(&mut self, id: &str, what: &str) { self.somebody(); if id == "petal" { return self.petal_open(vec![what.into()]); } self.close_panels(); if let Some(c) = self.clients.by_app(id) { self.clients.send(c, &ToApp::Files(vec![what.into()])); if let Some(w) = self.wins.iter().rev().find(|w| w.app == id && !w.dying).map(|w| w.id) { self.raise(w); } } else if let Some(a) = self.apps.get(id).cloned() { self.dock.bounce(id); self.clients.launch(&a, &[what.into()], &self.conf); } }
-    pub fn open_file(&mut self, f: &str) {
-        // (a link to the site of an app that is here opens in it, at the right place)
-        if let Some(id) = self.apps.leads(f).map(String::from) { self.start_with(&id, f); return; }
+    pub fn open_file(&mut self, f: &str) { self.open_from("", f) }
+    /// `from`: the app that asks for it.
+    pub fn open_from(&mut self, from: &str, f: &str) {
+        // (a link to the site of an app that is here opens in it, at the right place; its own links to that site are meant for the browser)
+        if let Some(id) = self.apps.leads(f).filter(|x| *x != from).map(String::from) { self.start_with(&id, f); return; }
         if f.starts_with("http:") || f.starts_with("https:") { let a = self.apps.opens("http", self.conf.openers.get("http").map(|s| s.as_str())).and_then(|a| self.apps.get(a)).cloned(); if let Some(a) = a { self.to_front(&a.id); self.dock.bounce(&a.id); self.clients.launch(&a, &[f.into()], &self.conf); } return; }
         // (a page of our Market on the web; it may only show, not install)
         if let Some(x) = f.strip_prefix("astra-market:") { if x.starts_with("app:") || x.starts_with("linux:") { self.start_with("market", x); } return; }
