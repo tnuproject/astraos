@@ -89,7 +89,7 @@ class Film(private val id: Int, private val name: String) : Hands.Reel {
     private fun open(s: Surface?) {
         if (path.startsWith("camera:") || path.startsWith("av:")) { val g = glass; val t = tex; if (s != null && g != null && t != null) eye = Eye(path.substringAfter(':'), s, t, g, { k, v -> Hands.prop(id, k, v) }, ::wrong).also { it.lamp(lamp) }; return }
         val m = MediaPlayer(); p = m; try {
-            m.setAudioAttributes(sort()); m.setWakeMode(Hands.app, PowerManager.PARTIAL_WAKE_LOCK); if (path.startsWith("http")) m.setDataSource(Hands.app, android.net.Uri.parse(path), heads) else m.setDataSource(path); if (s != null) m.setSurface(s)
+            m.setAudioAttributes(sort()); m.setWakeMode(Hands.app, PowerManager.PARTIAL_WAKE_LOCK); if (path.startsWith("http")) m.setDataSource(Hands.app, android.net.Uri.parse(path), if (heads.isEmpty()) Web.memory(path) else heads) else m.setDataSource(path); if (s != null) m.setSurface(s)
             m.setOnVideoSizeChangedListener { _, w, h -> glass?.let { it.w = w; it.h = h }; Hands.prop(id, "dwidth", w); Hands.prop(id, "dheight", h) }
             m.setOnPreparedListener { if (p != m) return@setOnPreparedListener; ready = true; Hands.prop(id, "duration", maxOf(0, m.duration) / 1000.0); if (start > 0) m.seekTo((start * 1000).toLong(), MediaPlayer.SEEK_CLOSEST); start = 0.0; noise(); tracks(); Hands.say(id, JSONObject().put("event", "file-loaded")); hold(paused); Hands.main.post(tick) }
             m.setOnCompletionListener { ended = true; paused = true; Screen.wake(this, false); Hands.prop(id, "time-pos", maxOf(0, m.duration) / 1000.0); Hands.prop(id, "pause", true); Hands.prop(id, "eof-reached", true) }

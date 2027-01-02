@@ -27,7 +27,7 @@ object Hands {
 
     /** What only one app brings along (src/vlc). */
     interface More { fun ask(w: JSONObject): Any? }
-    private var more: More? = null
+    private var more: More? = null; private var cut: More? = null
     /** Who plays: the kit of the phone (Film), or, in the apps that live from what comes over the net, src/stream. */
     interface Reel { fun does(c: JSONArray) }
     private val flow = runCatching { Class.forName("it.astraos.player.Stream").getDeclaredConstructor(Int::class.java, String::class.java) }.getOrNull()
@@ -42,7 +42,7 @@ object Hands {
     /** On the main thread. true: it was for here. */
     fun act(what: String, with: String): Boolean {
         when (what) {
-            "player" -> { val j = JSONObject(with); val id = j.getInt("id"); val c = j.optJSONArray("do"); if (c == null) films[id] = flow?.newInstance(id, j.optString("picture")) as Reel? ?: Film(id, j.optString("picture")) else { films[id]?.does(c); if (c.optString(0) == "quit") films.remove(id) } }
+            "player" -> { val j = JSONObject(with); val id = j.getInt("id"); val c = j.optJSONArray("do"); if (c == null) films[id] = flow?.takeIf { !j.optString("picture").endsWith("eye") }?.newInstance(id, j.optString("picture")) as Reel? ?: Film(id, j.optString("picture")) else { films[id]?.does(c); if (c.optString(0) == "quit") films.remove(id) } }
             "recording" -> { val j = JSONObject(with); val id = j.getInt("id"); val c = j.optJSONArray("do"); if (c == null) ears[id] = Ear(j.getString("path")).also { it.start() } else if (c.optString(0) == "pause") ears[id]?.still = c.optBoolean(1, true) else ears.remove(id)?.end() }
             "ask" -> { val a = JSONArray(with); val (id, name) = a.getInt(0) to a.getString(1); val w = a.opt(2); if (name == "recorded") { val e = ears.remove(w as Int); slow.execute { reply(id) { e?.end(); e?.join(3000); true } } } else slow.execute { reply(id) { asked(name, w) } } }
             "due" -> { val s = with; slow.execute { runCatching { Due.keep(app, s) }.onFailure { Log.w("Lyra", "due: $it") } } }
@@ -62,6 +62,10 @@ object Hands {
         "offset" -> TimeZone.getTimeZone((w as? String)?.ifEmpty { null } ?: TimeZone.getDefault().id).getOffset(System.currentTimeMillis()) / 60000
         "screen" -> Screen.ask(w as JSONObject)
         "vlc" -> { val o = more ?: Class.forName("it.astraos.player.Vlc").getDeclaredConstructor().newInstance().let { it as More }.also { more = it }; o.ask(w as JSONObject) }
+        // (a film of one's own: src/stream, Cut)
+        "film.make" -> { val o = cut ?: Class.forName("it.astraos.player.Cut").getDeclaredConstructor().newInstance().let { it as More }.also { cut = it }; o.ask(w as JSONObject) }
+        // what the app needs now, and was not asked for at its start ("asks": "late")
+        "may" -> Web.wants((w as JSONArray).let { l -> List(l.length()) { l.getString(it) } })
         "share" -> { val l = (w as? JSONArray)?.let { l -> List(l.length()) { l.getString(it) } } ?: listOf("$w"); main.post { share(l) }; true }
         "open" -> { val p = (w as? JSONObject)?.optString("path") ?: "$w"; main.post { open(p) }; true }
         "set" -> { val j = w as? JSONObject; if (j?.optString("k") == "wallpaper") { val p = j.getString("v"); main.post { wallpaper(p) } }; true }

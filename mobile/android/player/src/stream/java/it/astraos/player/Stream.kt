@@ -46,9 +46,14 @@ class Stream(private val id: Int, private val name: String) : Hands.Reel, Player
         "volume" -> { vol = ((v as? Number)?.toFloat() ?: 100f).coerceIn(0f, 100f) / 100; noise(); Hands.prop(id, "volume", vol * 100) } "mute" -> { mute = v == true; noise(); Hands.prop(id, "mute", mute) }
         "speed" -> { speed = ((v as? Number)?.toFloat() ?: 1f).coerceIn(0.25f, 4f); p?.setPlaybackSpeed(speed); Hands.prop(id, "speed", speed) }
         "http-header-fields" -> heads = "$v".split(Regex(",(?=[A-Za-z-]+: )")).filter { ": " in it }.associate { it.substringBefore(": ").trim() to it.substringAfter(": ").trim() }
+        // (other colours: seen while it plays, and the same in the film that is made of it, Cut)
+        "tint" -> { tint = v as? JSONArray; colours() }
         "sid", "aid" -> pick(k, (v as? Number)?.toInt() ?: 0)
         "loop-file" -> { again = "$v" == "inf" || "$v" == "yes"; p?.repeatMode = if (again) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
     } }
+    private var tint: JSONArray? = null; private var tinted = false; private var tex: android.graphics.SurfaceTexture? = null
+    private fun colours() { val m = p ?: return; val t = tint; if (t == null && !tinted) return; tinted = true; runCatching { m.setVideoEffects(if (t == null) emptyList() else listOf(androidx.media3.effect.Presentation.createForWidthAndHeight(1080, 1920, androidx.media3.effect.Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP), Tint(t))); tex?.setDefaultBufferSize(1080, 1920)
+        for (i in 0 until m.rendererCount) if (m.getRendererType(i) == C.TRACK_TYPE_VIDEO) m.createMessage(m.getRenderer(i)).setType(androidx.media3.exoplayer.Renderer.MSG_SET_VIDEO_OUTPUT_RESOLUTION).setPayload(androidx.media3.common.util.Size(1080, 1920)).send() }.onFailure { android.util.Log.w("Lyra", "tint: $it") } }
     private fun noise() { p?.volume = if (mute) 0f else vol * vol }
     /** The screen stays on for as long as a film is seen. */
     private fun lit() = Screen.wake(this, name.isNotEmpty() && !paused && p != null)
@@ -56,15 +61,15 @@ class Stream(private val id: Int, private val name: String) : Hands.Reel, Player
     private fun end() { Hands.main.removeCallbacks(tick); val m = p; p = null; ready = false; waits = false; m?.release(); lit() }
     private fun load(what: String) {
         end(); path = what; words = listOf(); if (name.isEmpty() || pane != null) return open()
-        if (glass == null) glass = Glass(name) { s, _ -> pane = s; if (path.isNotEmpty() && p == null) open() }
+        if (glass == null) glass = Glass(name) { s, x -> pane = s; tex = x; if (path.isNotEmpty() && p == null) open() }
     }
     private fun item() = MediaItem.Builder().setUri(if (path.startsWith("/")) android.net.Uri.fromFile(File(path)) else android.net.Uri.parse(path)).setSubtitleConfigurations(words.map { f ->
         MediaItem.SubtitleConfiguration.Builder(if (f.startsWith("/")) android.net.Uri.fromFile(File(f)) else android.net.Uri.parse(f)).setMimeType(when (f.substringBefore('?').substringAfterLast('.').lowercase()) { "vtt" -> MimeTypes.TEXT_VTT; "ass", "ssa" -> MimeTypes.TEXT_SSA; else -> MimeTypes.APPLICATION_SUBRIP }).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build() }).build()
     private fun open() {
-        val net = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("astraOS/27 (Lyra)").setDefaultRequestProperties(heads); val m = ExoPlayer.Builder(Hands.app).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(Hands.app, net))).build(); p = m
+        val net = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("astraOS/27 (Lyra)").setDefaultRequestProperties(if (heads.isEmpty() && path.startsWith("http")) Web.memory(path) else heads); val m = ExoPlayer.Builder(Hands.app).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(Hands.app, net))).build(); p = m
         m.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(if (name.isEmpty()) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE).build(), true); m.setHandleAudioBecomingNoisy(true); m.setWakeMode(C.WAKE_MODE_NETWORK)
         pane?.let { m.setVideoSurface(it) }; m.addListener(this); m.repeatMode = if (again) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF; m.setPlaybackSpeed(speed); noise()
-        if (start > 0) m.setMediaItem(item(), (start * 1000).toLong()) else m.setMediaItem(item()); start = 0.0; m.playWhenReady = !paused; m.prepare(); lit()
+        if (start > 0) m.setMediaItem(item(), (start * 1000).toLong()) else m.setMediaItem(item()); start = 0.0; m.playWhenReady = !paused; if (tint != null) colours(); m.prepare(); lit()
     }
 
     override fun onPlaybackStateChanged(state: Int) { val m = p ?: return

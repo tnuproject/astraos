@@ -96,6 +96,12 @@ given along as `q`, and brings back what it returns. It asks the site as the pag
 What the page tells without being asked (`astra.postMessage('{"…":…}')`) comes to `on news(what)` as `page:{…}`. `[do: "give", files: […]]`
 hands files to the next field for files on the page. `http.get` also says which `cookies` came and at which `url` it ended.
 
+**A film of one's own** (only with `"player": "stream"`). `board.ask("film.make", [parts: [[path:, from:, to:, photo:]], speed:, tint: [16 numbers],
+over: [[text:, x:, y:, size:, color:, back:, turn:]], song:, songFrom:, loud:, songLoud:, wide: 1080, high: 1920, to: PATH])` makes one film out of
+several; `[do: "far"]` says how far it is in percent, `[do: "stop"]` ends it. `player.set("tint", [16 numbers])` shows the same colours while a film
+plays. `board.ask("may", ["camera", "microphone"])` asks for what the app needs only now (`"asks": "late"`). A `Player(picture: "live:eye")`
+shows a camera there, too.
+
 **Links to a site.** `"links": ["tiktok.com", "discord.com/channels"]` in the `app.json` says for which sites an app is there
 (twelve at most; `tiktok.com` means `vm.tiktok.com` too). A link to one of them, tapped in any other app, in a notice or on a page in
 Planet, then opens in it, and comes as an address to `on open(l)`. What an app does not understand it hands on to the browser with

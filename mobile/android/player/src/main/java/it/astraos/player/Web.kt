@@ -258,6 +258,10 @@ object Web {
     /** The app itself has to be allowed first what a page wants. */
     private fun allowed(l: List<String>, then: (Boolean) -> Unit) { val a = here ?: return then(false); val all = { l.all { a.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } }; if (all()) return then(true); may = { then(all()) }; a.requestPermissions(l.toTypedArray(), MAY) }
     fun may() { may?.invoke(); may = null }
+    /** "camera", "microphone", "place": asked when it is needed. From any thread but the main one. */
+    fun wants(l: List<String>): Boolean { val f = java.util.concurrent.CompletableFuture<Boolean>(); Hands.main.post { allowed(l.mapNotNull { when (it) { "camera" -> Manifest.permission.CAMERA; "microphone" -> Manifest.permission.RECORD_AUDIO; "place" -> Manifest.permission.ACCESS_COARSE_LOCATION; else -> null } }) { f.complete(it) } }; return runCatching { f.get(180, TimeUnit.SECONDS) }.getOrDefault(false) }
+    /** What the site has given this phone to remember, for the films that it gives only to its own page. */
+    fun memory(url: String): Map<String, String> = if (!ours(url)) emptyMap() else runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { mapOf("Cookie" to it, "Referer" to "https://" + (accounts.firstOrNull { a -> Uri.parse(url).host.orEmpty().endsWith(a) } ?: "").let { a -> if (a.count { it == '.' } == 1) "www.$a" else a } + "/") } ?: emptyMap()
     private fun shut() { val v = over ?: return; ground?.removeView(v); over = null; gone = null; here?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; here?.window?.insetsController?.show(android.view.WindowInsets.Type.systemBars()); lay(); news() }
     /** While a film fills the screen, going back leaves it. */
     fun back(): Boolean { if (over == null) return false; gone?.onCustomViewHidden(); shut(); return true }
