@@ -74,6 +74,13 @@ impl Board {
     pub fn sides_wetted(&mut self, also: &[(u64, Region)], new: &[Arc<Image>]) { for s in &mut self.sides { swap(&mut s.last, new); for q in s.rend.draw(&s.last, &s.img, also, false).0 { s.news.add(q); } } }
     /// Settings > Display
     pub fn screens_say(&self) -> Value { json!({ "how": self.conf.screens, "all": self.plugs, "at": self.sides.iter().map(|s| json!({ "id": s.found.id, "x": s.r.x, "y": s.r.y, "w": s.r.w, "h": s.r.h })).collect::<Vec<_>>(), "w": self.w, "h": self.h }) }
+    /// Another screen gets the bar and the dock. The resolution that was chosen for the first one stays with the screen it
+    /// was chosen for, and the one that was the first stands on the other side of the new one: they lie as they did.
+    pub fn main_goes(&mut self) {
+        let id = self.conf.screen_main.clone(); let Some(old) = self.plugs.as_array().and_then(|l| l.iter().find(|p| p["main"] == true)).and_then(|p| p["id"].as_str()).map(String::from) else { return }; if id.is_empty() || old == id { return; }
+        let m = std::mem::take(&mut self.conf.mode); if !m.is_empty() { self.conf.screen_modes.insert(old.clone(), m); } if let Some(m) = self.conf.screen_modes.remove(&id) { self.conf.mode = m; }
+        let lay = match self.conf.screen_lay.remove(&id).as_deref() { Some("left") => "right", Some("above") => "below", Some("below") => "above", _ => "left" }; self.conf.screen_lay.insert(old, lay.into()); self.conf.save();
+    }
     /// The key with the two screens on it: the next way to use them.
     pub fn screens_next(&mut self) {
         if self.plugs.as_array().is_none_or(|l| l.len() < 2) { self.osd.show("monitor.fill", 1.0); self.dirty = true; return; } let l = ["", "mirror", "outer", "inner"]; let i = l.iter().position(|x| *x == self.conf.screens).unwrap_or(0); self.conf.screens = l[(i + 1) % l.len()].into(); let name = crate::lang::t(match self.conf.screens.as_str() { "mirror" => "Same picture on all", "outer" => "Only the external screen", "inner" => "Only the first screen", _ => "Extended desktop" }); self.apply("screens"); self.notify_own("monitor.fill", &crate::lang::t("Displays"), &name);
@@ -99,6 +106,11 @@ mod tests { use super::*; use crate::conf::Conf;
         b.input(In::Move(r.x + 300.0, r.y + 14.0)); b.input(In::Button(0, true)); for i in 0..=20 { b.input(In::Move(r.x + 300.0 + (1700.0 - r.x) * i as f32 / 20.0, r.y + 14.0)); go(&mut b, 1); } b.input(In::Button(0, false)); go(&mut b, 60); let q = b.win(id).unwrap().r; assert_eq!((q.x, q.y), (1700.0, r.y));
         // and to the far edge, where it takes half of that screen
         b.input(In::Button(0, true)); for x in [2100.0, 3000.0, 3355.0] { b.input(In::Move(x, 300.0)); go(&mut b, 3); } b.input(In::Button(0, false)); go(&mut b, 30); let q = b.win(id).unwrap(); assert_eq!(q.fit, Fit::Right); assert!(q.r.x > 2300.0 && q.r.right() < 3360.0, "{:?}", q.r);
+    }
+    #[test] fn another_one_is_the_first() {
+        let mut b = two("right"); b.plugs = json!([{ "id": "a", "main": true }, { "id": "b", "main": false }]); b.conf.mode = "1440x900@60".into(); b.conf.screen_modes.insert("b".into(), "1920x1080@180".into());
+        b.conf.screen_main = "b".into(); b.main_goes(); assert_eq!(b.conf.mode, "1920x1080@180"); assert_eq!(b.conf.screen_modes.get("a").map(String::as_str), Some("1440x900@60")); assert!(!b.conf.screen_modes.contains_key("b")); assert_eq!(b.conf.screen_lay.get("a").map(String::as_str), Some("left"));
+        b.plugs = json!([{ "id": "a", "main": false }, { "id": "b", "main": true }]); b.main_goes(); assert_eq!(b.conf.screen_lay.len(), 1); b.conf.screen_main = "a".into(); b.main_goes(); assert_eq!(b.conf.screen_lay.get("b").map(String::as_str), Some("right")); assert_eq!(b.conf.mode, "1440x900@60");
     }
     #[test] fn on_the_left() { let mut b = two("left"); assert_eq!(b.sides[0].r.x, -1920.0); b.input(In::Move(-500.0, 10.0)); assert_eq!(b.mouse, [-500.0, 10.0]); assert!(!b.on_main(-500.0, 10.0)); }
 }

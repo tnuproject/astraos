@@ -112,24 +112,25 @@ func useAdapter(on) {
 }
 /// {how, all: [{id, name, inner, main, on, w, h, hz, modes}], at: [{id, x, y, w, h}], w, h}: every screen that is plugged in.
 state screens = none; state screenShown = ""
-func screensAgain() { for i in 0..4 { sleep(i == 0 ? 0.3 : 1); screens = board.ask("screens"); modes = board.ask("modes") } }
+func screensAgain() { for i in 0..4 { sleep(i == 0 ? 0.3 : 1); screens = board.ask("screens"); modes = board.ask("modes"); conf = board.ask("conf") } }
 func useScreens(k, v) { put(k, v); spawn { screensAgain() } }
 let WAYS = [[id: "", name: "Extended desktop"], [id: "mirror", name: "Same picture on all"], [id: "outer", name: "Only the external screen"], [id: "inner", name: "Only the first screen"]]
+func shown_() { return screens.all.find({ it.id == screenShown }) ?? screens.all.find({ not it.main and it.on }) }
 /// How they stand beside each other, small. A click chooses the one whose settings are below.
 component standing() {
     let l = [[id: screens.all.find({ it.main })?.id ?? "", x: 0, y: 0, w: screens.w, h: screens.h]].addAll(screens.at); let x0 = l.map({ it.x }).min(); let y0 = l.map({ it.y }).min(); let ww = l.map({ it.x + it.w }).max() - x0; let hh = l.map({ it.y + it.h }).max() - y0; let k = [480 / ww, 170 / hh].min()
-    row { gap(); stack { for s in l { let p = screens.all.find { it.id == s.id }; let on = s.id == screenShown
-        column(gap: 2) { symbol(p?.inner == true ? "laptop.fill" : "monitor.fill", 20); small(p?.inner == true ? "Built-in" : p?.name ?? "").lines(1) }.center().size(s.w * k - 6, s.h * k - 6).background(on ? .accent : .field).color(on ? .onAccent : .text).round(10).at(0, 0).offset((s.x - x0) * k + 3, (s.y - y0) * k + 3).onTap { screenShown = s.id } } }.size(ww * k, hh * k); gap() }.padding(16)
+    row { gap(); stack { for s in l { let p = screens.all.find { it.id == s.id }; let on = s.id == (shown_()?.id ?? "")
+        stack { column(gap: 2) { symbol(p?.inner == true ? "laptop.fill" : "monitor.fill", 20); small(p?.inner == true ? "Built-in" : p?.name ?? "").lines(1) }.center().fill(); if p?.main == true { stack { }.size(s.w * k * 0.36, 4).round(2).background(on ? .onAccent : .text2).at(0.5, 0).offset(0, 6).enter(.pop) } }.size(s.w * k - 6, s.h * k - 6).background(on ? .accent : .field).color(on ? .onAccent : .text).round(10).at(0, 0).offset((s.x - x0) * k + 3, (s.y - y0) * k + 3).onTap { screenShown = s.id } } }.size(ww * k, hh * k); gap() }.padding(16)
 }
 component several() {
     group("Displays") {
         if (conf.screens ?? "") == "" and screens.at.count > 0 { standing() }
         setting("Use of the displays", symbol: "monitor.fill", color: hue.blue, sub: "The key with the screens on the keyboard changes it too") { picker(WAYS, conf.screens ?? "") { v in useScreens("screens", v) } }
-        let p = screens.all.find({ it.id == screenShown }) ?? screens.all.find({ not it.main and it.on })
+        let p = shown_()
         if p != none and (conf.screens ?? "") == "" {
+            setting("Main display", symbol: "app-window.fill", color: hue.pink, sub: "The bar, the dock and new windows are on it") { if p.main { text(p.inner ? "Built-in" : p.name).color(.text2) } else { button("Make it the main one") { useScreens("screen_main", p.id) } } }
             if not p.main { setting(t("Position of {}", p.name), symbol: "arrows-out-cardinal.bold", color: hue.indigo) { picker([[id: "left", name: "Left of the first"], [id: "right", name: "Right of the first"], [id: "above", name: "Above the first"], [id: "below", name: "Below the first"]], conf.screen_lay[p.id] ?? "right") { v in let c = conf.screen_lay.copy(); c[p.id] = v; useScreens("screen_lay", c) } }
-                setting("Resolution", symbol: "frame-corners.bold", color: hue.grey, sub: p.name) { let name = { m in m[0] + "x" + m[1] + "@" + m[2] }; picker([[id: "", name: "Automatic"]].addAll(p.modes.map({ m in [id: name(m), name: m[0] + " × " + m[1] + "  " + m[2] + " Hz"] })), conf.screen_modes[p.id] ?? "") { v in let c = conf.screen_modes.copy(); c[p.id] = v; useScreens("screen_modes", c) } }
-                if not p.far { setting("Bar and dock on this display", symbol: "app-window.fill", color: hue.pink, sub: p.name) { button("Make it the first") { useScreens("screen_main", p.id) } } } }
+                setting("Resolution", symbol: "frame-corners.bold", color: hue.grey, sub: p.name) { let name = { m in m[0] + "x" + m[1] + "@" + m[2] }; picker([[id: "", name: "Automatic"]].addAll(p.modes.map({ m in [id: name(m), name: m[0] + " × " + m[1] + "  " + m[2] + " Hz"] })), conf.screen_modes[p.id] ?? "") { v in let c = conf.screen_modes.copy(); c[p.id] = v; useScreens("screen_modes", c) } } }
         }
     }
 }

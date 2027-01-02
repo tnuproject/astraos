@@ -14,7 +14,7 @@ pub fn who(kind: u32, no: u32, e: &[u8]) -> (String, String) {
 }
 /// Which screens are used, the first one first, and whether they all show the same.
 pub fn used(v: Vec<Plug>, how: &str, first: &str, lid: bool) -> (Vec<Plug>, bool) {
-    let mut v = v; let (inner, outer) = (v.iter().any(|p| p.inner), v.iter().any(|p| !p.inner)); if inner && outer && (how == "outer" || lid) { v.retain(|p| !p.inner); } if how == "inner" { v.truncate(1); } if let Some(i) = v.iter().position(|p| p.id == first) { let p = v.remove(i); v.insert(0, p); } (v, how == "mirror")
+    let mut v = v; let (inner, outer) = (v.iter().any(|p| p.inner), v.iter().any(|p| !p.inner)); if inner && outer && (how == "outer" || lid) { v.retain(|p| !p.inner); } if how == "inner" { v.truncate(1); } /* (a screen that does not say who it is, as happens behind some cables, is known by its socket) */ let mute = first.split('/').next().unwrap_or(""); if let Some(i) = v.iter().position(|p| p.id == first).or(v.iter().position(|p| !mute.is_empty() && p.id == mute)) { let p = v.remove(i); v.insert(0, p); } (v, how == "mirror")
 }
 /// Modes in the order in which they are tried: what somebody chose, the best, then smaller and slower ones, for a card or a cable that cannot carry it.
 pub fn tries(l: &[Info], want: Option<(u32, u32, u32)>) -> Vec<Info> {
@@ -29,7 +29,8 @@ impl Beside {
         } crate::log(&format!("screen beside: {} takes no picture: {}", plug.name, std::io::Error::last_os_error())); None
     }
     pub fn free(self) { self.hide(); for b in self.bufs { b.free(self.plug.fd); } if let Some(c) = self.cur { c.free(self.plug.fd); } }
-    pub fn found(&self) -> crate::heads::Found { crate::heads::Found { id: self.plug.id.clone(), name: self.plug.name.clone(), w: self.mode.hd as i32, h: self.mode.vd as i32, hz: self.mode.hz } }
+    pub fn found(&self) -> crate::heads::Found { found(&self.plug, &self.mode) }
+    pub fn no(&self) -> u64 { self.no }
     pub fn dull(&mut self) { for b in &mut self.bufs { b.far = None; } }
     pub fn show(&mut self, i: &Arc<Image>, r: &Region, soft: Option<(&Arc<Image>, i32, i32)>) {
         if (i.w, i.h) != (self.mode.hd as i32, self.mode.vd as i32) { return; } for b in &mut self.bufs { for x in &r.0 { b.pend.add(*x); } } if self.flying && now() - self.flew > 1.0 { self.flying = false; self.seen = self.front; }
@@ -46,6 +47,7 @@ impl Beside {
     pub fn unpoint(&mut self) { if self.shown.take().is_some() { self.hide(); } }
     fn hide(&self) { let mut c = Cur { flags: 1, crtc: self.plug.crtc, ..Default::default() }; ctl(self.plug.fd, 0xa3, &mut c); }
 }
+pub fn found(p: &Plug, m: &Info) -> crate::heads::Found { crate::heads::Found { id: p.id.clone(), name: p.name.clone(), w: m.hd as i32, h: m.vd as i32, hz: m.hz } }
 /// This socket shows this memory in this mode.
 fn on(fd: i32, p: &Plug, fb: u32, m: Info) -> bool { let mut c = p.conn; let mut k: Crtc = unsafe { std::mem::zeroed() }; (k.conns, k.n, k.id, k.fb, k.valid, k.mode) = (&mut c as *mut u32 as u64, 1, p.crtc, fb, 1, m); ctl(fd, 0xa2, &mut k) }
 /// This one is not used.
@@ -57,6 +59,11 @@ mod tests { use super::*;
     fn plug(id: &str, inner: bool) -> Plug { Plug { conn: 1, crtc: 1, modes: vec![], mm: (0, 0), inner, dpms: 0, glow: None, fd: 3, id: id.into(), name: id.into() } }
     #[test] fn which_ones() {
         let v = || vec![plug("eDP", true), plug("HDMI", false), plug("DP", false)]; let ids = |l: Vec<Plug>| l.into_iter().map(|p| p.id).collect::<Vec<_>>().join(" "); assert_eq!(ids(used(v(), "", "", false).0), "eDP HDMI DP"); assert_eq!(ids(used(v(), "", "DP", false).0), "DP eDP HDMI"); assert_eq!(ids(used(v(), "outer", "", false).0), "HDMI DP"); assert_eq!(ids(used(v(), "", "", true).0), "HDMI DP"); assert_eq!(ids(used(v(), "inner", "", false).0), "eDP"); assert!(used(v(), "mirror", "", false).1); assert_eq!(ids(used(vec![plug("eDP", true)], "outer", "", true).0), "eDP");
+    }
+    #[test] fn one_that_does_not_say_who_it_is() {
+        let first = |v: Vec<Plug>, f: &str| used(v, "", f, false).0[0].id.clone(); let v = || vec![plug("eDP-1/AUO1", true), plug("HDMI-1", false)]; assert_eq!(first(v(), "HDMI-1/DEL1234"), "HDMI-1"); assert_eq!(first(v(), "DP-3/DEL1234"), "eDP-1/AUO1"); assert_eq!(first(v(), ""), "eDP-1/AUO1");
+        // (another monitor in that socket is another one)
+        assert_eq!(first(vec![plug("eDP-1/AUO1", true), plug("HDMI-1/SAM9", false)], "HDMI-1/DEL1234"), "eDP-1/AUO1");
     }
     #[test] fn names() { let mut e = vec![0u8; 128]; e[1] = 255; e[8] = 0x10; e[9] = 0xac; e[10] = 0x34; e[11] = 0x12; e[72 + 3] = 0xfc; e[72 + 5..72 + 13].copy_from_slice(b"U2720Q\n "); assert_eq!(who(11, 1, &e), ("HDMI-1/DEL1234".into(), "U2720Q".into())); assert_eq!(who(1, 2, &[]).1, "VGA-2"); }
 }
