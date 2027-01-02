@@ -89,6 +89,11 @@ microphone or the place, like a browser, says `"asks": "late"`: then it is asked
 
 `app.open(ADDRESS)` leads to the app for it: `geo:` to Maps, `tel:` to Phone, `mailto:` to Mail, `https:` to Planet.
 
+**Links to a site.** `"links": ["tiktok.com", "discord.com/channels"]` in the `app.json` says for which sites an app is there
+(twelve at most; `tiktok.com` means `vm.tiktok.com` too). A link to one of them, tapped in any other app, in a notice or on a page in
+Planet, then opens in it, and comes as an address to `on open(l)`. What an app does not understand it hands on to the browser with
+`board.launch("browser", [address])`, which never comes back to it.
+
 ## What an app opens
 
 Each ending in `"opens"` becomes a door that other apps see, Android's as well:

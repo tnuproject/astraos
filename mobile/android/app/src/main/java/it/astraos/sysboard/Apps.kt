@@ -51,6 +51,13 @@ class Apps(private val sh: Shell) {
     @Volatile var home = true
 
     fun begin() { if (!began) { began = true; sh.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (!(i.action == Intent.ACTION_PACKAGE_REMOVED && i.getBooleanExtra(Intent.EXTRA_REPLACING, false))) back.post(::list) } }, IntentFilter().apply { listOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_CHANGED).forEach(::addAction); addDataScheme("package") }) }; back.post(::list) }
+    private val led = HashMap<String, Long>()
+    /** An app that is there for a site ("links" in its app.json) gets the links to it. Android gives them to the browser until somebody says otherwise; whoever put the app there has said so. */
+    private fun links(p: String) { val pm = sh.packageManager; runCatching {
+        val i = pm.getPackageInfo(p, PackageManager.PackageInfoFlags.of(0)); if (led[p] == i.lastUpdateTime) return; led[p] = i.lastUpdateTime
+        runCatching { pm.getActivityInfo(ComponentName(p, "it.astraos.player.Links"), PackageManager.ComponentInfoFlags.of(0)) }.getOrNull() ?: return; val m = sh.getSystemService(android.content.pm.verify.domain.DomainVerificationManager::class.java)
+        val had = sh.store().getStringSet("links $p", null).orEmpty(); val s = m.getDomainVerificationUserState(p) ?: return; val l = s.hostToStateMap.keys.filter { !it.endsWith(".invalid") && it !in had }.toSet(); if (l.isEmpty()) return // (only what is new: what somebody has switched off stays off)
+        Hidden.call(m, "setDomainVerificationUserSelection", s.identifier, l, true); sh.store().edit().putStringSet("links $p", had + l).apply(); Log.i(Shell.TAG, "links of $p: ${l.joinToString(" ")}") }.onFailure { Log.w(Shell.TAG, "links of $p: $it") } }
     private fun list() {
         // (all of them, before the code was typed after a start, too: what is missing here loses its place on the home screen)
         val pm = sh.packageManager; val v = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.ResolveInfoFlags.of((PackageManager.MATCH_DIRECT_BOOT_AWARE or PackageManager.MATCH_DIRECT_BOOT_UNAWARE).toLong())).filter { it.activityInfo.packageName != sh.packageName && it.activityInfo.packageName !in not }; val a = JSONArray(); val had = HashSet<String>()
@@ -62,7 +69,7 @@ class Apps(private val sh: Shell) {
         // (these are no apps of Android: they are parts of SysBoard)
         a.put(JSONObject().put("id", "settings").put("name", "Settings").put("icon", "settings").put("kind", "system").put("system", true).put("ours", true))
         a.put(JSONObject().put("id", "market").put("name", "Market").put("icon", "market").put("kind", "system").put("system", true).put("ours", true))
-        sh.tell("apps", a.toString()); sh.shop.have()
+        sh.tell("apps", a.toString()); sh.shop.have(); v.map { it.activityInfo.packageName }.toSet().forEach(::links)
     }
     /** The picture of an app up to its edges: the shape is SysBoard's. */
     fun face(d: android.graphics.drawable.Drawable): Bitmap { val z = 192; val b = Bitmap.createBitmap(z, z, Bitmap.Config.ARGB_8888); val c = Canvas(b); if (d is android.graphics.drawable.AdaptiveIconDrawable) { val o = z / 4; for (l in listOf(d.background, d.foreground)) { l?.setBounds(-o, -o, z + o, z + o); l?.draw(c) } } else { d.setBounds(0, 0, z, z); d.draw(c) }; return b }

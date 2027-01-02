@@ -129,7 +129,11 @@ object Hands {
     private fun bell(p: String) { val m = MediaPlayer(); runCatching { m.setAudioAttributes(AudioAttributes.Builder().setUsage(if (p.endsWith("alarm.wav")) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); m.setDataSource(p); m.setOnCompletionListener { it.release() }; m.setOnErrorListener { x, _, _ -> x.release(); true }; m.prepare(); m.start() }.onFailure { m.release() } }
 
     private fun go(i: Intent) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); val a = Run.seen; if (a != null) a.startActivity(i) else app.startActivity(i) }
-    fun open(p: String) { if (!p.startsWith("/")) return go(Intent(Intent.ACTION_VIEW, Uri.parse(p))); val u = Door.of(app, p); go(Intent(Intent.ACTION_VIEW).setDataAndType(u, Door.kind(p)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+    /** The app of ours that is there for the site of this address ("links" in its app.json), if one is installed. */
+    fun client(u: Uri): android.content.ComponentName? = if (u.scheme != "https" && u.scheme != "http") null else runCatching { app.packageManager.queryIntentActivities(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE), android.content.pm.PackageManager.MATCH_ALL).map { it.activityInfo }.firstOrNull { it.name == "it.astraos.player.Links" && it.packageName != app.packageName }?.let { android.content.ComponentName(it.packageName, it.name) } }.getOrNull()
+    /** An address in the browser, also when there is an app for it. */
+    private fun browse(u: Uri) { val i = Intent(Intent.ACTION_VIEW, u); val p = Intent(i).setPackage("it.astraos.browser"); go(if (p.resolveActivity(app.packageManager) != null) p else i) }
+    fun open(p: String) { if (!p.startsWith("/")) { val u = Uri.parse(p); return go(Intent(Intent.ACTION_VIEW, u).apply { client(u)?.let { component = it } }) }; val u = Door.of(app, p); go(Intent(Intent.ACTION_VIEW).setDataAndType(u, Door.kind(p)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
     fun share(l: List<String>, to: String? = null) {
         val u = ArrayList(l.filter { it.startsWith("/") }.map { Door.of(app, it) }); val i = if (u.isEmpty()) Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, l.joinToString("\n")) else { val k = l.map(Door::kind).distinct(); val t = k.singleOrNull() ?: if (k.all { it.startsWith("image/") }) "image/*" else "*/*"; if (u.size == 1) Intent(Intent.ACTION_SEND).setType(t).putExtra(Intent.EXTRA_STREAM, u[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).setType(t).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u) }
         if (u.isNotEmpty()) { i.clipData = ClipData.newRawUri("", u[0]).also { c -> u.drop(1).forEach { c.addItem(ClipData.Item(it)) } }; i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }; if (to != null && Intent(i).setPackage(to).resolveActivity(app.packageManager) != null) go(i.setPackage(to)) else go(Intent.createChooser(i, null))
@@ -141,7 +145,7 @@ object Hands {
         val f = files.firstOrNull() ?: ""; val pm = app.packageManager
         when (what) {
             "petal" -> if (files.isNotEmpty()) share(files, PETAL)
-            "browser" -> go(if (f.isEmpty()) Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER) else Intent(Intent.ACTION_VIEW, Uri.parse(f)))
+            "browser" -> if (f.isEmpty()) go(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER)) else browse(Uri.parse(f))
             "calls" -> go(Intent(Intent.ACTION_DIAL, if (f.isEmpty()) null else Uri.parse(f))); "messages" -> go(Intent(Intent.ACTION_SENDTO, Uri.parse(f.ifEmpty { "smsto:" })))
             "settings" -> go(Intent(Settings.ACTION_SETTINGS)); "market" -> go(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=${Uri.encode(f.substringAfter(':'))}")))
             else -> {

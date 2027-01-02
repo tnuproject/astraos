@@ -198,7 +198,10 @@ object Web {
             WebView.HitTestResult.SRC_ANCHOR_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE, WebView.HitTestResult.IMAGE_TYPE -> { val r = Message.obtain(android.os.Handler(m.looper) { x -> val a = x.data.getString("url") ?: ""; val p = x.data.getString("src") ?: ""; if (a.isNotEmpty() || p.isNotEmpty()) ask(t, "link", host(a.ifEmpty { p }), a, p) { _, _ -> }; true }); v.requestFocusNodeHref(r); true }
             else -> false } }
         v.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val u = r.url; if (u.scheme == "http" || u.scheme == "https" || u.scheme == "about" || u.scheme == "blob" || u.scheme == "data" || u.scheme == "javascript") return false; if (r.isForMainFrame && r.hasGesture()) away(t, "$u"); return true }
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val u = r.url
+                // (a link to a site that an app of ours is there for, tapped on another site: it opens there)
+                if (r.isForMainFrame && r.hasGesture() && !r.isRedirect && host("$u") != host(t.url) && Hands.client(u) != null) { Hands.open("$u"); return true }
+                if (u.scheme == "http" || u.scheme == "https" || u.scheme == "about" || u.scheme == "blob" || u.scheme == "data" || u.scheme == "javascript") return false; if (r.isForMainFrame && r.hasGesture()) away(t, "$u"); return true }
             override fun onPageStarted(v: WebView, u: String, i: Bitmap?) { t.url = u; t.wrong = ""; t.bad = false; t.icon = ""; t.busy = 10; t.kept = 0; t.found = 0; lay(); news() }
             override fun onPageCommitVisible(v: WebView, u: String) { if (!t.own) v.evaluateJavascript(DARK) { r -> v.setBackgroundColor(if (r == "true" && Run.dark(c)) 0xff1c1c1e.toInt() else -1) } }
             override fun onPageFinished(v: WebView, u: String) { t.busy = 0; t.url = v.url ?: u; t.title = v.title ?: ""; if (!t.quiet) CookieManager.getInstance().flush(); news() }

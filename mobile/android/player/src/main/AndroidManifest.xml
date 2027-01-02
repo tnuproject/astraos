@@ -34,6 +34,7 @@
     <queries>
         <package android:name="it.astraos.sysboard" />
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" /></intent>
     </queries>
     <application android:label="LYRA-LABEL" android:icon="@mipmap/icon" android:theme="@style/Plain" android:hasCode="true" android:allowBackup="true" android:extractNativeLibs="false" android:usesCleartextTraffic="true">
         <activity android:name="it.astraos.player.Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="stateHidden|adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|locale|layoutDirection|fontScale">
@@ -79,6 +80,10 @@
             <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="message/rfc822" /></intent-filter>
             <intent-filter><action android:name="android.intent.action.SENDTO" /><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="mailto" /></intent-filter>
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_EMAIL" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity-alias>
+        <!-- the sites that the app is there for ("links" in its app.json): the packer writes them in here -->
+        <activity-alias android:name="it.astraos.player.Links" android:targetActivity="it.astraos.player.Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" /><data android:scheme="http" /><data android:host="link-01.lyra" /><data android:host="*.link-01.lyra" /><data android:host="link-02.lyra" /><data android:host="*.link-02.lyra" /><data android:host="link-03.lyra" /><data android:host="*.link-03.lyra" /><data android:host="link-04.lyra" /><data android:host="*.link-04.lyra" /><data android:host="link-05.lyra" /><data android:host="*.link-05.lyra" /><data android:host="link-06.lyra" /><data android:host="*.link-06.lyra" /><data android:host="link-07.lyra" /><data android:host="*.link-07.lyra" /><data android:host="link-08.lyra" /><data android:host="*.link-08.lyra" /><data android:host="link-09.lyra" /><data android:host="*.link-09.lyra" /><data android:host="link-10.lyra" /><data android:host="*.link-10.lyra" /><data android:host="link-11.lyra" /><data android:host="*.link-11.lyra" /><data android:host="link-12.lyra" /><data android:host="*.link-12.lyra" /></intent-filter>
         </activity-alias>
         <service android:name="it.astraos.player.Talk" android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
