@@ -89,6 +89,13 @@ microphone or the place, like a browser, says `"asks": "late"`: then it is asked
 
 `app.open(ADDRESS)` leads to the app for it: `geo:` to Maps, `tel:` to Phone, `mailto:` to Mail, `https:` to Planet.
 
+**Somebody who is signed in on a site.** `"accounts": ["tiktok.com"]` names the sites on which an app does something for the person.
+They sign in on the page of the site itself (`board.ask("web", [do: "new", …])`, as in `mobile/clients/site`); then
+`board.ask("web.call", [id: TAB, file: "page.js", with: […], wait: 25])` runs the body of an async function in that page, with what was
+given along as `q`, and brings back what it returns. It asks the site as the page's own buttons do. On any other page it says no.
+What the page tells without being asked (`astra.postMessage('{"…":…}')`) comes to `on news(what)` as `page:{…}`. `[do: "give", files: […]]`
+hands files to the next field for files on the page. `http.get` also says which `cookies` came and at which `url` it ended.
+
 **Links to a site.** `"links": ["tiktok.com", "discord.com/channels"]` in the `app.json` says for which sites an app is there
 (twelve at most; `tiktok.com` means `vm.tiktok.com` too). A link to one of them, tapped in any other app, in a notice or on a page in
 Planet, then opens in it, and comes as an address to `on open(l)`. What an app does not understand it hands on to the browser with

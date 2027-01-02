@@ -145,7 +145,7 @@ fn web(vm: &Vm, a: &mut A, sends: bool) -> Web {
 fn coded(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 impl Web {
     fn curl(&self) -> Vec<String> {
-        let mut c: Vec<String> = ["-sSL", "--compressed", "--proto", "=https,http", "-A", &self.agent, "-w", "\n%{http_code} %{content_type}", "-m", &self.wait.to_string()].iter().map(|s| s.to_string()).collect(); let mut put = |k: &str, v: String| c.extend([k.to_string(), v]);
+        let mut c: Vec<String> = ["-sSL", "--compressed", "--proto", "=https,http", "-A", &self.agent, "-w", "\n%{http_code} %{url_effective} %{content_type}", "-m", &self.wait.to_string()].iter().map(|s| s.to_string()).collect(); let mut put = |k: &str, v: String| c.extend([k.to_string(), v]);
         for (k, v) in &self.headers { put("-H", format!("{k}: {v}")); } if let Some(m) = &self.how { put("-X", m.clone()); }
         // (without a word in it curl would ask with GET)
         if let Some(f) = &self.form { if f.is_empty() { put("--data-raw", String::new()); } for (k, v) in f { put("--data-urlencode", format!("{k}={v}")); } } if let Some(b) = &self.body { put("--data-binary", b.clone()); } c.extend(["--".to_string(), self.url.clone()]); c
@@ -160,7 +160,7 @@ fn on_web(u: &str) -> bool { u.starts_with("http://") || u.starts_with("https://
 fn fetch(w: Web) -> Result<Value, String> {
     if !on_web(&w.url) { return Err("This is not a valid web address".into()); } if crate::bridge::there() { return crate::bridge::ask_for("net", w.told(), w.wait + 20.0); }
     let o = quiet(&mut std::process::Command::new("curl")).args(w.curl()).stdin(std::process::Stdio::null()).output().map_err(|e| e.to_string())?; if !o.status.success() { return Err(match o.status.code() { Some(6 | 7) => "There is no connection to the internet".into(), Some(28) => "The answer took too long".into(), _ => String::from_utf8_lossy(&o.stderr).trim().trim_start_matches("curl: ").to_string() }); }
-    let t = String::from_utf8_lossy(&o.stdout).to_string(); let (b, l) = t.rsplit_once('\n').unwrap_or(("", &t)); let (s, k) = l.split_once(' ').unwrap_or((l, "")); let s: u32 = s.parse().unwrap_or(0); Ok(json!({ "status": s, "ok": (200..300).contains(&s), "type": k, "text": b }))
+    let t = String::from_utf8_lossy(&o.stdout).to_string(); let (b, l) = t.rsplit_once('\n').unwrap_or(("", &t)); let (s, k) = l.split_once(' ').unwrap_or((l, "")); let (u, k) = k.split_once(' ').unwrap_or((k, "")); let s: u32 = s.parse().unwrap_or(0); Ok(json!({ "status": s, "ok": (200..300).contains(&s), "type": k, "url": u, "text": b }))
 }
 /// A phone brings the file; meanwhile we look how much of it is there. `most`: no larger than that, or it is not kept.
 pub(crate) fn bring(url: &str, part: &std::path::Path, most: u64, wait: f64, far: impl Fn(f64) + Send + Sync) -> Result<(), String> {

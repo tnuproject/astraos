@@ -45,6 +45,9 @@ pub struct Manifest {
     /// the sites it is there for ("tiktok.com", "discord.com/channels"): a link to one of them opens in it
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<String>,
+    /// the sites on which it does something for whoever is signed in there ("tiktok.com"): only on their pages may it run anything
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub accounts: Vec<String>,
 }
 /// Is this address one of the sites an app is there for? "tiktok.com" means every part of it ("vm.tiktok.com") too. How exactly it fits: the longer, the better.
 pub fn leads(links: &[String], url: &str) -> Option<usize> {

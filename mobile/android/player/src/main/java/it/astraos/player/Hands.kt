@@ -95,6 +95,7 @@ object Hands {
         "mind" -> { val j = w as JSONObject; app.contentResolver.call(android.net.Uri.parse("content://it.astraos.sysboard.mind"), j.getString("do"), j.toString(), null)?.getString("is")?.let(::JSONObject) }
         "web" -> Web.ask(w as JSONObject)
         "web.shot" -> Web.shot(w as String)
+        "web.call" -> Web.call(w as JSONObject)
         "calls" -> Calls.all(app)
         // (the app for calls asks the same on a computer, of the phone that is near: crates/near)
         "near" -> { val j = w as JSONObject; when (j.optString("do")) { "look" -> Talk.look(app); "calls" -> JSONObject().put("list", Calls.all(app)); "shut" -> { j.optString("number").takeIf { it.isNotEmpty() }?.let { Calls.shut(app, it, j.optBoolean("on")) }; Calls.shut(app) }; "say" -> { val d = j.getJSONObject("with"); main.post { runCatching { Talk.say(app, d.getString("do"), d.optJSONObject("with") ?: JSONObject()) }.onFailure { Log.w("Lyra", "call: $it") } }; true }; else -> throw Exception("This is only on astraOS for computers") } }

@@ -18,7 +18,7 @@ object Net {
     private fun ask(w: JSONObject): Any {
         var url = URL(w.getString("url")); val first = url; var body = if (w.has("body")) w.getString("body").toByteArray() else null; var how = w.optString("how").uppercase().ifEmpty { if (body != null) "POST" else "GET" }
         val to = w.optString("to").takeIf { it.isNotEmpty() }?.let { File(it) }; val most = w.optLong("most"); val had = to?.length() ?: 0L; val wait = (w.optDouble("wait", 30.0) * 1000).toLong().coerceIn(1000, 600_000); val end = System.currentTimeMillis() + wait
-        val heads = w.getJSONArray("headers").let { l -> List(l.length()) { l.getJSONArray(it).let { h -> h.getString(0) to h.getString(1) } } }
+        val jar = JSONObject(); val heads = w.getJSONArray("headers").let { l -> List(l.length()) { l.getJSONArray(it).let { h -> h.getString(0) to h.getString(1) } } }
         repeat(12) {
             if (url.protocol != "https" && url.protocol != "http") throw Exception("This is not a valid web address"); val left = (end - System.currentTimeMillis()).coerceAtLeast(500).toInt()
             val c = url.openConnection() as HttpURLConnection; var done = false; try {
@@ -27,11 +27,13 @@ object Net {
                 for ((k, v) in heads) if (url.host == first.host || !k.equals("Authorization", true) && !k.equals("Cookie", true)) if (body != null || !k.equals("Content-Type", true)) c.setRequestProperty(k, v)
                 if (to != null) { c.setRequestProperty("Accept-Encoding", "identity"); if (had > 0) c.setRequestProperty("Range", "bytes=$had-") }
                 c.requestMethod = how; body?.let { b -> c.doOutput = true; c.outputStream.use { o -> o.write(b) } }
+                // (what the site wants to be reminded of: some give a film only to whoever was on its page)
+                c.headerFields.entries.filter { it.key.equals("Set-Cookie", true) }.flatMap { it.value }.forEach { s -> s.substringBefore(';').let { jar.put(it.substringBefore('=').trim(), it.substringAfter('=', "").trim()) } }
                 val n = c.responseCode; val on = if (n in listOf(301, 302, 303, 307, 308)) c.getHeaderField("Location") else null
                 if (on != null) { url = URL(url, on); if (n <= 303 && how != "GET" && how != "HEAD") { how = "GET"; body = null }; return@repeat }
                 if (to != null) { save(c, n, to, had, most); done = true; return true }
                 val b = (if (n >= 400) c.errorStream else c.inputStream)?.use { it.readBytes() } ?: ByteArray(0); done = true
-                return JSONObject().put("status", n).put("ok", n in 200..299).put("type", c.contentType ?: "").put("text", String(b, Charsets.UTF_8))
+                return JSONObject().put("status", n).put("ok", n in 200..299).put("type", c.contentType ?: "").put("text", String(b, Charsets.UTF_8)).put("url", "$url").put("cookies", jar)
             } finally { if (!done) c.disconnect() } // (else the way stays open for the next question)
         }
         throw Exception("The address leads round in a circle")

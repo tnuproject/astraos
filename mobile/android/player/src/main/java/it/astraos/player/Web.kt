@@ -60,7 +60,7 @@ class Ground(c: Context) : FrameLayout(c) {
  */
 @SuppressLint("SetJavaScriptEnabled", "StaticFieldLeak")
 object Web {
-    private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var found = 0; var at = 0; var bad = false; var kept = 0; var own = false; var root: File? = null; var said: JSONObject? = null }
+    private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var found = 0; var at = 0; var bad = false; var kept = 0; var own = false; var root: File? = null; var said: JSONObject? = null; var give: List<String> = emptyList() }
     /** Something the page wants to know: answered once. */
     private class Ask(val id: Int, val tab: String, val kind: String, val host: String, val text: String, val had: String, val answer: (Boolean, String) -> Unit)
     private const val FIELD = "(()=>{let e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;if(!e||e.tagName!='INPUT')return '';if(e.type=='password')return 'word';if(!/^(text|email|tel)$/.test(e.type))return '';const f=e.form||document;return /user|e-?mail|login|account/i.test([e.autocomplete,e.name,e.id,e.placeholder].join(' '))||f.querySelector('input[type=password]')?'user':''})()"
@@ -131,7 +131,7 @@ object Web {
     private fun does(w: JSONObject): Any? {
         val t = tabs[w.optString("id", front)]; when (w.optString("do")) {
             "look" -> {}
-            "new" -> { val n = Tab(w.getString("id"), w.optBoolean("quiet")); tabs[n.id] = n; if (!w.optBoolean("behind")) front = n.id; if (w.optBoolean("later")) { n.url = w.optString("url"); n.title = w.optString("title"); if (front == n.id && n.url.isNotEmpty()) go(n, n.url) else lay() } else if (w.optString("url").isNotEmpty()) go(n, w.getString("url")) else lay() }
+            "new" -> { val n = Tab(w.getString("id"), w.optBoolean("quiet")); n.wide = w.optBoolean("wide"); tabs[n.id] = n; if (!w.optBoolean("behind")) front = n.id; if (w.optBoolean("later")) { n.url = w.optString("url"); n.title = w.optString("title"); if (front == n.id && n.url.isNotEmpty()) go(n, n.url) else lay() } else if (w.optString("url").isNotEmpty()) go(n, w.getString("url")) else lay() }
             "go" -> t?.let { go(it, w.getString("url")) }
             "back" -> t?.let { if (it.wrong.isNotEmpty() && it.v?.canGoBack() != true) it.wrong = "" else it.v?.goBack() }; "forward" -> t?.v?.goForward()
             "reload" -> t?.let { x -> if (x.v == null || x.wrong.isNotEmpty()) go(x, x.url) else x.v?.reload() }; "stop" -> t?.v?.stopLoading()
@@ -144,6 +144,8 @@ object Web {
                 if (w.has("html")) v.loadDataWithBaseURL(x.url, w.getString("html"), "text/html", "utf-8", x.url) else { x.url = "https://$HERE/" + w.getString("file"); v.overScrollMode = View.OVER_SCROLL_NEVER; v.isVerticalScrollBarEnabled = false; v.loadUrl(x.url) }; lay() }
             // (what the call gives back stands under the name "as" in what this says of the page)
             "run" -> t?.let { x -> if (x.own) { val n = w.optString("as"); x.v?.evaluateJavascript(w.getString("js"), if (n.isEmpty()) null else ValueCallback { r -> x.said = (x.said ?: JSONObject()).put(n, runCatching { org.json.JSONTokener(r).nextValue() }.getOrNull() ?: JSONObject.NULL); news() }) } }
+            // (the next time this page asks for a file it gets these, and nobody is asked: a film that was just made here)
+            "give" -> t?.give = w.optJSONArray("files")?.let { l -> List(l.length()) { l.getString(it) } } ?: emptyList()
             "find" -> t?.v?.let { v -> val s = w.optString("text"); if (s.isEmpty()) { v.clearMatches(); t.found = 0 } else if (w.has("next")) v.findNext(w.getBoolean("next")) else v.findAllAsync(s) }
             "wide" -> t?.let { it.wide = w.optBoolean("on"); it.v?.let { v -> way(v, it); v.reload() } }
             "zoom" -> t?.v?.settings?.textZoom = w.optInt("to", 100)
@@ -153,6 +155,26 @@ object Web {
             "dress" -> dress = w.optString("css")
             "fetch" -> fetch(w.getString("url"), "", w.optString("name"), t)
         }; news(); return look()
+    }
+    /**
+     * The sites on which this app does something for whoever is signed in there ("accounts" in its app.json, with all below them). The
+     * person signs in on the page of the site itself; the app then asks the page, which asks its own server as it always does.
+     * On every other page the app can do nothing.
+     */
+    private val accounts by lazy { runCatching { JSONObject(Hands.app.assets.open("app/app.json").use { it.readBytes().decodeToString() }).optJSONArray("accounts")?.let { l -> List(l.length()) { l.getString(it) } } }.getOrNull() ?: emptyList() }
+    private fun ours(u: String?): Boolean { val x = Uri.parse(u ?: ""); val h = x.host ?: return false; return x.scheme == "https" && accounts.any { h == it || h.endsWith(".$it") } }
+    private val waits = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.CompletableFuture<Any?>>(); private val turn = java.util.concurrent.atomic.AtomicInteger()
+    @SuppressLint("RequiresFeature") private fun hear(v: WebView) { if (accounts.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        runCatching { WebViewCompat.addWebMessageListener(v, "astra", accounts.flatMap { listOf("https://$it", "https://*.$it") }.toSet()) { _, m, _, main, _ -> if (!main) return@addWebMessageListener; val j = runCatching { JSONObject(m.data ?: "") }.getOrNull() ?: return@addWebMessageListener
+            if (!j.has("n")) { val s = j.toString(); Run.does { Engine.tell("news", "page:$s") } } else waits.remove(j.getInt("n"))?.let { f -> if (j.has("wrong")) f.completeExceptionally(Exception(j.getString("wrong"))) else f.complete(j.opt("is")) } } }.onFailure { Log.w("Lyra", "hear: $it") } }
+    /** Runs the body of an async function in the page; `q` in it is what the app gives along. From any thread but the main one. */
+    fun call(w: JSONObject): Any? {
+        // (what is to run lies in a file of the app, or is said here)
+        val dir = File(Hands.app.noBackupFilesDir, "lyra/app").canonicalFile; val js = w.optString("file").let { if (it.isEmpty()) w.getString("js") else File(dir, it).canonicalFile.also { f -> if (!f.path.startsWith(dir.path + "/")) throw Exception("There is no such file") }.readText() }
+        val n = turn.incrementAndGet(); val f = java.util.concurrent.CompletableFuture<Any?>(); waits[n] = f
+        Hands.main.post { val t = tabs[w.optString("id", front)]; val v = t?.v; if (v == null || !ours(v.url)) { waits.remove(n); f.completeExceptionally(Exception("This page does not belong to the app")); return@post }
+            v.evaluateJavascript("(async()=>{const say=o=>astra.postMessage(JSON.stringify({n:$n,...o}));try{const r=await(async q=>{$js\n})(${(w.opt("with") ?: JSONObject.NULL).let { if (it is String) JSONObject.quote(it) else "$it" }.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")});say({is:r===undefined?null:r})}catch(e){say({wrong:String(e&&e.message||e)})}})()", null) }
+        try { return f.get((w.optDouble("wait", 25.0) * 1000).toLong().coerceIn(500, 300_000), TimeUnit.MILLISECONDS) } catch (e: java.util.concurrent.TimeoutException) { throw Exception("The answer took too long") } catch (e: java.util.concurrent.ExecutionException) { throw Exception(e.cause?.message ?: "$e") } finally { waits.remove(n) }
     }
     private fun look(): JSONObject {
         val l = JSONArray(); for (t in tabs.values) l.put(JSONObject().put("id", t.id).put("url", t.url).put("title", t.title).put("busy", t.busy / 100.0).put("back", t.v?.canGoBack() == true).put("forward", t.v?.canGoForward() == true).put("quiet", t.quiet).put("wide", t.wide).put("icon", t.icon).put("wrong", t.wrong).put("safe", t.url.startsWith("https:") && !t.bad).put("found", t.found).put("at", t.at).put("kept", t.kept).apply { t.said?.let { put("said", it) } })
@@ -190,7 +212,7 @@ object Web {
     }
     private fun make(t: Tab): WebView {
         val c = MutableContextWrapper(here ?: Hands.app); t.ctx = c; val v = Leaf(c, t); val s = v.settings; s.javaScriptEnabled = true; s.domStorageEnabled = true; s.useWideViewPort = true; s.loadWithOverviewMode = true; s.builtInZoomControls = true; s.displayZoomControls = false; s.setSupportMultipleWindows(true); s.javaScriptCanOpenWindowsAutomatically = false
-        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; s.allowFileAccess = false; s.allowContentAccess = false; s.mediaPlaybackRequiresUserGesture = true; s.setGeolocationEnabled(true); s.safeBrowsingEnabled = false; way(v, t); dress(v); if (t.quiet) { s.cacheMode = WebSettings.LOAD_NO_CACHE }
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; s.allowFileAccess = false; s.allowContentAccess = false; s.mediaPlaybackRequiresUserGesture = true; s.setGeolocationEnabled(true); s.safeBrowsingEnabled = false; way(v, t); dress(v); hear(v); if (t.quiet) { s.cacheMode = WebSettings.LOAD_NO_CACHE }
         val own = if (t.quiet && apart()) { WebViewCompat.setProfile(v, "quiet"); WebViewCompat.getProfile(v).cookieManager } else CookieManager.getInstance(); own.setAcceptThirdPartyCookies(v, false); v.isNestedScrollingEnabled = true; v.setBackgroundColor(if (Run.dark(c)) 0xff1c1c1e.toInt() else -1)
         v.setFindListener { at, n, over -> if (over) { t.found = n; t.at = if (n > 0) at + 1 else 0; news() } }
         v.setDownloadListener { u, agent, how, kind, _ -> fetch(u, agent, URLUtil.guessFileName(u, how, kind), t) }
@@ -228,7 +250,7 @@ object Web {
                 val l = r.resources.toList(); val cam = PermissionRequest.RESOURCE_VIDEO_CAPTURE in l; val mic = PermissionRequest.RESOURCE_AUDIO_CAPTURE in l; if (!cam && !mic) { if (PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID in l) r.grant(arrayOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) else r.deny(); return }
                 ask(t, if (cam && mic) "both" else if (cam) "camera" else "microphone", r.origin.host ?: "", "") { y, _ -> if (!y) r.deny() else allowed(listOfNotNull(if (cam) Manifest.permission.CAMERA else null, if (mic) Manifest.permission.RECORD_AUDIO else null)) { g -> if (g) r.grant(l.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray()) else r.deny() } }
             }
-            override fun onShowFileChooser(v: WebView, c: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean { pick?.onReceiveValue(null); pick = c; val a = here ?: return false; return runCatching { a.startActivityForResult(p.createIntent().putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.mode == FileChooserParams.MODE_OPEN_MULTIPLE), PICK) }.onFailure { pick = null }.isSuccess }
+            override fun onShowFileChooser(v: WebView, c: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean { if (t.give.isNotEmpty()) { c.onReceiveValue(t.give.map { Door.of(Hands.app, it) }.toTypedArray()); t.give = emptyList(); return true }; pick?.onReceiveValue(null); pick = c; val a = here ?: return false; return runCatching { a.startActivityForResult(p.createIntent().putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.mode == FileChooserParams.MODE_OPEN_MULTIPLE), PICK) }.onFailure { pick = null }.isSuccess }
         }; return v
     }
     const val PICK = 41; const val MAY = 42

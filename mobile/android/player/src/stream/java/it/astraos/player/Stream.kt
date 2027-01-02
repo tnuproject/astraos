@@ -29,7 +29,7 @@ import org.json.JSONObject
 @UnstableApi
 class Stream(private val id: Int, private val name: String) : Hands.Reel, Player.Listener {
     private var p: ExoPlayer? = null; private var glass: Glass? = null; private var pane: Surface? = null; private var path = ""
-    private var start = 0.0; private var paused = false; private var vol = 1f; private var mute = false; private var speed = 1f; private var again = false; private var ready = false; private var waits = false; private var words = listOf<String>()
+    private var start = 0.0; private var paused = false; private var vol = 1f; private var mute = false; private var speed = 1f; private var again = false; private var ready = false; private var waits = false; private var words = listOf<String>(); private var heads = mapOf<String, String>()
     private val tick = object : Runnable { override fun run() { val m = p ?: return; if (!ready) return; Hands.prop(id, "time-pos", m.currentPosition / 1000.0); if (m.isPlaying) Hands.main.postDelayed(this, 250) } }
     private fun beat() { Hands.main.removeCallbacks(tick); Hands.main.post(tick) }
 
@@ -45,6 +45,7 @@ class Stream(private val id: Int, private val name: String) : Hands.Reel, Player
         "pause" -> { paused = v == true; val m = p; if (m != null) { if (!paused && m.playbackState == Player.STATE_ENDED) m.seekTo(0); m.playWhenReady = !paused }; Hands.prop(id, "pause", paused); lit() }
         "volume" -> { vol = ((v as? Number)?.toFloat() ?: 100f).coerceIn(0f, 100f) / 100; noise(); Hands.prop(id, "volume", vol * 100) } "mute" -> { mute = v == true; noise(); Hands.prop(id, "mute", mute) }
         "speed" -> { speed = ((v as? Number)?.toFloat() ?: 1f).coerceIn(0.25f, 4f); p?.setPlaybackSpeed(speed); Hands.prop(id, "speed", speed) }
+        "http-header-fields" -> heads = "$v".split(Regex(",(?=[A-Za-z-]+: )")).filter { ": " in it }.associate { it.substringBefore(": ").trim() to it.substringAfter(": ").trim() }
         "sid", "aid" -> pick(k, (v as? Number)?.toInt() ?: 0)
         "loop-file" -> { again = "$v" == "inf" || "$v" == "yes"; p?.repeatMode = if (again) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
     } }
@@ -60,7 +61,7 @@ class Stream(private val id: Int, private val name: String) : Hands.Reel, Player
     private fun item() = MediaItem.Builder().setUri(if (path.startsWith("/")) android.net.Uri.fromFile(File(path)) else android.net.Uri.parse(path)).setSubtitleConfigurations(words.map { f ->
         MediaItem.SubtitleConfiguration.Builder(if (f.startsWith("/")) android.net.Uri.fromFile(File(f)) else android.net.Uri.parse(f)).setMimeType(when (f.substringBefore('?').substringAfterLast('.').lowercase()) { "vtt" -> MimeTypes.TEXT_VTT; "ass", "ssa" -> MimeTypes.TEXT_SSA; else -> MimeTypes.APPLICATION_SUBRIP }).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build() }).build()
     private fun open() {
-        val net = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("astraOS/27 (Lyra)"); val m = ExoPlayer.Builder(Hands.app).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(Hands.app, net))).build(); p = m
+        val net = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("astraOS/27 (Lyra)").setDefaultRequestProperties(heads); val m = ExoPlayer.Builder(Hands.app).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(Hands.app, net))).build(); p = m
         m.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(if (name.isEmpty()) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE).build(), true); m.setHandleAudioBecomingNoisy(true); m.setWakeMode(C.WAKE_MODE_NETWORK)
         pane?.let { m.setVideoSurface(it) }; m.addListener(this); m.repeatMode = if (again) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF; m.setPlaybackSpeed(speed); noise()
         if (start > 0) m.setMediaItem(item(), (start * 1000).toLong()) else m.setMediaItem(item()); start = 0.0; m.playWhenReady = !paused; m.prepare(); lit()
@@ -92,5 +93,5 @@ class Stream(private val id: Int, private val name: String) : Hands.Reel, Player
         if (t == null || (t.kind == "sub") != (k == "sid")) b.setTrackTypeDisabled(sort, k == "sid") else b.setTrackTypeDisabled(sort, false).setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.at)); m.trackSelectionParameters = b.build(); if (n == 0 && k == "sid") Hands.prop(id, "sub-text", "") }
 
     private fun shot(to: String) { val at = p?.takeIf { ready }?.currentPosition ?: return; val f = path
-        Hands.slow.execute { runCatching { val r = MediaMetadataRetriever(); try { if (f.startsWith("http")) r.setDataSource(f, mapOf()) else r.setDataSource(f); r.getFrameAtTime(at * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)?.let { b -> File(to).outputStream().use { o -> b.compress(if (to.endsWith(".png")) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 94, o) } } } finally { r.release() } }.onFailure { Log.w("Lyra", "picture: $it") } } }
+        Hands.slow.execute { runCatching { val r = MediaMetadataRetriever(); try { if (f.startsWith("http")) r.setDataSource(f, heads) else r.setDataSource(f); r.getFrameAtTime(at * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)?.let { b -> File(to).outputStream().use { o -> b.compress(if (to.endsWith(".png")) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 94, o) } } } finally { r.release() } }.onFailure { Log.w("Lyra", "picture: $it") } } }
 }
