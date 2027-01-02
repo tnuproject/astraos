@@ -9,10 +9,31 @@ on:
       version: { description: "for example 27.0.4; empty: only what stands below", required: false }
       away: { description: "old versions whose files go from the mirror, with a space between", required: false }
       sure: { description: "yes: they really go; else it is only said which", required: false }
+      beta: { description: "what the file for those who try astraOS on phones is called there (a name nobody can guess)", required: false }
 permissions: { contents: read }
 concurrency: { group: mirror, cancel-in-progress: false }
 jobs:
+  # The file of try.astraos.it: it waits as testers.apk in the draft "testers", which only people of this repository can
+  # see. Its name on the mirror is all that keeps it from others, so it is not written down here.
+  beta:
+    if: inputs.beta != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - name: the file, under its name there
+        env: { CDN_TOKEN: "${{ secrets.CDN_TOKEN }}" }
+        run: |
+          N=$(jq -r .inputs.beta "$GITHUB_EVENT_PATH"); echo "::add-mask::$N"; echo "::add-mask::${N%.apk}"
+          case "$N" in *[!A-Za-z0-9.-]*|.*|*.apk.*) echo "not a name"; exit 1;; *.apk) ;; *) echo "not a name"; exit 1;; esac
+          mkdir "$RUNNER_TEMP/f"; cd "$RUNNER_TEMP/f"
+          I=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" --jq '[.[]|select(.draft and .name=="testers")][0].assets[]|select(.name=="testers.apk").id')
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$I" > "$N"; stat -c %s "$N"; sha256sum "$N" | cut -d' ' -f1
+          python3 "$GITHUB_WORKSPACE/tools/cdn.py" "$N"
   mirror:
+    if: inputs.beta == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
