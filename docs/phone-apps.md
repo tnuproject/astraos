@@ -76,6 +76,7 @@ microphone or the place, like a browser, says `"asks": "late"`: then it is asked
 | `"open"`, `path` | – | opened by the app for it |
 | `"give"`, `[paths]` | – | gives back what another app wanted to have chosen (`"opens": ["choose"]`) |
 | `"picture"`, `[path, to, at, wide]` | – | a small picture of a film or a photo |
+| `"m4a"`, `[path:, to:]` | – | what was spoken into `sound.record`, made small to be sent: AAC in an `.m4a`, or Opus in an `.ogg` when `to` ends so |
 | `"about"`, `path` | – | what a file with sound or pictures is |
 | `"pdf"`, `"pdf.page"` | – | the pages of a PDF, one as a picture |
 | `"zip"`, `"unzip"`, `"book"` | – | packing, unpacking, the parts of an EPUB |
@@ -94,7 +95,8 @@ They sign in on the page of the site itself (`board.ask("web", [do: "new", …])
 `board.ask("web.call", [id: TAB, file: "page.js", with: […], wait: 25])` runs the body of an async function in that page, with what was
 given along as `q`, and brings back what it returns. It asks the site as the page's own buttons do. On any other page it says no.
 What the page tells without being asked (`astra.postMessage('{"…":…}')`) comes to `on news(what)` as `page:{…}`. `[do: "give", files: […]]`
-hands files to the next field for files on the page. `http.get` also says which `cookies` came and at which `url` it ended.
+hands files to the next field for files on the page. `[do: "lend", key: KEY, file: PATH]` lets
+`page.js` read one file, once, at `/.astra/KEY` of the site, to send it there. `http.get` also says which `cookies` came and at which `url` it ended.
 
 `board.ask("keep", [path, folder])` puts a film, a photo or a song of the app among those of the phone; it needs no permission.
 

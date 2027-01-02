@@ -144,6 +144,8 @@ object Web {
                 if (w.has("html")) v.loadDataWithBaseURL(x.url, w.getString("html"), "text/html", "utf-8", x.url) else { x.url = "https://$HERE/" + w.getString("file"); v.overScrollMode = View.OVER_SCROLL_NEVER; v.isVerticalScrollBarEnabled = false; v.loadUrl(x.url) }; lay() }
             // (what the call gives back stands under the name "as" in what this says of the page)
             "run" -> t?.let { x -> if (x.own) { val n = w.optString("as"); x.v?.evaluateJavascript(w.getString("js"), if (n.isEmpty()) null else ValueCallback { r -> x.said = (x.said ?: JSONObject()).put(n, runCatching { org.json.JSONTokener(r).nextValue() }.getOrNull() ?: JSONObject.NULL); news() }) } }
+            // a file that our own script in the page may read, once, at https://HOST/.astra/KEY: what is to be sent
+            "lend" -> lent[w.getString("key")] = w.getString("file")
             // (the next time this page asks for a file it gets these, and nobody is asked: a film that was just made here)
             "give" -> t?.give = w.optJSONArray("files")?.let { l -> List(l.length()) { l.getString(it) } } ?: emptyList()
             "find" -> t?.v?.let { v -> val s = w.optString("text"); if (s.isEmpty()) { v.clearMatches(); t.found = 0 } else if (w.has("next")) v.findNext(w.getBoolean("next")) else v.findAllAsync(s) }
@@ -163,6 +165,7 @@ object Web {
      */
     private val accounts by lazy { runCatching { JSONObject(Hands.app.assets.open("app/app.json").use { it.readBytes().decodeToString() }).optJSONArray("accounts")?.let { l -> List(l.length()) { l.getString(it) } } }.getOrNull() ?: emptyList() }
     private fun ours(u: String?): Boolean { val x = Uri.parse(u ?: ""); val h = x.host ?: return false; return x.scheme == "https" && accounts.any { h == it || h.endsWith(".$it") } }
+    private val lent = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val waits = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.CompletableFuture<Any?>>(); private val turn = java.util.concurrent.atomic.AtomicInteger()
     @SuppressLint("RequiresFeature") private fun hear(v: WebView) { if (accounts.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         runCatching { WebViewCompat.addWebMessageListener(v, "astra", accounts.flatMap { listOf("https://$it", "https://*.$it") }.toSet()) { _, m, _, main, _ -> if (!main) return@addWebMessageListener; val j = runCatching { JSONObject(m.data ?: "") }.getOrNull() ?: return@addWebMessageListener
@@ -231,7 +234,7 @@ object Web {
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (!r.isForMainFrame) return; t.url = "${r.url}"; t.busy = 0; t.wrong = when (e.errorCode) { ERROR_HOST_LOOKUP -> "name"; ERROR_CONNECT, ERROR_IO -> "connect"; ERROR_TIMEOUT -> "time"; ERROR_FAILED_SSL_HANDSHAKE -> "safe"; else -> "other" }; lay(); news() }
             override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) { h.cancel(); if (e.url == t.url || host(e.url) == host(t.url)) { t.wrong = "safe"; t.bad = true; t.busy = 0; lay(); news() } }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { Log.w("Lyra", "a page has ended (${d.didCrash()})"); (v.parent as? ViewGroup)?.removeView(v); v.destroy(); t.v = null; t.busy = 0; t.wrong = "gone"; news(); return true }
-            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? { if (r.isForMainFrame && !t.own && !t.quiet && r.method == "GET") enter(r.url)?.let { return it }; if (t.own && r.url.host == HERE) return mine(r.url.path ?: "", t.root); if (r.isForMainFrame || t.own) return null; val h = r.url.host ?: return null; if (!spies(h) || h.endsWith(".${host(t.url)}")) return null; t.kept++; return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) }
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? { if (!r.isForMainFrame && r.url.path?.startsWith("/.astra/") == true && ours("${r.url}")) return lent.remove(r.url.lastPathSegment ?: "")?.let { p -> val f = File(p); if (f.isFile) WebResourceResponse(Door.kind(p), null, f.inputStream()) else null } ?: WebResourceResponse("text/plain", "utf-8", 404, "Not here", emptyMap(), ByteArrayInputStream(ByteArray(0))); if (r.isForMainFrame && !t.own && !t.quiet && r.method == "GET") enter(r.url)?.let { return it }; if (t.own && r.url.host == HERE) return mine(r.url.path ?: "", t.root); if (r.isForMainFrame || t.own) return null; val h = r.url.host ?: return null; if (!spies(h) || h.endsWith(".${host(t.url)}")) return null; t.kept++; return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) }
         }
         v.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(v: WebView, n: Int) { t.busy = if (n >= 100) 0 else maxOf(n, 10); news() }

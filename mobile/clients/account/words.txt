@@ -1,0 +1,15 @@
+{} cannot be reached|{} ist nicht erreichbar|No se puede acceder a {}|{} est injoignable|{} non è raggiungibile|{} não está acessível
+You are signed out|Du bist abgemeldet|Has cerrado la sesión|Vous êtes déconnecté|Non hai più l’accesso|Sua sessão foi encerrada
+Sign in first|Melde dich zuerst an|Inicia sesión primero|Connectez-vous d’abord|Prima accedi|Entre primeiro
+{} did not answer. It may want to see you on its own page first.|{} hat nicht geantwortet. Vielleicht will es dich erst auf seiner eigenen Seite sehen.|{} no ha respondido. Puede que antes quiera verte en su propia página.|{} n’a pas répondu. Il veut peut-être d’abord vous voir sur sa propre page.|{} non ha risposto. Forse prima vuole vederti sulla sua pagina.|{} não respondeu. Talvez queira ver você primeiro na própria página.
+Hello, {}!|Hallo, {}!|¡Hola, {}!|Bonjour, {} !|Ciao, {}!|Olá, {}!
+Open {}?|{} öffnen?|¿Abrir {}?|Ouvrir {} ?|Aprire {}?|Abrir {}?
+May {} use the camera and the microphone?|Darf {} Kamera und Mikrofon benutzen?|¿Puede {} usar la cámara y el micrófono?|{} peut-il utiliser l’appareil photo et le micro ?|{} può usare la fotocamera e il microfono?|{} pode usar a câmera e o microfone?
+May {} know where you are?|Darf {} wissen, wo du bist?|¿Puede {} saber dónde estás?|{} peut-il savoir où vous êtes ?|{} può sapere dove sei?|{} pode saber onde você está?
+Leave this page?|Diese Seite verlassen?|¿Salir de esta página?|Quitter cette page ?|Lasciare questa pagina?|Sair desta página?
+Leave|Verlassen|Salir|Quitter|Lascia|Sair
+Allow|Erlauben|Permitir|Autoriser|Consenti|Permitir
+You sign in on the page of {} itself. This app does not see your password.|Du meldest dich auf der Seite von {} selbst an. Diese App sieht dein Passwort nicht.|Inicias sesión en la propia página de {}. Esta app no ve tu contraseña.|Vous vous connectez sur la page de {} elle-même. Cette app ne voit pas votre mot de passe.|L’accesso si fa sulla pagina di {}. Questa app non vede la tua password.|Você entra na página do próprio {}. Este app não vê a sua senha.
+Sign in|Anmelden|Iniciar sesión|Se connecter|Accedi|Entrar
+Sign out|Abmelden|Cerrar sesión|Se déconnecter|Esci|Sair
+Reload|Neu laden|Recargar|Recharger|Ricarica|Recarregar

@@ -35,14 +35,14 @@ func quiet_() {
     up_ = 0; pageAsk([do: "close", id: "acc"]); throw upWhy }
 /// Asks for somebody who is signed in. What goes wrong is said in words.
 func page_(what, with = [:], wait = 25) {
-    with.do = what; if MOCK != "" { sleep(0.1); let f = files.path("app:mock/" + what + ((with.of ?? "") != "" ? "_of" : with.kind == "who" ? "_who" : "") + ".json"); if not files.exists(f) { throw "no answer for " + what }; return files.read(f).json() }
+    with.do = what; if MOCK != "" { sleep(0.1); let one = files.path("app:mock/" + what + "_" + str(with.id ?? "") + ".json"); if files.exists(one) { return files.read(one).json() }; let f = files.path("app:mock/" + what + ((with.of ?? "") != "" ? "_of" : with.kind == "who" ? "_who" : "") + ".json"); if not files.exists(f) { throw "no answer for " + what }; return files.read(f).json() }
     if acc == none { throw t("Sign in first") }; quiet_()
     try { return board.ask("web.call", [id: "acc", file: "page.js", with: with, wait: wait]) } catch e { let s = str(e)
         if s == "signed out" { acc = none; up_ = 0; throw t("You are signed out") }; if s.has("does not belong") { up_ = 0 }
         if s == "empty" { throw t("{} did not answer. It may want to see you on its own page first.", ACCOUNT.name) }; throw s } }
 func pageLook() {
     if frame == none { return }; let x = pageTab("page"); if x == none { if not web.tabs.empty or web.front != none { frame = none; pageRoom() }; return }
-    if frame.sign and not looks_ and x.busy == 0 and x.url != "" and not pageOut(x.url) { looks_ = true; spawn { try { let m = board.ask("web.call", [id: "page", file: "page.js", with: [do: "me"], wait: 12]); if m != none and frame?.sign == true { acc = m; closePage(); hint_(t("Hello, {}!", m.name), "hand-waving"); signed_() } } catch e { }; sleep(0.8); looks_ = false } }
+    if frame.sign and not looks_ and x.busy == 0 and x.url != "" and not pageOut(x.url) { looks_ = true; spawn { try { if ACCOUNT.apart == true { quiet_() }; let m = board.ask("web.call", [id: ACCOUNT.apart == true ? "acc" : "page", file: "page.js", with: [do: "me"], wait: 12]); if m != none and frame?.sign == true { acc = m; closePage(); hint_(t("Hello, {}!", m.name), "hand-waving"); signed_() } } catch e { }; sleep(0.8); looks_ = false } }
     if not web.asks.empty and not asking { let a = web.asks[0]; asking = true; pageRoom(); spawn { let y = true; let words_ = ""
         if a.kind == "alert" { alert(a.host, a.text) } else if a.kind == "prompt" { y = false } else if a.kind in ["link", "came", "away"] { y = a.kind == "away" and confirm(t("Open {}?", a.text), a.host, yes: "Open") } else { y = confirm(a.kind in ["camera", "microphone", "both"] ? t("May {} use the camera and the microphone?", ACCOUNT.name) : a.kind == "place" ? t("May {} know where you are?", ACCOUNT.name) : a.kind == "leave" ? t("Leave this page?") : a.host, a.text, yes: a.kind == "leave" ? "Leave" : "Allow") }
         pageAsk([do: "answer", ask: a.id, yes: y, text: words_]); asking = false; pageRoom() } } }
