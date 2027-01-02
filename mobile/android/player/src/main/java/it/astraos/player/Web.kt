@@ -60,7 +60,7 @@ class Ground(c: Context) : FrameLayout(c) {
  */
 @SuppressLint("SetJavaScriptEnabled", "StaticFieldLeak")
 object Web {
-    private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var found = 0; var at = 0; var bad = false; var kept = 0; var own = false; var root: File? = null; var said: JSONObject? = null; var give: List<String> = emptyList() }
+    private class Tab(val id: String, val quiet: Boolean) { var v: WebView? = null; var ctx: MutableContextWrapper? = null; var url = ""; var title = ""; var busy = 0; var icon = ""; var wrong = ""; var wide = false; var loud = false; var found = 0; var at = 0; var bad = false; var kept = 0; var own = false; var root: File? = null; var said: JSONObject? = null; var give: List<String> = emptyList() }
     /** Something the page wants to know: answered once. */
     private class Ask(val id: Int, val tab: String, val kind: String, val host: String, val text: String, val had: String, val answer: (Boolean, String) -> Unit)
     private const val FIELD = "(()=>{let e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;if(!e||e.tagName!='INPUT')return '';if(e.type=='password')return 'word';if(!/^(text|email|tel)$/.test(e.type))return '';const f=e.form||document;return /user|e-?mail|login|account/i.test([e.autocomplete,e.name,e.id,e.placeholder].join(' '))||f.querySelector('input[type=password]')?'user':''})()"
@@ -131,7 +131,7 @@ object Web {
     private fun does(w: JSONObject): Any? {
         val t = tabs[w.optString("id", front)]; when (w.optString("do")) {
             "look" -> {}
-            "new" -> { val n = Tab(w.getString("id"), w.optBoolean("quiet")); n.wide = w.optBoolean("wide"); tabs[n.id] = n; if (!w.optBoolean("behind")) front = n.id; if (w.optBoolean("later")) { n.url = w.optString("url"); n.title = w.optString("title"); if (front == n.id && n.url.isNotEmpty()) go(n, n.url) else lay() } else if (w.optString("url").isNotEmpty()) go(n, w.getString("url")) else lay() }
+            "new" -> { val n = Tab(w.getString("id"), w.optBoolean("quiet")); n.wide = w.optBoolean("wide"); n.loud = w.optBoolean("sound"); tabs[n.id] = n; if (!w.optBoolean("behind")) front = n.id; if (w.optBoolean("later")) { n.url = w.optString("url"); n.title = w.optString("title"); if (front == n.id && n.url.isNotEmpty()) go(n, n.url) else lay() } else if (w.optString("url").isNotEmpty()) go(n, w.getString("url")) else lay() }
             "go" -> t?.let { go(it, w.getString("url")) }
             "back" -> t?.let { if (it.wrong.isNotEmpty() && it.v?.canGoBack() != true) it.wrong = "" else it.v?.goBack() }; "forward" -> t?.v?.goForward()
             "reload" -> t?.let { x -> if (x.v == null || x.wrong.isNotEmpty()) go(x, x.url) else x.v?.reload() }; "stop" -> t?.v?.stopLoading()
@@ -188,7 +188,7 @@ object Web {
     private fun apart() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
     private fun forget() { if (apart() && tabs.values.none { it.quiet && it.v != null }) runCatching { ProfileStore.getInstance().deleteProfile("quiet") }.onFailure { runCatching { val p = ProfileStore.getInstance().getProfile("quiet") ?: return; p.cookieManager.removeAllCookies(null); p.webStorage.deleteAllData() } } }
 
-    private fun go(t: Tab, url: String) { t.url = url; t.own = false; t.wrong = ""; t.bad = false; t.busy = 5; val v = t.v ?: make(t).also { t.v = it }; v.settings.mediaPlaybackRequiresUserGesture = true; v.loadUrl(url); lay() }
+    private fun go(t: Tab, url: String) { t.url = url; t.own = false; t.wrong = ""; t.bad = false; t.busy = 5; val v = t.v ?: make(t).also { t.v = it }; v.settings.mediaPlaybackRequiresUserGesture = !t.loud; v.loadUrl(url); lay() }
     private fun ask(t: Tab, kind: String, host: String, text: String, had: String = "", answer: (Boolean, String) -> Unit) { asks.add(Ask(++count, t.id, kind, host, text, had, answer)); news() }
     private fun host(u: String?) = Uri.parse(u ?: "").host?.removePrefix("www.") ?: ""
     private fun way(v: WebView, t: Tab) { v.settings.userAgentString = if (t.wide) "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${engine()} Safari/537.36 Planet/$VERSION" else "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${engine()} Mobile Safari/537.36 Planet/$VERSION" }

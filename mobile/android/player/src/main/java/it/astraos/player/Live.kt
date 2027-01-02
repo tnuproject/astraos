@@ -5,10 +5,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -30,6 +36,19 @@ object Live {
         }; Stay.want("live", on)
     }
     private fun does(n: Int) { Run.does { Engine.tell("act", "${act + n}") } }
+}
+
+/** For an app whose own program makes the sound: whoever else wants to be heard (a call, another player) is told apart here, and the app hears of it ("sound:off", "sound:on" when it may go on, "sound:stop"). */
+object Heard {
+    private val am = Hands.app.getSystemService(AudioManager::class.java); private var f: AudioFocusRequest? = null; private fun say(k: String) { Run.does { Engine.tell("news", "sound:$k") } }
+    private val out = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { say("stop") } }
+    fun want(on: Boolean): Boolean {
+        if (!on) { f?.let { am.abandonAudioFocusRequest(it); runCatching { Hands.app.unregisterReceiver(out) } }; f = null; return true }
+        if (f != null) return true
+        val r = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()).setOnAudioFocusChangeListener({ k -> when (k) { AudioManager.AUDIOFOCUS_LOSS -> { want(false); say("stop") } AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> say("off"); AudioManager.AUDIOFOCUS_GAIN -> say("on") } }, Hands.main).build()
+        if (am.requestAudioFocus(r) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        f = r; Hands.app.registerReceiver(out, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), Context.RECEIVER_NOT_EXPORTED); return true
+    }
 }
 
 /** Keeps the app going while it is heard, or hears: Android puts everything else to sleep that nobody looks at. */

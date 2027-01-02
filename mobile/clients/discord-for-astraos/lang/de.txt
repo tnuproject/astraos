@@ -1,3 +1,0 @@
-All of Discord = Ganz Discord
-Your servers, channels and direct messages, voice and video, from Discord's own web app. = Deine Server, Kanäle und Direktnachrichten, Sprache und Video, aus der offiziellen Web-App von Discord.
-With your e-mail or phone number and your password, or with a passkey. = Mit deiner E-Mail-Adresse oder Telefonnummer und deinem Passwort oder mit einem Passkey.

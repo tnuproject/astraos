@@ -67,6 +67,7 @@ object Hands {
         // (a film of one's own: src/stream, Cut)
         "film.make" -> { val o = cut ?: Class.forName("it.astraos.player.Cut").getDeclaredConstructor().newInstance().let { it as More }.also { cut = it }; o.ask(w as JSONObject) }
         // what the app needs now, and was not asked for at its start ("asks": "late")
+        "sound" -> Heard.want(w == true)
         "keep" -> { val l = (w as? JSONArray)?.let { l -> List(l.length()) { l.getString(it) } } ?: listOf("$w"); keep(l[0], l.getOrNull(1) ?: "astraOS") }
         "may" -> Web.wants((w as JSONArray).let { l -> List(l.length()) { l.getString(it) } })
         "share" -> { val l = (w as? JSONArray)?.let { l -> List(l.length()) { l.getString(it) } } ?: listOf("$w"); main.post { share(l) }; true }
