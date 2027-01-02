@@ -121,6 +121,13 @@ fn list(e: &mut JNIEnv, l: &JByteArray, sig: &JString, here: &JString) -> Result
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_up<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, at: JString<'a>, here: JString<'a>) { let (at, here) = (text(&mut e, &at), text(&mut e, &here)); rom::Rooms::new(at).up(&here); }
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_old<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, at: JString<'a>) -> jstring { let at = text(&mut e, &at); back(&e, rom::Rooms::new(at).old().unwrap_or_default()) }
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_back<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, at: JString<'a>) -> jstring { let at = text(&mut e, &at); back(&e, rom::Rooms::new(at).back().err().unwrap_or_default()) }
+/// A drawing (SVG: what most icons in the Market are), which Android has no reader for: how wide, how high, and its dots.
+#[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_drawing<'a>(e: JNIEnv<'a>, _: JClass<'a>, b: JByteArray<'a>) -> jni::sys::jintArray {
+    let none = std::ptr::null_mut(); let Ok(b) = e.convert_byte_array(&b) else { return none }; let Ok(Some(i)) = std::panic::catch_unwind(|| Image::decode(&b)) else { return none };
+    let mut v = vec![i.w, i.h]; v.extend(plain(i.px())); let Ok(o) = e.new_int_array(v.len() as i32) else { return none }; if e.set_int_array_region(&o, 0, &v).is_err() { return none; } o.into_raw()
+}
+/// As Android wants them: the colour for itself, and not darkened by what shines through.
+fn plain(px: &[u32]) -> impl Iterator<Item = i32> + '_ { px.iter().map(|&p| { let a = p >> 24; if a == 0 || a == 255 { return p as i32; } let m = |s: u32| (((p >> s & 255) * 255 + a / 2) / a).min(255); (a << 24 | m(16) << 16 | m(8) << 8 | m(0)) as i32 }) }
 #[no_mangle] pub extern "system" fn Java_it_astraos_sysboard_Rom_art<'a>(mut e: JNIEnv<'a>, _: JClass<'a>, s: JString<'a>, dark: jboolean, w: jint, h: jint) -> jni::sys::jintArray {
     let s = text(&mut e, &s); let none = std::ptr::null_mut(); let Some(i) = gfx::art::Art::read(&s, dark != 0).map(|a| a.paint(w, h)) else { return none }; let v: Vec<i32> = i.px().iter().map(|p| *p as i32).collect(); let Ok(o) = e.new_int_array(v.len() as i32) else { return none }; if e.set_int_array_region(&o, 0, &v).is_err() { return none; } o.into_raw()
 }

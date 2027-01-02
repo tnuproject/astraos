@@ -97,6 +97,8 @@ def sets(top, img, gz, rom, oem, over):
             if n != "lost+found": t.add(f"{oem}/{n}", n, filter=plain)
     open(f"{A}/astraos_oem.sh", "w").write(open(f"{H}/astraos_oem.sh").read())
     Text(top, "switcher/assets/guest_prepare.sh").sub('\nif [ -n "$OEM_FILES" ]; then\n', '\n# astraOS: the drivers of this phone\n[ -f "$STAGE/astraos_oem.sh" ] && { ASTRA=lay; . "$STAGE/astraos_oem.sh"; }\nif [ -n "$OEM_FILES" ]; then\n').save()
+    # (it compiles the programs of the screen a minute after the first start, and ends them, so that they begin anew with that: ours is nearly all machine code already, and would go away under the finger)
+    Text(top, "switcher/assets/guest_prepare.sh").sub('                      for p in $ime $home com.android.systemui; do\n', '                      for p in $ime $home com.android.systemui; do\n                          [ "$home" = it.astraos.sysboard ] && break\n').save()
     Text(top, "switcher/assets/guest_props.sh").sub('        for f in $ROOTPARTS; do\n            [ -f "$f" ]', '        [ -f "$STAGE/astraos_oem.sh" ] && { ASTRA=props; . "$STAGE/astraos_oem.sh"; }\n        for f in $ROOTPARTS; do\n            [ -f "$f" ]').save()
     # ---- the words on the screen while one system goes and the other comes (they know a system by how its image is called; who is not in the list is "ColorOS 17")
     Text(top, "switcher/assets/boot_status.sh").sub("lineage*) oneos_boot_name='LineageOS 24';;", "lineage*) oneos_boot_name='LineageOS 24';; astraos*) oneos_boot_name='astraOS';;").save()

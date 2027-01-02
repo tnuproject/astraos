@@ -70,6 +70,7 @@ class Shop(private val sh: Shell) {
     private fun plain(p: String): Any = org.json.JSONTokener(String(bytes(p, 4 shl 20), Charsets.UTF_8)).nextValue()
     /** As large as it is shown, no larger. */
     private fun picture(name: String): Bitmap { val most = if (name.startsWith("shopbig:") || name.startsWith("shopart:")) 900 else 192; val u = name.substringAfter(':'); val b = if (u.startsWith(GPIC)) load(if ('=' in u.substringAfterLast('/')) u else "$u=s$most", 16 shl 20) else bytes(u, 16 shl 20)
+        if (b.firstOrNull { it > 32 } == '<'.code.toByte()) { val d = Rom.drawing(b) ?: throw java.io.IOException("a drawing that nobody can read: $u"); val m = Bitmap.createBitmap(d, 2, d[0], d[0], d[1], Bitmap.Config.ARGB_8888); return if (most > 512) m else Bitmap.createScaledBitmap(m, maxOf(1, d[0] / 2), maxOf(1, d[1] / 2), true) }
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(b))) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val z = maxOf(i.size.width, i.size.height); if (z > most) d.setTargetSize(maxOf(1, i.size.width * most / z), maxOf(1, i.size.height * most / z)) } }
 
     // ---- what is here

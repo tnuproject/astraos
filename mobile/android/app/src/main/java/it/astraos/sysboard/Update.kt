@@ -37,6 +37,8 @@ object Rom {
     external fun word(s: String): String
     /** A picture that is described (Walls). */
     external fun art(what: String, dark: Boolean, w: Int, h: Int): IntArray?
+    /** A drawing (SVG), 512 dots or more: how wide, how high, its dots. Android has no reader for them. */
+    external fun drawing(b: ByteArray): IntArray?
     /** Our server is asked in the name of who is signed in (`dir`: where the account lies); `{"wrong": …}` if it says no. */
     external fun asks(dir: String, how: String, path: String, with: String): String
     /** What an app of astraOS (.apkg) says of itself; what Android takes of it is laid down at `to`. */
