@@ -2,7 +2,7 @@
 // One signs in on the page of the service itself: no password passes through this app. A quiet page of the service then asks its own
 // server for what is shown here (page.js), and whatever exists only there opens as its own page within the app, under our bar.
 // The client says in ACCOUNT what the service is called, its first page, the one for signing in, and how to tell them apart; it has
-// a `signed_()` for when somebody has come, and calls `pageNews(what)`, `pageTick()` and `pageOver(w, h)`.
+// a `signed_()` for when somebody has come and a `hush_()` for when a page opens over what plays, and calls `pageStart()`, `pageNews(what)`, `pageTick()` and `pageOver(w, h)`.
 save acc = none            // who it is: id, name, face …
 state frame = none         // an official page that lies over the app: url, name, sign (one signs in there)
 state asking = false
@@ -13,13 +13,14 @@ var looks_ = false
 let MOCK = app.env("ACCOUNT_MOCK") ?? ""        // (answers from a folder, for tests)
 let BAR_ = 50
 
+func pageStart() { if MOCK == "in" { acc = files.read(files.path("app:mock/me.json")).json() } }
 func pageAsk(w) { if MOCK != "" { return }; try { web = board.ask("web", w) } catch e { } }
 func pageTab(n) { return web.tabs.find({ it.id == n }) }
 func pageRoom() { pageAsk([do: "room", on: frame != none and not asking, top: BAR_, bottom: 0]) }
 func pageOut(u) { return ACCOUNT.out.some({ u.has(it) }) }
 /// A page of the service itself, within the app. `files`: what it gets when it asks for a file.
 func openPage(u, name = "", files_ = []) {
-    if frame != none { pageAsk([do: "close", id: "page"]) }; frame = [url: u, name: name == "" ? ACCOUNT.name : name, sign: false]
+    hush_(); if frame != none { pageAsk([do: "close", id: "page"]) }; frame = [url: u, name: name == "" ? ACCOUNT.name : name, sign: false]
     pageAsk([do: "new", id: "page", url: u, wide: ACCOUNT.wide == true]); if not files_.empty { pageAsk([do: "give", id: "page", files: files_]) }; pageRoom() }
 func signIn() { openPage(ACCOUNT.login, t("Sign in")); frame.sign = true; frame = frame }
 func closePage() { if frame == none { return }; frame = none; pageRoom(); pageAsk([do: "close", id: "page"]) }
@@ -34,7 +35,7 @@ func quiet_() {
     up_ = 0; pageAsk([do: "close", id: "acc"]); throw upWhy }
 /// Asks for somebody who is signed in. What goes wrong is said in words.
 func page_(what, with = [:], wait = 25) {
-    with.do = what; if MOCK != "" { sleep(0.1); let f = files.path("app:mock/" + what + ".json"); if not files.exists(f) { throw "no answer for " + what }; return files.read(f).json() }
+    with.do = what; if MOCK != "" { sleep(0.1); let f = files.path("app:mock/" + what + ((with.of ?? "") != "" ? "_of" : with.kind == "who" ? "_who" : "") + ".json"); if not files.exists(f) { throw "no answer for " + what }; return files.read(f).json() }
     if acc == none { throw t("Sign in first") }; quiet_()
     try { return board.ask("web.call", [id: "acc", file: "page.js", with: with, wait: wait]) } catch e { let s = str(e)
         if s == "signed out" { acc = none; up_ = 0; throw t("You are signed out") }; if s.has("does not belong") { up_ = 0 }
@@ -43,7 +44,7 @@ func pageLook() {
     if frame == none { return }; let x = pageTab("page"); if x == none { if not web.tabs.empty or web.front != none { frame = none; pageRoom() }; return }
     if frame.sign and not looks_ and x.busy == 0 and x.url != "" and not pageOut(x.url) { looks_ = true; spawn { try { let m = board.ask("web.call", [id: "page", file: "page.js", with: [do: "me"], wait: 12]); if m != none and frame?.sign == true { acc = m; closePage(); hint_(t("Hello, {}!", m.name), "hand-waving"); signed_() } } catch e { }; sleep(0.8); looks_ = false } }
     if not web.asks.empty and not asking { let a = web.asks[0]; asking = true; pageRoom(); spawn { let y = true; let words_ = ""
-        if a.kind == "alert" { alert(a.host, a.text) } else if a.kind == "prompt" { words_ = ask(a.text) ?? ""; y = words_ != "" } else if a.kind in ["link", "came", "away"] { y = a.kind == "away" and confirm(t("Open {}?", a.text), a.host, yes: "Open") } else { y = confirm(a.kind in ["camera", "microphone", "both"] ? t("May {} use the camera and the microphone?", ACCOUNT.name) : a.kind == "place" ? t("May {} know where you are?", ACCOUNT.name) : a.kind == "leave" ? t("Leave this page?") : a.host, a.text, yes: a.kind == "leave" ? "Leave" : "Allow") }
+        if a.kind == "alert" { alert(a.host, a.text) } else if a.kind == "prompt" { y = false } else if a.kind in ["link", "came", "away"] { y = a.kind == "away" and confirm(t("Open {}?", a.text), a.host, yes: "Open") } else { y = confirm(a.kind in ["camera", "microphone", "both"] ? t("May {} use the camera and the microphone?", ACCOUNT.name) : a.kind == "place" ? t("May {} know where you are?", ACCOUNT.name) : a.kind == "leave" ? t("Leave this page?") : a.host, a.text, yes: a.kind == "leave" ? "Leave" : "Allow") }
         pageAsk([do: "answer", ask: a.id, yes: y, text: words_]); asking = false; pageRoom() } } }
 func pageNews(what) { if what == "web" { pageAsk([do: "look"]); pageLook() } }
 func pageTick() { if frame != none { pageAsk([do: "look"]); pageLook() } }

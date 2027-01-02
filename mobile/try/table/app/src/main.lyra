@@ -1,0 +1,21 @@
+// For the pretended phone (mobile/rom/walk.sh): does a film get made of pieces, and does the quiet page of a site answer? Says so in the log.
+// (account.lyra is laid beside it when it is packed)
+let ACCOUNT = [name: "Example", site: "example.com", home: "https://example.com/", login: "https://example.com/", out: ["/login"]]
+func signed_() { }
+func hush_() { }
+func hint_(s, i = "", bad = false) { print("table: " + s) }
+func say_(s) { print("table: " + s); said.add(s); said = said }
+state said = []
+var eye = Player("eye")
+func table_() {
+    for x in [["mobile/try/film.mp4", "film.mp4"], ["assets/faces/beach.jpg", "photo.jpg"]] { http.save("https://raw.githubusercontent.com/tnuproject/astraos/mobile/" + x[0], to: files.path("app:" + x[1])) }
+    let f = files.path("app:film.mp4"); let p = files.path("app:photo.jpg"); let to = files.path("app:made.mp4"); let a = now()
+    try { let r = board.ask("film.make", [parts: [[path: f, from: 0, to: 2, photo: false], [path: p, from: 0, to: 1.5, photo: true]], speed: 1, tint: [1.2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.8, 0, 0, 0, 0, 1], over: [[text: "Good morning", x: 0.5, y: 0.4, size: 0.08, color: "#ffffff", back: "#000000", turn: 0]], song: "", songFrom: 0, loud: 1, songLoud: 1, wide: 360, high: 640, to: to]); say_("film made in " + str(round(now() - a)) + " s, " + str(files.about(to).size) + " bytes, " + str(r)) } catch e { say_("NO FILM: " + str(e)) }
+    try { let m = media.about(to); say_("film is " + str(m)) } catch e { say_("film cannot be read: " + str(e)) }
+    try { say_("film kept: " + str(board.ask("keep", [to, "Table"]))) } catch e { say_("film not kept: " + str(e)) }
+    try { eye.load(to); sleep(3); say_("film plays: " + str(eye.w) + " x " + str(eye.h) + " at " + str(eye.pos) + " of " + str(eye.len)) } catch e { say_("film does not play: " + str(e)) } }
+func page__() { acc = [name: "x"]; try { let r = page_("what", [a: 2, b: 3]); say_("page answers " + str(r)) } catch e { say_("NO ANSWER OF THE PAGE: " + str(e)) } }
+on start { spawn { table_() }; spawn { page__() } }
+on news(what) { pageNews(what) }
+every 1 { pageTick() }
+window main "Table" { column(gap: 8, align: .start) { image("live:eye").fit().size(180, 320); for s in said { text(s, 13) }; gap() }.padding(16).padding(top: app.top) }

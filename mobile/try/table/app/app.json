@@ -1,0 +1,1 @@
+{ "id": "table", "name": "Table", "version": "1.0", "author": "astraOS", "about": "", "icon": "reminders", "category": "developer", "allow": ["network"], "accounts": ["example.com"] }

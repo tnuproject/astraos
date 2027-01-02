@@ -2,6 +2,7 @@ package it.astraos.player
 
 import android.annotation.SuppressLint
 import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -11,6 +12,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import java.io.File
@@ -65,6 +67,7 @@ object Hands {
         // (a film of one's own: src/stream, Cut)
         "film.make" -> { val o = cut ?: Class.forName("it.astraos.player.Cut").getDeclaredConstructor().newInstance().let { it as More }.also { cut = it }; o.ask(w as JSONObject) }
         // what the app needs now, and was not asked for at its start ("asks": "late")
+        "keep" -> { val l = (w as? JSONArray)?.let { l -> List(l.length()) { l.getString(it) } } ?: listOf("$w"); keep(l[0], l.getOrNull(1) ?: "astraOS") }
         "may" -> Web.wants((w as JSONArray).let { l -> List(l.length()) { l.getString(it) } })
         "share" -> { val l = (w as? JSONArray)?.let { l -> List(l.length()) { l.getString(it) } } ?: listOf("$w"); main.post { share(l) }; true }
         "open" -> { val p = (w as? JSONObject)?.optString("path") ?: "$w"; main.post { open(p) }; true }
@@ -139,6 +142,12 @@ object Hands {
     /** An address in the browser, also when there is an app for it. */
     private fun browse(u: Uri) { val i = Intent(Intent.ACTION_VIEW, u); val p = Intent(i).setPackage("it.astraos.browser"); go(if (p.resolveActivity(app.packageManager) != null) p else i) }
     fun open(p: String) { if (!p.startsWith("/")) { val u = Uri.parse(p); return go(Intent(Intent.ACTION_VIEW, u).apply { client(u)?.let { component = it } }) }; val u = Door.of(app, p); go(Intent(Intent.ACTION_VIEW).setDataAndType(u, Door.kind(p)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+    /** A film, a photo or a song of the app goes where the phone has those, in a folder of that name. Nobody needs to open all files to an app for it. */
+    private fun keep(p: String, name: String): Boolean {
+        val f = File(p); val k = Door.kind(p); val (to, dir) = when { k.startsWith("video/") -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "Movies"; k.startsWith("image/") -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "Pictures"; k.startsWith("audio/") -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "Music"; else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to "Download" }
+        val r = app.contentResolver; val u = r.insert(to, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, f.name); put(MediaStore.MediaColumns.MIME_TYPE, k); put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/$name"); put(MediaStore.MediaColumns.IS_PENDING, 1) }) ?: return false
+        try { r.openOutputStream(u)!!.use { o -> f.inputStream().use { it.copyTo(o) } }; r.update(u, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null); return true } catch (e: Exception) { r.delete(u, null, null); throw e }
+    }
     fun share(l: List<String>, to: String? = null) {
         val u = ArrayList(l.filter { it.startsWith("/") }.map { Door.of(app, it) }); val i = if (u.isEmpty()) Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, l.joinToString("\n")) else { val k = l.map(Door::kind).distinct(); val t = k.singleOrNull() ?: if (k.all { it.startsWith("image/") }) "image/*" else "*/*"; if (u.size == 1) Intent(Intent.ACTION_SEND).setType(t).putExtra(Intent.EXTRA_STREAM, u[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).setType(t).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u) }
         if (u.isNotEmpty()) { i.clipData = ClipData.newRawUri("", u[0]).also { c -> u.drop(1).forEach { c.addItem(ClipData.Item(it)) } }; i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }; if (to != null && Intent(i).setPackage(to).resolveActivity(app.packageManager) != null) go(i.setPackage(to)) else go(Intent.createChooser(i, null))

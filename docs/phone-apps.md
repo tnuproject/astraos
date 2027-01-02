@@ -96,6 +96,8 @@ given along as `q`, and brings back what it returns. It asks the site as the pag
 What the page tells without being asked (`astra.postMessage('{"…":…}')`) comes to `on news(what)` as `page:{…}`. `[do: "give", files: […]]`
 hands files to the next field for files on the page. `http.get` also says which `cookies` came and at which `url` it ended.
 
+`board.ask("keep", [path, folder])` puts a film, a photo or a song of the app among those of the phone; it needs no permission.
+
 **A film of one's own** (only with `"player": "stream"`). `board.ask("film.make", [parts: [[path:, from:, to:, photo:]], speed:, tint: [16 numbers],
 over: [[text:, x:, y:, size:, color:, back:, turn:]], song:, songFrom:, loud:, songLoud:, wide: 1080, high: 1920, to: PATH])` makes one film out of
 several; `[do: "far"]` says how far it is in percent, `[do: "stop"]` ends it. `player.set("tint", [16 numbers])` shows the same colours while a film
