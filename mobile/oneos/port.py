@@ -4,8 +4,8 @@
 OneOS (https://github.com/fahadalijaved/OneOS, Apache-2.0) starts a second Android on a Galaxy, beside One UI and on its
 kernel and drivers. Nothing of it is kept here: get.sh fetches it as it was published, and this puts in what is astraOS's:
 its image, the set of patched files that OneOS's own scripts make from that image, and the drivers of the phone.
-Parts of its session scripts come from OneLineage, whose author allowed OneOS alone to publish them: what is built with
-this is for trying on one's own phone, and is not handed on (README.md).
+Parts of its session scripts come from OneLineage (Apache-2.0 as well since 2026-11-15). What is built with this carries
+the texts of both licences and their notices, and says what was changed (README.md).
 
   port.py vold  ONEOS SYSTEM.IMG            before scripts/make-overlays.sh: our build of vold, and what this Android has different
   port.py inside ONEOS                      before OneOS's part for the other system is built: what of it is astraOS's
@@ -227,6 +227,15 @@ def only(top, dev):
     Text(top, SES + "HotfixStore.kt").sub('    fun isOptOut(ctx: Context): Boolean = runCatching { prefs(ctx).getBoolean("opt_out", false) }.getOrDefault(false)', "    fun isOptOut(ctx: Context): Boolean = true").sub("    fun refresh(ctx: Context, budgetMs: Long = 60_000L): String {\n", '    fun refresh(ctx: Context, budgetMs: Long = 60_000L): String {\n        if (isOptOut(ctx)) return ""\n').save()
     # fixes that others keep for other phones: their list is checked against all phones, and here is only one
     open(os.path.join(top, "app-android/packages/patch-sources.json"), "w").write('{ "schema": 1, "contributors": [] }\n')
+    # ---- the terms of those whose work this is, and that it was changed (Apache-2.0, 4): in the app, as they wrote them
+    D = os.path.join(top, A, "assets/licences"); os.makedirs(D, exist_ok=True)
+    for a, b in (("LICENSE", "Apache-2.0.txt"), ("NOTICE", "OneOS-NOTICE.txt"), ("CREDITS.md", "OneOS-CREDITS.md")): shutil.copy(os.path.join(top, a), os.path.join(D, b))
+    shutil.copy(f"{H}/ONELINEAGE-NOTICE.txt", os.path.join(D, "OneLineage-NOTICE.txt"))
+    open(os.path.join(D, "CHANGES.txt"), "w", encoding="utf-8").write(f"astraOS beside One UI is OneOS {BASE['version']} ({BASE['repo']}, commit {BASE['commit']}), changed: it starts astraOS only,"
+        " its name and pictures in the app are those of astraOS, it counts and reports nothing, and it takes no updates from OneOS. Neither OneOS nor OneLineage made these changes or answers for them.\n"
+        "Every change, as a program that makes it: https://github.com/tnuproject/astraos/tree/mobile/mobile/oneos\n"
+        "OneOS's session scripts started from OneLineage (https://github.com/WeWaffles/OneLineage), Apache-2.0 since its commit 6f5a68ca2e of 2026-11-15. OneOS's own notice was written before that.\n"
+        "astraOS itself is GPL-3.0-or-later: https://github.com/tnuproject/astraos/tree/mobile (its parts: Settings > General > About > Licences)\n")
     # what this phone needs with plain Android (its sound over Bluetooth) is asked for by the name of the system
     for f in ("guest_prepare.sh", "oneos_switch.sh"): Text(top, "switcher/assets/" + f).sub('"image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|', '"image": "(pixel9proxl-komodo|pixelos17-onyx|astraos27|lineage24-infiniti|').save()
     # the whole way of setting it up and starting it, tried on a pretended phone (AstraTest.kt)

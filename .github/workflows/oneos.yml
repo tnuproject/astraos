@@ -1,6 +1,5 @@
-# astraOS as a system in OneOS (mobile/oneos), out of the last system that mobile.yml built. What comes out carries session
-# scripts that only OneOS itself may hand on: so it is not a release, and what is kept can be opened only with the key of the one
-# who tries it (mobile/oneos/try.pem).
+# astraOS as a system in OneOS (mobile/oneos), out of the last system that mobile.yml built. What comes out is a trial and not
+# a release: what is kept can be opened only with the key of the one who signs it and gives it to those who try it (mobile/oneos/try.pem).
 name: oneos
 on:
   push: { branches: [mobile], paths: ["mobile/oneos/**", ".github/workflows/oneos.yml"] }

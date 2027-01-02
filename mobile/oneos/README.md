@@ -17,9 +17,11 @@ it take what the cable brought, and `astraos_oem.sh` takes the drivers that were
 What it needs: a phone of Samsung with One UI 9 (Android 17), root (KernelSU, or root until the next restart), and One UI's
 lock screen without a code for the first try. Which phones, and what is known of them: [docs/oneos-phones.md](../../docs/oneos-phones.md).
 
-**Not to be handed on.** Parts of OneOS's session scripts come from
-[OneLineage](https://github.com/WeWaffles/OneLineage), which has no licence; its author allowed OneOS to publish them, and
-says that this is not a licence for others. So what is built here is for one's own phone. The workflow `oneos` keeps its
-result for the holder of one key only (`try.pem`), and there is no release of it until WeWaffles agrees.
+**Whose work it is.** OneOS is Apache-2.0. Its session scripts started from
+[OneLineage](https://github.com/WeWaffles/OneLineage), which had no licence at that time (OneOS's `NOTICE` still says so) and has
+been Apache-2.0 since [2026-11-15](https://github.com/WeWaffles/OneLineage/commit/6f5a68ca2e). Whoever hands on what is built here
+hands on with it the licence, both notices, and what was changed: `port.py` puts them into the app (`assets/licences`), and "About"
+names everybody. It is a trial that can cost somebody their data, so there is no release of it: who wants to try it asks on
+[try.astraos.it](https://try.astraos.it). What the workflow `oneos` keeps can be opened by the holder of one key only (`try.pem`).
 
     openssl cms -decrypt -binary -inform DER -inkey KEY -in OneOS-astraOS-V.apk.cms -out OneOS-astraOS-V.apk
