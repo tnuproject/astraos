@@ -157,6 +157,8 @@ impl Ui {
         let p = self.path(x, y); let Some(r) = &mut self.root else { return }; let mut focus = 0;
         if button == 1 { self.menued = true; for i in p.iter().rev() { if let Some(n) = find(r, *i) { if n.m.alt != 0 { let a = n.m.alt; let o = self.origin(*i); self.emit(a, Val::Pt(x - o[0], y - o[1])); return; } if !n.m.ctx.is_empty() { let m = n.m.ctx.clone(); self.out.push(Out::Menu(m, rect(x, y, 0.0, 0.0), true)); return; } if matches!(n.kind, Kind::Field { .. } | Kind::Editor { .. } | Kind::Term { .. }) { return self.text_menu(*i, x, y); } } } self.menued = false; return; }
         for i in p.iter().rev() {
+            // (words with links in them only take a finger that is on one: beside it, what they stand in has it)
+            if find(r, *i).is_some_and(|n| matches!(&n.kind, Kind::Text(t) if !t.links.is_empty()) && n.m.twice == 0 && n.m.pull == 0) && link(r, *i, x, y).is_none() { continue; }
             let w = r.where_is(*i).unwrap_or_default(); let Some(n) = r.find(*i) else { continue }; let id = *i;
             match &n.kind {
                 Kind::Toggle { .. } | Kind::Check { .. } => { n.press.down(); self.grab = Grab::Tap(id, [x, y]); break; }

@@ -49,6 +49,9 @@ fn a_list_keeps_its_place() {
 fn a_word_that_leads_somewhere() {
     let mut v = text("see https://astraos.it now", 14.0); if let Kind::Text(t) = &mut v.kind { t.links = vec![(4, 22, "https://astraos.it".into())]; } v.m.tap = 5; let mut u = Ui::new(400.0, 40.0, Theme::default()); u.set(row().add(v)); u.resize(400.0, 40.0, false);
     u.down(80.0, 10.0, 0, false); u.up(80.0, 10.0); assert_eq!(acts(&mut u), [(5, Val::Str("https://astraos.it".into()))]); u.down(8.0, 10.0, 0, false); u.up(8.0, 10.0); assert!(acts(&mut u).is_empty());
+    // beside the word, what the words stand in is pressed
+    let mut v = text("see https://astraos.it now", 14.0); if let Kind::Text(t) = &mut v.kind { t.links = vec![(4, 22, "https://astraos.it".into())]; } v.m.tap = 5; let mut b = row().add(v); b.m.tap = 7; u.set(b); u.resize(400.0, 40.0, false);
+    u.down(8.0, 10.0, 0, false); u.up(8.0, 10.0); assert!(matches!(acts(&mut u)[..], [(7, Val::Pt(..))])); u.down(80.0, 10.0, 0, false); u.up(80.0, 10.0); assert_eq!(acts(&mut u), [(5, Val::Str("https://astraos.it".into()))]);
 }
 #[test]
 fn a_list_goes_where_it_is_told() {
