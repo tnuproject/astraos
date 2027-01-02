@@ -1,0 +1,5 @@
+[Service]
+Description=What was chosen for the graphics cards with invidio
+Type=oneshot
+If=/usr/bin/invidio
+Exec=/usr/bin/invidio boot

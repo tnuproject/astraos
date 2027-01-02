@@ -37,9 +37,15 @@ pub fn groups(p: &Pw) -> Vec<u32> { let t = std::fs::read_to_string("/etc/group"
 fn good(u: &str) -> bool { !u.is_empty() && u.len() < 32 && u.bytes().next().is_some_and(|c| c.is_ascii_lowercase()) && u.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-') }
 fn feed(cmd: &str, args: &[&str], text: &str) -> bool { let Ok(mut c) = Command::new(cmd).args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false }; if let Some(mut i) = c.stdin.take() { let _ = i.write_all(text.as_bytes()); } c.wait().is_ok_and(|s| s.success()) }
 /// Is this the person's password?
-pub fn check(user: &str, word: &str) -> bool { if !good(user) || word.contains('\n') || word.contains('\0') { return false; } let t = std::fs::read_to_string("/etc/shadow").unwrap_or_default(); let h = t.lines().find_map(|l| { let mut f = l.split(':'); (f.next() == Some(user)).then(|| f.next().unwrap_or("").to_string()) }).unwrap_or_default(); if h.is_empty() || h.starts_with(['!', '*']) { return false; }
-    if let Some(ok) = older(&h, word) { if ok { self::word(user, word); } return ok; } feed("/usr/sbin/unix_chkpwd", &[user, "nonull"], &format!("{word}\0"))
+pub fn check(user: &str, word: &str) -> bool { if !good(user) || word.contains('\n') || word.contains('\0') { return false; } let h = hash(user); if h.is_empty() || h.starts_with(['!', '*']) { return false; }
+    if let Some(ok) = older(&h, word) { if ok { self::word(user, word); } return ok; } let ok = feed("/usr/sbin/unix_chkpwd", &[user, "nonull"], &format!("{word}\0")); if ok && foreign(&h) && crate::apt::free() { self::word(user, word); } ok
 }
+/// Written by Debian (yescrypt): sudo, su and passwd of FreeTNU up to 1.0.1 know only $6$ and would refuse the right password. Debian knows that one too.
+fn foreign(h: &str) -> bool { h.starts_with('$') && !h.starts_with("$6$") }
+fn hash(user: &str) -> String { std::fs::read_to_string("/etc/shadow").unwrap_or_default().lines().find_map(|l| { let mut f = l.split(':'); (f.next() == Some(user)).then(|| f.next().unwrap_or("").to_string()) }).unwrap_or_default() }
+/// Before the base becomes FreeTNU: the password that was just typed is written so that both know it, for those who come in without typing it. (Many rounds: as hard to guess as before.)
+pub fn both(user: &str, word: &str) { if good(user) && foreign(&hash(user)) && check(user, word) && !feed("chpasswd", &["-c", "SHA512", "-s", "300000"], &format!("{user}:{word}\n")) { crate::log(&format!("{user}: the password stays as Debian writes it")); } }
+#[test] fn whose_password() { assert!(foreign("$y$j9T$ab$cd") && foreign("$2b$05$ab")); assert!(!foreign("$6$ab$cd") && !foreign("!") && !foreign("")); }
 /// As the first versions of astraOS wrote them: $tnu$SALT$sum of salt and password. The right one is written anew.
 fn older(h: &str, word: &str) -> Option<bool> { use sha2::Digest; let (salt, sum) = h.strip_prefix("$tnu$")?.split_once('$')?; let d = sha2::Sha256::digest(format!("{salt}{word}").as_bytes()); Some(d.iter().map(|x| format!("{x:02x}")).collect::<String>() == sum) }
 #[test] fn an_older_password() { let h = "$tnu$ab$fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603"; assert_eq!(older(h, "x"), Some(false)); assert_eq!(older(h, "c"), Some(false)); assert_eq!(older("$6$a$b", "x"), None); let s = { use sha2::Digest; sha2::Sha256::digest(b"abhello").iter().map(|x| format!("{x:02x}")).collect::<String>() }; assert_eq!(older(&format!("$tnu$ab${s}"), "hello"), Some(true)); }

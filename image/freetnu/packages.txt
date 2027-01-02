@@ -7,6 +7,8 @@
 curl ca-certificates openssl tzdata dbus iproute2 nftables psmisc
 python less nano file rsync wget openssh pciutils usbutils kbd zstd bash
 bt-firmware wifi-firmware sof-firmware wireless-regdb
+# (which driver a graphics card gets, by hand: on FreeTNU's own images only the one with a desktop has it)
+invidio
 
 # the screen
 mesa mesa-utils vulkan-intel vulkan-radeon vulkan-nouveau vulkan-swrast vulkan-icd-loader
