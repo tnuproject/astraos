@@ -16,12 +16,14 @@ let BAR_ = 50
 func pageStart() { if MOCK == "in" { acc = files.read(files.path("app:mock/me.json")).json() } }
 func pageAsk(w) { if MOCK != "" { return }; try { web = board.ask("web", w) } catch e { } }
 func pageTab(n) { return web.tabs.find({ it.id == n }) }
-func pageRoom() { pageAsk([do: "room", on: frame != none and not asking, top: BAR_, bottom: 0]) }
+func pageRoom() { pageAsk([do: "room", on: frame != none and not asking, top: BAR_, bottom: frame?.low ?? 0]) }
+/// Some services show phones nothing: they get a page as for a computer. `wide` is true, or a list of those of their sites.
+func pageWide(u) { return kind(ACCOUNT.wide) == "list" ? ACCOUNT.wide.some({ u.has(it) }) : ACCOUNT.wide == true }
 func pageOut(u) { return ACCOUNT.out.some({ u.has(it) }) }
-/// A page of the service itself, within the app. `files`: what it gets when it asks for a file.
-func openPage(u, name = "", files_ = []) {
-    hush_(); if frame != none { pageAsk([do: "close", id: "page"]) }; frame = [url: u, name: name == "" ? ACCOUNT.name : name, sign: false]
-    pageAsk([do: "new", id: "page", url: u, wide: ACCOUNT.wide == true]); if not files_.empty { pageAsk([do: "give", id: "page", files: files_]) }; pageRoom() }
+/// A page of the service itself, within the app. `files`: what it gets when it asks for a file. `low`: what stays free below it.
+func openPage(u, name = "", files_ = [], low = 0) {
+    hush_(); if frame != none { pageAsk([do: "close", id: "page"]) }; frame = [url: u, name: name == "" ? ACCOUNT.name : name, sign: false, low: low]
+    pageAsk([do: "new", id: "page", url: u, wide: pageWide(u)]); if not files_.empty { pageAsk([do: "give", id: "page", files: files_]) }; pageRoom() }
 func signIn() { openPage(ACCOUNT.login, t("Sign in")); frame.sign = true; frame = frame }
 func closePage() { if frame == none { return }; frame = none; pageRoom(); pageAsk([do: "close", id: "page"]) }
 func signOut() { acc = none; up_ = 0; pageAsk([do: "clear"]); pageAsk([do: "close", id: "acc"]) }
@@ -29,7 +31,7 @@ func signOut() { acc = none; up_ = 0; pageAsk([do: "clear"]); pageAsk([do: "clos
 /// The quiet page is there; whoever comes while it opens waits for it too.
 func quiet_() {
     if up_ == 2 { return }; if up_ == 1 { let n = 0; while up_ == 1 and n < 100 { sleep(0.25); n += 1 }; if up_ != 2 { throw upWhy }; return }
-    up_ = 1; upWhy = t("{} cannot be reached", ACCOUNT.name); pageAsk([do: "close", id: "acc"]); pageAsk([do: "new", id: "acc", url: ACCOUNT.home, wide: ACCOUNT.wide == true, behind: true]); if frame != none { pageAsk([do: "front", id: "page"]) }
+    up_ = 1; upWhy = t("{} cannot be reached", ACCOUNT.name); pageAsk([do: "close", id: "acc"]); pageAsk([do: "new", id: "acc", url: ACCOUNT.home, wide: pageWide(ACCOUNT.home), behind: true]); if frame != none { pageAsk([do: "front", id: "page"]) }
     let n = 0; while n < 90 { sleep(0.3); n += 1; pageAsk([do: "look"]); let x = pageTab("acc"); if x == none or x.wrong != "" { break }
         if x.busy == 0 and x.url != "" and n > 2 { if pageOut(x.url) { acc = none; upWhy = t("You are signed out"); break }; up_ = 2; return } }
     up_ = 0; pageAsk([do: "close", id: "acc"]); throw upWhy }
