@@ -124,7 +124,8 @@ class Cut : Hands.More {
     /** What was drawn with the finger. */
     private fun line(c: Canvas, d: JSONArray, o: JSONObject, wide: Int, high: Int) {
         if (d.length() == 0) return; val p = Paint(Paint.ANTI_ALIAS_FLAG); p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; p.strokeWidth = (o.optDouble("size", 0.015) * wide).toFloat(); p.color = colour(o.optString("color", "#ffffff"))
-        fun x(i: Int) = (d.getJSONArray(i).getDouble(0) * wide).toFloat(); fun y(i: Int) = (d.getJSONArray(i).getDouble(1) * high).toFloat()
+        fun x(i: Int) = (d.getJSONArray(i).getDouble(0) * wide).toFloat()
+        fun y(i: Int) = (d.getJSONArray(i).getDouble(1) * high).toFloat()
         val way = Path(); way.moveTo(x(0), y(0)); if (d.length() == 1) way.lineTo(x(0) + 0.1f, y(0)) else for (i in 1 until d.length()) way.lineTo(x(i), y(i)); c.drawPath(way, p)
     }
     private fun colour(s: String) = runCatching { android.graphics.Color.parseColor(s) }.getOrDefault(-1)
