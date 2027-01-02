@@ -33,7 +33,21 @@ pub struct Manifest {
     pub system: String, pub site: String, /// only for the system's own: a program to run instead of code
     pub run: String, /// "phone", or nothing for a computer
     pub device: String,
+    /// the sites it is there for ("tiktok.com", "discord.com/channels"): a link to one of them opens in it
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
 }
+/// Is this address one of the sites an app is there for? "tiktok.com" means every part of it ("vm.tiktok.com") too. How exactly it fits: the longer, the better.
+pub fn leads(links: &[String], url: &str) -> Option<usize> {
+    let u = url.strip_prefix("https://").or(url.strip_prefix("http://"))?; let (host, way) = u.split_at(u.find(['/', '?', '#']).unwrap_or(u.len())); let host = host.rsplit('@').next()?.split(':').next()?.trim_end_matches('.').to_ascii_lowercase();
+    links.iter().filter(|l| { let (h, w) = l.split_at(l.find('/').unwrap_or(l.len())); site(l) && (host == h || host.strip_suffix(h).is_some_and(|x| x.ends_with('.'))) && way.strip_prefix(w).is_some_and(|r| w.is_empty() || w.ends_with('/') || r.is_empty() || r.starts_with(['/', '?', '#'])) }).map(|l| l.len()).max()
+}
+/// A site as it may stand in `links`: a name with a point in it, and perhaps a way.
+pub fn site(l: &str) -> bool { let h = l.split('/').next().unwrap_or(""); h.len() > 3 && h.split('.').count() > 1 && h.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')) && !l.contains([' ', '?', '#', '*', '"']) }
+#[test] fn links_lead() { let l: Vec<String> = ["tiktok.com", "discord.com/channels", "t.me"].map(String::from).into(); let y = |u| leads(&l, u).is_some();
+    assert!(y("https://vm.tiktok.com/ZM1/") && y("https://www.tiktok.com/@a/video/1?x=2") && y("http://tiktok.com") && y("https://TikTok.com/") && y("https://discord.com/channels/1/2") && y("https://t.me/x"));
+    assert!(!y("https://nottiktok.com/") && !y("https://tiktok.com.evil.org/") && !y("https://discord.com/login") && !y("https://discord.com/channelsx") && !y("mailto:a@tiktok.com") && !y("https://tiktok.com@evil.org/") && !y("https://at.me/"));
+    assert!(site("open.spotify.com") && !site("com") && !site("*.x.com") && !site("X.com") && !site("https://x.com")); }
 impl Manifest { pub fn phone(&self) -> bool { self.device == PHONE } }
 /// What `device` says of an app for phones, and the file in it that is put on the phone.
 pub const PHONE: &str = "phone"; pub const ANDROID: &str = "app.apk";

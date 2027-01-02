@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct App { pub id: String, pub name: String, pub icon: String, pub path: PathBuf, pub cat: String, pub words: String, /// not one of ours: a command to run
-    pub exec: String, pub hidden: bool, pub system: bool, pub developer: bool, pub opens: Vec<String>, pub term: bool, pub wm: String, /// the person put it into Applications
+    pub exec: String, pub hidden: bool, pub system: bool, pub developer: bool, pub opens: Vec<String>, /// the sites it is there for
+    pub links: Vec<String>, pub term: bool, pub wm: String, /// the person put it into Applications
     pub linked: bool, pub version: String, /// it asks for the stronger graphics card
     pub strong: bool, /// what else it can be started for (a new window, a private one): the name and the command
     pub acts: Vec<(String, String)> }
@@ -49,6 +50,8 @@ impl Apps {
         if let Some(a) = chosen.and_then(|c| self.all.iter().find(|a| a.id == c)) { return Some(&a.id); } let can = |a: &&App| a.opens.iter().any(|o| o == kind || kind == "http" && o == "url");
         self.all.iter().filter(can).min_by_key(|a| !a.system).map(|a| a.id.as_str())
     }
+    /// The app that is there for the site of this address, if one is.
+    pub fn leads(&self, url: &str) -> Option<&str> { self.all.iter().filter_map(|a| Some((apkg::leads(&a.links, url)?, a))).max_by_key(|x| x.0).map(|x| x.1.id.as_str()) }
     pub fn icon(&self, id: &str) -> String { self.get(id).map_or("app".into(), |a| a.icon.clone()) }
     pub fn name(&self, id: &str) -> String { self.get(id).map_or_else(|| plain(id), |a| a.name.clone()) }
 }
@@ -57,7 +60,7 @@ impl Apps {
 fn engine(p: &Path) -> bool { let n = p.file_stem().and_then(|s| s.to_str()); if n == Some("firefox") { return p.starts_with("/usr/share/applications") && !Path::new("/usr/bin/dpkg").exists(); } p.starts_with("/usr/share/applications") && matches!(n, Some("firefox-esr" | "mpv" | "umpv" | "lstopo" | "qv4l2" | "qvidcap" | "freetnu-tpkg" | "org.freedesktop.Xwayland" | "xdg-desktop-portal-gtk" | "astra-open") | Some("python3" | "python3.13" | "python3.14")) }
 fn ours(p: &Path, lang: &str, system: bool) -> Option<App> {
     let a = apkg::Apkg::open(p).ok()?; let m = &a.manifest; if m.phone() { return None; } let name = m.names.get(lang).or(m.names.get(lang.split('-').next().unwrap_or(lang))).or(m.names.get("en")).cloned().unwrap_or(m.name.clone());
-    Some(App { id: m.id.clone(), name, icon: a.icon_file().map(|f| if system { f } else { format!("shape:{f}") }).unwrap_or_else(|| m.icon.clone()), path: p.into(), cat: apkg::kind(&m.category).into(), words: m.words.join(" "), exec: if system { m.run.clone() } else { String::new() }, hidden: m.hidden, system, developer: m.developer, opens: m.opens.clone(), version: m.version.clone(), ..Default::default() })
+    Some(App { id: m.id.clone(), name, icon: a.icon_file().map(|f| if system { f } else { format!("shape:{f}") }).unwrap_or_else(|| m.icon.clone()), path: p.into(), cat: apkg::kind(&m.category).into(), words: m.words.join(" "), exec: if system { m.run.clone() } else { String::new() }, hidden: m.hidden, system, developer: m.developer, opens: m.opens.clone(), links: m.links.clone(), version: m.version.clone(), ..Default::default() })
 }
 fn desktop(p: &Path, lang: &str) -> Option<App> {
     let t = std::fs::read_to_string(p).ok()?; let sec = t.split("\n[").next()?; let g = |k: &str| sec.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')).map(|s| s.trim().to_string());
