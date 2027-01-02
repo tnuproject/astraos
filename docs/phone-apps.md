@@ -104,7 +104,8 @@ hands files to the next field for files on the page. `[do: "lend", key: KEY, fil
 
 **A film of one's own** (only with `"player": "stream"`). `board.ask("film.make", [parts: [[path:, from:, to:, photo:]], speed:, tint: [16 numbers],
 over: [[text:, x:, y:, size:, color:, back:, turn:]], song:, songFrom:, loud:, songLoud:, wide: 1080, high: 1920, to: PATH])` makes one film out of
-several; `[do: "far"]` says how far it is in percent, `[do: "stop"]` ends it. `player.set("tint", [16 numbers])` shows the same colours while a film
+several; what lies over it may also be a line of the finger: `[line: [[x, y], …], size:, color:]`. `[do: "photo", path:, tint:, over:, wide:, high:, turned:, to:]`
+does the same with one photo, which stays a photo. `[do: "far"]` says how far it is in percent, `[do: "stop"]` ends it. `player.set("tint", [16 numbers])` shows the same colours while a film
 plays. `board.ask("may", ["camera", "microphone"])` asks for what the app needs only now (`"asks": "late"`). A `Player(picture: "live:eye")`
 shows a camera there, too.
 
