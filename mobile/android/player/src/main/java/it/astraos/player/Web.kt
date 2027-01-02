@@ -167,6 +167,9 @@ object Web {
     private fun ours(u: String?): Boolean { val x = Uri.parse(u ?: ""); val h = x.host ?: return false; return x.scheme == "https" && accounts.any { h == it || h.endsWith(".$it") } }
     private val lent = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val waits = java.util.concurrent.ConcurrentHashMap<Int, java.util.concurrent.CompletableFuture<Any?>>(); private val turn = java.util.concurrent.atomic.AtomicInteger()
+    /** An app's own `start.js`, if it has one, is there before anything else of a page of those sites: it can hear what the page is answered from the beginning. */
+    @SuppressLint("RequiresFeature") private fun early(v: WebView) { val f = File(Hands.app.noBackupFilesDir, "lyra/app/start.js"); if (accounts.isEmpty() || !f.isFile || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        runCatching { WebViewCompat.addDocumentStartJavaScript(v, f.readText(), accounts.flatMap { listOf("https://$it", "https://*.$it") }.toSet()) }.onFailure { Log.w("Lyra", "start.js: $it") } }
     @SuppressLint("RequiresFeature") private fun hear(v: WebView) { if (accounts.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         runCatching { WebViewCompat.addWebMessageListener(v, "astra", accounts.flatMap { listOf("https://$it", "https://*.$it") }.toSet()) { _, m, _, main, _ -> if (!main) return@addWebMessageListener; val j = runCatching { JSONObject(m.data ?: "") }.getOrNull() ?: return@addWebMessageListener
             if (!j.has("n")) { val s = j.toString(); Run.does { Engine.tell("news", "page:$s") } } else waits.remove(j.getInt("n"))?.let { f -> if (j.has("wrong")) f.completeExceptionally(Exception(j.getString("wrong"))) else f.complete(j.opt("is")) } } }.onFailure { Log.w("Lyra", "hear: $it") } }
@@ -215,7 +218,7 @@ object Web {
     }
     private fun make(t: Tab): WebView {
         val c = MutableContextWrapper(here ?: Hands.app); t.ctx = c; val v = Leaf(c, t); val s = v.settings; s.javaScriptEnabled = true; s.domStorageEnabled = true; s.useWideViewPort = true; s.loadWithOverviewMode = true; s.builtInZoomControls = true; s.displayZoomControls = false; s.setSupportMultipleWindows(true); s.javaScriptCanOpenWindowsAutomatically = false
-        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; s.allowFileAccess = false; s.allowContentAccess = false; s.mediaPlaybackRequiresUserGesture = true; s.setGeolocationEnabled(true); s.safeBrowsingEnabled = false; way(v, t); dress(v); hear(v); if (t.quiet) { s.cacheMode = WebSettings.LOAD_NO_CACHE }
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; s.allowFileAccess = false; s.allowContentAccess = false; s.mediaPlaybackRequiresUserGesture = true; s.setGeolocationEnabled(true); s.safeBrowsingEnabled = false; way(v, t); dress(v); hear(v); early(v); if (t.quiet) { s.cacheMode = WebSettings.LOAD_NO_CACHE }
         val own = if (t.quiet && apart()) { WebViewCompat.setProfile(v, "quiet"); WebViewCompat.getProfile(v).cookieManager } else CookieManager.getInstance(); own.setAcceptThirdPartyCookies(v, false); v.isNestedScrollingEnabled = true; v.setBackgroundColor(if (Run.dark(c)) 0xff1c1c1e.toInt() else -1)
         v.setFindListener { at, n, over -> if (over) { t.found = n; t.at = if (n > 0) at + 1 else 0; news() } }
         v.setDownloadListener { u, agent, how, kind, _ -> fetch(u, agent, URLUtil.guessFileName(u, how, kind), t) }

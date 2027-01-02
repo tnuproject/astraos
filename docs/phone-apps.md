@@ -100,6 +100,9 @@ hands files to the next field for files on the page. `[do: "lend", key: KEY, fil
 `page.js` read one file, once, at `/.astra/KEY` of the site, to send it there. `http.get` also says which `cookies` came and at which `url` it ended. A page that is opened with
 `sound: true` may play without having been touched: for a player that is steered from elsewhere.
 
+A file `start.js` beside `page.js` is run at the very beginning of every page of those sites, before their own scripts. It is for
+services whose page signs what it asks for: there one listens to what the page is answered instead of asking oneself.
+
 `board.ask("keep", [path, folder])` puts a film, a photo or a song of the app among those of the phone; it needs no permission.
 
 **A film of one's own** (only with `"player": "stream"`). `board.ask("film.make", [parts: [[path:, from:, to:, photo:]], speed:, tint: [16 numbers],
